@@ -68,12 +68,14 @@ impl<SE: extensions::ShellExtensions> Registry<SE> {
 
     /// Returns the registered builtins with their names, enabled or not, in
     /// order of name (by byte value, so `.`, `:` and `[` come before letters).
+    /// Hidden builtins are left out (see [`Registration::hidden`]).
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Registration<SE>)> {
         // Stored unordered, for fast lookup by name; listing them is rare
         // enough that sorting each time costs nothing that matters.
         let mut entries: Vec<_> = self
             .registrations
             .iter()
+            .filter(|(_, registration)| !registration.is_hidden())
             .map(|(name, registration)| (name.as_str(), registration))
             .collect();
         entries.sort_unstable_by_key(|(name, _)| *name);

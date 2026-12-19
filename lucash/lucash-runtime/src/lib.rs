@@ -22,11 +22,11 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
     HashMap::from([
         (
             String::from("__lucash_check_argument"),
-            Registration::of::<check_argument::CheckArgument>(),
+            Registration::of::<check_argument::CheckArgument>().hidden(),
         ),
         (
             String::from("__lucash_declare"),
-            Registration::of::<declare::Declare>(),
+            Registration::of::<declare::Declare>().hidden(),
         ),
     ])
 }

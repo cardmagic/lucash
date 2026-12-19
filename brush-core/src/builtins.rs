@@ -166,6 +166,10 @@ pub struct Registration<SE: extensions::ShellExtensions> {
     /// Is the builtin classified as "special" by specification?
     special_builtin: bool,
 
+    /// Whether listings of builtins leave the builtin out; see
+    /// [`Registration::hidden`].
+    hidden: bool,
+
     /// The builtin's role in declarations; kept here, as the shell asks for it
     /// while expanding a command's arguments.
     declaration_role: DeclarationRole,
@@ -180,8 +184,25 @@ impl<SE: extensions::ShellExtensions> Registration<SE> {
             content: B::content,
             enabled: true,
             special_builtin: false,
+            hidden: false,
             declaration_role: B::DECLARATION_ROLE,
         }
+    }
+
+    /// Updates the given registration to leave the builtin out of each listing
+    /// of builtins (`enable`, `help`, `compgen`). The shell still runs it by
+    /// name.
+    #[must_use]
+    pub const fn hidden(self) -> Self {
+        Self {
+            hidden: true,
+            ..self
+        }
+    }
+
+    /// Returns `true` if listings of builtins leave the builtin out.
+    pub const fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Updates the given registration to mark it for a special builtin.

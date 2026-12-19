@@ -1,0 +1,11 @@
+name: "lucash builtins"
+cases:
+  - name: "The internal lucash builtins appear in no listing, and declarations still run"
+    stdin: |
+      enable | grep -c lucash
+      compgen -b | grep -c lucash
+      compgen -A command __ | grep -c lucash
+      help | grep -c lucash
+      const greeting = "hello"
+      echo "$greeting"
+    expected_stdout: "0\n0\n0\n0\nhello\n"
