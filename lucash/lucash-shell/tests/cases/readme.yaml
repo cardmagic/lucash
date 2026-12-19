@@ -1,0 +1,99 @@
+name: "README examples"
+cases:
+  - name: "README step 1: plain bash runs unchanged"
+    args: ["check-hosts"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "check-hosts"
+        contents: |
+          check() {
+            curl -sf "http://$1:$2/health" > /dev/null
+          }
+
+          check web1 8080 || echo "web1 is down" >&2
+      - path: "bin/curl"
+        executable: true
+        contents: |
+          #!/bin/sh
+          case "$2" in
+            *web2*) exit 7 ;;
+            *) exit 0 ;;
+          esac
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1"
+    expected_stdout: ""
+    expected_stderr: ""
+
+  - name: "README step 2: a typed function stops the script at the call with text that is not a number"
+    args: ["check-hosts"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "check-hosts"
+        contents: |
+          function check(host: string, port: number = 80): boolean {
+            curl -sf "http://$host:$port/health" > /dev/null
+          }
+
+          check web1 8080 || echo "web1 is down" >&2
+          check web1 http
+      - path: "bin/curl"
+        executable: true
+        contents: |
+          #!/bin/sh
+          case "$2" in
+            *web2*) exit 7 ;;
+            *) exit 0 ;;
+          esac
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1"
+    expected_stdout: ""
+    expected_stderr: "check-hosts:6: error: argument 2 of `check` must be a number, but \"http\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "README step 3: typed data, for of, filter, and each run the whole example"
+    args: ["check-hosts"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "check-hosts"
+        contents: |
+          #!/usr/bin/env lucash
+          const hosts: string[] = ["web1", "web2", "db1"]
+          var ports: Record<string, number> = { web1: 8080, web2: 8081, db1: 5432 }
+
+          function check(host: string, port: number = 80): boolean {
+            curl -sf "http://$host:$port/health" > /dev/null
+          }
+
+          for (const host of hosts) {
+            if ! check "$host" "${ports[$host]}"; then
+              echo "$host is down" >&2
+            fi
+          }
+
+          const web = hosts.filter(h => h.startsWith("web"))
+          web.each { |h| ./deploy.sh "$h" }
+      - path: "bin/curl"
+        executable: true
+        contents: |
+          #!/bin/sh
+          case "$2" in
+            *web2*) exit 7 ;;
+            *) exit 0 ;;
+          esac
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1"
+    expected_stdout: "deployed web1\ndeployed web2\n"
+    expected_stderr: "web2 is down\n"
+    expected_exit_code: 0
