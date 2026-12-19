@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash does not implement this spec yet. Section 9 lists the open questions.
+**Status:** draft for review. Lucash does not implement this spec yet. Section 10 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 
@@ -34,7 +34,7 @@ check web1 8080
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
-- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 9 asks about other return types.
+- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 10 asks about other return types.
 - A function without types is a bash function, and its parameters have the type `any`.
 
 ### 2.2 Typed variables
@@ -78,7 +78,7 @@ A project sets a level in `lucash.toml`. A file can set its own level with a fir
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
 - A command in a condition has the type `boolean`.
-- Section 9 asks about declaration files for external commands, the same idea as `.d.ts` files.
+- Section 10 asks about declaration files for external commands, the same idea as `.d.ts` files.
 
 ## 3. Keywords and entry points
 
@@ -192,7 +192,7 @@ $ lsc check-hosts
 check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is not a number
 ```
 
-A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 9).
+A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 10).
 
 ## 8. Compatibility cost
 
@@ -208,10 +208,69 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
-## 9. Open questions
+## 9. Modules and namespaces (proposal)
+
+Bash has one global scope. `source` adds each function and variable of a file to that scope, so two libraries that both define `log` collide, and the error shows up far from its cause. Lucash keeps `source` as bash has it, and it adds modules through new keywords.
+
+### 9.1 Export
+
+```bash
+export function check(host: string): boolean {
+  curl -sf "http://$host/health" > /dev/null
+}
+
+export const port: number = 80
+```
+
+- A module is a file that another file loads with `import`.
+- `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
+- `export NAME=value` keeps its bash meaning.
+
+### 9.2 Import
+
+```bash
+import { check } from "./hosts.lsh"
+import * as hosts from "./hosts.lsh"
+
+check web1
+hosts.check web2
+const all = hosts.port
+```
+
+- `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`.
+- `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
+- A path that starts with `./` or `../` is relative to the importing file.
+- Lucash loads each module once per shell, even when several files import it.
+
+### 9.3 Scope rules
+
+- The top-level functions and variables of a module live in the namespace of the module, not in the global scope.
+- Code in a module looks up a name in this order: its own names, its imports, then the global scope (builtins, the environment, and commands on `PATH`).
+- A module function that calls `log` gets the `log` of its own module, even when the caller defines another `log`.
+- `source` runs a file in the current scope, as in bash.
+- A file that never uses `import` sees no change.
+
+### 9.4 Implementation options
+
+| Option | How | Cost |
+|---|---|---|
+| Rename names in the translator | Private names become `__lucash_<module>__<name>`, and the translator rewrites each reference. | No brush change. It fails for names that are built at runtime: `"$command"`, `eval`, `${!name}`, `declare -f name`. |
+| Namespaces in the runtime (recommended) | Each function records its module. Function and variable lookup checks that module first. | It works with names that are built at runtime. It needs glue in the function lookup and the variable environment of brush-core. |
+
+The recommendation is the runtime option. Bash code often builds names at runtime, and a namespace that breaks under `eval` would cause the same hard-to-debug side effects that modules must remove.
+
+### 9.5 Compatibility cost
+
+| Bash form | Bash meaning | Lucash meaning | Risk |
+|---|---|---|---|
+| `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
+| `export function f(…) {` | A syntax error | An exported function | None |
+| `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
+
+## 10. Open questions
 
 1. **Return values.** What does a typed function return when its type is not `boolean`? Options: its stdout, or a value from a `return expression` statement.
-2. **Modules.** Does `source` bring declared names into scope? Or does lucash need an `import` statement?
+2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? What is the form of the first-line directive?
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
 5. **Command declarations.** Should declaration files give types to external commands, such as `curl` or `jq`, the same as `.d.ts` files?
