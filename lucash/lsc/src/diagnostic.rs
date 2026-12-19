@@ -30,6 +30,18 @@ impl Diagnostic {
     }
 }
 
+impl Diagnostic {
+    /// Returns the same error at another line and column. An error in the
+    /// text of a command substitution moves to the word that holds it.
+    #[must_use]
+    pub fn moved_to(self, line: usize, column: usize) -> Self {
+        Self {
+            location: Some((line, column)),
+            ..self
+        }
+    }
+}
+
 impl fmt::Display for Diagnostic {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.location {

@@ -4,29 +4,28 @@
 use std::collections::BTreeSet;
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
-use lucash_syntax::TypedFunction;
 
-use crate::{
-    Diagnostic, calls::Found, expansions, numbers::number_names, strict::DECLARATION_COMMANDS,
-};
+use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS};
 
-/// Returns the errors of the strong rules in a program.
-pub fn check(file: &str, found: &Found<'_>, functions: &[TypedFunction]) -> Vec<Diagnostic> {
-    let numbers = number_names(found, functions);
+/// Returns the errors of the strong rules in a program. `numbers` holds
+/// each name that is only a number.
+pub fn check(file: &str, found: &Found<'_>, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let commands = found
         .commands
         .iter()
-        .flat_map(|command| command_errors(file, command, &numbers));
+        .flat_map(|command| command_errors(file, command, numbers));
     let loops = found
         .loops
         .iter()
         .flat_map(|clause| clause.values.iter().flatten())
         .flat_map(|word| {
-            let mut errors = split_errors(file, word, &numbers);
+            let mut errors = split_errors(file, word, numbers);
             errors.extend(indirect_errors(file, word));
             errors
         });
-    commands.chain(loops).collect()
+    let mut errors: Vec<Diagnostic> = commands.chain(loops).collect();
+    errors.extend(forms::check(file, found, numbers));
+    errors
 }
 
 fn command_errors(
@@ -45,7 +44,7 @@ fn command_errors(
 }
 
 fn dynamic_name(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let name = command.word_or_name.as_ref()?;
+    let name = run_name(command)?;
     if !expansions::has_expansion(&name.value) {
         return None;
     }
@@ -87,7 +86,8 @@ fn command_words(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
     command.word_or_name.iter().chain(words)
 }
 
-fn indirect_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
+/// Returns an error for each indirect name in a word.
+pub fn indirect_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
     expansions::indirect(&word.value)
         .into_iter()
         .filter_map(|text| {
@@ -101,7 +101,7 @@ fn indirect_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
 }
 
 fn forbidden_command(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
-    let name = command.word_or_name.as_ref()?;
+    let name = run_name(command)?;
     let message = match name.value.as_str() {
         "eval" => "`eval` is not allowed in a strong file",
         "source" => "`source` is not allowed in a strong file; use import",
@@ -109,6 +109,35 @@ fn forbidden_command(file: &str, command: &SimpleCommand) -> Option<Diagnostic> 
         _ => return None,
     };
     at_word(file, name, message.to_owned())
+}
+
+/// Returns the word that names the command that runs. After `builtin` or
+/// `command`, it is the first word that is not an option. `command -v` and
+/// `command -V` only print what a name is, so they run no command.
+fn run_name(command: &SimpleCommand) -> Option<&Word> {
+    let arguments = command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word) => Some(word),
+            CommandPrefixOrSuffixItem::AssignmentWord(..)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        });
+    let mut words = command.word_or_name.iter().chain(arguments);
+    let mut name = words.next()?;
+    while name.value == "builtin" || name.value == "command" {
+        let wrapper = name;
+        name = words.next()?;
+        while name.value.starts_with('-') {
+            if wrapper.value == "command" && name.value.contains(['v', 'V']) {
+                return None;
+            }
+            name = words.next()?;
+        }
+    }
+    Some(name)
 }
 
 /// Returns each argument word that bash splits. An assignment word of a
@@ -127,7 +156,8 @@ fn split_positions(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
     })
 }
 
-fn split_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
+/// Returns an error for each expansion in a word that can split.
+pub fn split_errors(file: &str, word: &Word, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
     expansions::splitting(&word.value, numbers)
         .into_iter()
         .filter_map(|text| {

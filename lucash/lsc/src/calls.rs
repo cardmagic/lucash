@@ -1,13 +1,15 @@
-//! Finds each simple command, each function definition, and each `for … in`
-//! loop in a bash program, at any depth.
+//! Finds the commands, the function definitions, the loops, the tests, the
+//! `case` commands, and the redirects of a bash program, at any depth. It
+//! also looks inside process substitutions.
 
 use brush_parser::ast::{
-    AndOr, AndOrList, Command, CompoundCommand, CompoundList, CompoundListItem, ForClauseCommand,
-    FunctionDefinition, IfClauseCommand, Pipeline, Program, SimpleCommand,
+    AndOr, AndOrList, CaseClauseCommand, Command, CommandPrefixOrSuffixItem, CompoundCommand,
+    CompoundList, CompoundListItem, ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition,
+    IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList,
+    SimpleCommand,
 };
 
-/// Returns each simple command, each function definition, and each `for … in`
-/// loop in the program, in source order.
+/// Returns the parts of the program that the checks read, in source order.
 pub fn walk(program: &Program) -> Found<'_> {
     let mut found = Found::default();
     for list in &program.complete_commands {
@@ -16,8 +18,7 @@ pub fn walk(program: &Program) -> Found<'_> {
     found
 }
 
-/// The simple commands, the function definitions, and the `for … in` loops
-/// of a program.
+/// The parts of a program that the checks read.
 #[derive(Default)]
 pub struct Found<'program> {
     /// Each simple command, in source order.
@@ -26,6 +27,12 @@ pub struct Found<'program> {
     pub functions: Vec<&'program FunctionDefinition>,
     /// Each `for … in` loop, in source order.
     pub loops: Vec<&'program ForClauseCommand>,
+    /// Each `[[ … ]]` test, in source order.
+    pub tests: Vec<&'program ExtendedTestExprCommand>,
+    /// Each `case` command, in source order.
+    pub cases: Vec<&'program CaseClauseCommand>,
+    /// Each redirect, in source order.
+    pub redirects: Vec<&'program IoRedirect>,
 }
 
 impl<'program> Found<'program> {
@@ -47,13 +54,51 @@ impl<'program> Found<'program> {
     fn pipeline(&mut self, pipeline: &'program Pipeline) {
         for command in &pipeline.seq {
             match command {
-                Command::Simple(simple) => self.commands.push(simple),
-                Command::Compound(compound, _redirects) => self.compound(compound),
+                Command::Simple(simple) => self.simple(simple),
+                Command::Compound(compound, redirects) => {
+                    self.compound(compound);
+                    self.redirect_list(redirects.as_ref());
+                }
                 Command::Function(definition) => {
                     self.functions.push(definition);
                     self.compound(&definition.body.0);
+                    self.redirect_list(definition.body.1.as_ref());
                 }
             }
+        }
+    }
+
+    fn simple(&mut self, command: &'program SimpleCommand) {
+        self.commands.push(command);
+        let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
+        let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
+        for item in prefix.chain(suffix) {
+            match item {
+                CommandPrefixOrSuffixItem::IoRedirect(redirect) => self.redirect(redirect),
+                CommandPrefixOrSuffixItem::ProcessSubstitution(_kind, subshell) => {
+                    self.list(&subshell.list);
+                }
+                CommandPrefixOrSuffixItem::Word(_)
+                | CommandPrefixOrSuffixItem::AssignmentWord(..) => {}
+            }
+        }
+    }
+
+    fn redirect_list(&mut self, list: Option<&'program RedirectList>) {
+        for redirect in list.iter().flat_map(|list| list.0.iter()) {
+            self.redirect(redirect);
+        }
+    }
+
+    fn redirect(&mut self, redirect: &'program IoRedirect) {
+        self.redirects.push(redirect);
+        if let IoRedirect::File(
+            _fd,
+            _kind,
+            IoFileRedirectTarget::ProcessSubstitution(_, subshell),
+        ) = redirect
+        {
+            self.list(&subshell.list);
         }
     }
 
@@ -72,13 +117,13 @@ impl<'program> Found<'program> {
             }
             CompoundCommand::IfClause(clause) => self.if_clause(clause),
             CompoundCommand::CaseClause(clause) => {
+                self.cases.push(clause);
                 for list in clause.cases.iter().filter_map(|item| item.cmd.as_ref()) {
                     self.list(list);
                 }
             }
-            CompoundCommand::Arithmetic(_)
-            | CompoundCommand::Coprocess(_)
-            | CompoundCommand::ExtendedTest(_) => {}
+            CompoundCommand::ExtendedTest(test) => self.tests.push(test),
+            CompoundCommand::Arithmetic(_) | CompoundCommand::Coprocess(_) => {}
         }
     }
 

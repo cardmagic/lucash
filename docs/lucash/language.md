@@ -96,13 +96,15 @@ Code that the file calls without types, such as a function from a sourced file, 
 
 #### 2.4.3 Strong rules
 
-- No `eval`, and no `source` or `.`. Use `import` (section 9).
-- No unquoted expansion that can split into words. The rule applies to each argument of a command and to the word list of `for … in`. A `number` cannot split, so these expansions need no quotes:
+- No `eval`, and no `source` or `.`, also after `builtin` or `command`. Use `import` (section 9). `command -v eval` only prints what `eval` is, so it is allowed.
+- No unquoted expansion that can split into words. The rule applies to each argument of a command, to the word list of `for … in`, and to the target of a redirect such as `> $log`. A here-string does not split. A `number` cannot split, so these expansions need no quotes:
   - `$name` and `${name}`, if the file declares `name` only as a `number`, with `var`, `const`, or a typed parameter.
   - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
 - An expansion in an assignment does not split, so `x=$y` and `local x=$y` need no quotes. In `echo x=$y`, the word `x=$y` is an argument, so it needs quotes.
+- No unquoted expansion in a pattern: the right side of `==`, `=`, or `!=` in `[[ … ]]`, and a `case` pattern. Bash does not split these words, but it matches the expansion as a pattern. The right side of `=~` is a regular expression, so it is allowed.
 - No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
+- The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
 - An import comes from a `strict` or `strong` module, or from a file that has a declaration file (open question 5). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
 
 External commands such as `curl`, `grep`, and `jq` are allowed at all levels. They take text, and they give text and an exit status.

@@ -37,6 +37,27 @@ pub fn indirect(word: &str) -> Vec<String> {
         .collect()
 }
 
+/// Returns the text inside each command substitution of a word, `$( … )`
+/// or a pair of backquotes, also inside double quotes.
+pub fn substitutions(word: &str) -> Vec<String> {
+    all_pieces(&pieces(word))
+        .into_iter()
+        .filter_map(|piece| match &piece.piece {
+            WordPiece::CommandSubstitution(text)
+            | WordPiece::BackquotedCommandSubstitution(text) => Some(text.clone()),
+            WordPiece::Text(_)
+            | WordPiece::SingleQuotedText(_)
+            | WordPiece::AnsiCQuotedText(_)
+            | WordPiece::DoubleQuotedSequence(_)
+            | WordPiece::GettextDoubleQuotedSequence(_)
+            | WordPiece::TildeExpansion(_)
+            | WordPiece::ParameterExpansion(_)
+            | WordPiece::EscapeSequence(_)
+            | WordPiece::ArithmeticExpression(_) => None,
+        })
+        .collect()
+}
+
 fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
     pieces
         .iter()

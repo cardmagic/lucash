@@ -64,3 +64,17 @@ cases:
           import { greet } from "./lib.lsh"
           greet world
     expected_stdout: "hello world\n"
+
+  - name: "A strong file with an unquoted test pattern and builtin eval runs no line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          const name: string = "web1"
+          [[ "$name" == $1 ]] && echo match
+          builtin eval "echo $name"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:4:15: error: `$1` is a pattern here; put it in double quotes\ndeploy.lsh:5:9: error: `eval` is not allowed in a strong file\nlucash: deploy.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2

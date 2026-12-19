@@ -14,16 +14,21 @@ pub use level::{Level, level};
 mod calls;
 mod diagnostic;
 mod expansions;
+mod forms;
 mod imports;
 mod level;
 mod numbers;
 mod strict;
 mod strong;
+mod substitutions;
+mod words;
 
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
 mod strict_tests;
+#[cfg(test)]
+mod strong_forms_tests;
 #[cfg(test)]
 mod strong_tests;
 #[cfg(test)]
@@ -56,11 +61,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         name: file, source, ..
     } = *script;
     let functions = lucash_syntax::typed_functions(source);
-    let bash = lucash_syntax::translate(source);
-    let options = brush_parser::ParserOptions::default();
-    let program = match brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options)
-        .parse_program()
-    {
+    let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
         Err(error) => return vec![Diagnostic::in_file(file, error.to_string())],
     };
@@ -75,11 +76,19 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         diagnostics.extend(strict::check(file, &found, &functions));
     }
     if level >= Level::Strong {
-        diagnostics.extend(strong::check(file, &found, &functions));
+        let numbers = numbers::number_names(&found, &functions);
+        diagnostics.extend(strong::check(file, &found, &numbers));
+        diagnostics.extend(substitutions::check(file, &found, &numbers));
         diagnostics.extend(imports::check(script, &found));
     }
     diagnostics.sort();
     diagnostics
+}
+
+/// Parses bash text into a program.
+fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
+    let options = brush_parser::ParserOptions::default();
+    brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program()
 }
 
 /// Checks each file in `paths`, writes each type error to `output`, and

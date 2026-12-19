@@ -1,0 +1,73 @@
+//! Each word of a program that bash expands.
+
+use brush_parser::ast::{
+    CommandPrefixOrSuffixItem, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect, Word,
+};
+
+use crate::calls::Found;
+
+/// Returns each word of the commands, the loops, the tests, the `case`
+/// commands, and the redirects of a program.
+pub fn all_words<'program>(found: &Found<'program>) -> Vec<&'program Word> {
+    let commands = found.commands.iter().flat_map(|command| {
+        let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
+        let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
+        let items = prefix.chain(suffix).filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word)
+            | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => Some(word),
+            CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        });
+        command.word_or_name.iter().chain(items)
+    });
+    let loops = found
+        .loops
+        .iter()
+        .flat_map(|clause| clause.values.iter().flatten());
+    let tests = found.tests.iter().flat_map(|test| test_words(&test.expr));
+    let cases = found.cases.iter().flat_map(|clause| {
+        let patterns = clause.cases.iter().flat_map(|item| item.patterns.iter());
+        std::iter::once(&clause.value).chain(patterns)
+    });
+    let redirects = found
+        .redirects
+        .iter()
+        .filter_map(|redirect| redirect_word(redirect));
+    commands
+        .chain(loops)
+        .chain(tests)
+        .chain(cases)
+        .chain(redirects)
+        .collect()
+}
+
+fn test_words(expression: &ExtendedTestExpr) -> Vec<&Word> {
+    match expression {
+        ExtendedTestExpr::And(left, right) | ExtendedTestExpr::Or(left, right) => {
+            let mut words = test_words(left);
+            words.extend(test_words(right));
+            words
+        }
+        ExtendedTestExpr::Not(inner) | ExtendedTestExpr::Parenthesized(inner) => test_words(inner),
+        ExtendedTestExpr::UnaryTest(_, word) => vec![word],
+        ExtendedTestExpr::BinaryTest(_, left, right) => vec![left, right],
+    }
+}
+
+const fn redirect_word(redirect: &IoRedirect) -> Option<&Word> {
+    match redirect {
+        IoRedirect::File(
+            _,
+            _,
+            IoFileRedirectTarget::Filename(word) | IoFileRedirectTarget::Duplicate(word),
+        )
+        | IoRedirect::OutputAndError(word, _)
+        | IoRedirect::HereString(_, word) => Some(word),
+        IoRedirect::File(
+            _,
+            _,
+            IoFileRedirectTarget::Fd(_) | IoFileRedirectTarget::ProcessSubstitution(..),
+        )
+        | IoRedirect::HereDocument(..) => None,
+    }
+}
