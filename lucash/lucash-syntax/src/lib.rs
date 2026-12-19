@@ -3,6 +3,7 @@
 //! Each output line comes from the input line with the same number, so line
 //! numbers in errors stay correct.
 
+pub mod exports;
 pub mod expression;
 pub mod types;
 
@@ -16,6 +17,8 @@ mod signature;
 mod block_tests;
 #[cfg(test)]
 mod error_tests;
+#[cfg(test)]
+mod exports_tests;
 #[cfg(test)]
 mod expression_tests;
 #[cfg(test)]

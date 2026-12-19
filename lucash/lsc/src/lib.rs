@@ -12,12 +12,14 @@ pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
 
 mod calls;
+mod declaration_file;
 mod diagnostic;
 mod expansions;
 mod expect;
 mod forms;
 mod imports;
 mod level;
+mod modules;
 mod numbers;
 mod options;
 mod strict;
@@ -25,6 +27,8 @@ mod strong;
 mod substitutions;
 mod words;
 
+#[cfg(test)]
+mod declaration_tests;
 #[cfg(test)]
 mod expect_tests;
 #[cfg(test)]
@@ -74,16 +78,21 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     if level == Level::Off {
         return Vec::new();
     }
+    if declaration_file::is_declaration_file(script.path) {
+        return declaration_file::check(script);
+    }
     let functions = lucash_syntax::typed_functions(source);
     let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
         Err(error) => return vec![Diagnostic::in_file(file, error.to_string())],
     };
     let found = calls::walk(&program);
+    let mut callable = functions.clone();
+    callable.extend(modules::imported_functions(script.path, &found));
     let mut diagnostics: Vec<Diagnostic> = found
         .commands
         .iter()
-        .flat_map(|command| check_call(file, &functions, command))
+        .flat_map(|command| check_call(file, &callable, command))
         .collect();
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));

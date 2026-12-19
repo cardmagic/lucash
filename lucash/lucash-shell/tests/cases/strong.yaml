@@ -89,3 +89,21 @@ cases:
           # lsc-expect-error: the words must split here
           printf '%s\n' $words
     expected_stdout: "a\nb\n"
+
+  - name: "A strong file imports a module that has a declaration file"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "lib.d.lsh"
+        contents: |
+          export function greet(name: string)
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import { greet } from "./lib.lsh"
+          greet world
+    expected_stdout: "hello world\n"

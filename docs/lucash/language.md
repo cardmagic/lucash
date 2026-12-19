@@ -107,7 +107,7 @@ Code that the file calls without types, such as a function from a sourced file, 
 - No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
 - The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
-- An import comes from a `strict` or `strong` module, or from a file that has a declaration file (open question 5). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
+- An import comes from a `strict` or `strong` module, or from a module with a declaration file that has no errors (section 9.6). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
 
 External commands such as `curl`, `grep`, and `jq` are allowed at all levels. They take text, and they give text and an exit status.
 
@@ -319,6 +319,22 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 
+### 9.6 Declaration files
+
+A declaration file gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. The declaration file of `hosts.lsh` is `hosts.d.lsh`, in the same folder.
+
+```bash
+# The exports of hosts.lsh
+export function check(host: string, port: number): boolean
+export const port: number
+```
+
+- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, or `export var name: type`.
+- `lsc hosts.d.lsh` checks that each line is a declaration, that `hosts.lsh` exports each declared name, and that each declared function has the same parameter types as in the module.
+- A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
+- `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
+- The runtime does not read declaration files.
+
 ## 10. Packages and lv (proposal)
 
 Bash has no package manager of its own, for three reasons: scripts are single files, operating system package managers own the tools, and sourced libraries collide in one global scope. Lucash answers each reason:
@@ -402,7 +418,7 @@ The checksum log makes sure that each user sees the same content for each versio
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
-5. **Command declarations.** Should declaration files give types to external commands, such as `curl` or `jq`, the same as `.d.ts` files?
+5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
 7. **Exit status.** Which exit status does a runtime type error use?
 8. **Proxy hosting.** Which domain serves the module proxy and the checksum log, and does their code live in this repo or in `cf-services`?

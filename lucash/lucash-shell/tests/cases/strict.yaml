@@ -96,3 +96,21 @@ cases:
       source ./lib.lsh
       echo "status $?"
     expected_stdout: "status 2\n"
+
+  - name: "A strict file with a wrong argument to an imported function runs no line"
+    args: ["main.lsh"]
+    test_files:
+      - path: "timer.lsh"
+        contents: |
+          export function wait_for(seconds: number) {
+            sleep "$seconds"
+          }
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          echo "first line ran"
+          import { wait_for } from "./timer.lsh"
+          wait_for soon
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:10: error: argument 1 of `wait_for` must be a number, but \"soon\" is not a number\nlucash: main.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2

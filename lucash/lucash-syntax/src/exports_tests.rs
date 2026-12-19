@@ -1,0 +1,59 @@
+use crate::{
+    TypedFunction,
+    exports::{Export, declarations, exports},
+};
+
+fn function(name: &str, parameter_types: &[&str]) -> Export {
+    Export {
+        name: name.to_owned(),
+        function: Some(TypedFunction {
+            name: name.to_owned(),
+            parameter_types: parameter_types
+                .iter()
+                .map(|&text| text.to_owned())
+                .collect(),
+        }),
+    }
+}
+
+fn value(name: &str) -> Export {
+    Export {
+        name: name.to_owned(),
+        function: None,
+    }
+}
+
+#[test]
+fn exports_lists_each_exported_function_and_value_in_order() {
+    let source = "function helper {\n}\nexport function check(host: string, port: number = 80): boolean {\n}\nexport const port: number = 80\nexport var count = 0\nexport PATH=/bin\n";
+
+    assert_eq!(
+        exports(source),
+        [
+            function("check", &["string", "number"]),
+            value("port"),
+            value("count")
+        ]
+    );
+}
+
+#[test]
+fn declarations_lists_each_declared_function_and_value() {
+    let source = "# hosts.lsh\n\nexport function check(host: string, port: number): boolean\nexport const port: number\nexport var names: string[]\n";
+
+    assert_eq!(
+        declarations(source),
+        Ok(vec![
+            (3, function("check", &["string", "number"])),
+            (4, value("port")),
+            (5, value("names"))
+        ])
+    );
+}
+
+#[test]
+fn declarations_returns_each_line_that_is_not_a_declaration() {
+    let source = "export function check(host: string) {\n}\nexport const port: number = 80\nexport const count\nexport const size: huge\necho hello\nexport function wait(seconds: number)\n";
+
+    assert_eq!(declarations(source), Err(vec![1, 2, 3, 4, 5, 6]));
+}

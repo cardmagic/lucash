@@ -98,6 +98,8 @@ check web2 8081 || echo "web2 is down" >&2
 
 A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
 
+`lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`.
+
 ## Strict and strong files
 
 A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after the shebang. Bash reads the line as a comment.
@@ -151,7 +153,7 @@ check-hosts:7:9: error: `$host` can split into words; put it in double quotes
 lucash: check-hosts is strong and has 2 type errors. No line ran.
 ```
 
-To fix the file, add `# typed: strict` on line 1 of `hosts.lsh`, and write `"$host"`. A `number` cannot split, so an expansion of a `number` needs no quotes.
+To fix the file, add `# typed: strict` on line 1 of `hosts.lsh` or write `hosts.d.lsh`, and write `"$host"`. A `number` cannot split, so an expansion of a `number` needs no quotes.
 
 To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If that line has no error, the comment itself is an error, so an old comment cannot stay after a fix.
 
