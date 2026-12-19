@@ -186,7 +186,7 @@ pub fn run() {
     //
     // Parse args.
     //
-    let args: Vec<_> = std::env::args().collect();
+    let args: Vec<_> = crate::lucash::arguments(std::env::args().collect());
 
     let parsed_args = match CommandLineArgs::parse_shell_args(args.iter().cloned()) {
         Ok(parsed_args) => parsed_args,

@@ -11,8 +11,8 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         &self,
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if let Some(transform) = crate::lucash::source_transform() {
-            let text = read_transformed(reader, transform, None)?;
+        if crate::lucash::source_transform().is_some() {
+            let text = crate::lucash::transform_reader(self, reader, None)?;
             return parse_string_impl(&text, &self.parser_options());
         }
         let mut parser = create_parser(reader, &self.parser_options());
@@ -28,11 +28,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         reader: R,
         path: &Path,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        let Some(transform) = crate::lucash::source_transform() else {
+        if crate::lucash::source_transform().is_none() {
             return self.parse(reader);
-        };
+        }
         let absolute = self.absolute_path(path);
-        let text = read_transformed(reader, transform, Some(&absolute))?;
+        let text = crate::lucash::transform_reader(self, reader, Some(&absolute))?;
         parse_string_impl(&text, &self.parser_options())
     }
 
@@ -46,11 +46,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         &self,
         s: S,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        let s: String = s.into();
-        let s = match crate::lucash::source_transform() {
-            Some(transform) => transform(&s, None),
-            None => s,
-        };
+        let s = crate::lucash::transform_string(self, s.into(), None);
         parse_string_impl(&s, &self.parser_options())
     }
 
@@ -81,24 +77,6 @@ fn parse_string_impl(
 
     tracing::debug!(target: trace_categories::PARSE, "Parsing string as program...");
     parser.parse_program()
-}
-
-fn read_transformed<R: Read>(
-    mut reader: R,
-    transform: crate::lucash::SourceTransform,
-    path: Option<&Path>,
-) -> Result<String, brush_parser::ParseError> {
-    let mut bytes = Vec::new();
-    reader
-        .read_to_end(&mut bytes)
-        .map_err(|error| brush_parser::ParseError::Tokenizing {
-            inner: error.into(),
-            position: None,
-        })?;
-    Ok(String::from_utf8(bytes).map_or_else(
-        |error| String::from_utf8_lossy(error.as_bytes()).into_owned(),
-        |text| transform(&text, path),
-    ))
 }
 
 pub(super) fn create_parser<R: Read>(

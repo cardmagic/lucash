@@ -9,6 +9,7 @@ mod cli {
     fn lsc_in(directory: &tempfile::TempDir) -> Command {
         let mut command = Command::new(assert_cmd::cargo::cargo_bin!("lsc"));
         command.current_dir(directory.path());
+        command.env_remove("LUCASH_LEVEL");
         command
     }
 
@@ -50,6 +51,96 @@ mod cli {
         lsc_in(&directory)
             .assert()
             .code(2)
-            .stderr("usage: lsc FILE...\n");
+            .stderr("usage: lsc [--level LEVEL] FILE...\n");
+    }
+
+    const UNTYPED: &str = "check() {\n  eval \"echo checked\"\n}\n";
+
+    fn untyped_in(directory: &tempfile::TempDir) {
+        fs::write(directory.path().join("deploy"), UNTYPED).unwrap();
+    }
+
+    #[test]
+    fn lsc_level_sets_the_lowest_level_of_each_file() {
+        let directory = tempfile::tempdir().unwrap();
+        untyped_in(&directory);
+
+        lsc_in(&directory)
+            .args(["--level", "strict", "deploy"])
+            .assert()
+            .code(1)
+            .stdout("deploy:1:1: error: function `check` has no typed signature\n");
+    }
+
+    #[test]
+    fn lucash_level_in_the_environment_sets_the_lowest_level() {
+        let directory = tempfile::tempdir().unwrap();
+        untyped_in(&directory);
+
+        lsc_in(&directory)
+            .env("LUCASH_LEVEL", "strict")
+            .arg("deploy")
+            .assert()
+            .code(1)
+            .stdout("deploy:1:1: error: function `check` has no typed signature\n");
+    }
+
+    #[test]
+    fn the_highest_of_the_command_line_and_the_environment_applies() {
+        let directory = tempfile::tempdir().unwrap();
+        untyped_in(&directory);
+
+        lsc_in(&directory)
+            .env("LUCASH_LEVEL", "strong")
+            .args(["--level", "strict", "deploy"])
+            .assert()
+            .code(1)
+            .stdout(
+                "deploy:1:1: error: function `check` has no typed signature\ndeploy:2:3: error: `eval` is not allowed in a strong file\n",
+            );
+    }
+
+    #[test]
+    fn an_empty_lucash_level_sets_no_level() {
+        let directory = tempfile::tempdir().unwrap();
+        untyped_in(&directory);
+
+        lsc_in(&directory)
+            .env("LUCASH_LEVEL", "")
+            .arg("deploy")
+            .assert()
+            .code(0)
+            .stdout("");
+    }
+
+    #[test]
+    fn an_unknown_level_is_an_error_with_status_2() {
+        let directory = tempfile::tempdir().unwrap();
+        untyped_in(&directory);
+
+        lsc_in(&directory)
+            .args(["--level", "loud", "deploy"])
+            .assert()
+            .code(2)
+            .stderr(
+                "lsc: --level has an unknown level \"loud\"; use off, basic, strict, or strong\n",
+            );
+        lsc_in(&directory)
+            .env("LUCASH_LEVEL", "loud")
+            .arg("deploy")
+            .assert()
+            .code(2)
+            .stderr("lsc: LUCASH_LEVEL has an unknown level \"loud\"; use off, basic, strict, or strong\n");
+    }
+
+    #[test]
+    fn lsc_level_without_a_value_prints_its_usage() {
+        let directory = tempfile::tempdir().unwrap();
+
+        lsc_in(&directory)
+            .arg("--level")
+            .assert()
+            .code(2)
+            .stderr("usage: lsc [--level LEVEL] FILE...\n");
     }
 }

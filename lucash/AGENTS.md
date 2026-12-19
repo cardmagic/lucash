@@ -27,10 +27,11 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 
 | Hook | File | Set by |
 |---|---|---|
-| `set_source_transform` | `brush-core/src/lucash.rs` | `lucash-shell` |
+| `set_source_transform`: the text, the absolute path of a script file, and the interactive flag | `brush-core/src/lucash/source.rs` | `lucash-shell` |
 | `set_product_name` (`~/.lucashrc`, `~/.lucash_history`, `~/.config/lucash/config.toml`) | `brush-core/src/lucash.rs` | `lucash-shell` |
 | `Registration::hidden` | `brush-core/src/builtins.rs` | `lucash-runtime` |
 | `lucash::enable` | `brush-shell/src/lucash.rs` | `lucash-shell` |
+| `lucash::set_argument_filter`: removes `--strict` and `--strong` | `brush-shell/src/lucash.rs` | `lucash-shell` |
 
 ## Where code goes
 

@@ -1,0 +1,86 @@
+name: "levels"
+cases:
+  - name: "lucash --strict checks a file without a directive at the strict level"
+    args: ["--strict", "deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line ran"
+          check() {
+            echo "checked"
+          }
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2:1: error: function `check` has no typed signature\nlucash: deploy.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "lucash --strong checks a file without a directive at the strong level"
+    args: ["--strong", "deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line ran"
+          eval "echo hello"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2:1: error: `eval` is not allowed in a strong file\nlucash: deploy.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "LUCASH_LEVEL sets the lowest level of a script"
+    args: ["deploy.lsh"]
+    env:
+      LUCASH_LEVEL: "strict"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: off
+          port=8080
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2:1: error: `port` has no declared type; declare it with var or const\nlucash: deploy.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "An unknown LUCASH_LEVEL stops a script before its first line"
+    args: ["deploy.lsh"]
+    env:
+      LUCASH_LEVEL: "loud"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line ran"
+    expected_stdout: ""
+    expected_stderr: "lucash: LUCASH_LEVEL has an unknown level \"loud\"; use off, basic, strict, or strong\n"
+    expected_exit_code: 2
+
+  - name: "An interactive shell ignores LUCASH_LEVEL for the files that it sources"
+    args: ["-i"]
+    ignore_stderr: true
+    env:
+      LUCASH_LEVEL: "strong"
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          eval "echo sourced"
+    stdin: |
+      source ./lib.lsh
+      echo "status $?"
+    expected_stdout: "sourced\nstatus 0\n"
+
+  - name: "A level flag after the script name is an argument of the script"
+    args: ["deploy.lsh", "--strong"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "argument $1"
+    expected_stdout: "argument --strong\n"
+
+  - name: "A level flag after an option with a value is a level flag"
+    args: ["-o", "pipefail", "--strong", "deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          eval "echo hello"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:1:1: error: `eval` is not allowed in a strong file\nlucash: deploy.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A level flag after -c is an argument of the command"
+    args: ["-c", "echo \"name $0\"", "--strong"]
+    expected_stdout: "name --strong\n"

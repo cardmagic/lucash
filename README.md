@@ -109,6 +109,8 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 
+To set a lowest level for each file of a run, use `lucash --strict`, `lucash --strong`, `lsc --level strong`, or `LUCASH_LEVEL=strong`. A `# typed: off` line turns `lsc` off for one file, unless a lowest level is set.
+
 A strict file:
 
 ```bash

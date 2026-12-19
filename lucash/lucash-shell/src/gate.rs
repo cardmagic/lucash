@@ -3,24 +3,35 @@
 
 use std::path::Path;
 
+use brush_core::SourceText;
 use lsc::{Level, Script};
+
+use crate::flags;
 
 /// Returns the bash text to run for a program. For a strict or strong
 /// program with type errors, the text prints the errors and stops instead.
 /// The path of a script file finds the modules that it imports.
-pub fn transform(text: &str, path: Option<&Path>) -> String {
-    rejection(text, path).unwrap_or_else(|| lucash_syntax::translate_in_session(text))
+pub fn transform(source: &SourceText<'_>) -> String {
+    rejection(source).unwrap_or_else(|| lucash_syntax::translate_in_session(source.text))
 }
 
-fn rejection(text: &str, path: Option<&Path>) -> Option<String> {
-    let level = lsc::level(text);
+fn rejection(source: &SourceText<'_>) -> Option<String> {
+    let floor = match floor(source) {
+        Ok(floor) => floor,
+        Err(message) => {
+            let line = format!("printf '%s\\n' {} >&2", single_quoted(&message));
+            return Some(stopped(vec![line]));
+        }
+    };
+    let level = lsc::level(source.text).max(floor);
     if level < Level::Strict {
         return None;
     }
     let diagnostics = lsc::check_script(&Script {
         name: "",
-        path: path.unwrap_or_else(|| Path::new("")),
-        source: text,
+        path: source.path.unwrap_or_else(|| Path::new("")),
+        source: source.text,
+        floor,
     });
     if diagnostics.is_empty() {
         return None;
@@ -40,9 +51,34 @@ fn rejection(text: &str, path: Option<&Path>) -> Option<String> {
         "printf 'lucash: %s is {} and has %s. No line ran.\\n' \"${{BASH_SOURCE[0]:-$0}}\" '{count}' >&2",
         level.name()
     ));
+    Some(stopped(lines))
+}
+
+/// Returns the lowest level of a script file, from `--strict`, `--strong`,
+/// and `LUCASH_LEVEL`. A command string, such as the text of `eval` or of a
+/// command substitution, has no lowest level. An interactive shell sets no
+/// lowest level, so that it can still read `~/.bashrc`.
+fn floor(source: &SourceText<'_>) -> Result<Level, String> {
+    if source.interactive || source.path.is_none() {
+        return Ok(Level::Off);
+    }
+    let environment = match std::env::var("LUCASH_LEVEL") {
+        Ok(name) if !name.is_empty() => Level::from_name(&name).ok_or_else(|| {
+            format!(
+                "lucash: LUCASH_LEVEL has an unknown level \"{name}\"; use off, basic, strict, or strong"
+            )
+        })?,
+        Ok(_) | Err(_) => Level::Off,
+    };
+    Ok(environment.max(flags::level()))
+}
+
+/// Ends the lines that stop a program: a `return` at an interactive prompt,
+/// and an `exit` in a script.
+fn stopped(mut lines: Vec<String>) -> String {
     lines.push(String::from("[[ $- == *i* ]] && return 2"));
     lines.push(String::from("exit 2\n"));
-    Some(lines.join("\n"))
+    lines.join("\n")
 }
 
 fn single_quoted(text: &str) -> String {

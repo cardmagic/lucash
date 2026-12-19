@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use crate::{Script, check_script};
+use crate::{Level, Script, check_script};
 
 const IMPORT: &str = "import { greet } from \"./lib.lsh\"\ngreet world\n";
 
@@ -10,6 +10,7 @@ fn messages_in(directory: &Path, source: &str) -> Vec<String> {
         name: "main.lsh",
         path: &path,
         source,
+        floor: Level::Off,
     };
     check_script(&script)
         .iter()

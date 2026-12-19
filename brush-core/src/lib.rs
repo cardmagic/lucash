@@ -64,7 +64,8 @@ pub use error::{BuiltinError, Error, ErrorKind};
 pub use extensions::ShellExtensions;
 pub use interp::{ExecutionParameters, ProcessGroupPolicy};
 pub use lucash::{
-    FunctionHooks, SourceTransform, product_name, set_product_name, set_source_transform,
+    FunctionHooks, SourceText, SourceTransform, product_name, set_product_name,
+    set_source_transform,
 };
 pub use parser::{SourcePosition, SourcePositionOffset, SourceSpan};
 pub use results::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, ExecutionSpawnResult};

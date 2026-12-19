@@ -19,6 +19,7 @@ mod forms;
 mod imports;
 mod level;
 mod numbers;
+mod options;
 mod strict;
 mod strong;
 mod substitutions;
@@ -28,6 +29,8 @@ mod words;
 mod expect_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod level_tests;
 #[cfg(test)]
 mod strict_tests;
 #[cfg(test)]
@@ -46,6 +49,9 @@ pub struct Script<'script> {
     pub path: &'script Path,
     /// The text of the script.
     pub source: &'script str,
+    /// The lowest level of the script. A directive can set a higher level,
+    /// but not a lower one. `Level::Off` sets no floor.
+    pub floor: Level,
 }
 
 /// Returns the type errors in a lucash script. `file` is the name in each
@@ -55,6 +61,7 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         name: file,
         path: Path::new(file),
         source,
+        floor: Level::Off,
     })
 }
 
@@ -63,6 +70,10 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     let Script {
         name: file, source, ..
     } = *script;
+    let level = level::level(source).max(script.floor);
+    if level == Level::Off {
+        return Vec::new();
+    }
     let functions = lucash_syntax::typed_functions(source);
     let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
@@ -74,7 +85,6 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         .iter()
         .flat_map(|command| check_call(file, &functions, command))
         .collect();
-    let level = level::level(source);
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));
     }
@@ -95,19 +105,35 @@ fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseEr
     brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program()
 }
 
-/// Checks each file in `paths`, writes each type error to `output`, and
-/// returns the exit status: 0 without errors, 1 with errors, and 2 without
-/// files.
-pub fn run(paths: &[String], output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
-    if paths.is_empty() {
-        let _ = writeln!(errors, "usage: lsc FILE...");
-        return 2;
-    }
+/// Checks each file of the command line.
+///
+/// Writes each type error to `output`, and returns the exit status: 0
+/// without errors, 1 with errors, and 2 for a command line that is not
+/// valid. `environment_level` is the value of `LUCASH_LEVEL`.
+pub fn run(
+    arguments: &[String],
+    environment_level: Option<&str>,
+    output: &mut dyn Write,
+    errors: &mut dyn Write,
+) -> u8 {
+    let options = match options::parse(arguments, environment_level) {
+        Ok(options) => options,
+        Err(message) => {
+            let _ = writeln!(errors, "{message}");
+            return 2;
+        }
+    };
     let mut status = 0;
-    for path in paths {
+    for path in &options.paths {
         match std::fs::read_to_string(path) {
             Ok(source) => {
-                for diagnostic in check(path, &source) {
+                let script = Script {
+                    name: path,
+                    path: Path::new(path),
+                    source: &source,
+                    floor: options.floor,
+                };
+                for diagnostic in check_script(&script) {
                     let _ = writeln!(output, "{diagnostic}");
                     status = 1;
                 }
