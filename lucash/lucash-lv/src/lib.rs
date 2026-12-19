@@ -4,6 +4,7 @@
 pub mod base64;
 pub mod cache;
 pub mod cli;
+mod cli_project;
 pub mod git;
 pub mod head;
 pub mod http;
@@ -17,6 +18,7 @@ pub mod project;
 pub mod proxy;
 pub mod resolve;
 pub mod resolved;
+pub mod search;
 pub mod settings;
 pub mod sha256;
 pub mod specifier;
@@ -55,6 +57,8 @@ mod origin_tests;
 mod proxy_tests;
 #[cfg(test)]
 mod resolve_tests;
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod services_tests;
 #[cfg(test)]

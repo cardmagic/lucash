@@ -507,6 +507,7 @@ Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifi
 | `lv run script.lsh` | Exactly the same as `lucash script.lsh`. |
 | `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project (section 10.7). |
 | `lv tool install name` | Install a command that a package provides. |
+| `lv search term` | Find packages on the module proxy. |
 | `lv lucash install version` | Install a lucash version. Phase 3: today it is an error. |
 | `lvx name args` | Run a command from a package without an install. |
 
@@ -670,8 +671,10 @@ The proxy keeps each published version of a `gh:` package available, even after 
 | `GET /gh/owner/repo/@v/list` | One `vX.Y.Z` per line, sorted. 404 for a repository that the proxy does not know. |
 | `GET /gh/owner/repo/@v/v1.4.0.info` | JSON: `Version`, `Commit`, and `Time`, the time of the first fetch |
 | `GET /gh/owner/repo/@v/v1.4.0.tar` | A plain tar archive with one top folder, `repo-<commit>/` |
+| `GET /search?q=term` | One line `gh:owner/repo vX.Y.Z` for each module that the proxy knows and whose path holds the term, with its newest version. The lines are sorted by the path, and there are at most 50. |
 
 - On the first request for a version, the proxy fetches the tag from the git host, stores the archive, and never changes it after that.
+- The proxy knows a module after its first fetch of a version of the module. A search term has 1 to 100 letters, digits, `.`, `_`, `-`, and `/`, and case does not matter. The search does not ask GitHub.
 - `gh:` specifiers use the proxy by default. The `tar` command unpacks the archive without its top folder, and the files then take the same path into the cache as a git fetch. Thus the hash (section 10.3.2) is the same.
 - `LUCASH_PROXY=<url>` names another proxy, and `LUCASH_PROXY=direct` fetches from the git host. `git:` specifiers always fetch with git.
 - `LUCASH_PRIVATE` lists the private sources: globs over `host/path`, with commas between them, for example `github.com/acme/*`. A glob matches the start of a source, one part for each `/`. `*` matches any characters in one part, and case does not matter. A private source never uses the proxy or the checksum log.
@@ -745,6 +748,7 @@ declarations = ["types/tools.d.lsh"]
 | `lv sync` | Locks, then puts each package of the lockfile in the cache, and checks each hash. After `lv sync`, an offline run works. |
 | `lv vendor` | Syncs, then copies each locked package from the cache into `lucash_modules/<host>/<path>@<version>` in the project folder. Resolution takes the vendored copy first. |
 | `lv tool install SPECIFIER\|NAME` | Resolves the newest version that matches, fetches the dependencies of the package into the cache, and writes one launcher per `[bin]` command into the folder for commands (section 10.8). A launcher is a `sh` script that runs the command file with the real path of the `lucash` binary. `lv` replaces its own launchers, but never another file. Windows cannot run a `sh` launcher, so use `lvx` there. |
+| `lv search TERM` | Prints the search of the module proxy (section 10.4), one package per line. No match is an error. It needs the network and the proxy, so `--offline` and `LUCASH_PROXY=direct` are errors. |
 | `lvx SPECIFIER\|NAME [ARGUMENT...]` | Runs a command without an install: the file after the range, else the `[bin]` command with the name of the package, else the only command. It uses the lockfile of the project of the current folder, and it runs `lucash FILE ARGUMENT...`. |
 
 A NAME is the name of a dependency in the `lucash.toml` of the current folder or a parent folder.
