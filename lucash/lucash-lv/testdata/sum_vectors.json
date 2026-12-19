@@ -1,0 +1,290 @@
+{
+  "description": "Test vectors of lucash-sum. Each record hash is sha256: and the hex SHA-256 of the UTF-8 text {module}@{version}. The leaf data is the UTF-8 text {module} {version} {hash}\\n. The leaf hash is SHA-256(0x00 || leaf data). An interior node is SHA-256(0x01 || left || right). The roots, inclusion proofs, and consistency proofs follow RFC 9162. treeHash gives the tree hash of a fixed file tree.",
+  "records": [
+    {
+      "id": 0,
+      "module": "gh/acme/retry",
+      "version": "v1.0.0",
+      "hash": "sha256:d5ba63c858261b1f5254761ffb3882417a0dc155481331c6256f77eb6c6379af",
+      "leaf": "gh/acme/retry v1.0.0 sha256:d5ba63c858261b1f5254761ffb3882417a0dc155481331c6256f77eb6c6379af\n",
+      "leafHash": "42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20"
+    },
+    {
+      "id": 1,
+      "module": "gh/acme/retry",
+      "version": "v1.1.0",
+      "hash": "sha256:9bf18143bdaa81d6d2637448afea98c4519fe77c9b2ea2dcb296b7526c822e8f",
+      "leaf": "gh/acme/retry v1.1.0 sha256:9bf18143bdaa81d6d2637448afea98c4519fe77c9b2ea2dcb296b7526c822e8f\n",
+      "leafHash": "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5"
+    },
+    {
+      "id": 2,
+      "module": "gh/acme/web1",
+      "version": "v0.1.0",
+      "hash": "sha256:fe17b1915b2f203042335dc39258b00a8d4120f2cb900f09890acdc3b6dae43c",
+      "leaf": "gh/acme/web1 v0.1.0 sha256:fe17b1915b2f203042335dc39258b00a8d4120f2cb900f09890acdc3b6dae43c\n",
+      "leafHash": "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a"
+    },
+    {
+      "id": 3,
+      "module": "gh/acme/retry",
+      "version": "v1.2.0",
+      "hash": "sha256:100ab1ae485285bbdb54065571ed283b3e8f022a92d8748ef27aa79259d6f7f9",
+      "leaf": "gh/acme/retry v1.2.0 sha256:100ab1ae485285bbdb54065571ed283b3e8f022a92d8748ef27aa79259d6f7f9\n",
+      "leafHash": "48742b2c84b901c6afeffaa597dcc802dca250c191d52bf3bc50f0feb70dfdf2"
+    },
+    {
+      "id": 4,
+      "module": "gh/acme/web1",
+      "version": "v0.2.0",
+      "hash": "sha256:e06a051ab358f1ad59de7abe38bf80c520381be58e9a4d1ff8748a4eeabde9fd",
+      "leaf": "gh/acme/web1 v0.2.0 sha256:e06a051ab358f1ad59de7abe38bf80c520381be58e9a4d1ff8748a4eeabde9fd\n",
+      "leafHash": "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+    }
+  ],
+  "size": 5,
+  "root": "194198a7f1084bdf0eb14ef32f8462ee627c208eee6114e5675b854fc9405bfb",
+  "roots": [
+    {
+      "size": 0,
+      "root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "size": 1,
+      "root": "42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20"
+    },
+    {
+      "size": 2,
+      "root": "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4"
+    },
+    {
+      "size": 3,
+      "root": "c29e18084dc142ec67e3a39f25e9361653ec1e374f24bdbb4283226439c05dea"
+    },
+    {
+      "size": 4,
+      "root": "a51ac5fc555d6d3af1e7f3191eb72037a24831073eb71cbc2923d1fdae0d6049"
+    },
+    {
+      "size": 5,
+      "root": "194198a7f1084bdf0eb14ef32f8462ee627c208eee6114e5675b854fc9405bfb"
+    }
+  ],
+  "inclusion": [
+    {
+      "index": 0,
+      "size": 1,
+      "proof": []
+    },
+    {
+      "index": 0,
+      "size": 2,
+      "proof": ["75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5"]
+    },
+    {
+      "index": 1,
+      "size": 2,
+      "proof": ["42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20"]
+    },
+    {
+      "index": 0,
+      "size": 3,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a"
+      ]
+    },
+    {
+      "index": 1,
+      "size": 3,
+      "proof": [
+        "42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20",
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a"
+      ]
+    },
+    {
+      "index": 2,
+      "size": 3,
+      "proof": ["48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4"]
+    },
+    {
+      "index": 0,
+      "size": 4,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb"
+      ]
+    },
+    {
+      "index": 1,
+      "size": 4,
+      "proof": [
+        "42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb"
+      ]
+    },
+    {
+      "index": 2,
+      "size": 4,
+      "proof": [
+        "48742b2c84b901c6afeffaa597dcc802dca250c191d52bf3bc50f0feb70dfdf2",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4"
+      ]
+    },
+    {
+      "index": 3,
+      "size": 4,
+      "proof": [
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4"
+      ]
+    },
+    {
+      "index": 0,
+      "size": 5,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "index": 1,
+      "size": 5,
+      "proof": [
+        "42dd87020fa462a027e3e110c841b420f8826ee96fe623bc3064f2374f294d20",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "index": 2,
+      "size": 5,
+      "proof": [
+        "48742b2c84b901c6afeffaa597dcc802dca250c191d52bf3bc50f0feb70dfdf2",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "index": 3,
+      "size": 5,
+      "proof": [
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "index": 4,
+      "size": 5,
+      "proof": ["a51ac5fc555d6d3af1e7f3191eb72037a24831073eb71cbc2923d1fdae0d6049"]
+    }
+  ],
+  "consistency": [
+    {
+      "old": 1,
+      "new": 1,
+      "proof": []
+    },
+    {
+      "old": 1,
+      "new": 2,
+      "proof": ["75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5"]
+    },
+    {
+      "old": 2,
+      "new": 2,
+      "proof": []
+    },
+    {
+      "old": 1,
+      "new": 3,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a"
+      ]
+    },
+    {
+      "old": 2,
+      "new": 3,
+      "proof": ["6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a"]
+    },
+    {
+      "old": 3,
+      "new": 3,
+      "proof": []
+    },
+    {
+      "old": 1,
+      "new": 4,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb"
+      ]
+    },
+    {
+      "old": 2,
+      "new": 4,
+      "proof": ["6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb"]
+    },
+    {
+      "old": 3,
+      "new": 4,
+      "proof": [
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a",
+        "48742b2c84b901c6afeffaa597dcc802dca250c191d52bf3bc50f0feb70dfdf2",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4"
+      ]
+    },
+    {
+      "old": 4,
+      "new": 4,
+      "proof": []
+    },
+    {
+      "old": 1,
+      "new": 5,
+      "proof": [
+        "75f2c029f79f292edfd8643dfcf37bf2482792c6bba1ce3586804b44dbabf3b5",
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "old": 2,
+      "new": 5,
+      "proof": [
+        "6f3f3d528e1240e42b51ff29db78f77e2fc9af549d4a03dfe28c53167c4592eb",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "old": 3,
+      "new": 5,
+      "proof": [
+        "6f5b72d4f1cd60dc32d8b97114b7ef0df8f5eb8fa8e26dc0e2a9a42876658e1a",
+        "48742b2c84b901c6afeffaa597dcc802dca250c191d52bf3bc50f0feb70dfdf2",
+        "48fb55c5bd2529386c09a19a51312fcc32f75355bb29d4c5f0239f91ae3b5dd4",
+        "9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"
+      ]
+    },
+    {
+      "old": 4,
+      "new": 5,
+      "proof": ["9e4b920c24961c9b4db02ade5bc10d0d94fc0e6f168c3cb5ea570ff366eeda8a"]
+    },
+    {
+      "old": 5,
+      "new": 5,
+      "proof": []
+    }
+  ],
+  "treeHash": {
+    "files": {
+      "lib/util.lsh": "x=1\n",
+      "mod.lsh": "echo hi\n"
+    },
+    "hash": "sha256:34d806eeb83116c43b85b8917fe8dbaa93c96377304c366ef20de94960c48485"
+  }
+}

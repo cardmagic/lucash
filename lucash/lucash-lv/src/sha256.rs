@@ -119,7 +119,17 @@ impl Sha256 {
     }
 
     /// Returns the hash as 64 lowercase hexadecimal digits.
-    pub fn finish_hex(mut self) -> String {
+    pub fn finish_hex(self) -> String {
+        self.finish()
+            .iter()
+            .fold(String::with_capacity(64), |mut text, byte| {
+                let _ = write!(text, "{byte:02x}");
+                text
+            })
+    }
+
+    /// Returns the hash as 32 bytes.
+    pub fn finish(mut self) -> [u8; 32] {
         let bits = self.length.wrapping_mul(8);
         let mut padding = vec![0x80_u8];
         let used = (self.pending.len() + 1) % BLOCK;
@@ -131,12 +141,11 @@ impl Sha256 {
         for block in pending.as_chunks::<BLOCK>().0 {
             compress(&mut self.state, block);
         }
-        self.state
-            .iter()
-            .fold(String::with_capacity(64), |mut text, word| {
-                let _ = write!(text, "{word:08x}");
-                text
-            })
+        let mut bytes = [0; 32];
+        for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(self.state) {
+            *chunk = word.to_be_bytes();
+        }
+        bytes
     }
 }
 

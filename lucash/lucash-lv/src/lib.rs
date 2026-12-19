@@ -8,6 +8,7 @@ pub mod git;
 pub mod json;
 pub mod lockfile;
 pub mod manifest;
+pub mod merkle;
 pub mod origin;
 pub mod project;
 pub mod resolve;
@@ -34,6 +35,8 @@ mod lockfile_tests;
 #[cfg(test)]
 mod manifest_tests;
 #[cfg(test)]
+mod merkle_tests;
+#[cfg(test)]
 mod module_tests;
 #[cfg(test)]
 mod origin_tests;
@@ -47,6 +50,8 @@ mod sha256_tests;
 mod specifier_tests;
 #[cfg(test)]
 mod sync_tests;
+#[cfg(test)]
+mod test_log;
 #[cfg(test)]
 mod test_mirror;
 #[cfg(test)]
