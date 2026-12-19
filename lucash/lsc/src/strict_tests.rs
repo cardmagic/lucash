@@ -124,6 +124,14 @@ fn a_strict_exported_function_with_a_typed_signature_is_allowed() {
 }
 
 #[test]
+fn a_strict_assignment_to_a_readline_variable_is_allowed() {
+    assert_eq!(
+        messages("# typed: strict\nREADLINE_LINE=ls\nREADLINE_POINT=2\nREADLINE_MARK=0\n"),
+        none()
+    );
+}
+
+#[test]
 fn a_strict_function_without_parameters_and_with_a_return_type_is_allowed() {
     assert_eq!(
         messages("# typed: strict\nfunction cleanup(): boolean {\n  echo cleanup\n}\ncleanup\n"),

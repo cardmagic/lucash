@@ -114,3 +114,24 @@ cases:
     expected_stdout: ""
     expected_stderr: "main.lsh:4:10: error: argument 1 of `wait_for` must be a number, but \"soon\" is not a number\nlucash: main.lsh is strict and has 1 type error. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strict file can use a function without parameters, a hyphen name, a rest parameter, and an environment variable"
+    args: ["deploy.lsh"]
+    env:
+      DEPLOY_TARGET: "web1"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strict
+          const target: string = "$DEPLOY_TARGET"
+          function show-target(): boolean {
+            echo "target=$target"
+          }
+          function run(...arguments: string[]) {
+            echo "count=${#arguments[@]}"
+          }
+          show-target
+          run a "b c"
+          READLINE_LINE=ls
+    expected_stdout: "target=web1\ncount=2\n"

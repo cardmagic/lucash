@@ -20,7 +20,7 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
     "export",
 ];
 
-const SHELL_VARIABLES: [&str; 54] = [
+const SHELL_VARIABLES: [&str; 57] = [
     "BASH_ENV",
     "CDPATH",
     "COLUMNS",
@@ -68,6 +68,9 @@ const SHELL_VARIABLES: [&str; 54] = [
     "PS3",
     "PS4",
     "PWD",
+    "READLINE_LINE",
+    "READLINE_MARK",
+    "READLINE_POINT",
     "REPLY",
     "SHELL",
     "TERM",
