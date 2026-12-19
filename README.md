@@ -301,7 +301,13 @@ The brush shell and its libraries are the same code. Embedding `brush-core` give
 
 ## Get started
 
-lucash has no release packages yet. Install the shell `lucash` and the type checker `lsc` from source with cargo. lucash needs a recent stable Rust, so update Rust first:
+Install the shell `lucash` and the type checker `lsc` with Homebrew, on macOS or Linux:
+
+```sh
+brew install cardmagic/tap/lucash
+```
+
+Or build them from source with cargo. lucash needs a recent stable Rust, so update Rust first:
 
 ```sh
 rustup update stable

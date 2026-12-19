@@ -66,6 +66,7 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 1. Set the same `version` in the `Cargo.toml` of the four lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, and `lucash-runtime`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
 2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
 3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R cardmagic/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
+   - If a build fails, fix the workflow on `main`, then build the tag again: `gh workflow run "lucash release" -R cardmagic/lucash --ref main -f tag=vX.Y.Z`. That run uses the workflow of `main` and the code of the tag, so the tag does not move.
 4. Update `Formula/lucash.rb` in the tap. Its local clone is `~/Sites/personal/homebrew-tap`.
    - Change the version in each of the four `url` lines.
    - Copy each `sha256` from the `.sha256` files: `gh release download vX.Y.Z -R cardmagic/lucash -p '*.sha256' -O -`.
