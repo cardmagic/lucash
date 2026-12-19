@@ -33,7 +33,7 @@ mod readme_examples {
 
         let examples: Vec<String> = bash_blocks(&readme)
             .into_iter()
-            .filter(|block| !block.starts_with("just "))
+            .filter(|block| !block.starts_with("just ") && !block.starts_with("cargo "))
             .collect();
 
         assert_eq!(examples.len(), 3, "the README has three bash examples");

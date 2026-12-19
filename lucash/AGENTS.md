@@ -27,8 +27,8 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 
 | Hook | File | Set by |
 |---|---|---|
-| `set_source_transform` | `brush-core/src/shell/parsing.rs` | `lucash-shell` |
-| `set_product_rc_file_name` | `brush-core/src/shell/initscripts.rs` | `lucash-shell` (`.lucashrc`) |
+| `set_source_transform` | `brush-core/src/lucash.rs` | `lucash-shell` |
+| `set_product_name` (`~/.lucashrc`, `~/.lucash_history`, `~/.config/lucash/config.toml`) | `brush-core/src/lucash.rs` | `lucash-shell` |
 | `Registration::hidden` | `brush-core/src/builtins.rs` | `lucash-runtime` |
 | `lucash::enable` | `brush-shell/src/lucash.rs` | `lucash-shell` |
 

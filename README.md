@@ -103,6 +103,15 @@ cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashr
 cargo run -p lsc -- check-hosts # the type checker
 ```
 
+To install `lucash` and `lsc` in `~/.cargo/bin`:
+
+```bash
+cargo install --locked --path lucash/lucash-shell
+cargo install --locked --path lucash/lsc
+```
+
+lucash reads `~/.bashrc` and then `~/.lucashrc`. It keeps its history in `~/.lucash_history` and reads `~/.config/lucash/config.toml`.
+
 Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first.
 
 ## The bash engine
