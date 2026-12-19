@@ -61,6 +61,8 @@ mod sha256_tests;
 #[cfg(test)]
 mod specifier_tests;
 #[cfg(test)]
+mod sumdb_error_tests;
+#[cfg(test)]
 mod sumdb_head_tests;
 #[cfg(test)]
 mod sumdb_tests;

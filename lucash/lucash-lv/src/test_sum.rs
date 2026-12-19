@@ -90,6 +90,19 @@ impl Log {
         }
     }
 
+    /// The JSON of the head of the log, as `/latest` serves it.
+    pub fn head_json(&self) -> String {
+        let records = self.records.lock().unwrap().clone();
+        let leaves: Vec<Hash> = records
+            .iter()
+            .map(|(module, version, hash)| {
+                leaf_hash(format!("{module} {version} {hash}\n").as_bytes())
+            })
+            .collect();
+        let size = u64::try_from(leaves.len()).unwrap();
+        signed(&self.signing, size, &to_hex(&test_log::root(&leaves))).to_json()
+    }
+
     /// The paths of the requests to the log.
     pub fn requests(&self) -> Vec<String> {
         self.server.requests()

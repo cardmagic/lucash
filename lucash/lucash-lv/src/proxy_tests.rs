@@ -133,3 +133,32 @@ fn without_a_proxy_a_private_source_or_a_git_specifier_uses_git() {
     }
     assert_eq!(proxy.requests(), Vec::<String>::new());
 }
+
+#[test]
+fn a_bad_info_or_archive_from_the_proxy_is_an_error() {
+    let world = World::new();
+    let proxy = proxy();
+    proxy.server.set(
+        "/gh/acme/retry/@v/v2.0.0.info",
+        200,
+        "{\"Version\":\"v2.0.0\"}",
+    );
+
+    assert_eq!(
+        package(&through(&world, Some(&proxy), &[]), "gh:acme/retry@^2").err(),
+        Some(String::from(
+            "the module proxy gave no commit for v2.0.0 of github.com/acme/retry"
+        ))
+    );
+
+    let other = World::new();
+    proxy.publish("acme/retry", "v3.0.0", &[("mod.lsh", "three\n")]);
+    proxy
+        .server
+        .set("/gh/acme/retry/@v/v3.0.0.tar", 200, "not a tar archive");
+    let error = package(&through(&other, Some(&proxy), &[]), "gh:acme/retry@^3").unwrap_err();
+    assert!(
+        error.starts_with("cannot unpack the archive of the module proxy: "),
+        "{error}"
+    );
+}
