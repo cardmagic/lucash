@@ -1,0 +1,10 @@
+name: "typed functions"
+cases:
+  - name: "A typed function binds each parameter to a local variable, and keeps the positional parameters"
+    stdin: |
+      function check(host: string, port: number = 80): boolean {
+        echo "host=$host port=$port first=$1 second=$2"
+      }
+      check web1 8080
+      echo "outside: host=${host-unset}"
+    expected_stdout: "host=web1 port=8080 first=web1 second=8080\noutside: host=unset\n"

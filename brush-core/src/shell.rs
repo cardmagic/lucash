@@ -46,6 +46,7 @@ mod traps;
 
 pub use builder::{CreateOptions, ShellBuilder, ShellBuilderState};
 pub use initscripts::{ProfileLoadBehavior, RcLoadBehavior};
+pub use parsing::{SourceTransform, set_source_transform};
 pub use state::ShellState;
 
 /// Represents an instance of a shell.

@@ -23,7 +23,9 @@ path = "tests/lucash_cases.rs"
 harness = false
 
 [dependencies]
+brush-core = { path = "../../brush-core" }
 brush-shell = { path = "../../brush-shell" }
+lucash-syntax = { path = "../lucash-syntax" }
 
 [dev-dependencies]
 anyhow = "1.0.102"

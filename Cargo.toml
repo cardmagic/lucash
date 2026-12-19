@@ -16,6 +16,7 @@ members = [
     "fuzz",
     "xtask",
     "lucash/lucash-shell",
+    "lucash/lucash-syntax",
 ]
 default-members = ["brush-shell", "lucash/lucash-shell"]
 
