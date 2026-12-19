@@ -182,3 +182,33 @@ cases:
       echo "status $?"
     expected_stdout: "status 0\n"
     expected_stderr: "error: the condition `replicas` gives a number, not a boolean\nexit\n"
+
+  - name: "A condition reads a number or boolean parameter of a typed function with its type"
+    stdin: |
+      function scale(replicas: number, verbose: boolean) {
+        if (replicas >= 1 && replicas <= 20) {
+          echo "scale to $replicas"
+        } else {
+          echo "no scale"
+        }
+        if (verbose) {
+          echo "verbose"
+        }
+      }
+      scale 3 true
+      scale 30 false
+    expected_stdout: "scale to 3\nverbose\nno scale\n"
+    expected_stderr: ""
+
+  - name: "A condition in the body of a function with an ensures clause reads a parameter with its type"
+    stdin: |
+      function scale(replicas: number): boolean
+        ensures status == 0
+      {
+        if (replicas > 2) {
+          echo "many"
+        }
+      }
+      scale 3
+    expected_stdout: "many\n"
+    expected_stderr: ""

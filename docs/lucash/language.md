@@ -42,6 +42,7 @@ function run-tests(...arguments: string[]) {
 ```
 
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
+- A parameter of a type other than `string` keeps its type when its argument has that type. An expression, such as a condition (section 3.3), then reads it as a value of the type, and the runtime checks each later assignment to it (section 2.2).
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.

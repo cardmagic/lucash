@@ -77,7 +77,7 @@ fn a_one_line_typed_function_becomes_a_one_line_bash_function() {
 
     assert_eq!(
         translate(source),
-        "function wait_for { local seconds=\"$1\"; \
+        "function wait_for { local seconds=\"$1\"; __lucash_parameters 'seconds:number'; \
          __lucash_check_argument wait_for 1 number \"$seconds\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2; \
          sleep \"$seconds\"; }\n"
     );

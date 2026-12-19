@@ -18,6 +18,7 @@ mod methods;
 mod modules;
 mod operators;
 mod packages;
+mod parameters;
 mod place;
 mod require;
 mod shell_names;
@@ -54,42 +55,37 @@ mod typed_value_tests;
 
 /// Returns the builtins that translated lucash code calls.
 pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registration<SE>> {
-    HashMap::from([
+    [
         (
-            String::from("__lucash_check_argument"),
-            Registration::of::<check_argument::CheckArgument>().hidden(),
+            "__lucash_check_argument",
+            hidden::<SE, check_argument::CheckArgument>(),
         ),
+        ("__lucash_require", hidden::<SE, require::Require>()),
+        ("__lucash_condition", hidden::<SE, condition::Condition>()),
         (
-            String::from("__lucash_require"),
-            Registration::of::<require::Require>().hidden(),
+            "__lucash_parameters",
+            hidden::<SE, parameters::Parameters>(),
         ),
+        ("__lucash_capture", hidden::<SE, capture::Capture>()),
+        ("__lucash_ensure", hidden::<SE, ensure::Ensure>()),
         (
-            String::from("__lucash_condition"),
-            Registration::of::<condition::Condition>().hidden(),
+            "__lucash_type",
+            hidden::<SE, type_declaration::TypeDeclaration>(),
         ),
-        (
-            String::from("__lucash_capture"),
-            Registration::of::<capture::Capture>().hidden(),
-        ),
-        (
-            String::from("__lucash_ensure"),
-            Registration::of::<ensure::Ensure>().hidden(),
-        ),
-        (
-            String::from("__lucash_type"),
-            Registration::of::<type_declaration::TypeDeclaration>().hidden(),
-        ),
-        (
-            String::from("__lucash_declare"),
-            Registration::of::<declare::Declare>().hidden(),
-        ),
-        (
-            String::from("__lucash_export"),
-            Registration::of::<import::Export>().hidden(),
-        ),
-        (
-            String::from("__lucash_import"),
-            Registration::of::<import::Import>().hidden(),
-        ),
-    ])
+        ("__lucash_declare", hidden::<SE, declare::Declare>()),
+        ("__lucash_export", hidden::<SE, import::Export>()),
+        ("__lucash_import", hidden::<SE, import::Import>()),
+    ]
+    .into_iter()
+    .map(|(name, registration)| (String::from(name), registration))
+    .collect()
+}
+
+/// Returns the registration of a builtin that the shell does not list.
+const fn hidden<SE, B>() -> Registration<SE>
+where
+    SE: brush_core::ShellExtensions,
+    B: brush_core::builtins::Builtin<SE>,
+{
+    Registration::of::<B>().hidden()
 }
