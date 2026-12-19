@@ -39,6 +39,11 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
         Expression::Not(operand) => operators::not(operand, names),
+        Expression::Binary {
+            operator,
+            left,
+            right,
+        } => operators::binary(*operator, &operators::Operands { left, right }, names),
         Expression::Array(elements) => elements
             .iter()
             .map(|element| evaluate(element, names))

@@ -5,8 +5,10 @@
 
 pub mod exports;
 pub mod expression;
+pub mod operators;
 pub mod types;
 
+mod binary;
 mod blocks;
 mod declaration;
 mod each;
@@ -20,6 +22,8 @@ mod template;
 mod block_tests;
 #[cfg(test)]
 mod brace_tests;
+#[cfg(test)]
+mod compare_tests;
 #[cfg(test)]
 mod do_block_tests;
 #[cfg(test)]

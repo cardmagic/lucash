@@ -2,7 +2,7 @@
 
 use std::{iter::Peekable, str::Chars};
 
-pub use crate::{parse_error::ParseError, template::TemplatePart};
+pub use crate::{operators::Operator, parse_error::ParseError, template::TemplatePart};
 
 /// A parsed lucash expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +39,15 @@ pub enum Expression {
     },
     /// `!operand`: the other boolean.
     Not(Box<Self>),
+    /// `left operator right`: a comparison, `&&`, or `||`.
+    Binary {
+        /// The operator.
+        operator: Operator,
+        /// The expression before the operator.
+        left: Box<Self>,
+        /// The expression after the operator.
+        right: Box<Self>,
+    },
 }
 
 /// Parses the text of one expression.
@@ -56,16 +65,18 @@ pub fn parse(text: &str) -> Result<Expression, ParseError> {
         })
 }
 
-struct Parser<'text> {
-    characters: Peekable<Chars<'text>>,
+/// Reads an expression from its characters.
+pub(crate) struct Parser<'text> {
+    pub(crate) characters: Peekable<Chars<'text>>,
 }
 
 impl Parser<'_> {
     fn expression(&mut self) -> Result<Expression, ParseError> {
-        self.unary()
+        self.or()
     }
 
-    fn unary(&mut self) -> Result<Expression, ParseError> {
+    /// Reads `!operand`, or a value with its method calls.
+    pub(crate) fn unary(&mut self) -> Result<Expression, ParseError> {
         self.skip_space();
         if self.characters.next_if_eq(&'!').is_some() {
             return Ok(Expression::Not(Box::new(self.unary()?)));
@@ -260,7 +271,8 @@ impl Parser<'_> {
         }
     }
 
-    fn skip_space(&mut self) {
+    /// Skips the space before the next character.
+    pub(crate) fn skip_space(&mut self) {
         while self
             .characters
             .next_if(|character| character.is_whitespace())

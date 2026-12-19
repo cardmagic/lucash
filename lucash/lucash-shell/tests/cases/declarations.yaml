@@ -23,6 +23,13 @@ cases:
       echo "$ready $waiting"
     expected_stdout: "true false\n"
 
+  - name: "const with comparisons, and, and or declares a boolean"
+    stdin: |
+      const ordered = 3 < 20 && "web" < "web1"
+      const either = 1 == "1" || !(2 >= 2)
+      echo "$ordered $either"
+    expected_stdout: "true false\n"
+
   - name: "const with filter and an arrow function declares the elements that match"
     stdin: |
       const hosts: string[] = ["web1", "web2", "db1"]
