@@ -160,3 +160,39 @@ fn lucash_private_lists_globs_of_sources_that_never_use_the_proxy() {
             .is_private("github.com/acme/retry")
     );
 }
+
+#[test]
+fn the_checksum_log_is_on_unless_lucash_sumdb_is_off() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(
+        settings(&[home]).unwrap().sumdb,
+        Some(String::from("https://sum.lucash.org"))
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_SUMDB", "off")]).unwrap().sumdb,
+        None
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_SUMDB", "http://127.0.0.1:8081")])
+            .unwrap()
+            .sumdb,
+        Some(String::from("http://127.0.0.1:8081"))
+    );
+}
+
+#[test]
+fn the_key_of_the_log_is_compiled_in_unless_lucash_sumdb_key_sets_one() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(
+        settings(&[home]).unwrap().sumdb_key,
+        "Zq+Xf6vphvOf8V7N7gd/xo2mt91NgTJ2d4ARq5qSCfg="
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_SUMDB_KEY", "AAAA")])
+            .unwrap()
+            .sumdb_key,
+        "AAAA"
+    );
+}

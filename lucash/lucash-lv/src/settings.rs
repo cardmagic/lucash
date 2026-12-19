@@ -1,6 +1,8 @@
 //! The settings of lucash and lv: the cache folder, the network, a git
 //! mirror, and the folder for commands.
 
+use crate::head::SUM_KEY;
+
 use std::{
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
@@ -10,6 +12,9 @@ static OFFLINE: AtomicBool = AtomicBool::new(false);
 
 /// The module proxy that `gh:` packages use by default.
 pub const DEFAULT_PROXY: &str = "https://proxy.lucash.org";
+
+/// The checksum log that `gh:` packages use by default.
+pub const DEFAULT_SUMDB: &str = "https://sum.lucash.org";
 
 /// How lucash can get a package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +45,12 @@ pub struct Settings {
     pub proxy: Option<String>,
     /// The globs of the private sources: `LUCASH_PRIVATE`.
     pub private: Vec<String>,
+    /// The base URL of the checksum log, if any: `LUCASH_SUMDB`, and
+    /// `None` for `off`.
+    pub sumdb: Option<String>,
+    /// The public key of the checksum log, in base64: `LUCASH_SUMDB_KEY`,
+    /// else the key of `sum.lucash.org`.
+    pub sumdb_key: String,
 }
 
 /// Turns off the network for the rest of the process: the `--offline`
@@ -69,6 +80,8 @@ impl Settings {
                 .map(PathBuf::from)
                 .or_else(|| home.map(|home| home.join(".local/bin"))),
             proxy: url_or_off(value("LUCASH_PROXY"), DEFAULT_PROXY, "direct"),
+            sumdb: url_or_off(value("LUCASH_SUMDB"), DEFAULT_SUMDB, "off"),
+            sumdb_key: value("LUCASH_SUMDB_KEY").unwrap_or_else(|| String::from(SUM_KEY)),
             private: value("LUCASH_PRIVATE")
                 .map(|globs| {
                     globs

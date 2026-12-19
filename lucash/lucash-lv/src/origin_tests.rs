@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use crate::{
     cache::Cache,
-    origin::{Origin, fetch_into_cache},
+    origin::{Intake, Origin},
     specifier::Specifier,
     tree,
     tree_tests::write_files,
@@ -32,7 +32,13 @@ fn a_fetch_from_any_origin_stores_its_regular_files_and_records_the_version() {
     let cache = Cache::new(cache_folder.path());
     let specifier = Specifier::parse("gh:acme/retry@^1").unwrap();
 
-    let resolved = fetch_into_cache(&Fixed, &cache, &specifier, "v1.0.0").unwrap();
+    let resolved = Intake {
+        origin: &Fixed,
+        cache: &cache,
+        log: None,
+    }
+    .fetch(&specifier, "v1.0.0")
+    .unwrap();
 
     let package = cache.package(&resolved.hash);
     assert_eq!(tree::files(&package).unwrap(), ["mod.lsh"]);
@@ -51,7 +57,12 @@ fn a_tag_that_is_not_a_version_is_an_error() {
     let specifier = Specifier::parse("gh:acme/retry@^1").unwrap();
 
     assert_eq!(
-        fetch_into_cache(&Fixed, &cache, &specifier, "latest"),
+        Intake {
+            origin: &Fixed,
+            cache: &cache,
+            log: None
+        }
+        .fetch(&specifier, "latest"),
         Err(String::from("tag latest is not a version"))
     );
 }

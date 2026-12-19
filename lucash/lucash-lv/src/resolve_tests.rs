@@ -37,6 +37,8 @@ impl World {
             bin: None,
             proxy: None,
             private: Vec::new(),
+            sumdb: None,
+            sumdb_key: String::from(crate::head::SUM_KEY),
         }
     }
 

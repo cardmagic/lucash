@@ -3,7 +3,7 @@ use std::fs;
 use crate::{
     cache::Cache,
     git::Git,
-    origin::{Origin, fetch_into_cache},
+    origin::{Intake, Origin},
     specifier::Specifier,
     test_mirror::Mirror,
     tree,
@@ -76,7 +76,13 @@ fn a_fetch_puts_the_files_of_the_tag_in_the_cache_and_the_index() {
     let git = Git {
         mirror: Some(&base),
     };
-    let resolved = fetch_into_cache(&git, &cache, &retry(), "v1.2.0").unwrap();
+    let resolved = Intake {
+        origin: &git,
+        cache: &cache,
+        log: None,
+    }
+    .fetch(&retry(), "v1.2.0")
+    .unwrap();
 
     let package = cache.package(&resolved.hash);
     assert_eq!(
@@ -107,7 +113,13 @@ fn a_fetch_of_a_tag_that_does_not_exist_is_an_error() {
     let git = Git {
         mirror: Some(&base),
     };
-    let error = fetch_into_cache(&git, &cache, &retry(), "v9.0.0").unwrap_err();
+    let error = Intake {
+        origin: &git,
+        cache: &cache,
+        log: None,
+    }
+    .fetch(&retry(), "v9.0.0")
+    .unwrap_err();
 
     assert!(
         error.starts_with(&format!(

@@ -8,11 +8,12 @@ use crate::{
     git::Git,
     lockfile::Lockfile,
     manifest::{self, Manifest},
-    origin::{Origin, fetch_into_cache},
+    origin::{Intake, Origin},
     proxy::Proxy,
     resolved::Resolved,
     settings::{Mode, Settings},
     specifier::Specifier,
+    sumdb::SumLog,
     version::Version,
 };
 
@@ -196,7 +197,26 @@ impl Resolver<'_> {
     }
 
     fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
-        fetch_into_cache(&*self.origin(specifier), cache, specifier, tag)
+        let origin = self.origin(specifier);
+        let log = self.log(specifier);
+        Intake {
+            origin: &*origin,
+            cache,
+            log: log.as_ref(),
+        }
+        .fetch(specifier, tag)
+    }
+
+    /// The checksum log of a `gh:` specifier that is not private, if the
+    /// log is on.
+    fn log(&self, specifier: &Specifier) -> Option<SumLog<'_>> {
+        let base = self.settings.sumdb.as_deref()?;
+        let checked = specifier.is_github() && !self.settings.is_private(&specifier.source());
+        checked.then(|| SumLog {
+            base,
+            key: &self.settings.sumdb_key,
+            cache: &self.settings.cache,
+        })
     }
 
     fn missing(&self) -> String {

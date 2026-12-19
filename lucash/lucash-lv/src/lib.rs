@@ -19,6 +19,7 @@ pub mod resolved;
 pub mod settings;
 pub mod sha256;
 pub mod specifier;
+pub mod sumdb;
 pub mod tool;
 pub mod tree;
 pub mod version;
@@ -58,6 +59,10 @@ mod sha256_tests;
 #[cfg(test)]
 mod specifier_tests;
 #[cfg(test)]
+mod sumdb_head_tests;
+#[cfg(test)]
+mod sumdb_tests;
+#[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
 mod test_log;
@@ -67,6 +72,8 @@ mod test_mirror;
 mod test_proxy;
 #[cfg(test)]
 mod test_server;
+#[cfg(test)]
+mod test_sum;
 #[cfg(test)]
 mod tool_tests;
 #[cfg(test)]
