@@ -19,6 +19,7 @@ members = [
     "lucash/lucash-shell",
     "lucash/lucash-syntax",
     "lucash/lsc",
+    "lucash/lucash-lv",
 ]
 default-members = ["brush-shell", "lucash/lucash-shell"]
 

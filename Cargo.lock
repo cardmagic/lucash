@@ -2765,6 +2765,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucash-lv"
+version = "0.2.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "lucash-runtime"
 version = "0.2.0"
 dependencies = [
