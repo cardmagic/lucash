@@ -97,7 +97,14 @@ impl Declare {
         context: &mut ExecutionContext<'_, SE>,
         value: &Value,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let mut variable = ShellVariable::new(value.to_shell_value());
+        let shell_value = match value.to_shell_value() {
+            Ok(shell_value) => shell_value,
+            Err(message) => {
+                let message = format!("{}:{}: error: {message}", self.file, self.line);
+                return fail(context, &message);
+            }
+        };
+        let mut variable = ShellVariable::new(shell_value);
         if self.kind == "const" {
             variable.set_readonly();
         }

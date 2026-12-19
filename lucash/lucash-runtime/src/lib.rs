@@ -13,6 +13,8 @@ mod type_check;
 mod value;
 
 #[cfg(test)]
+mod method_tests;
+#[cfg(test)]
 mod tests;
 
 /// Returns the builtins that translated lucash code calls.

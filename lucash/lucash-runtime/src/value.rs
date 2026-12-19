@@ -2,6 +2,8 @@
 
 use brush_core::ShellValue;
 
+const NESTED: &str = "nested arrays and records are not supported yet";
+
 /// A runtime value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
@@ -29,24 +31,23 @@ impl Value {
         }
     }
 
-    /// Returns the bash value that holds this value.
-    pub fn to_shell_value(&self) -> ShellValue {
+    /// Returns the bash value that holds this value. A bash array holds only
+    /// text, so an array or record inside an array or record is an error.
+    pub fn to_shell_value(&self) -> Result<ShellValue, String> {
         match self {
             Self::Text(_) | Self::Number(_) | Self::Boolean(_) => {
-                ShellValue::String(self.to_text())
+                self.scalar_text().map(ShellValue::String)
             }
-            Self::Record(entries) => ShellValue::AssociativeArray(
-                entries
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.to_text()))
-                    .collect(),
-            ),
-            Self::Array(elements) => ShellValue::IndexedArray(
-                (0..)
-                    .zip(elements)
-                    .map(|(index, element)| (index, element.to_text()))
-                    .collect(),
-            ),
+            Self::Record(entries) => entries
+                .iter()
+                .map(|(key, value)| Ok((key.clone(), value.scalar_text()?)))
+                .collect::<Result<_, String>>()
+                .map(ShellValue::AssociativeArray),
+            Self::Array(elements) => (0..)
+                .zip(elements)
+                .map(|(index, element)| Ok((index, element.scalar_text()?)))
+                .collect::<Result<_, String>>()
+                .map(ShellValue::IndexedArray),
         }
     }
 
@@ -68,20 +69,11 @@ impl Value {
         }
     }
 
-    fn to_text(&self) -> String {
+    fn scalar_text(&self) -> Result<String, String> {
         match self {
-            Self::Text(text) | Self::Number(text) => text.clone(),
-            Self::Boolean(flag) => flag.to_string(),
-            Self::Record(entries) => entries
-                .iter()
-                .map(|(_key, value)| value.to_text())
-                .collect::<Vec<_>>()
-                .join(" "),
-            Self::Array(elements) => elements
-                .iter()
-                .map(Self::to_text)
-                .collect::<Vec<_>>()
-                .join(" "),
+            Self::Text(text) | Self::Number(text) => Ok(text.clone()),
+            Self::Boolean(flag) => Ok(flag.to_string()),
+            Self::Array(_) | Self::Record(_) => Err(String::from(NESTED)),
         }
     }
 }

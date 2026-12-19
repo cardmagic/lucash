@@ -22,3 +22,13 @@ cases:
       const web = hosts.filter(h => h.startsWith("web"))
       declare -p web
     expected_stdout: "declare -ar web=([0]=\"web1\" [1]=\"web2\")\n"
+
+  - name: "const inside a function declares a local variable"
+    stdin: |
+      greet() {
+        const inner = "hello"
+        echo "$inner"
+      }
+      greet
+      echo "${inner-unset}"
+    expected_stdout: "hello\nunset\n"

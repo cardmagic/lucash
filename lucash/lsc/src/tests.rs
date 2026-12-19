@@ -70,3 +70,18 @@ fn an_argument_with_an_expansion_is_not_checked_before_the_run() {
 fn a_syntax_error_is_reported_as_an_error() {
     assert_eq!(messages("broken", "if true; then\n").len(), 1);
 }
+
+#[test]
+fn a_call_is_checked_inside_each_kind_of_block() {
+    let source = "function wait_for(seconds: number) {\n  sleep \"$seconds\"\n}\n\
+        while false; do wait_for a; done\n\
+        until true; do wait_for b; done\n\
+        case x in x) wait_for c ;; esac\n\
+        ( wait_for d )\n\
+        { wait_for e; }\n\
+        for (( i = 0; i < 1; i++ )); do wait_for f; done\n\
+        if false; then :; elif wait_for g; then :; else wait_for h; fi\n\
+        helper() { wait_for i; }\n";
+
+    assert_eq!(messages("blocks", source).len(), 9);
+}

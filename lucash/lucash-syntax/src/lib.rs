@@ -14,6 +14,8 @@ mod signature;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]
+mod error_tests;
+#[cfg(test)]
 mod expression_tests;
 #[cfg(test)]
 mod tests;

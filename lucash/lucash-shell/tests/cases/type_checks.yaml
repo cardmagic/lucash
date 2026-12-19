@@ -39,3 +39,33 @@ cases:
     expected_stdout: "count=3\n"
     expected_stderr: "declare-number:3: error: `name` must be a number, but the value is a string\n"
     expected_exit_code: 2
+
+  - name: "A script stops with status 2 when a declaration has an expression that does not parse"
+    args: ["broken"]
+    test_files:
+      - path: "broken"
+        contents: |
+          const hosts = ["web1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "broken:1: error: the expression ends too early\n"
+    expected_exit_code: 2
+
+  - name: "A script stops with status 2 when a declaration nests an array in an array"
+    args: ["matrix"]
+    test_files:
+      - path: "matrix"
+        contents: |
+          const matrix = [["a", "b"], ["c"]]
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "matrix:1: error: nested arrays and records are not supported yet\n"
+    expected_exit_code: 2
+
+  - name: "An interactive declaration with the wrong type returns status 2 and the shell keeps running"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      const count: number = "x"
+      echo "status=$? count=${count-unset}"
+    expected_stdout: "status=2 count=unset\n"
