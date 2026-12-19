@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, and `lsc`. Section 10 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, and `lsc`. Section 11 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 
@@ -34,7 +34,7 @@ check web1 8080
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
-- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 10 asks about other return types.
+- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 11 asks about other return types.
 - A function without types is a bash function, and its parameters have the type `any`.
 
 ### 2.2 Typed variables
@@ -78,7 +78,7 @@ A project sets a level in `lucash.toml`. A file can set its own level with a fir
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
 - A command in a condition has the type `boolean`.
-- Section 10 asks about declaration files for external commands, the same idea as `.d.ts` files.
+- Section 11 asks about declaration files for external commands, the same idea as `.d.ts` files.
 
 ## 3. Keywords and entry points
 
@@ -192,7 +192,7 @@ $ lsc check-hosts
 check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is not a number
 ```
 
-A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 10).
+A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 11).
 
 ## 8. Compatibility cost
 
@@ -267,7 +267,84 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 
-## 10. Open questions
+## 10. Packages and lv (proposal)
+
+Bash has no package manager of its own, for three reasons: scripts are single files, operating system package managers own the tools, and sourced libraries collide in one global scope. Lucash answers each reason:
+
+- Single files stay first-class: a script names its dependencies in its imports, and `lucash` fetches them on the first run.
+- `lv` manages lucash libraries only. Tools stay with Homebrew, apt, or mise.
+- Each package is a module with its own namespace (section 9).
+
+### 10.1 One binary, three names
+
+| Command | Meaning |
+|---|---|
+| `lucash script.lsh`, or a `#!/usr/bin/env lucash` shebang | Resolve the imports of the script, then run it. |
+| `lv run script.lsh` | Exactly the same as `lucash script.lsh`. |
+| `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project. |
+| `lv tool install name` | Install a command that a package provides. |
+| `lv lucash install version` | Install a lucash version. |
+| `lvx name args` | Run a command from a package without an install. |
+
+- `lv` and `lvx` are names of the `lucash` binary. The binary reads the name that started it, the same way busybox does.
+- `lucash add` cannot be a package command: in bash, `bash add` runs the script file named `add`, and lucash keeps that meaning.
+
+### 10.2 Import specifiers
+
+```bash
+import { retry } from "gh:acme/retry@^1"
+import * as log from "git:repo.example.com/team/log@~2.1"
+import { parse } from "./lib/parse.lsh"
+requires jq ">=1.7"
+```
+
+| Specifier | Source |
+|---|---|
+| `./path`, `../path` | A file, relative to the importing file |
+| `gh:owner/repo@range` | A git tag of `github.com/owner/repo` that matches the semver range, through the module proxy |
+| `git:host/path@range` | A git tag on any other host |
+
+- Publishing is a git tag, for example `v1.4.0`. There are no accounts and no publish API.
+- `requires command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands.
+- A package cannot run code when it is installed. It holds only lucash modules and type declarations.
+
+### 10.3 Cache and lockfile
+
+- The global cache keeps each fetched version once, by content hash. A cached version never needs the network again.
+- `lucash.lock` records each resolved version with its sha256 hash. When a lockfile exists, lucash uses the locked versions and stops if a hash differs.
+- `lv vendor` copies the locked packages into the project.
+- `--offline`, or `LUCASH_OFFLINE=1`, stops all network access.
+- `lsc` resolves imports from the same cache and checks types across packages.
+
+### 10.4 Module proxy (phase 1)
+
+The proxy keeps each published version available, even after its author moves a tag or deletes the repository.
+
+| Request | Response |
+|---|---|
+| `GET /gh/owner/repo/@v/list` | The known versions |
+| `GET /gh/owner/repo/@v/v1.4.0.info` | The version, its commit, and the time of the first fetch |
+| `GET /gh/owner/repo/@v/v1.4.0.tar` | The archive of that version |
+
+- On the first request for a version, the proxy fetches the tag from the git host, stores the archive, and never changes it after that.
+- `gh:` specifiers use the proxy by default. `LUCASH_PROXY=direct` fetches from the git host, and `LUCASH_PRIVATE=host/path/*` lists private sources that never go through the proxy.
+
+### 10.5 Checksum log (phase 1)
+
+The checksum log makes sure that each user sees the same content for each version.
+
+- The log is append-only. Each record holds a module, a version, and the sha256 hash of its archive.
+- The log signs its current state, its tree head, with an Ed25519 key. `lv` verifies the signature, checks that each new tree head extends the earlier one, and checks each hash that it fetches against the log.
+- A hash that differs from the log stops the fetch, even when the proxy is off.
+- `LUCASH_SUMDB=off` turns the check off, for private sources only.
+
+### 10.6 Phases
+
+1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, the module proxy, and the checksum log.
+2. Phase 2: `requires`, and type declarations for commands that `lsc` reads.
+3. Phase 3: search over the proxy's index, yanking, and `lv lucash install`.
+
+## 11. Open questions
 
 1. **Return values.** What does a typed function return when its type is not `boolean`? Options: its stdout, or a value from a `return expression` statement.
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
@@ -276,3 +353,4 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 5. **Command declarations.** Should declaration files give types to external commands, such as `curl` or `jq`, the same as `.d.ts` files?
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
 7. **Exit status.** Which exit status does a runtime type error use?
+8. **Proxy hosting.** Which domain serves the module proxy and the checksum log, and does their code live in this repo or in `cf-services`?
