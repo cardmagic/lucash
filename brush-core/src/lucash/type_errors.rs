@@ -8,10 +8,15 @@ pub(crate) fn type_error(message: String) -> error::Error {
     error::Error::from(error::ErrorKind::LucashTypeError(message)).into_fatal()
 }
 
-/// Returns `file:line: error: message` at the current command.
+/// Returns `file:line: error: message` at the current command. In an
+/// interactive shell, the source `main` is the prompt, which has no file and
+/// no line, so the error starts with `error:`.
 pub(crate) fn located_message(shell: &Shell<impl ShellExtensions>, message: &str) -> String {
     let frame = shell.call_stack().current_frame();
     let file = frame.map_or("", |frame| frame.source_info.source.as_str());
+    if shell.options().interactive && file == "main" {
+        return format!("error: {message}\n");
+    }
     let line = frame
         .and_then(crate::callstack::Frame::current_line)
         .unwrap_or(0);

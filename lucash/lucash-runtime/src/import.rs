@@ -11,10 +11,10 @@ use brush_core::{
 };
 
 use crate::{
-    declare::fail,
     import_plan::{Binding, Bindings, resolve},
     modules::{Modules, Scope, current_file, import_scopes, install_hooks},
     packages::{self, Lock, LockFolders, inherited},
+    place::{Place, fail},
 };
 
 const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
@@ -193,10 +193,11 @@ impl Import {
         context: &ExecutionContext<'_, SE>,
         message: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        fail(
-            context,
-            &format!("{}:{}: error: {message}", self.file, self.line),
-        )
+        let place = Place {
+            file: &self.file,
+            line: &self.line,
+        };
+        fail(context, &place, message)
     }
 }
 

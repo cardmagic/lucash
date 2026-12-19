@@ -24,8 +24,9 @@ fn a_call_from_another_file_names_the_file_of_the_clause() {
 
     assert_eq!(
         require.broken(),
-        "main.lsh:12: error: call of `deploy` breaks `requires replicas >= 1` (lib/deploy.lsh:3)"
+        "call of `deploy` breaks `requires replicas >= 1` (lib/deploy.lsh:3)"
     );
+    assert_eq!(require.call_place().start(None), "main.lsh:12: ");
 }
 
 #[test]

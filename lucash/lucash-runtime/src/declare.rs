@@ -1,15 +1,17 @@
 //! The `__lucash_declare` builtin.
 
-use std::io::Write as _;
-
 use brush_core::{
-    ExecutionContext, ExecutionControlFlow, ExecutionResult, ShellExtensions, ShellVariable,
+    ExecutionContext, ExecutionResult, ShellExtensions, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
     env::EnvironmentScope,
 };
 
 use crate::{
-    evaluate::evaluate, shell_names::ShellNames, substitutions::CommandNames, type_check::accepts,
+    evaluate::evaluate,
+    place::{Place, fail},
+    shell_names::ShellNames,
+    substitutions::CommandNames,
+    type_check::accepts,
     value::Value,
 };
 
@@ -92,10 +94,14 @@ impl Declare {
         };
         match checked {
             Ok(value) => self.store(context, &value),
-            Err(message) => {
-                let message = format!("{}:{}: error: {message}", self.file, self.line);
-                fail(context, &message)
-            }
+            Err(message) => fail(context, &self.place(), &message),
+        }
+    }
+
+    fn place(&self) -> Place<'_> {
+        Place {
+            file: &self.file,
+            line: &self.line,
         }
     }
 
@@ -126,10 +132,7 @@ impl Declare {
     ) -> Result<ExecutionResult, brush_core::Error> {
         let shell_value = match value.to_shell_value() {
             Ok(shell_value) => shell_value,
-            Err(message) => {
-                let message = format!("{}:{}: error: {message}", self.file, self.line);
-                return fail(context, &message);
-            }
+            Err(message) => return fail(context, &self.place(), &message),
         };
         let mut variable = ShellVariable::new(shell_value);
         if !self.type_text.is_empty() {
@@ -149,17 +152,4 @@ impl Declare {
             .add(self.name.clone(), variable, scope)?;
         Ok(ExecutionResult::new(0))
     }
-}
-
-/// Writes `message` to stderr and returns status 2. A script stops.
-pub fn fail<SE: ShellExtensions>(
-    context: &ExecutionContext<'_, SE>,
-    message: &str,
-) -> Result<ExecutionResult, brush_core::Error> {
-    writeln!(context.stderr(), "{message}")?;
-    let mut result = ExecutionResult::new(2);
-    if !context.shell.options().interactive {
-        result.next_control_flow = ExecutionControlFlow::ExitShell;
-    }
-    Ok(result)
 }

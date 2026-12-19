@@ -1,0 +1,123 @@
+name: "errors at the interactive prompt"
+cases:
+  - name: "A prompt call that breaks a requires clause prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    test_files:
+      - path: "scale.lsh"
+        contents: |
+          function scale(replicas: number)
+            requires replicas >= 1
+          {
+            echo "scale $replicas"
+          }
+    stdin: |
+      source ./scale.lsh
+      scale 0
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: call of `scale` breaks `requires replicas >= 1` (./scale.lsh:2)\nexit\n"
+
+  - name: "A prompt call with text for a number parameter prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      function wait_for(seconds: number) {
+        echo "waited $seconds"
+      }
+      wait_for abc
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: argument 1 of `wait_for` must be a number, but \"abc\" is not a number\nexit\n"
+
+  - name: "A prompt declaration with the wrong type prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      const count: number = "x"
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `count` must be a number, but the value is a string\nexit\n"
+
+  - name: "A prompt import of a missing file prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      import { check } from "./no-such-module.lsh"
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: cannot import \"./no-such-module.lsh\": the file does not exist\nexit\n"
+
+  - name: "A function from the prompt that breaks an ensures clause prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      function probe(count: number): boolean
+        ensures status == 0
+      {
+        return 3
+      }
+      probe 1
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `probe` breaks `ensures status == 0` (status 3)\nexit\n"
+
+  - name: "A prompt clause that is not a boolean prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      function probe(count: number)
+        requires count
+      {
+        echo "probe $count"
+      }
+      probe 1
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `probe` cannot check `requires count`: the clause gives a number, not a boolean\nexit\n"
+
+  - name: "A command string keeps the name and line of the shell before the error"
+    args: ["-c", "const count: number = \"x\"", "probe"]
+    expected_stderr: "probe:1: error: `count` must be a number, but the value is a string\n"
+    expected_exit_code: 2
+
+  - name: "An interactive shell keeps the file and line of an error in a sourced file"
+    args: ["-i"]
+    env:
+      PS1: ""
+    test_files:
+      - path: "settings.lsh"
+        contents: |
+          const count: number = "x"
+    stdin: |
+      source ./settings.lsh
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "./settings.lsh:1: error: `count` must be a number, but the value is a string\nexit\n"
+
+  - name: "A prompt typed declare with the wrong first value prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      declare count: number = many
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `count` must be a number, but \"many\" is not a number\nexit\n"
+
+  - name: "A prompt assignment of the wrong type to a typed name prints the error with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      declare total: number = 0
+      total=lots
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `total` must be a number, but \"lots\" is not a number\nexit\n"

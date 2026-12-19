@@ -349,6 +349,13 @@ check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is n
 
 A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 11).
 
+At an interactive prompt, a command has no file and no line, so its runtime error starts with `error:`:
+
+```console
+$ wait_for abc
+error: argument 1 of `wait_for` must be a number, but "abc" is not a number
+```
+
 ## 8. Compatibility cost
 
 Each row is a valid bash form whose meaning changes in lucash. These forms use part of the 5% budget.

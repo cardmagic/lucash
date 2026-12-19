@@ -7,7 +7,7 @@ use brush_core::{
 
 use crate::{
     contract::{ClauseNames, ClauseSite, holds},
-    declare::fail,
+    place::{Place, fail},
 };
 
 const USAGE: &str =
@@ -80,13 +80,15 @@ impl Require {
         let names = ClauseNames::of_parameters(context.shell, &self.parameters);
         match holds(&self.clause, &names) {
             Ok(true) => Ok(ExecutionResult::new(0)),
-            Ok(false) => fail(context, &self.broken()),
-            Err(message) => fail(context, &self.site().cannot_check(&message)),
+            Ok(false) => fail(context, &self.call_place(), &self.broken()),
+            Err(message) => {
+                let site = self.site();
+                fail(context, &site.place(), &site.cannot_check(&message))
+            }
         }
     }
 
-    /// Returns the error for a call that breaks the clause. The error is at
-    /// the call, because the caller is at fault.
+    /// Returns the error for a call that breaks the clause.
     pub fn broken(&self) -> String {
         let place = if self.call_file == self.file {
             format!("line {}", self.line)
@@ -94,9 +96,18 @@ impl Require {
             format!("{}:{}", self.file, self.line)
         };
         format!(
-            "{}:{}: error: call of `{}` breaks `requires {}` ({place})",
-            self.call_file, self.call_line, self.function, self.clause
+            "call of `{}` breaks `requires {}` ({place})",
+            self.function, self.clause
         )
+    }
+
+    /// Returns the place of the call. The error is at the call, because the
+    /// caller is at fault.
+    pub fn call_place(&self) -> Place<'_> {
+        Place {
+            file: &self.call_file,
+            line: &self.call_line,
+        }
     }
 
     fn site(&self) -> ClauseSite<'_> {

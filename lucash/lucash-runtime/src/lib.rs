@@ -16,6 +16,7 @@ mod methods;
 mod modules;
 mod operators;
 mod packages;
+mod place;
 mod require;
 mod shell_names;
 mod substitutions;
@@ -34,6 +35,8 @@ mod method_tests;
 mod module_tests;
 #[cfg(test)]
 mod operator_tests;
+#[cfg(test)]
+mod place_tests;
 #[cfg(test)]
 mod substitution_tests;
 #[cfg(test)]

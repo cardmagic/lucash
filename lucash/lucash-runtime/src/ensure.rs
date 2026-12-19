@@ -7,7 +7,7 @@ use brush_core::{
 
 use crate::{
     contract::{ClauseNames, ClauseSite, holds},
-    declare::fail,
+    place::fail,
 };
 
 const USAGE: &str =
@@ -104,8 +104,8 @@ impl Ensure {
             };
             match holds(clause, &names) {
                 Ok(true) => {}
-                Ok(false) => return fail(context, &self.broken(&site)),
-                Err(message) => return fail(context, &site.cannot_check(&message)),
+                Ok(false) => return fail(context, &site.place(), &self.broken(&site)),
+                Err(message) => return fail(context, &site.place(), &site.cannot_check(&message)),
             }
         }
         Ok(ExecutionResult::new(self.status))
@@ -115,8 +115,8 @@ impl Ensure {
     /// the clause, because the function is at fault.
     fn broken(&self, site: &ClauseSite<'_>) -> String {
         format!(
-            "{}:{}: error: `{}` breaks `ensures {}` (status {})",
-            site.file, site.line, self.function, site.clause, self.status
+            "`{}` breaks `ensures {}` (status {})",
+            self.function, site.clause, self.status
         )
     }
 }

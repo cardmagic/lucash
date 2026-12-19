@@ -1,13 +1,13 @@
 //! The `__lucash_check_argument` builtin.
 
-use std::io::Write as _;
-
 use brush_core::{
-    ExecutionContext, ExecutionControlFlow, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
 use lucash_syntax::types::is_number;
+
+use crate::place::{Place, fail};
 
 const USAGE: &str = "usage: __lucash_check_argument FUNCTION POSITION TYPE VALUE FILE LINE";
 
@@ -25,14 +25,8 @@ impl CheckArgument {
     /// Returns the error message for an argument of the wrong type.
     pub fn message(&self) -> String {
         format!(
-            "{}:{}: error: argument {} of `{}` must be a {}, but \"{}\" is not a {}",
-            self.file,
-            self.line,
-            self.position,
-            self.function,
-            self.type_name,
-            self.value,
-            self.type_name
+            "argument {} of `{}` must be a {}, but \"{}\" is not a {}",
+            self.position, self.function, self.type_name, self.value, self.type_name
         )
     }
 
@@ -86,11 +80,10 @@ impl CheckArgument {
         if self.accepts_value() {
             return Ok(ExecutionResult::new(0));
         }
-        writeln!(context.stderr(), "{}", self.message())?;
-        let mut result = ExecutionResult::new(2);
-        if !context.shell.options().interactive {
-            result.next_control_flow = ExecutionControlFlow::ExitShell;
-        }
-        Ok(result)
+        let place = Place {
+            file: &self.file,
+            line: &self.line,
+        };
+        fail(context, &place, &self.message())
     }
 }

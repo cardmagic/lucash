@@ -6,7 +6,10 @@ use brush_core::{
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
-use crate::{declare::fail, typed_value};
+use crate::{
+    place::{Place, fail},
+    typed_value,
+};
 
 const USAGE: &str = "usage: __lucash_type KIND NAME TYPE FILE LINE";
 
@@ -71,8 +74,11 @@ impl TypeDeclaration {
                 if self.kind != "readonly" {
                     context.shell.env_mut().unset(&self.name)?;
                 }
-                let message = format!("{}:{}: error: {message}", self.file, self.line);
-                fail(context, &message)
+                let place = Place {
+                    file: &self.file,
+                    line: &self.line,
+                };
+                fail(context, &place, &message)
             }
         }
     }

@@ -31,7 +31,7 @@ fn empty_text_is_not_a_number() {
 }
 
 #[test]
-fn the_message_names_the_file_line_argument_function_and_value() {
+fn the_message_names_the_argument_the_function_and_the_value() {
     let invocation = Invocation::new(
         "__lucash_check_argument",
         ["check", "2", "number", "http", "check-hosts", "6"],
@@ -40,7 +40,7 @@ fn the_message_names_the_file_line_argument_function_and_value() {
 
     assert_eq!(
         check.message(),
-        "check-hosts:6: error: argument 2 of `check` must be a number, but \"http\" is not a number"
+        "argument 2 of `check` must be a number, but \"http\" is not a number"
     );
 }
 

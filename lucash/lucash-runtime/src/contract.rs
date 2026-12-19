@@ -5,6 +5,7 @@ use lucash_syntax::types::{self, Type, is_number};
 
 use crate::{
     evaluate::{Names, evaluate},
+    place::Place,
     value::Value,
 };
 
@@ -74,9 +75,17 @@ impl ClauseSite<'_> {
     /// Returns the error for a clause that lucash cannot evaluate.
     pub fn cannot_check(&self, message: &str) -> String {
         format!(
-            "{}:{}: error: `{}` cannot check `{} {}`: {message}",
-            self.file, self.line, self.function, self.kind, self.clause
+            "`{}` cannot check `{} {}`: {message}",
+            self.function, self.kind, self.clause
         )
+    }
+
+    /// Returns the place of the clause.
+    pub const fn place(&self) -> Place<'_> {
+        Place {
+            file: self.file,
+            line: self.line,
+        }
     }
 }
 
