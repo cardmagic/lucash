@@ -30,7 +30,9 @@ pub fn commands(expression: &Expression) -> Vec<&str> {
             .chain(arguments)
             .flat_map(commands)
             .collect(),
-        Expression::Arrow { body, .. } | Expression::Not(body) => commands(body),
+        Expression::Arrow { body, .. } | Expression::Not(body) | Expression::Negate(body) => {
+            commands(body)
+        }
         Expression::Binary { left, right, .. } => {
             let mut found = commands(left);
             found.extend(commands(right));

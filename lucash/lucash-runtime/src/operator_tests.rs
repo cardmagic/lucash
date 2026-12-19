@@ -104,3 +104,53 @@ fn null_is_equal_only_to_null() {
 fn null_has_no_order() {
     assert!(value_of("null < 1").is_err());
 }
+
+fn number(text: &str) -> Value {
+    Value::Number(String::from(text))
+}
+
+#[test]
+fn arithmetic_on_numbers_gives_a_number() {
+    assert_eq!(value_of("1 + 2 * 3"), Ok(number("7")));
+    assert_eq!(value_of("(1 + 2) * 3"), Ok(number("9")));
+    assert_eq!(value_of("7 / 2"), Ok(number("3.5")));
+    assert_eq!(value_of("8 / 2 - 10 % 4"), Ok(number("2")));
+}
+
+#[test]
+fn plus_joins_two_strings() {
+    assert_eq!(
+        value_of("\"web\" + \"1\""),
+        Ok(Value::Text(String::from("web1")))
+    );
+}
+
+#[test]
+fn arithmetic_on_two_kinds_is_an_error_that_names_the_kinds() {
+    assert_eq!(
+        value_of("\"web\" + 1"),
+        Err(String::from(
+            "`+` adds two numbers or joins two strings, but the values are a string and a number"
+        ))
+    );
+    assert_eq!(
+        value_of("[1] - 1"),
+        Err(String::from("`-` cannot calculate with an array"))
+    );
+}
+
+#[test]
+fn minus_before_a_value_negates_a_number() {
+    assert_eq!(value_of("-(2 - 5)"), Ok(number("3")));
+    assert_eq!(
+        value_of("-\"web\""),
+        Err(String::from(
+            "`-` needs a number, but the value is a string"
+        ))
+    );
+}
+
+#[test]
+fn division_by_zero_is_an_error() {
+    assert_eq!(value_of("1 / 0"), Err(String::from("division by zero")));
+}

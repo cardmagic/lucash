@@ -1,6 +1,7 @@
 //! The operators of lucash expressions.
 
 use lucash_syntax::{
+    arithmetic::{self, Arithmetic, arithmetic},
     expression::Expression,
     operators::{Operator, Scalar, compare},
 };
@@ -14,6 +15,23 @@ use crate::{
 pub fn not(operand: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
     let value = evaluate(operand, names)?;
     boolean(&value, "`!` needs a boolean, but the value is").map(|flag| Value::Boolean(!flag))
+}
+
+/// Returns the number of the operand with the other sign.
+pub fn negate(operand: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
+    match evaluate(operand, names)? {
+        Value::Number(number) => arithmetic::negate(&number)
+            .map(Value::Number)
+            .map_err(EvaluationError::new),
+        other @ (Value::Text(_)
+        | Value::Boolean(_)
+        | Value::Null
+        | Value::Array(_)
+        | Value::Record(_)) => Err(EvaluationError::new(format!(
+            "`-` needs a number, but the value is {}",
+            other.kind()
+        ))),
+    }
 }
 
 /// The two operands of a binary operator.
@@ -31,18 +49,22 @@ pub fn binary(
     operands: &Operands<'_>,
     names: &dyn Names,
 ) -> Result<Value, EvaluationError> {
-    if !operator.is_comparison() {
+    if matches!(operator, Operator::Or | Operator::And) {
         return logic(operator, operands, names);
     }
     let left = evaluate(operands.left, names)?;
     let right = evaluate(operands.right, names)?;
-    compare(
-        operator,
-        scalar(operator, &left)?,
-        scalar(operator, &right)?,
-    )
-    .map(Value::Boolean)
-    .map_err(EvaluationError::new)
+    let (left, right) = (scalar(operator, &left)?, scalar(operator, &right)?);
+    if operator.is_arithmetic() {
+        return match arithmetic(operator, left, right) {
+            Ok(Arithmetic::Number(number)) => Ok(Value::Number(number)),
+            Ok(Arithmetic::Text(text)) => Ok(Value::Text(text)),
+            Err(message) => Err(EvaluationError::new(message)),
+        };
+    }
+    compare(operator, left, right)
+        .map(Value::Boolean)
+        .map_err(EvaluationError::new)
 }
 
 fn logic(
@@ -71,8 +93,13 @@ fn scalar(operator: Operator, value: &Value) -> Result<Scalar<'_>, EvaluationErr
         Value::Boolean(flag) => Ok(Scalar::Boolean(*flag)),
         Value::Null => Ok(Scalar::Null),
         Value::Array(_) | Value::Record(_) => Err(EvaluationError::new(format!(
-            "`{}` cannot compare {}",
+            "`{}` cannot {} {}",
             operator.symbol(),
+            if operator.is_arithmetic() {
+                "calculate with"
+            } else {
+                "compare"
+            },
             value.kind()
         ))),
     }

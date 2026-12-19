@@ -1,4 +1,6 @@
-//! Reads the binary operators of an expression. `!` binds first, then the
+//! Reads the operators of an expression, with the precedence of
+//! TypeScript. From the first to bind to the last: `!` and `-` before an
+//! operand, then `*`, `/`, and `%`, then `+` and `-`, then the
 //! comparisons, then `&&`, then `||`. A comparison cannot be an operand of
 //! a second comparison.
 
@@ -15,6 +17,14 @@ const COMPARISONS: [(&str, Operator); 6] = [
     (">=", Operator::GreaterOrEqual),
     ("<", Operator::Less),
     (">", Operator::Greater),
+];
+
+const ADDITIONS: [(&str, Operator); 2] = [("+", Operator::Add), ("-", Operator::Subtract)];
+
+const MULTIPLICATIONS: [(&str, Operator); 3] = [
+    ("*", Operator::Multiply),
+    ("/", Operator::Divide),
+    ("%", Operator::Remainder),
 ];
 
 const CHAINED: &str = "a comparison cannot be the operand of a second comparison: use parentheses";
@@ -38,26 +48,58 @@ impl Parser<'_> {
     }
 
     fn comparison(&mut self) -> Result<Expression, ParseError> {
-        let left = self.unary()?;
-        let Some(operator) = self.comparison_operator() else {
+        let left = self.addition()?;
+        let Some(operator) = self.one_of(&COMPARISONS) else {
             return Ok(left);
         };
-        let right = self.unary()?;
-        if self.comparison_operator().is_some() {
+        let right = self.addition()?;
+        if self.one_of(&COMPARISONS).is_some() {
             return Err(ParseError::new(String::from(CHAINED)));
         }
         Ok(binary(operator, left, right))
     }
 
-    fn comparison_operator(&mut self) -> Option<Operator> {
-        COMPARISONS
-            .into_iter()
+    fn addition(&mut self) -> Result<Expression, ParseError> {
+        let mut left = self.multiplication()?;
+        while let Some(operator) = self.one_of(&ADDITIONS) {
+            left = binary(operator, left, self.multiplication()?);
+        }
+        Ok(left)
+    }
+
+    fn multiplication(&mut self) -> Result<Expression, ParseError> {
+        let mut left = self.unary()?;
+        while let Some(operator) = self.one_of(&MULTIPLICATIONS) {
+            left = binary(operator, left, self.unary()?);
+        }
+        Ok(left)
+    }
+
+    /// Reads `!operand`, `-operand`, or a value with its calls. A `-`
+    /// before digits starts a negative number.
+    fn unary(&mut self) -> Result<Expression, ParseError> {
+        self.skip_space();
+        if self.characters.next_if_eq(&'!').is_some() {
+            return Ok(Expression::Not(Box::new(self.unary()?)));
+        }
+        if self.characters.next_if_eq(&'-').is_none() {
+            return self.postfix();
+        }
+        match self.characters.next_if(char::is_ascii_digit) {
+            Some(digit) => Ok(Expression::Number(format!("-{}", self.number(digit)))),
+            None => Ok(Expression::Negate(Box::new(self.unary()?))),
+        }
+    }
+
+    fn one_of(&mut self, operators: &[(&str, Operator)]) -> Option<Operator> {
+        operators
+            .iter()
             .find(|(symbol, _operator)| self.operator_follows(symbol))
-            .map(|(_symbol, operator)| operator)
+            .map(|(_symbol, operator)| *operator)
     }
 
     /// Reads the operator if it comes next, after any space.
-    fn operator_follows(&mut self, symbol: &str) -> bool {
+    pub(crate) fn operator_follows(&mut self, symbol: &str) -> bool {
         self.skip_space();
         let mut lookahead = self.characters.clone();
         let follows = symbol
@@ -70,7 +112,8 @@ impl Parser<'_> {
     }
 }
 
-fn binary(operator: Operator, left: Expression, right: Expression) -> Expression {
+/// Returns `left operator right`.
+pub fn binary(operator: Operator, left: Expression, right: Expression) -> Expression {
     Expression::Binary {
         operator,
         left: Box::new(left),

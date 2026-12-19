@@ -77,3 +77,23 @@ cases:
       const out = "$(count=2; echo "$count")"
       echo "$out $count"
     expected_stdout: "2 1\n"
+
+  - name: "Arithmetic in a const keeps whole numbers exact and gives a fraction for a division that is not exact"
+    stdin: |
+      const total = 2 + 3 * 4
+      const half = 7 / 2
+      const label = "web" + "1"
+      const negative = -(14 - 20)
+      echo "$total $half $label $negative"
+    expected_stdout: "14 3.5 web1 6\n"
+
+  - name: "Arithmetic on a string and a number stops the script with an error"
+    args: ["count"]
+    test_files:
+      - path: "count"
+        contents: |
+          const count = "3" + 1
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "count:1: error: `+` adds two numbers or joins two strings, but the values are a string and a number\n"
+    expected_exit_code: 2

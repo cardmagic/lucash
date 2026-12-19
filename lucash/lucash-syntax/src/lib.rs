@@ -3,6 +3,7 @@
 //! Each output line comes from the input line with the same number, so line
 //! numbers in errors stay correct.
 
+pub mod arithmetic;
 pub mod contract;
 pub mod exports;
 pub mod expression;
@@ -17,11 +18,15 @@ mod each;
 mod for_of;
 mod module;
 mod parse_error;
+mod postfix;
+mod primary;
 mod signature;
 mod substitution;
 mod template;
 mod typed_local;
 
+#[cfg(test)]
+mod arithmetic_tests;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]

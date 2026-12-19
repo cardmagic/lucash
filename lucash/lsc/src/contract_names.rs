@@ -179,7 +179,7 @@ pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
             inner.push(parameter);
             free_names(body, &inner)
         }
-        Expression::Not(operand) => free_names(operand, bound),
+        Expression::Not(operand) | Expression::Negate(operand) => free_names(operand, bound),
         Expression::Binary { left, right, .. } => all(&[&**left, &**right]),
     }
 }

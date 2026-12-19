@@ -1,0 +1,52 @@
+use crate::check;
+
+fn messages(source: &str) -> Vec<String> {
+    check("deploy.lsh", source)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn deploy_with(clause: &str, calls: &str) -> String {
+    format!(
+        "function deploy(host: string, replicas: number): boolean\n  requires {clause}\n{{\n  echo \"$host\"\n}}\n{calls}"
+    )
+}
+
+#[test]
+fn a_clause_with_arithmetic_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "replicas * 2 + 1 <= 11 && -replicas < 0",
+        "deploy web1 5\ndeploy web1 6\ndeploy web1 0\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:7:1: error: call of `deploy` breaks `requires replicas * 2 + 1 <= 11 && -replicas < 0` (line 2)",
+            "deploy.lsh:8:1: error: call of `deploy` breaks `requires replicas * 2 + 1 <= 11 && -replicas < 0` (line 2)",
+        ]
+    );
+}
+
+#[test]
+fn a_clause_that_joins_strings_with_plus_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "host + \".local\" != \"db1.local\"",
+        "deploy web1 1\ndeploy db1 1\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:7:1: error: call of `deploy` breaks `requires host + \".local\" != \"db1.local\"` (line 2)"
+        ]
+    );
+}
+
+#[test]
+fn a_clause_with_a_division_by_zero_is_not_checked_at_a_call() {
+    let source = deploy_with("10 / replicas > 1", "deploy web1 0\n");
+
+    assert_eq!(messages(&source), Vec::<String>::new());
+}

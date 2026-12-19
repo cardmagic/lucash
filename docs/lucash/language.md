@@ -284,6 +284,15 @@ Expressions occur:
   - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
   - `$(command)` in a string runs the command in a subshell and puts its output there, without the last newlines, as in bash. The command ends at its matching `)` by the bash rules, so quotes and a nested `$( … )` in it work: `"$(printf "%s" "$name")"`. A command substitution runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
   - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
+- `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.
+- `-` before a value gives the number with the other sign.
+- Numbers (open question 6):
+  - A whole number stays exact, up to 128 bits. A result that is too large is an error.
+  - A number with a fraction is a 64-bit float. It prints as its shortest decimal text, as in TypeScript: `0.1 + 0.2` is `0.30000000000000004`.
+  - `/` of two whole numbers gives a whole number only when the division is exact: `8 / 2` is `4`, and `7 / 2` is `3.5`.
+  - `%` gives the remainder with the sign of the left side: `-7 % 3` is `-1`.
+  - Division by zero is an error.
+  - Bash arithmetic, `$(( … ))`, stays integer only. A lucash number with a fraction in it is a bash error. Use a lucash expression for fractions.
 - `==` and `!=` never convert types. There is no `===`.
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
@@ -703,6 +712,6 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
 5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
-6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
+6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Which exit status does a runtime type error use?
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.

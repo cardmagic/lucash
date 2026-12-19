@@ -46,6 +46,7 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
         Expression::Null => Ok(Value::Null),
         Expression::Not(operand) => operators::not(operand, names),
+        Expression::Negate(operand) => operators::negate(operand, names),
         Expression::Binary {
             operator,
             left,

@@ -4,6 +4,7 @@
 
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{
+    arithmetic::{Arithmetic, arithmetic, negate},
     contract::{Clause, ClauseKind, Contract, ContractParameter},
     expression::{self, Expression, TemplatePart},
     operators::{Operator, Scalar, compare},
@@ -127,6 +128,10 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
         Expression::Not(operand) => fold(operand, values)?
             .flag()
             .map(|flag| Literal::Boolean(!flag)),
+        Expression::Negate(operand) => match fold(operand, values)? {
+            Literal::Number(number) => negate(&number).ok().map(Literal::Number),
+            Literal::Text(_) | Literal::Boolean(_) => None,
+        },
         Expression::Binary {
             operator,
             left,
@@ -191,6 +196,14 @@ fn fold_binary(
         return compare(operator, left.scalar(), right.scalar())
             .ok()
             .map(Literal::Boolean);
+    }
+    if operator.is_arithmetic() {
+        let left = fold(left, values)?;
+        let right = fold(right, values)?;
+        return match arithmetic(operator, left.scalar(), right.scalar()).ok()? {
+            Arithmetic::Number(number) => Some(Literal::Number(number)),
+            Arithmetic::Text(text) => Some(Literal::Text(text)),
+        };
     }
     let decides = operator == Operator::Or;
     if fold(left, values)?.flag()? == decides {

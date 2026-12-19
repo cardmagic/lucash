@@ -44,6 +44,8 @@ mod declaration_tests;
 #[cfg(test)]
 mod expect_tests;
 #[cfg(test)]
+mod fold_tests;
+#[cfg(test)]
 mod import_tests;
 #[cfg(test)]
 mod level_tests;
