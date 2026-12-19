@@ -21,8 +21,10 @@ pub(crate) fn source_transform() -> Option<SourceTransform> {
     SOURCE_TRANSFORM.get().copied()
 }
 
-/// Sets the product name of the shell in this process. The name gives the
-/// names of the files of the shell, such as `~/.<name>rc`. The default is
+/// Sets the product name of the shell in this process.
+///
+/// The name gives the names of the files of the shell: `~/.<name>rc`,
+/// `~/.<name>_history`, and the config folder `<name>`. The default is
 /// `brush`. Returns `false` if a name was set before.
 pub fn set_product_name(name: &'static str) -> bool {
     PRODUCT_NAME.set(name).is_ok()

@@ -183,7 +183,6 @@ pub enum ConfigLoadError {
     Parse(#[from] toml::de::Error),
 }
 
-const CONFIG_SUBDIR_NAME: &str = "brush";
 const CONFIG_FILE_NAME: &str = "config.toml";
 
 /// Returns the default configuration file path for the current platform.
@@ -197,7 +196,7 @@ pub fn default_config_path() -> Option<PathBuf> {
     Some(
         strategy
             .config_dir()
-            .join(CONFIG_SUBDIR_NAME)
+            .join(brush_core::product_name())
             .join(CONFIG_FILE_NAME),
     )
 }

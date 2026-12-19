@@ -321,7 +321,7 @@ pub(crate) fn init_well_known_vars(
     if !shell.env().is_set("HISTFILE")
         && let Some(home_dir) = shell.home_dir()
     {
-        let histfile = home_dir.join(".brush_history");
+        let histfile = home_dir.join(format!(".{}_history", crate::product_name()));
         shell.env_mut().set_global(
             "HISTFILE",
             ShellVariable::new(ShellValue::String(histfile.to_string_lossy().to_string())),

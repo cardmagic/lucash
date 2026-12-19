@@ -20,3 +20,12 @@ cases:
     stdin: |
       echo "script"
     expected_stdout: "bashrc\nlucashrc\nscript\n"
+
+  - name: "lucash keeps its history in ~/.lucash_history"
+    home_dir: "home"
+    test_files:
+      - path: "home/.bashrc"
+        contents: ""
+    stdin: |
+      echo "${HISTFILE#"$HOME"/}"
+    expected_stdout: ".lucash_history\n"
