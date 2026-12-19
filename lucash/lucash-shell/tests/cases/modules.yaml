@@ -355,3 +355,31 @@ cases:
           checks.__lucash_body_probe web2
           echo "status $?"
     expected_stdout: "probe load\nprobe web1\nstatus 127\n"
+
+  - name: "A function with a contract that ~/.lucashrc imports checks its clauses at the prompt"
+    ignore_stderr: true
+    removed_default_args: ["--norc"]
+    args: ["-i"]
+    home_dir: "home"
+    env:
+      PS1: ""
+    test_files:
+      - path: "home/.bashrc"
+        contents: ""
+      - path: "home/scale.lsh"
+        contents: |
+          export function scale(replicas: number): boolean
+            requires replicas >= 1
+            ensures status == 0
+          {
+            echo "scale $replicas"
+          }
+      - path: "home/.lucashrc"
+        contents: |
+          import { scale } from "./scale.lsh"
+    stdin: |
+      scale 2
+      echo "status $?"
+      scale 0
+      echo "status $?"
+    expected_stdout: "scale 2\nstatus 0\nstatus 2\n"
