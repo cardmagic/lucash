@@ -1,0 +1,47 @@
+#!/usr/bin/env lucash
+# typed: strict
+import { check, wait_for as pause } from "./hosts.lsh"
+import * as logs from "./logs.lsh"
+
+type Port = number
+const hosts: string[] = ["web1", "web2", "db1"]
+const ports: Record<string, number> = { web1: 8080, db1: 5432 }
+var count: number = 0
+const config_path: string = "$HOME/projects/${name}"
+const web = hosts.filter(h => h.startsWith("web"))
+
+export function deploy-web(host: string, port: number = 80, ...flags: string[]): boolean {
+  # lsc-expect-error: the caller names the tool
+  curl -sf "http://$host:$port/health" "${flags[@]}" > /dev/null
+}
+
+function cleanup(): boolean {
+  rm -rf ./tmp
+}
+
+function greet(name: string) { echo "hello $name"; }
+
+for (const host of hosts) {
+  deploy-web "$host" 8080
+}
+
+web.each { |h| echo "hello $h" }
+web.each do |h|
+  echo "$h"
+done
+
+echo "${hosts@J}"
+count=1
+export const timeout: number = 30
+export var retries: number = 3
+export type Host = string
+
+type ls
+import screenshot.png
+function check() {
+  echo "checked $1"
+}
+for host in web1 web2; do
+  echo "$host"
+done
+import "./settings.lsh"

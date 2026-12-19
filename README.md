@@ -318,6 +318,21 @@ cargo puts both commands in `~/.cargo/bin`.
 
 Then run `lucash`. It reads `~/.bashrc` and then `~/.lucashrc`, so it picks up your bash setup as it is. Put the settings that are only for lucash in `~/.lucashrc`.
 
+### Vim
+
+`lucash/editors/vim` is a vim package. It colors bash and the lucash forms, and it sets the `lucash` filetype for these files:
+
+- `*.lsh` files and `~/.lucashrc`.
+- A file with a `lucash` shebang.
+- A file with `# typed: <level>` on line 1, or on line 2 after a shebang.
+
+To install it from a clone of this repository:
+
+```sh
+mkdir -p ~/.vim/pack/lucash/start
+ln -s "$PWD/lucash/editors/vim" ~/.vim/pack/lucash/start/lucash
+```
+
 ## Use the shell
 
 - **Your configuration comes with you.** `.bashrc`, `.bash_profile`, aliases, functions, `PS1`, `PROMPT_COMMAND`, and prompt tools like [starship](https://starship.rs) all work as they do in Bash.
