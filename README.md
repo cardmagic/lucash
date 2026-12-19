@@ -167,23 +167,23 @@ The brush shell and its libraries are the same code. Embedding `brush-core` give
 
 ## Get started
 
-Install the latest release on Linux or macOS:
+lucash has no release packages yet. Install the shell `lucash` and the type checker `lsc` from source with cargo. lucash needs a recent stable Rust, so update Rust first:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://brush.sh/install.sh | sh
+rustup update stable
+cargo install --locked --git https://github.com/cardmagic/lucash lucash-shell lsc
 ```
 
-Or with Homebrew or cargo:
+Or, from a clone of this repository:
 
 ```sh
-brew install brush                    # Homebrew, on macOS or Linux
-cargo install --locked brush-shell    # build from crates.io
-cargo binstall brush-shell            # prebuilt, via cargo-binstall
+cargo install --locked --path lucash/lucash-shell
+cargo install --locked --path lucash/lsc
 ```
 
-Packagers have also brought brush to [Homebrew](https://formulae.brew.sh/formula/brush), [Arch Linux](https://archlinux.org/packages/extra/x86_64/brush/), [Fedora via Terra](https://terrapkg.com/), [MSYS2](https://packages.msys2.org/base/mingw-w64-brush), [Nix](https://search.nixos.org/packages?channel=unstable&query=brush), and [more](https://repology.org/project/brush/versions). See [all install options](https://brush.sh/getting-started/install/) for details.
+cargo puts both commands in `~/.cargo/bin`.
 
-Then run `brush`. It reads the same startup files Bash does, so it picks up your Bash setup as it is. To give brush a look of its own, add a `~/.brushrc`.
+Then run `lucash`. It reads `~/.bashrc` and then `~/.lucashrc`, so it picks up your bash setup as it is. Put the settings that are only for lucash in `~/.lucashrc`.
 
 ## Use the shell
 
