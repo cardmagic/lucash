@@ -70,3 +70,26 @@ fn a_name_that_one_session_call_declares_stays_declared_in_the_next_call() {
         "for h in \"${session_hosts[@]}\"; do echo \"$h\"; done\n"
     );
 }
+
+#[test]
+fn a_one_line_typed_function_becomes_a_one_line_bash_function() {
+    let source = "function wait_for(seconds: number) { sleep \"$seconds\"; }\n";
+
+    assert_eq!(
+        translate(source),
+        "function wait_for { local seconds=\"$1\"; \
+         __lucash_check_argument wait_for 1 number \"$seconds\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2; \
+         sleep \"$seconds\"; }\n"
+    );
+}
+
+#[test]
+fn a_one_line_typed_function_leaves_no_block_open() {
+    let source = "function greet(name: string) { echo \"$name\"; }\nfor (const host of hosts) {\n  greet \"$host\"\n}\n";
+
+    assert!(
+        translate(source).ends_with("\ndone\n"),
+        "{}",
+        translate(source)
+    );
+}

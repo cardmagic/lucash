@@ -5,6 +5,7 @@ pub struct Signature<'source> {
     indent: &'source str,
     name: &'source str,
     parameters: Vec<Parameter<'source>>,
+    body: &'source str,
 }
 
 /// One typed parameter of a signature.
@@ -34,6 +35,11 @@ impl Parameter<'_> {
 }
 
 impl Signature<'_> {
+    /// Returns `true` if the function body also ends on this line.
+    pub fn closes(&self) -> bool {
+        self.body.trim_end().ends_with('}')
+    }
+
     /// Returns the name and the parameter types of the function.
     pub fn typed_function(&self) -> crate::TypedFunction {
         crate::TypedFunction {
@@ -62,10 +68,11 @@ impl Signature<'_> {
             .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
             .collect();
         format!(
-            "{}function {} {{ local {};{checks}",
+            "{}function {} {{ local {};{checks}{}",
             self.indent,
             self.name,
-            bindings.join(" ")
+            bindings.join(" "),
+            self.body
         )
     }
 }
@@ -76,8 +83,9 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
     let text = line.trim_start();
     let indent = line.strip_suffix(text)?;
     let (name, rest) = text.strip_prefix("function ")?.split_once('(')?;
-    let (parameter_list, rest) = rest.rsplit_once(')')?;
-    let return_type = rest.trim().strip_suffix('{')?.trim_end();
+    let (parameter_list, rest) = rest.split_once(')')?;
+    let (return_type, body) = rest.split_once('{')?;
+    let return_type = return_type.trim();
     if !return_type.is_empty() && !return_type.starts_with(':') {
         return None;
     }
@@ -89,6 +97,7 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
         indent,
         name: identifier(name.trim())?,
         parameters,
+        body,
     })
 }
 

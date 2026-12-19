@@ -26,3 +26,12 @@ cases:
       is_web db1; echo "db1: $?"
       if is_web web2; then echo "web2 is a web host"; fi
     expected_stdout: "web1: 0\ndb1: 1\nweb2 is a web host\n"
+
+  - name: "A pasted block with a one-line typed function runs each line"
+    stdin: |
+      const hosts: string[] = ["web1", "web2", "db1"]
+      const web = hosts.filter(h => h.startsWith("web"))
+      web.each { |h| echo "hello $h" }
+      function wait_for(seconds: number) { echo "waited $seconds"; }
+      wait_for 0
+    expected_stdout: "hello web1\nhello web2\nwaited 0\n"

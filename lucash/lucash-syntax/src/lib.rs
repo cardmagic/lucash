@@ -97,7 +97,9 @@ impl Translator {
 
     fn translate_text(&mut self, text: &str) -> Option<String> {
         if let Some(signature) = signature::parse(text) {
-            self.blocks.push(Block::Brace);
+            if !signature.closes() {
+                self.blocks.push(Block::Brace);
+            }
             return Some(signature.to_bash());
         }
         if let Some(for_of) = for_of::parse(text) {
