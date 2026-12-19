@@ -26,6 +26,8 @@ mod template;
 mod typed_local;
 
 #[cfg(test)]
+mod access_tests;
+#[cfg(test)]
 mod arithmetic_tests;
 #[cfg(test)]
 mod block_tests;

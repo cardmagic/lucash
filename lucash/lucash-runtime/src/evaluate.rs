@@ -4,7 +4,7 @@ use std::fmt;
 
 use lucash_syntax::expression::Expression;
 
-use crate::{methods, operators, template, value::Value};
+use crate::{access, operators, template, value::Value};
 
 /// Looks up the value of a name.
 pub trait Names {
@@ -60,11 +60,10 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
             then,
             otherwise,
         } => operators::conditional([condition, then, otherwise], names),
-        Expression::Call {
-            receiver,
-            method,
-            arguments,
-        } => methods::call(evaluate(receiver, names)?, method, arguments, names),
+        Expression::Member { .. }
+        | Expression::Index { .. }
+        | Expression::Optional(_)
+        | Expression::Call { .. } => access::chain(expression, names),
         Expression::Arrow { .. } => Err(EvaluationError::new(String::from(
             "an arrow function can only be the argument of a method",
         ))),

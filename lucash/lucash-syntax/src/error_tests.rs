@@ -36,9 +36,9 @@ fn an_escaped_quote_is_part_of_the_string() {
 }
 
 #[test]
-fn a_method_call_needs_a_name_and_parentheses() {
+fn a_method_call_needs_a_name() {
     assert!(expression::parse("hosts.").is_err());
-    assert!(expression::parse("hosts.filter").is_err());
+    assert!(expression::parse("hosts.(1)").is_err());
 }
 
 #[test]

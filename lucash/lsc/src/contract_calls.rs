@@ -146,7 +146,12 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
             method,
             arguments,
         } => fold_call(fold(receiver, values)?, method, arguments, values),
-        Expression::Array(_) | Expression::Record(_) | Expression::Arrow { .. } => None,
+        Expression::Member { object, key } => fold_member(fold(object, values)?, key),
+        Expression::Array(_)
+        | Expression::Record(_)
+        | Expression::Arrow { .. }
+        | Expression::Index { .. }
+        | Expression::Optional(_) => None,
     }
 }
 
@@ -155,6 +160,14 @@ fn value_of(name: &str, values: &[(String, Literal)]) -> Option<Literal> {
         .iter()
         .find(|(known, _value)| known == name)
         .map(|(_name, value)| value.clone())
+}
+
+/// Folds `.length` of a string. lsc skips each other member.
+fn fold_member(object: Literal, key: &str) -> Option<Literal> {
+    match (object, key) {
+        (Literal::Text(text), "length") => Some(Literal::Number(text.chars().count().to_string())),
+        (Literal::Text(_) | Literal::Number(_) | Literal::Boolean(_) | Literal::Null, _) => None,
+    }
 }
 
 fn fold_negate(operand: &Expression, values: &[(String, Literal)]) -> Option<Literal> {

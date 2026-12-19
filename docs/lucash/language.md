@@ -297,6 +297,10 @@ Expressions occur:
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
 - A comparison cannot be the operand of a second comparison: `a < b < c` is an error. Use parentheses to group.
+- `record.key` and `record["key"]` give the value of a key. A key that the record does not have gives `null`.
+- `array[index]` gives an element. The index is a whole number, and the first element has the index 0. An index outside the array gives `null`. `text[index]` gives one character of a string in the same way.
+- `length` is a property, as in TypeScript: `hosts.length` gives the number of elements, and `name.length` gives the number of characters, not bytes. `hosts.length()` is an error.
+- `value?.key`, `value?.[index]`, and `value?.method()` give `null` if `value` is `null`. The rest of the chain then also gives `null`: `server?.host.length` is `null` if `server` is `null`. An access on `null` without `?.` is an error.
 - `a ?? b` gives `a` unless `a` is `null`. Then it gives `b`. If `a` is not `null`, lucash does not evaluate `b`.
 - `condition ? a : b` gives `a` if the condition is `true`, and `b` if it is `false`. The condition must be a `boolean`. Lucash evaluates only the value that the condition chooses.
 - The operators use the precedence of TypeScript. This table starts with the operators that bind first:

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use brush_core::builtins::Registration;
 
+mod access;
 mod capture;
 mod check_argument;
 mod contract;
@@ -27,6 +28,8 @@ mod type_declaration;
 pub mod typed_value;
 pub mod value;
 
+#[cfg(test)]
+mod access_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]

@@ -23,6 +23,24 @@ pub enum Expression {
     Record(Vec<(String, Self)>),
     /// The name of a declared value or of an arrow function parameter.
     Name(String),
+    /// `object.key`: a value of a record, or a property such as `length`.
+    Member {
+        /// The value whose member the access reads.
+        object: Box<Self>,
+        /// The name after the `.`.
+        key: String,
+    },
+    /// `object[index]`: an element of an array, a value of a record, or a
+    /// character of a string.
+    Index {
+        /// The value whose element the access reads.
+        object: Box<Self>,
+        /// The expression in the brackets.
+        index: Box<Self>,
+    },
+    /// The value before `?.`. If it is `null`, the chain of accesses and
+    /// calls after it gives `null`.
+    Optional(Box<Self>),
     /// A method call: `receiver.method(arguments)`.
     Call {
         /// The value whose method runs.
@@ -87,7 +105,12 @@ impl Expression {
                 arguments,
                 ..
             } => std::iter::once(&**receiver).chain(arguments).collect(),
-            Self::Arrow { body, .. } | Self::Not(body) | Self::Negate(body) => vec![body],
+            Self::Arrow { body, .. }
+            | Self::Not(body)
+            | Self::Negate(body)
+            | Self::Optional(body)
+            | Self::Member { object: body, .. } => vec![body],
+            Self::Index { object, index } => vec![object, index],
             Self::Binary { left, right, .. } => vec![left, right],
             Self::Conditional {
                 condition,

@@ -91,3 +91,20 @@ fn a_name_in_an_expression_in_a_string_must_be_a_parameter() {
         ["deploy.lsh:2:12: error: `limit` is not a parameter of `deploy`"]
     );
 }
+
+#[test]
+fn a_clause_with_the_length_of_a_string_folds_at_a_literal_call() {
+    let source = deploy_with("host.length >= 3", "deploy web1 1\ndeploy db 1\n");
+
+    assert_eq!(
+        messages(&source),
+        ["deploy.lsh:7:1: error: call of `deploy` breaks `requires host.length >= 3` (line 2)"]
+    );
+}
+
+#[test]
+fn a_clause_with_an_index_or_question_dot_is_not_checked_at_a_call() {
+    let source = deploy_with("host[0] == \"w\" && host?.length > 9", "deploy db1 1\n");
+
+    assert_eq!(messages(&source), Vec::<String>::new());
+}

@@ -112,3 +112,28 @@ cases:
       const raw = 'no $place here'
       echo "$greeting / $raw"
     expected_stdout: "world: 42 false / no $place here\n"
+
+  - name: "Access reads a member of a record, an element of an array, and a length"
+    stdin: |
+      const server = { name: "web1", role: "app" }
+      const hosts = ["web1", "web2"]
+      const name = server.name
+      const role = server["role"]
+      const second = hosts[1]
+      const size = hosts.length + "web".length
+      const missing = server.port ?? "none"
+      const nothing = null?.name.length
+      echo "$name $role $second $size $missing [$nothing]"
+    expected_stdout: "web1 app web2 5 none []\n"
+
+  - name: "An access on null without question dot stops the script with an error"
+    args: ["access"]
+    test_files:
+      - path: "access"
+        contents: |
+          const ready = true
+          const name = null.name
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
+    expected_exit_code: 2

@@ -17,6 +17,9 @@ pub fn call(
     match (method, receiver) {
         ("filter", Value::Array(elements)) => filter(elements, arguments, names),
         ("startsWith", Value::Text(text)) => starts_with(&text, arguments, names),
+        ("length", _) => Err(EvaluationError::new(String::from(
+            "`length` is a property: use `.length` without parentheses",
+        ))),
         (_, receiver) => Err(EvaluationError::new(format!(
             "{} has no method `{method}`",
             receiver.kind()
