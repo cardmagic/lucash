@@ -59,6 +59,22 @@ Lucash merges upstream brush often. Its history contains each upstream commit, s
   3. Do not change upstream logic.
 - After a merge, run `scripts/lucash/compat.sh check`. Upstream can add cases and markers. The check measures only lucash changes, so upstream changes always pass it.
 
+## Release
+
+A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Homebrew tap [cardmagic/homebrew-tap](https://github.com/cardmagic/homebrew-tap) with `brew install cardmagic/tap/lucash`. The tap formula installs the release binaries, so a user needs no Rust.
+
+1. Set the same `version` in the `Cargo.toml` of the four lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, and `lucash-runtime`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
+2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
+3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R cardmagic/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
+4. Update `Formula/lucash.rb` in the tap. Its local clone is `~/Sites/personal/homebrew-tap`.
+   - Change the version in each of the four `url` lines.
+   - Copy each `sha256` from the `.sha256` files: `gh release download vX.Y.Z -R cardmagic/lucash -p '*.sha256' -O -`.
+   - Commit `fix: bump lucash to X.Y.Z`, and push. Homebrew reads a tap only from GitHub, so a local change has no effect.
+5. Check the install: `brew update`, `brew reinstall cardmagic/tap/lucash`, `brew test cardmagic/tap/lucash`, and `brew audit --strict --online cardmagic/tap/lucash`.
+
+- The README gives `brew install cardmagic/tap/lucash` with no version. Do not write a version number in the README or in other docs.
+- `brew install --HEAD cardmagic/tap/lucash` builds `main` from source with Rust.
+
 ## Commands
 
 | Command | When to use it |
