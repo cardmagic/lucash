@@ -314,3 +314,44 @@ cases:
       deploy-web one
       dw two
     expected_stdout: "function\ndw\ndeploy-web\ndeploy one\ndeploy two\n"
+
+  - name: "An exported function with a contract checks its clauses at a call from the importer"
+    args: ["main.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "lib/scale.lsh"
+        contents: |
+          export function scale(replicas: number): boolean
+            requires replicas >= 1
+            ensures status == 0
+          {
+            echo "scale $replicas"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { scale } from "./lib/scale.lsh"
+          scale 2
+          scale 0
+          echo "not reached"
+    expected_stdout: "scale 2\n"
+    expected_exit_code: 2
+
+  - name: "A module without export lines does not export the body function of a function with an ensures clause"
+    args: ["main.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "lib/probe.lsh"
+        contents: |
+          function probe(host: string): boolean
+            ensures status == 0
+          {
+            echo "probe $host"
+          }
+          probe load
+      - path: "main.lsh"
+        contents: |
+          import * as checks from "./lib/probe.lsh"
+          checks.probe web1
+          checks.__lucash_body_probe web2
+          echo "status $?"
+    expected_stdout: "probe load\nprobe web1\nstatus 127\n"

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use brush_core::{FunctionHooks, Shell, ShellExtensions};
+use lucash_syntax::contract::BODY_PREFIX;
 
 /// The modules of a shell: the prefix of each module, the function that a
 /// name calls in each file, and the names that each module exports.
@@ -61,7 +62,9 @@ impl Modules {
     }
 
     /// Returns the names that the module `file` exports: the names of its
-    /// `export` lines, or each function that it defines if it has none.
+    /// `export` lines, or each function that it defines if it has none. The
+    /// body function of a function with an `ensures` clause is not an
+    /// export.
     pub fn exports(&self, file: &str) -> Vec<String> {
         self.exports
             .get(file)
@@ -77,6 +80,7 @@ impl Modules {
         let mut names: Vec<String> = bindings
             .iter()
             .filter(|(name, function)| **function == format!("{prefix}::{name}"))
+            .filter(|(name, _function)| !name.starts_with(BODY_PREFIX))
             .map(|(name, _function)| name.clone())
             .collect();
         names.sort();
