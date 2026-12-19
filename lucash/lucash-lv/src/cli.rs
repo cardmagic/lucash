@@ -84,12 +84,21 @@ fn offline_word(words: &[String]) -> (Option<String>, &[String]) {
     }
 }
 
+/// Returns whether a word asks for the usage text.
+fn is_help_flag(word: &str) -> bool {
+    matches!(word, "--help" | "-h")
+}
+
 fn lvx(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> Dispatch {
     let (offline, words) = offline_word(words);
     let Some((word, arguments)) = words.split_first() else {
         let _ = write!(terminal.errors, "{LVX_USAGE}");
         return Dispatch::Exit(2);
     };
+    if is_help_flag(word) {
+        let _ = write!(terminal.output, "{LVX_USAGE}");
+        return Dispatch::Exit(0);
+    }
     let file = settings(context, offline.as_ref()).and_then(|settings| {
         Tools {
             directory: context.directory,
