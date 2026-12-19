@@ -121,7 +121,8 @@ impl Declare {
     }
 }
 
-fn fail<SE: ShellExtensions>(
+/// Writes `message` to stderr and returns status 2. A script stops.
+pub fn fail<SE: ShellExtensions>(
     context: &ExecutionContext<'_, SE>,
     message: &str,
 ) -> Result<ExecutionResult, brush_core::Error> {

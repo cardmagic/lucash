@@ -437,9 +437,9 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         // Assuming we weren't requested not to do so, check if it's the name of
         // a shell function.
         if self.use_functions {
-            if let Some(func_registration) =
-                self.shell.funcs().get(self.command_name.as_str()).cloned()
-            {
+            let function_name = crate::lucash::function_name(&self.shell, &self.command_name);
+            let function_name = function_name.as_deref().unwrap_or(&self.command_name);
+            if let Some(func_registration) = self.shell.funcs().get(function_name).cloned() {
                 return self.execute_via_function(func_registration).await;
             }
         }

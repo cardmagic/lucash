@@ -1,0 +1,172 @@
+name: "modules"
+cases:
+  - name: "An exported function of a module is callable after import { name }"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { greet } from "./lib/greet.lsh"
+          greet world
+    expected_stdout: "hello world\n"
+
+  - name: "A function that a module does not export is not callable after import"
+    args: ["main.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          function helper {
+            echo "helper"
+          }
+          export function greet(name: string) {
+            helper
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { greet } from "./lib/greet.lsh"
+          greet world
+          helper
+          echo "status $?"
+    expected_stdout: "helper\nhello world\nstatus 127\n"
+
+  - name: "import * as name binds each export as name.export"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          import * as greeting from "./lib/greet.lsh"
+          greeting.greet world
+    expected_stdout: "hello world\n"
+
+  - name: "A module function calls its own helper when the importer has a helper with the same name"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          function helper {
+            echo "module helper"
+          }
+          export function greet(name: string) {
+            helper
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          function helper {
+            echo "main helper"
+          }
+          import { greet } from "./lib/greet.lsh"
+          greet world
+          helper
+    expected_stdout: "module helper\nhello world\nmain helper\n"
+
+  - name: "A module loads once when two imports name it"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          echo "loading greet"
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { greet } from "./lib/greet.lsh"
+          import * as greeting from "./lib/../lib/greet.lsh"
+          greet one
+          greeting.greet two
+    expected_stdout: "loading greet\nhello one\nhello two\n"
+
+  - name: "A relative import starts from the directory of the importing file"
+    args: ["scripts/main.lsh"]
+    test_files:
+      - path: "scripts/shared/log.lsh"
+        contents: |
+          export function log(message: string) {
+            echo "log: $message"
+          }
+      - path: "scripts/lib/deploy.lsh"
+        contents: |
+          import { log } from "../shared/log.lsh"
+          export function deploy(host: string) {
+            log "deploy $host"
+          }
+      - path: "scripts/main.lsh"
+        contents: |
+          import { deploy } from "./lib/deploy.lsh"
+          deploy web1
+    expected_stdout: "log: deploy web1\n"
+
+  - name: "source keeps its bash meaning and defines global functions"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/plain.sh"
+        contents: |
+          helper() {
+            echo "global helper"
+          }
+      - path: "main.lsh"
+        contents: |
+          source ./lib/plain.sh
+          helper
+    expected_stdout: "global helper\n"
+
+  - name: "A script stops with status 2 when an import names a missing file"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          echo "before"
+          import { greet } from "./missing.lsh"
+          echo "not reached"
+    expected_stdout: "before\n"
+    expected_stderr: "main.lsh:2: error: cannot import \"./missing.lsh\": the file does not exist\n"
+    expected_exit_code: 2
+
+  - name: "A script stops with status 2 when an import names a function that the module does not export"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/greet.lsh"
+        contents: |
+          function helper {
+            echo "helper"
+          }
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { helper } from "./lib/greet.lsh"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:1: error: \"./lib/greet.lsh\" does not export `helper`\n"
+    expected_exit_code: 2
+
+  - name: "A plain bash file with no export lines exports all of its functions into a namespace"
+    args: ["main.lsh"]
+    test_files:
+      - path: "legacy.sh"
+        contents: |
+          log() {
+            echo "legacy log $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          log() {
+            echo "main log $1"
+          }
+          import * as legacy from "./legacy.sh"
+          legacy.log one
+          log two
+    expected_stdout: "legacy log one\nmain log two\n"

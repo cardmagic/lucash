@@ -63,7 +63,9 @@ pub use commands::{CommandArg, ExecutionContext};
 pub use error::{BuiltinError, Error, ErrorKind};
 pub use extensions::ShellExtensions;
 pub use interp::{ExecutionParameters, ProcessGroupPolicy};
-pub use lucash::{SourceTransform, product_name, set_product_name, set_source_transform};
+pub use lucash::{
+    FunctionHooks, SourceTransform, product_name, set_product_name, set_source_transform,
+};
 pub use parser::{SourcePosition, SourcePositionOffset, SourceSpan};
 pub use results::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, ExecutionSpawnResult};
 pub use shell::{

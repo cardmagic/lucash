@@ -1177,6 +1177,7 @@ impl Execute for ast::FunctionDefinition {
             .map_or_else(crate::SourceInfo::default, |frame| {
                 frame.adjusted_source_info()
             });
+        let func_name = crate::lucash::defined_function_name(shell, func_name, &source_info.source);
         shell.define_func(func_name, self.clone(), &source_info);
 
         let result = ExecutionResult::success();

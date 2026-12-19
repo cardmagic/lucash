@@ -4,6 +4,11 @@
 
 use std::sync::OnceLock;
 
+mod functions;
+
+pub use functions::FunctionHooks;
+pub(crate) use functions::{defined_function_name, function_name};
+
 /// Rewrites the text of a program before the parser reads it.
 pub type SourceTransform = fn(&str) -> String;
 

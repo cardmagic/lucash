@@ -1,0 +1,167 @@
+//! The `__lucash_import` and `__lucash_export` builtins.
+
+use std::{
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
+
+use brush_core::{
+    ExecutionContext, ExecutionResult, ShellExtensions,
+    builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
+};
+
+use crate::{
+    declare::fail,
+    import_plan::{Binding, Bindings, resolve},
+    modules::{Modules, current_file, install_hooks},
+};
+
+const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
+const EXPORT_USAGE: &str = "usage: __lucash_export NAME";
+
+/// Loads a module once, then binds the names that the import lists.
+pub struct Import {
+    file: String,
+    line: String,
+    specifier: String,
+    kind: String,
+    words: Vec<String>,
+}
+
+/// Adds a name to the exports of the current module.
+pub struct Export {
+    name: String,
+}
+
+impl ParseArgs for Import {
+    fn content(
+        name: &str,
+        _content_type: ContentType,
+        _options: &ContentOptions,
+    ) -> Result<String, brush_core::Error> {
+        Ok(format!("{name}: imports a lucash module"))
+    }
+
+    fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
+        let mut words = invocation.args().iter().map(ToString::to_string);
+        let mut next = || words.next().ok_or_else(|| UsageError::new(IMPORT_USAGE));
+        Ok(Self {
+            file: next()?,
+            line: next()?,
+            specifier: next()?,
+            kind: next()?,
+            words: words.collect(),
+        })
+    }
+}
+
+impl ParseArgs for Export {
+    fn content(
+        name: &str,
+        _content_type: ContentType,
+        _options: &ContentOptions,
+    ) -> Result<String, brush_core::Error> {
+        Ok(format!("{name}: exports a name of a lucash module"))
+    }
+
+    fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
+        let words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
+        let [name] =
+            <[String; 1]>::try_from(words).map_err(|_words| UsageError::new(EXPORT_USAGE))?;
+        Ok(Self { name })
+    }
+}
+
+impl<SE: ShellExtensions> Builtin<SE> for Import {
+    type Error = brush_core::Error;
+
+    async fn execute(
+        self,
+        mut context: ExecutionContext<'_, SE>,
+    ) -> Result<ExecutionResult, Self::Error> {
+        let path = match self.module_path(context.shell.working_dir()) {
+            Ok(path) => path,
+            Err(message) => return self.fail(&context, &message),
+        };
+        let module = path.to_string_lossy().into_owned();
+        install_hooks(context.shell);
+        if context.state_mut::<Modules>().add_module(&module) {
+            let no_arguments = std::iter::empty::<String>();
+            let result = context
+                .shell
+                .source_script(&path, no_arguments, &context.params)
+                .await?;
+            if !result.is_success() {
+                return Ok(result);
+            }
+        }
+        match self.bind(&mut context, &module) {
+            Ok(()) => Ok(ExecutionResult::success()),
+            Err(message) => self.fail(&context, &message),
+        }
+    }
+}
+
+impl<SE: ShellExtensions> Builtin<SE> for Export {
+    type Error = brush_core::Error;
+
+    fn execute(
+        self,
+        mut context: ExecutionContext<'_, SE>,
+    ) -> impl Future<Output = Result<ExecutionResult, Self::Error>> + Send {
+        let module = current_file(context.shell).to_owned();
+        context.state_mut::<Modules>().export(&module, self.name);
+        std::future::ready(Ok(ExecutionResult::success()))
+    }
+}
+
+impl Import {
+    fn module_path(&self, working_dir: &Path) -> Result<PathBuf, String> {
+        let path = working_dir.join(resolve(&self.file, &self.specifier)?);
+        path.canonicalize().map_err(|error| {
+            let reason = if error.kind() == ErrorKind::NotFound {
+                String::from("the file does not exist")
+            } else {
+                error.to_string()
+            };
+            format!("cannot import \"{}\": {reason}", self.specifier)
+        })
+    }
+
+    fn bind<SE: ShellExtensions>(
+        &self,
+        context: &mut ExecutionContext<'_, SE>,
+        module: &str,
+    ) -> Result<(), String> {
+        let importer = current_file(context.shell).to_owned();
+        let modules = context.state_mut::<Modules>();
+        let exports = modules.exports(module);
+        let bindings = Bindings::parse(&self.kind, &self.words)?.for_exports(&exports);
+        if let Some(missing) = bindings
+            .iter()
+            .find(|binding| !exports.contains(&binding.exported))
+        {
+            return Err(format!(
+                "\"{}\" does not export `{}`",
+                self.specifier, missing.exported
+            ));
+        }
+        for Binding { exported, local } in bindings {
+            if let Some(function) = modules.resolve(module, &exported).map(str::to_owned) {
+                modules.bind(&importer, &local, &function);
+            }
+        }
+        Ok(())
+    }
+
+    fn fail<SE: ShellExtensions>(
+        &self,
+        context: &ExecutionContext<'_, SE>,
+        message: &str,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        fail(
+            context,
+            &format!("{}:{}: error: {message}", self.file, self.line),
+        )
+    }
+}

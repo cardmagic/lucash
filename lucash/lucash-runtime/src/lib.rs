@@ -7,13 +7,20 @@ use brush_core::builtins::Registration;
 mod check_argument;
 mod declare;
 mod evaluate;
+mod import;
+mod import_plan;
 mod methods;
+mod modules;
 mod shell_names;
 mod type_check;
 mod value;
 
 #[cfg(test)]
+mod import_tests;
+#[cfg(test)]
 mod method_tests;
+#[cfg(test)]
+mod module_tests;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +34,14 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_declare"),
             Registration::of::<declare::Declare>().hidden(),
+        ),
+        (
+            String::from("__lucash_export"),
+            Registration::of::<import::Export>().hidden(),
+        ),
+        (
+            String::from("__lucash_import"),
+            Registration::of::<import::Import>().hidden(),
         ),
     ])
 }
