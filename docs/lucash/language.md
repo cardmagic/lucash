@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 
@@ -190,6 +190,9 @@ Expressions occur:
 | Commands | `$(command)` gives `string` |
 
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
+  - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
+  - An array gives its first element, and a record gives empty text (section 5.1).
+  - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
 - `==` and `!=` never convert types. There is no `===`.
 - Built-in methods:
   - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.

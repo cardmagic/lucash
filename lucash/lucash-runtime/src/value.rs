@@ -51,6 +51,17 @@ impl Value {
         }
     }
 
+    /// Returns the text of `$name` for this value, as in bash: the first
+    /// element of an array, and empty text for a record.
+    pub fn word_text(&self) -> String {
+        match self {
+            Self::Text(text) | Self::Number(text) => text.clone(),
+            Self::Boolean(flag) => flag.to_string(),
+            Self::Array(elements) => elements.first().map_or_else(String::new, Self::word_text),
+            Self::Record(_) => String::new(),
+        }
+    }
+
     /// Returns the lucash value of a bash value, or `None` for a value that is
     /// not set or is computed.
     pub fn from_shell_value(value: &ShellValue) -> Option<Self> {

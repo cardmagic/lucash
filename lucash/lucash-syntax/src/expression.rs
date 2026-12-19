@@ -2,11 +2,15 @@
 
 use std::{fmt, iter::Peekable, str::Chars};
 
+pub use crate::template::TemplatePart;
+
 /// A parsed lucash expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expression {
     /// A string literal.
     Text(String),
+    /// A string with variables in it: `"$HOME/projects"`.
+    Template(Vec<TemplatePart>),
     /// A number literal, kept as its text.
     Number(String),
     /// An array literal.
@@ -45,13 +49,13 @@ impl ParseError {
         Self { message }
     }
 
-    fn unexpected(character: char) -> Self {
+    pub(crate) fn unexpected(character: char) -> Self {
         Self {
             message: format!("unexpected `{character}` in expression"),
         }
     }
 
-    fn end() -> Self {
+    pub(crate) fn end() -> Self {
         Self {
             message: String::from("the expression ends too early"),
         }
@@ -94,7 +98,7 @@ impl Parser<'_> {
         match self.characters.next() {
             Some('[') => self.array(),
             Some('{') => self.record(),
-            Some('"') => self.text().map(Expression::Text),
+            Some('"') => crate::template::string(&mut self.characters),
             Some(character) if character == '-' || character.is_ascii_digit() => {
                 Ok(Expression::Number(self.number(character)))
             }

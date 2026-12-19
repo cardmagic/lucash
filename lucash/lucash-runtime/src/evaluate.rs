@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use lucash_syntax::expression::Expression;
+use lucash_syntax::expression::{Expression, TemplatePart};
 
 use crate::{methods, value::Value};
 
@@ -35,6 +35,7 @@ impl fmt::Display for EvaluationError {
 pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
     match expression {
         Expression::Text(text) => Ok(Value::Text(text.clone())),
+        Expression::Template(parts) => Ok(Value::Text(expand(parts, names))),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Array(elements) => elements
             .iter()
@@ -58,6 +59,20 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
             "an arrow function can only be the argument of a method",
         ))),
     }
+}
+
+/// Returns the text of a template: each name gives the text of its value, as
+/// `$name` does in bash. A name that is not set gives empty text.
+fn expand(parts: &[TemplatePart], names: &dyn Names) -> String {
+    parts
+        .iter()
+        .map(|part| match part {
+            TemplatePart::Text(text) => text.clone(),
+            TemplatePart::Name(name) => names
+                .value_of(name)
+                .map_or_else(String::new, |value| value.word_text()),
+        })
+        .collect()
 }
 
 /// A name bound to a value, in front of the names of an outer scope.

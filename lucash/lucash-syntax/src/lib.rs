@@ -13,6 +13,7 @@ mod each;
 mod for_of;
 mod module;
 mod signature;
+mod template;
 
 #[cfg(test)]
 mod block_tests;
@@ -28,6 +29,8 @@ mod exports_tests;
 mod expression_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod template_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

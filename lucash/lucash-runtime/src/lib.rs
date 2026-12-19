@@ -22,6 +22,8 @@ mod method_tests;
 #[cfg(test)]
 mod module_tests;
 #[cfg(test)]
+mod template_tests;
+#[cfg(test)]
 mod tests;
 
 /// Returns the builtins that translated lucash code calls.

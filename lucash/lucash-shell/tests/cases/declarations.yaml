@@ -32,3 +32,11 @@ cases:
       greet
       echo "${inner-unset}"
     expected_stdout: "hello\nunset\n"
+
+  - name: "A string in a declaration expands a variable, as in bash"
+    stdin: |
+      place=world
+      const greeting: string = "hello $place and ${place}s"
+      const literal: string = "cost \$place"
+      echo "$greeting / $literal"
+    expected_stdout: "hello world and worlds / cost $place\n"
