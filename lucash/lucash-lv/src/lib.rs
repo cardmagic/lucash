@@ -53,6 +53,8 @@ mod proxy_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
+mod services_tests;
+#[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
 mod sha256_tests;

@@ -13,7 +13,18 @@ pub struct Run {
 }
 
 pub fn run_in(world: &World, directory: &Path, arguments: &[&str]) -> Run {
-    let variables = HashMap::from([
+    run_with(world, directory, &[], arguments)
+}
+
+/// Runs the binary logic with the settings of a world, and other values
+/// of some variables.
+pub fn run_with(
+    world: &World,
+    directory: &Path,
+    changes: &[(&str, &str)],
+    arguments: &[&str],
+) -> Run {
+    let mut variables = HashMap::from([
         (
             String::from("LUCASH_CACHE"),
             world.cache.path().display().to_string(),
@@ -26,6 +37,9 @@ pub fn run_in(world: &World, directory: &Path, arguments: &[&str]) -> Run {
             world.project.path().join("bin").display().to_string(),
         ),
     ]);
+    for (name, value) in changes {
+        variables.insert((*name).to_owned(), (*value).to_owned());
+    }
     let variable = |name: &str| variables.get(name).cloned();
     let context = Context {
         directory,
