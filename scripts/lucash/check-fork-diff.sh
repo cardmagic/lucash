@@ -17,6 +17,7 @@ readonly lucash_paths=(
   README.md
   .github/workflows/lucash.yml
   .github/workflows/upstream-sync.yml
+  .github/workflows/lucash-release.yml
   Cargo.lock
 )
 

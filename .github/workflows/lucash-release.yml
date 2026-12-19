@@ -1,0 +1,103 @@
+#
+# Builds the lucash and lsc binaries and uploads them to a GitHub Release of lucash.
+#
+# A published release with a `v*` tag runs it. A manual run with a tag builds that tag and
+# uploads to its existing release; this serves a release whose tagged commit has no copy of
+# this workflow. A manual run without a tag only builds, and keeps the archives as artifacts.
+#
+# The brush workflow cd.yaml stays as upstream has it. It is disabled on this fork, and it
+# uploads brush binaries only for `brush-shell-v*` tags of reubeno/brush.
+#
+
+name: lucash release
+run-name: lucash release${{ (github.event_name == 'release' || inputs.tag != '') && ' (upload)' || ' (dry run)' }}
+
+on:
+  release:
+    types: [published]
+
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of an existing release to build and upload to. Leave empty to only build."
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+  RUSTUP_MAX_RETRIES: 10
+
+defaults:
+  run:
+    shell: bash
+
+permissions: {}
+
+jobs:
+  upload-binaries:
+    name: ${{ matrix.build.target }}
+
+    permissions:
+      contents: write # Uploads the archives to the release.
+
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ${{ matrix.build.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - target: aarch64-apple-darwin
+            os: macos-26
+          - target: x86_64-apple-darwin
+            os: macos-26-intel
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - name: "Checkout the release tag"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: "Install Rust toolchain"
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache: false
+
+      - name: "Setup cross-compiling toolchain"
+        if: endsWith(matrix.build.target, '-linux-gnu')
+        uses: taiki-e/setup-cross-toolchain-action@badc3f6f9c8610857f621ec458a1507c54bf4484 # v1.44.1
+        with:
+          target: ${{ matrix.build.target }}
+
+      - name: "Build and upload lucash and lsc"
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        id: upload-release
+        with:
+          dry-run: ${{ github.event_name != 'release' && inputs.tag == '' }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag || 'dry-run' }}
+          bin: lucash,lsc
+          archive: lucash-$target
+          locked: true
+          target: ${{ matrix.build.target }}
+          tar: unix
+          checksum: sha256
+          token: ${{ secrets.GITHUB_TOKEN }}
+          include: "LICENSE,README.md"
+
+      - name: "Keep the archives (dry run)"
+        if: github.event_name != 'release' && inputs.tag == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lucash-${{ matrix.build.target }}
+          path: "${{ steps.upload-release.outputs.archive }}.*"
