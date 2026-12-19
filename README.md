@@ -127,7 +127,7 @@ retry 3 ./deploy.sh web1
 
 The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
 
-`lv` and `lvx` are other names of the `lucash` binary:
+`lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. For example:
 
 ```sh
 lv add gh:acme/retry@^1      # add the package to lucash.toml and lock it
@@ -261,11 +261,13 @@ cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashr
 cargo run -p lsc -- check-hosts # the type checker
 ```
 
-To install `lucash` and `lsc` in `~/.cargo/bin`:
+To install `lucash`, `lsc`, `lv`, and `lvx` in `~/.cargo/bin`:
 
 ```bash
 cargo install --locked --path lucash/lucash-shell
 cargo install --locked --path lucash/lsc
+ln -sf lucash ~/.cargo/bin/lv
+ln -sf lucash ~/.cargo/bin/lvx
 ```
 
 lucash reads `~/.bashrc` and then `~/.lucashrc`. It keeps its history in `~/.lucash_history` and reads `~/.config/lucash/config.toml`.
@@ -325,11 +327,20 @@ The brush shell and its libraries are the same code. Embedding `brush-core` give
 
 ## Get started
 
-Install the shell `lucash` and the type checker `lsc` with Homebrew, on macOS or Linux:
+Install lucash with Homebrew, on macOS or Linux:
 
 ```sh
 brew install cardmagic/tap/lucash
 ```
+
+Homebrew installs four commands:
+
+- `lucash`, the shell.
+- `lsc`, the type checker.
+- `lv`, the package manager.
+- `lvx`, which runs a command of a package without an install.
+
+`lv` and `lvx` are other names of the `lucash` binary.
 
 Or build them from source with cargo. lucash needs a recent stable Rust, so update Rust first:
 
@@ -345,11 +356,11 @@ cargo install --locked --path lucash/lucash-shell
 cargo install --locked --path lucash/lsc
 ```
 
-cargo puts both commands in `~/.cargo/bin`. `lv` and `lvx`, the package commands, are other names of `lucash`. Make them with symlinks:
+cargo puts `lucash` and `lsc` in `~/.cargo/bin`. It does not make `lv` and `lvx`, so make them with symlinks:
 
 ```sh
-ln -s lucash ~/.cargo/bin/lv
-ln -s lucash ~/.cargo/bin/lvx
+ln -sf lucash ~/.cargo/bin/lv
+ln -sf lucash ~/.cargo/bin/lvx
 ```
 
 Then run `lucash`. It reads `~/.bashrc` and then `~/.lucashrc`, so it picks up your bash setup as it is. Put the settings that are only for lucash in `~/.lucashrc`.
