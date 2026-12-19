@@ -85,3 +85,16 @@ fn typed_functions_lists_each_typed_signature_with_its_parameter_types() {
         }]
     );
 }
+
+#[test]
+fn typed_functions_lists_an_exported_typed_signature() {
+    let source = "export function greet(name: string) {\n}\n";
+
+    assert_eq!(
+        crate::typed_functions(source),
+        vec![crate::TypedFunction {
+            name: String::from("greet"),
+            parameter_types: vec![String::from("string")],
+        }]
+    );
+}

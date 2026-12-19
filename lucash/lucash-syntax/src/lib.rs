@@ -59,10 +59,12 @@ pub struct TypedFunction {
     pub parameter_types: Vec<String>,
 }
 
-/// Returns each function with a typed signature in a lucash program.
+/// Returns each function with a typed signature in a lucash program, also
+/// each function after `export`.
 pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
     source
         .lines()
+        .map(|line| module::exported(line).map_or(line, |(_indent, form)| form))
         .filter_map(signature::parse)
         .map(|signature| signature.typed_function())
         .collect()

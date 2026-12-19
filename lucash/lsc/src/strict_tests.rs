@@ -112,3 +112,13 @@ fn the_typed_readme_example_is_strict_without_errors() {
 
     assert_eq!(messages(&source), none());
 }
+
+#[test]
+fn a_strict_exported_function_with_a_typed_signature_is_allowed() {
+    assert_eq!(
+        messages(
+            "# typed: strict\nexport function greet(name: string) {\n  echo \"hello $name\"\n}\n"
+        ),
+        none()
+    );
+}
