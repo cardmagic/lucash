@@ -61,3 +61,15 @@ cases:
       run build "notes/a b.txt" --verbose
       run build
     expected_stdout: "command=build count=2\n[notes/a b.txt]\n[--verbose]\ncommand=build count=0\n[]\n"
+
+  - name: "A clause on the line of the signature is a syntax error, so no line runs"
+    args: ["check-level"]
+    test_files:
+      - path: "check-level"
+        contents: |
+          function check(level: number): boolean requires level > 0 { echo "ran $level"; }
+          check -5
+          echo "not reached"
+    ignore_stderr: true
+    expected_stdout: ""
+    expected_exit_code: 2

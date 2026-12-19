@@ -73,3 +73,23 @@ fn typed_functions_lists_a_function_without_parameters_and_a_rest_parameter() {
         ]
     );
 }
+
+#[test]
+fn a_clause_on_the_line_of_the_signature_stays_bash() {
+    let requires = "function check(level: number): boolean requires level > 0 {\n";
+    let ensures = "function check(level: number): boolean ensures status == 0 {\n";
+
+    assert_eq!(translate(requires), requires);
+    assert_eq!(translate(ensures), ensures);
+    assert_eq!(typed_functions(requires), Vec::new());
+}
+
+#[test]
+fn a_return_type_with_a_space_inside_its_brackets_still_translates() {
+    let source = "function check(level: number): Record<string, number> {\n";
+
+    assert_eq!(
+        translate(source),
+        "function check { local level=\"$1\"; __lucash_check_argument check 1 number \"$level\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+    );
+}

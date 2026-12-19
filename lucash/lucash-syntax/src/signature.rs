@@ -3,6 +3,10 @@
 /// The only type that a rest parameter can have: each argument is text.
 const REST_TYPE: &str = "string[]";
 
+/// The words that start a contract clause. A clause has its own line, so a
+/// return type with one of these words is not a return type.
+const CLAUSE_WORDS: [&str; 2] = ["requires", "ensures"];
+
 /// A typed function signature that opens a function body on its line.
 pub struct Signature<'source> {
     indent: &'source str,
@@ -112,6 +116,12 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
     let (return_type, body) = rest.split_once('{')?;
     let return_type = return_type.trim();
     if !return_type.is_empty() && !return_type.starts_with(':') {
+        return None;
+    }
+    if return_type
+        .split_whitespace()
+        .any(|word| CLAUSE_WORDS.contains(&word))
+    {
         return None;
     }
     Some(Signature {
