@@ -15,8 +15,9 @@ members = [
     "brush-bundled-tests",
     "fuzz",
     "xtask",
+    "lucash/lucash-shell",
 ]
-default-members = ["brush-shell"]
+default-members = ["brush-shell", "lucash/lucash-shell"]
 
 [workspace.package]
 authors = ["reuben olinsky"]

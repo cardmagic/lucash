@@ -1,0 +1,13 @@
+name: "smoke"
+cases:
+  - name: "The lucash binary runs a bash command"
+    stdin: |
+      echo "hello from lucash"
+    expected_stdout: "hello from lucash\n"
+
+  - name: "The lucash binary keeps bash associative arrays"
+    stdin: |
+      declare -A ports
+      ports[web]=8080
+      echo "${ports[web]}"
+    expected_stdout: "8080\n"
