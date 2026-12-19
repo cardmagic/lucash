@@ -5,6 +5,7 @@ pub mod base64;
 pub mod cache;
 pub mod cli;
 pub mod git;
+pub mod head;
 pub mod json;
 pub mod lockfile;
 pub mod manifest;
@@ -28,6 +29,8 @@ mod cache_tests;
 mod cli_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod head_tests;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
