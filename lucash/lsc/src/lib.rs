@@ -9,6 +9,7 @@ use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
 
+pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
 pub use project::project_level;
@@ -19,6 +20,7 @@ mod conditions;
 mod contract_calls;
 mod contract_names;
 mod declaration_file;
+mod dependencies;
 mod diagnostic;
 mod expansions;
 mod expect;
@@ -44,6 +46,8 @@ mod condition_tests;
 mod contract_tests;
 #[cfg(test)]
 mod declaration_tests;
+#[cfg(test)]
+mod dependency_tests;
 #[cfg(test)]
 mod expect_tests;
 #[cfg(test)]

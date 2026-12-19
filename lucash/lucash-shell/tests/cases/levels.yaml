@@ -129,3 +129,29 @@ cases:
           echo "first line ran"
     expected_stdout: ""
     expected_exit_code: 2
+
+  - name: "The gate keeps a check that passed in the cache folder, and not a check with errors"
+    incompatible_platforms: ["windows"]
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          ( source ./bad.lsh ) 2>/dev/null
+          echo "bad status $?"
+          ls cache/gate 2>/dev/null | wc -l | tr -d ' '
+          source ./good.lsh
+          source ./good.lsh
+          ls cache/gate | wc -l | tr -d ' '
+      - path: "good.lsh"
+        contents: |
+          # typed: strict
+          var label: string = "web1"
+          echo "good $label"
+      - path: "bad.lsh"
+        contents: |
+          # typed: strict
+          port=8080
+    expected_stdout: "bad status 2\n0\ngood web1\ngood web1\n1\n"
+    expected_stderr: ""

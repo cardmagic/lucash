@@ -151,6 +151,11 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 #### 2.4.5 Cost
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
+- The cache keeps only a check that passed. A file with errors gets a check on each run.
+- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, the declaration file of each module, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
+- The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
+- Without a lockfile, a new version of a package in the cache does not check the files that import it again.
 - The strict rules are mostly syntax. The strong rules need the flow of types through the program.
 
 ### 2.5 Command output and exit status
@@ -575,6 +580,7 @@ The global cache keeps each fetched version once, in a folder named by its hash.
 - `index/<host>/<path>/<version>.toml` records the `version`, `tag`, `commit`, and `hash` of each cached version, so lucash can find a cached version without the network.
 - A fetch puts the files of the tag in `staging/`: a shallow clone from git, or the tar archive of the proxy without its top folder. Lucash then copies only the regular files. It does not copy the `.git` folder, symlinks, or other special files, so a package cannot point outside its folder.
 - `sum/<host of the log>/latest` keeps the newest head of the checksum log that lucash verified (section 10.5).
+- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5).
 
 #### 10.3.2 The hash
 

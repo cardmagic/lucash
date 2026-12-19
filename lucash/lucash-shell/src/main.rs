@@ -6,6 +6,10 @@ use lucash_lv::cli::{Context, Dispatch, dispatch};
 
 mod flags;
 mod gate;
+mod gate_cache;
+
+#[cfg(test)]
+mod gate_cache_tests;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
