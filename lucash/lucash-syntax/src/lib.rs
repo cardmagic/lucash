@@ -20,6 +20,7 @@ mod parse_error;
 mod signature;
 mod substitution;
 mod template;
+mod tokens;
 mod typed_local;
 
 #[cfg(test)]

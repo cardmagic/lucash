@@ -4,7 +4,7 @@
 //! the bash engine skips quotes, comments, heredocs, and expansions, so a
 //! `}` in an awk program or in a heredoc does not close a block.
 
-use brush_parser::{Token, TokenizerOptions};
+use brush_parser::Token;
 
 const SEPARATORS: [&str; 12] = [
     "\n", ";", "&", "&&", "||", "|", "|&", ";;", ";&", ";;&", "(", ")",
@@ -36,11 +36,7 @@ pub fn close(bash: &str, blocks: &[Block]) -> String {
     if blocks.is_empty() {
         return bash.to_owned();
     }
-    let options = TokenizerOptions {
-        enable_extended_globbing: true,
-        ..TokenizerOptions::default()
-    };
-    let Ok(tokens) = brush_parser::tokenize_str_with_options(bash, &options) else {
+    let Some(tokens) = crate::tokens::of(bash) else {
         return bash.to_owned();
     };
     rewrite(bash, &pairs(&tokens, blocks))

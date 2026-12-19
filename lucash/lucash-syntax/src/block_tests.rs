@@ -93,3 +93,26 @@ fn a_one_line_typed_function_leaves_no_block_open() {
         translate(source)
     );
 }
+
+#[test]
+fn a_one_line_each_block_with_a_semicolon_before_its_brace_ends_with_one_separator() {
+    let source = "const web = hosts\nweb.each { |h| echo \"$h\"; }\n";
+
+    assert!(
+        translate(source).ends_with("\nfor h in \"${web[@]}\"; do echo \"$h\"; done\n"),
+        "{}",
+        translate(source)
+    );
+}
+
+#[test]
+fn a_one_line_each_block_that_ends_with_an_escaped_semicolon_keeps_it_as_a_word() {
+    let source = "const web = hosts\nweb.each { |h| find \"$h\" -exec touch {} \\; }\n";
+
+    assert!(
+        translate(source)
+            .ends_with("\nfor h in \"${web[@]}\"; do find \"$h\" -exec touch {} \\;; done\n"),
+        "{}",
+        translate(source)
+    );
+}

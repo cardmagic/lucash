@@ -57,7 +57,7 @@ impl Each<'_> {
                 .rest
                 .trim_end()
                 .strip_suffix('}')
-                .map(|body| format!("{}; done", body.trim())),
+                .map(|body| closed_body(body.trim())),
             Opener::Do => Some(self.rest.to_owned()),
         };
         match body.filter(|body| !body.is_empty()) {
@@ -85,4 +85,13 @@ pub fn parse(line: &str) -> Option<Each<'_>> {
         opener,
         rest: rest.trim_start(),
     })
+}
+
+/// Returns the body of a one-line block with the `done` that ends the loop.
+/// A body that ends with `;` or `&` needs no second separator.
+fn closed_body(body: &str) -> String {
+    if crate::tokens::ends_with_terminator(body) {
+        return format!("{body} done");
+    }
+    format!("{body}; done")
 }

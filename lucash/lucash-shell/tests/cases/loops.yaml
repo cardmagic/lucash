@@ -66,3 +66,11 @@ cases:
       }
       echo "after"
     expected_stdout: "{\"host\": \"web1\"}\n}\n{\"host\": \"web2\"}\n}\nafter\n"
+
+  - name: "A one-line brace block with a semicolon before its brace runs"
+    stdin: |
+      const hosts: string[] = ["web1", "web2"]
+      hosts.each { |h| echo "deploy $h"; }
+      echo "after"
+    expected_stdout: "deploy web1\ndeploy web2\nafter\n"
+    expected_stderr: ""
