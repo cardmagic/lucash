@@ -7,6 +7,7 @@ use brush_core::builtins::Registration;
 mod capture;
 mod check_argument;
 mod contract;
+mod conversion;
 mod declare;
 mod ensure;
 mod evaluate;
@@ -14,6 +15,7 @@ mod import;
 mod import_plan;
 pub mod json;
 mod methods;
+mod mismatch;
 mod modules;
 mod operators;
 mod packages;
@@ -28,6 +30,8 @@ pub mod value;
 
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod conversion_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]

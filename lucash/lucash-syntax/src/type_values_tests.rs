@@ -119,3 +119,88 @@ fn an_object_type_accepts_a_record_with_more_keys() {
 fn an_alias_that_no_table_resolved_accepts_no_value() {
     assert!(!fits("Port", &Data::Number("80")));
 }
+
+fn member_of(type_text: &str, text: &str, json: Option<&Data>) -> Option<String> {
+    let expected = parse(type_text).unwrap();
+    crate::types::text_member(&expected, text, json).map(ToString::to_string)
+}
+
+fn scalar_member(type_text: &str, text: &str) -> Option<String> {
+    member_of(type_text, text, None)
+}
+
+#[test]
+fn text_converts_to_a_primitive_type_by_the_rules_of_its_kind() {
+    assert_eq!(
+        scalar_member("string", "any text"),
+        Some(String::from("string"))
+    );
+    assert_eq!(
+        scalar_member("number", "-2.5"),
+        Some(String::from("number"))
+    );
+    assert_eq!(scalar_member("number", "2x"), None);
+    assert_eq!(
+        scalar_member("boolean", "false"),
+        Some(String::from("boolean"))
+    );
+    assert_eq!(scalar_member("boolean", "yes"), None);
+}
+
+#[test]
+fn empty_text_and_the_text_null_convert_to_null() {
+    assert_eq!(scalar_member("null", ""), Some(String::from("null")));
+    assert_eq!(scalar_member("null", "null"), Some(String::from("null")));
+    assert_eq!(scalar_member("null", "none"), None);
+}
+
+#[test]
+fn a_literal_type_takes_only_its_exact_text() {
+    assert_eq!(
+        scalar_member("\"web1\"", "web1"),
+        Some(String::from("\"web1\""))
+    );
+    assert_eq!(scalar_member("\"web1\"", "web2"), None);
+    assert_eq!(scalar_member("8080", "8080"), Some(String::from("8080")));
+    assert_eq!(scalar_member("8080", "08080"), None);
+    assert_eq!(scalar_member("true", "true"), Some(String::from("true")));
+}
+
+#[test]
+fn a_union_takes_the_first_member_that_accepts_the_text() {
+    assert_eq!(
+        scalar_member("number | string", "8"),
+        Some(String::from("number"))
+    );
+    assert_eq!(
+        scalar_member("string | number", "8"),
+        Some(String::from("string"))
+    );
+    assert_eq!(
+        scalar_member("number | null", ""),
+        Some(String::from("null"))
+    );
+    assert_eq!(scalar_member("\"a\" | \"b\"", "c"), None);
+}
+
+#[test]
+fn any_and_unknown_take_each_text() {
+    assert_eq!(scalar_member("any", "x"), Some(String::from("any")));
+    assert_eq!(scalar_member("unknown", ""), Some(String::from("unknown")));
+}
+
+#[test]
+fn a_structured_type_takes_json_of_its_shape() {
+    let numbers = Data::Array(vec![Data::Number("1"), Data::Number("2")]);
+
+    assert_eq!(
+        member_of("number[]", "[1, 2]", Some(&numbers)),
+        Some(String::from("number[]"))
+    );
+    assert_eq!(member_of("string[]", "[1, 2]", Some(&numbers)), None);
+    assert_eq!(member_of("number[]", "1, 2", None), None);
+    assert_eq!(
+        member_of("string | number[]", "[1, 2]", Some(&numbers)),
+        Some(String::from("string"))
+    );
+}

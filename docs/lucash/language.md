@@ -63,6 +63,7 @@ readonly limit: number = 10
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
+- The first value takes its converted form. For example, `local hosts: string[] = "$(jq -c .hosts deploy.json)"` makes `hosts` an indexed array.
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
   - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
@@ -315,16 +316,29 @@ Expressions occur:
 
 ### 5.3 Conversion of text to a declared type
 
-| Declared type | Accepted text |
-|---|---|
-| `string` | Any text |
-| `number` | A decimal integer or decimal fraction |
-| `boolean` | `true`, `false` |
-| Literal type | The exact text |
-| Array, record | JSON text of the correct shape |
-| Union | The first member type that accepts the text |
+| Declared type | Accepted text | Value |
+|---|---|---|
+| `string` | Any text | The text |
+| `number` | A decimal integer or decimal fraction, with an optional sign | The number |
+| `boolean` | `true`, `false` | The boolean |
+| `null` | Empty text, and the text `null` | `null` |
+| Literal type | The exact text: `8080` takes `8080`, but not `08080` | The literal value |
+| Array, record, object type | JSON text of the correct shape | The JSON value |
+| Union | The text that the first member type accepts | The value of that member |
+| `any`, `unknown` | Any text | The text |
 
 If no rule accepts the text, the runtime stops the script with an error (section 7).
+
+- A JSON value keeps its JSON type. Thus `["1"]` is not a `number[]`, because `"1"` is a JSON string.
+- The text `null` converts to `null`, because `jq` prints `null` for a field that does not exist.
+- A bash value that is not text converts part by part. Each element of an indexed array and each value of an associative array converts as text. An empty indexed array is `null`.
+- A typed parameter (section 2.1) and the first value of a typed variable (section 2.2) take the converted value:
+  - JSON text for an array becomes an indexed array, and JSON text for a record or an object becomes an associative array. Thus `"${hosts[@]}"` gives one word for each element.
+  - `null` becomes empty text.
+  - A nested array or record stays JSON text, because a bash array holds only text.
+  - Each other value keeps its text.
+- A later assignment to a typed variable gets the check, but it keeps the bash rules. For example, `name=value` on an indexed array sets element 0.
+- The error names the part that does not convert: `"web1" is not JSON text`, `the element "x" is not a number`, ``the field `port` is missing``, or `the key "web3" is not "web1" | "db1"`.
 
 ## 6. Types
 

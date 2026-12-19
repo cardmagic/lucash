@@ -79,17 +79,50 @@ fn field_fits<'value, S: Shape<'value>>(field: &Field, entries: &[(&str, S)]) ->
 /// Returns `true` if the key of a record has the key type. A key is always
 /// text, so a key type takes the text rules without JSON.
 fn key_fits(key_type: &Type, key: &str) -> bool {
-    key_type.members().iter().any(|member| match member {
+    text_member::<NoJson>(key_type, key, None).is_some()
+}
+
+/// The JSON of a key: a key is never JSON, so no check reads it.
+#[derive(Clone, Copy)]
+struct NoJson;
+
+impl Shape<'_> for NoJson {
+    fn view(self) -> View<'static, Self> {
+        View::Null
+    }
+}
+
+/// Returns the member of the type that accepts the text: the type itself,
+/// or the first member of a union that accepts it. `json` is the text as
+/// parsed JSON, or `None` if the text is not JSON.
+///
+/// - `string`, `any`, and `unknown` take each text.
+/// - `number` takes a decimal integer or a decimal fraction, and `boolean`
+///   takes `true` or `false`.
+/// - `null` takes empty text and the text `null`.
+/// - A literal type takes its exact text.
+/// - An array, a record, or an object type takes JSON of its shape.
+pub fn text_member<'types, 'value, S: Shape<'value>>(
+    expected: &'types Type,
+    text: &str,
+    json: Option<S>,
+) -> Option<&'types Type> {
+    if let Type::Union(members) = expected {
+        return members
+            .iter()
+            .find_map(|member| text_member(member, text, json));
+    }
+    let takes = match expected {
         Type::String | Type::Any | Type::Unknown => true,
-        Type::Number => is_number(key),
-        Type::Literal(Literal::Text(text) | Literal::Number(text)) => text == key,
-        Type::Boolean
-        | Type::Null
-        | Type::Literal(Literal::Boolean(_))
-        | Type::Array(_)
-        | Type::Record(..)
-        | Type::Object(_)
-        | Type::Union(_)
-        | Type::Alias(_) => false,
-    })
+        Type::Number => is_number(text),
+        Type::Boolean => text == "true" || text == "false",
+        Type::Null => text.is_empty() || text == "null",
+        Type::Literal(Literal::Text(value) | Literal::Number(value)) => value == text,
+        Type::Literal(Literal::Boolean(flag)) => text == flag.to_string(),
+        Type::Array(_) | Type::Record(..) | Type::Object(_) => {
+            json.is_some_and(|parsed| accepts(expected, parsed))
+        }
+        Type::Union(_) | Type::Alias(_) => false,
+    };
+    takes.then_some(expected)
 }

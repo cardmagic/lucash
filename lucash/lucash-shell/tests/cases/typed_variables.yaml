@@ -115,3 +115,85 @@ cases:
     expected_stdout: "retries 4\n"
     expected_stderr: "retries.lsh:4: error: `retries` must be a number, but \"many\" is not a number\n"
     expected_exit_code: 2
+
+  - name: "A union type takes the first member that accepts the text"
+    args: ["mode.lsh"]
+    test_files:
+      - path: "mode.lsh"
+        contents: |
+          declare replicas: number | "auto" = auto
+          echo "replicas $replicas"
+          replicas=3
+          echo "replicas $replicas"
+          replicas=many
+          echo "not reached"
+    expected_stdout: "replicas auto\nreplicas 3\n"
+    expected_stderr: "mode.lsh:5: error: `replicas` must be number | \"auto\", but \"many\" is not number | \"auto\"\n"
+    expected_exit_code: 2
+
+  - name: "A literal type takes only its exact text"
+    args: ["stage.lsh"]
+    test_files:
+      - path: "stage.lsh"
+        contents: |
+          declare stage: "build" | "deploy" = build
+          stage=deploy
+          echo "stage $stage"
+          stage=test
+          echo "not reached"
+    expected_stdout: "stage deploy\n"
+    expected_stderr: "stage.lsh:4: error: `stage` must be \"build\" | \"deploy\", but \"test\" is not \"build\" | \"deploy\"\n"
+    expected_exit_code: 2
+
+  - name: "JSON text for an array type becomes a bash array"
+    stdin: |
+      declare hosts: string[] = '["web1", "db1"]'
+      echo "${#hosts[@]} ${hosts[1]}"
+      declare ports: number[] = "$(echo '[80, 443]')"
+      echo "${ports[*]}"
+    expected_stdout: "2 db1\n80 443\n"
+
+  - name: "JSON text for an object type becomes an associative array with the fields"
+    stdin: |
+      declare server: { host: string; port?: number } = '{"host": "web1", "port": 8080}'
+      echo "${server[host]}:${server[port]}"
+    expected_stdout: "web1:8080\n"
+
+  - name: "JSON text without a field of an object type stops the script"
+    args: ["server.lsh"]
+    test_files:
+      - path: "server.lsh"
+        contents: |
+          declare server: { host: string; port: number } = '{"host": "web1"}'
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "server.lsh:1: error: `server` must be a { host: string; port: number }, but the field `port` is missing\n"
+    expected_exit_code: 2
+
+  - name: "Text that is not JSON stops the script for an array type"
+    args: ["hosts.lsh"]
+    test_files:
+      - path: "hosts.lsh"
+        contents: |
+          declare hosts: string[] = web1
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "hosts.lsh:1: error: `hosts` must be a string[], but \"web1\" is not JSON text\n"
+    expected_exit_code: 2
+
+  - name: "Empty text and the text null convert to null, which is empty text"
+    stdin: |
+      declare next: number | null = null
+      echo "[$next]"
+      next=5
+      echo "[$next]"
+      declare last: number | null = ""
+      echo "[$last]"
+    expected_stdout: "[]\n[5]\n[]\n"
+
+  - name: "A type of any or unknown takes each text"
+    stdin: |
+      declare anything: any = "a b"
+      declare later: unknown = 3
+      echo "$anything $later"
+    expected_stdout: "a b 3\n"
