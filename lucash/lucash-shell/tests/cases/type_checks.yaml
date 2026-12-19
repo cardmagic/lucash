@@ -1,0 +1,28 @@
+name: "runtime type checks"
+cases:
+  - name: "A script stops with status 2 when a number parameter gets text that is not a number"
+    args: ["check-hosts"]
+    test_files:
+      - path: "check-hosts"
+        contents: |
+          function check(host: string, port: number = 80): boolean {
+            echo "checked $host:$port"
+          }
+
+          check web1 8080
+          check web1 http
+          echo "not reached"
+    expected_stdout: "checked web1:8080\n"
+    expected_stderr: "check-hosts:6: error: argument 2 of `check` must be a number, but \"http\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "An interactive call returns status 2 when a number parameter gets text that is not a number"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      function wait_for(seconds: number) {
+        echo "waited $seconds"
+      }
+      wait_for abc
+      echo "status=$?"
+    expected_stdout: "status=2\n"

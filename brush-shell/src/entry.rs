@@ -615,6 +615,7 @@ async fn instantiate_shell_from_args(
 
     // Add builtins.
     let shell = shell.default_builtins(builtin_set).brush_builtins();
+    let shell = crate::lucash::add_builtins(shell);
 
     // Add experimental builtins (if enabled).
     #[cfg(feature = "experimental-builtins")]

@@ -9,4 +9,5 @@ pub mod config;
 pub mod entry;
 mod error_formatter;
 mod events;
+pub mod lucash;
 mod productinfo;

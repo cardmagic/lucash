@@ -10,6 +10,7 @@ pub struct Signature<'source> {
 /// One typed parameter of a signature.
 pub struct Parameter<'source> {
     name: &'source str,
+    type_name: &'source str,
     default: Option<&'source str>,
 }
 
@@ -19,6 +20,16 @@ impl Parameter<'_> {
             || format!("{}=\"${position}\"", self.name),
             |default| format!("{}=\"${{{position}-{default}}}\"", self.name),
         )
+    }
+
+    fn to_check(&self, function: &str, position: usize) -> Option<String> {
+        (self.type_name == "number").then(|| {
+            format!(
+                " __lucash_check_argument {function} {position} number \"${}\" \
+                 \"${{BASH_SOURCE[1]:-$0}}\" \"${{BASH_LINENO[0]}}\" || return 2;",
+                self.name
+            )
+        })
     }
 }
 
@@ -32,8 +43,14 @@ impl Signature<'_> {
             .zip(1..)
             .map(|(parameter, position)| parameter.to_binding(position))
             .collect();
+        let checks: String = self
+            .parameters
+            .iter()
+            .zip(1..)
+            .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
+            .collect();
         format!(
-            "{}function {} {{ local {};",
+            "{}function {} {{ local {};{checks}",
             self.indent,
             self.name,
             bindings.join(" ")
@@ -65,11 +82,14 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
 
 fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
     let (name, annotation) = text.split_once(':')?;
-    let default = annotation
+    let (type_name, default) = annotation
         .split_once('=')
-        .map(|(_type_name, default)| default.trim());
+        .map_or((annotation, None), |(type_name, default)| {
+            (type_name, Some(default.trim()))
+        });
     Some(Parameter {
         name: identifier(name.trim())?,
+        type_name: type_name.trim(),
         default,
     })
 }

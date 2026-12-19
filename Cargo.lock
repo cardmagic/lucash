@@ -658,6 +658,7 @@ dependencies = [
  "indent",
  "indexmap",
  "junit-report",
+ "lucash-runtime",
  "nix 0.32.0",
  "os-release",
  "predicates",
@@ -2750,6 +2751,13 @@ checksum = "d60e266dfb1426eb2d24792602e041131fdc0236bb7007abc0e589acafd60929"
 dependencies = [
  "aho-corasick",
  "nu-ansi-term",
+]
+
+[[package]]
+name = "lucash-runtime"
+version = "0.1.0"
+dependencies = [
+ "brush-core",
 ]
 
 [[package]]

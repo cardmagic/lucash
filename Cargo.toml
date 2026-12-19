@@ -15,6 +15,7 @@ members = [
     "brush-bundled-tests",
     "fuzz",
     "xtask",
+    "lucash/lucash-runtime",
     "lucash/lucash-shell",
     "lucash/lucash-syntax",
 ]

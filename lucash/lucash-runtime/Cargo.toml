@@ -1,0 +1,69 @@
+[package]
+name = "lucash-runtime"
+description = "Builtins that run translated lucash code in the lucash shell"
+version = "0.1.0"
+authors = ["Lucas Carlson"]
+categories.workspace = true
+edition.workspace = true
+keywords.workspace = true
+license.workspace = true
+readme.workspace = true
+repository = "https://github.com/cardmagic/lucash"
+rust-version.workspace = true
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]
+brush-core = { path = "../../brush-core" }
+
+[lints.rust]
+warnings = { level = "deny" }
+future_incompatible = { level = "deny" }
+missing_docs = { level = "deny" }
+nonstandard_style = { level = "deny" }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unnameable_types = "deny"
+unsafe_code = "forbid"
+unused_attributes = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+
+[lints.rustdoc]
+all = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+as_conversions = "deny"
+cognitive_complexity = "deny"
+dbg_macro = "deny"
+excessive_nesting = "deny"
+exit = "deny"
+expect_used = "deny"
+format_push_string = "deny"
+indexing_slicing = "deny"
+min_ident_chars = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+shadow_unrelated = "deny"
+string_slice = "deny"
+tests_outside_test_module = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_in_result = "deny"
+unwrap_used = "deny"
+wildcard_enum_match_arm = "deny"
+
+missing_errors_doc = "allow"
+multiple_crate_versions = "allow"
+must_use_candidate = "allow"
