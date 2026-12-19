@@ -2,6 +2,7 @@
 //! global cache, and `lucash.lock`.
 
 pub mod cache;
+pub mod git;
 pub mod resolved;
 pub mod settings;
 pub mod sha256;
@@ -12,11 +13,15 @@ pub mod version;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
+mod git_tests;
+#[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
 mod sha256_tests;
 #[cfg(test)]
 mod specifier_tests;
+#[cfg(test)]
+mod test_mirror;
 #[cfg(test)]
 mod tree_tests;
 #[cfg(test)]
