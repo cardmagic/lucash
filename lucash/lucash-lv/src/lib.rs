@@ -1,9 +1,11 @@
 //! The lucash package manager: `gh:` and `git:` import specifiers, the
 //! global cache, and `lucash.lock`.
 
+pub mod base64;
 pub mod cache;
 pub mod cli;
 pub mod git;
+pub mod json;
 pub mod lockfile;
 pub mod manifest;
 pub mod origin;
@@ -25,6 +27,8 @@ mod cache_tests;
 mod cli_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod json_tests;
 #[cfg(test)]
 mod lockfile_tests;
 #[cfg(test)]
