@@ -52,6 +52,7 @@ pub fn parse(line: &str) -> Option<Declaration<'_>> {
     })
 }
 
-fn single_quoted(text: &str) -> String {
+/// Returns the text in bash single quotes.
+pub fn single_quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }

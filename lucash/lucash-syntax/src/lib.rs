@@ -9,6 +9,7 @@ pub mod types;
 mod declaration;
 mod each;
 mod for_of;
+mod module;
 mod signature;
 
 #[cfg(test)]
@@ -17,6 +18,8 @@ mod block_tests;
 mod error_tests;
 #[cfg(test)]
 mod expression_tests;
+#[cfg(test)]
+mod module_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -96,11 +99,14 @@ impl Translator {
     }
 
     fn translate_text(&mut self, text: &str) -> Option<String> {
+        if let Some(bash) = module::import(text) {
+            return Some(bash);
+        }
+        if let Some((indent, form)) = module::exported(text) {
+            return self.export(indent, form);
+        }
         if let Some(signature) = signature::parse(text) {
-            if !signature.closes() {
-                self.blocks.push(Block::Brace);
-            }
-            return Some(signature.to_bash());
+            return Some(self.function(&signature));
         }
         if let Some(for_of) = for_of::parse(text) {
             self.blocks.push(Block::Loop);
@@ -119,8 +125,35 @@ impl Translator {
             self.blocks.push(Block::Brace);
         }
         let declaration = declaration::parse(text)?;
+        Some(self.declaration(&declaration))
+    }
+
+    fn export(&mut self, indent: &str, form: &str) -> Option<String> {
+        if let Some(signature) = signature::parse(form) {
+            let bash = self.function(&signature);
+            return Some(format!(
+                "{indent}__lucash_export {}; {bash}",
+                signature.name()
+            ));
+        }
+        let declaration = declaration::parse(form)?;
+        let bash = self.declaration(&declaration);
+        Some(format!(
+            "{indent}{bash}; __lucash_export {}",
+            declaration.name()
+        ))
+    }
+
+    fn function(&mut self, signature: &signature::Signature<'_>) -> String {
+        if !signature.closes() {
+            self.blocks.push(Block::Brace);
+        }
+        signature.to_bash()
+    }
+
+    fn declaration(&mut self, declaration: &declaration::Declaration<'_>) -> String {
         self.declared.insert(declaration.name().to_owned());
-        Some(declaration.to_bash())
+        declaration.to_bash()
     }
 
     fn close(&mut self, text: &str) -> Option<String> {

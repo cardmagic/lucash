@@ -35,6 +35,11 @@ impl Parameter<'_> {
 }
 
 impl Signature<'_> {
+    /// Returns the name of the function.
+    pub const fn name(&self) -> &str {
+        self.name
+    }
+
     /// Returns `true` if the function body also ends on this line.
     pub fn closes(&self) -> bool {
         self.body.trim_end().ends_with('}')
