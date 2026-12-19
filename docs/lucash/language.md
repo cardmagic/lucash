@@ -1,0 +1,219 @@
+# Lucash language spec (draft)
+
+**Status:** draft for review. Lucash does not implement this spec yet. Section 9 lists the open questions.
+
+Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
+
+- how types attach to plain bash,
+- the new keywords,
+- the expression language,
+- how lucash values cross into bash,
+- the type rules,
+- the compatibility cost.
+
+## 1. Goals
+
+1. Plain bash is valid lucash. A bash script runs with the same result, except for the forms in section 8.
+2. Types are optional. A user adds them one function or one variable at a time.
+3. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+4. One language in each file and at the prompt. The `--posix-bash` flag turns the lucash keywords off.
+5. At least 95% of the bash compatibility cases pass.
+
+## 2. Progressive typing on plain bash
+
+### 2.1 Typed function signatures
+
+```bash
+function check(host: string, port: number = 80, verbose?: boolean): boolean {
+  curl -sf "http://$host:$port/health" > /dev/null
+}
+
+check web1 8080
+```
+
+- Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
+- A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
+- `?` marks an optional parameter. `= value` gives a default value.
+- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 9 asks about other return types.
+- A function without types is a bash function, and its parameters have the type `any`.
+
+### 2.2 Typed variables
+
+```bash
+local count: number = 0
+declare name: string
+readonly limit: number = 10
+```
+
+- A type after the name attaches to the variable for its life.
+- Each later assignment to the variable gets a runtime check. This includes `read`, `mapfile`, `printf -v`, and `name=$(command)`.
+- An untyped variable has the type `any`, the same as implicit `any` in TypeScript.
+
+### 2.3 Types that the checker infers from plain bash
+
+| Bash form | Inferred type |
+|---|---|
+| `declare -i x` | `number` |
+| `declare -a xs`, `xs=(a b)` | `string[]` |
+| `declare -A m` | `Record<string, string>` |
+| `readonly x=1` | `"1"` (a constant) |
+| `$(( … ))` | `number` |
+| `$(command)`, `` `command` `` | `string` |
+| `$?`, `$#`, `$$`, `$!` | `number` |
+| `"$@"` | `string[]` |
+| `[[ … ]]`, `test`, a command in a condition | `boolean` (the exit status) |
+| A string or number literal | Its literal type, for example `"http"` or `8080` |
+
+### 2.4 Strictness levels
+
+A project sets a level in `lucash.toml`. A file can set its own level with a first-line directive, the same as `// @ts-check` in TypeScript.
+
+| Level | `lsc` reports |
+|---|---|
+| `off` | Nothing. The runtime checks still run. |
+| `basic` (default) | Type errors in typed code. Untyped values are `any`. |
+| `strict` | Also each `any` value that flows into a typed slot, and each declared name without a type. |
+
+### 2.5 Command output and exit status
+
+- Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
+- A command in a condition has the type `boolean`.
+- Section 9 asks about declaration files for external commands, the same idea as `.d.ts` files.
+
+## 3. Keywords and entry points
+
+Lucash syntax starts only at these points. All other text is bash.
+
+| Entry point | Form |
+|---|---|
+| Variable | `var name: type = expression` |
+| Constant | `const name: type = expression` |
+| Type alias | `type Name = type` (only with `=` as the third word; `type ls` stays the bash builtin) |
+| Typed function | `function name(parameters): type { … }` |
+| Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
+| Loop over a value | `for (const name of expression) { … }` |
+| Condition | `if (expression) { … } else { … }`, `while (expression) { … }` |
+| Declared-name statement | A statement that starts with `name.` or `name[`, where `var` or `const` declared `name` |
+
+### 3.1 The declared-name rule
+
+- A statement that starts with `name.` or `name[` is a lucash expression only if `var` or `const` declared `name` in the same file or an enclosing function.
+- The rule is lexical. The parser decides it before the script runs.
+- Without a declaration, `web.each` is a bash command name.
+
+### 3.2 Blocks and arrow functions
+
+- `x => expression` is an arrow function. Its body is an expression.
+- `{ |x| … }` is a block. Its body is bash statements, so a block can run commands.
+
+```bash
+const web = hosts.filter(h => h.startsWith("web"))
+web.each { |h| ./deploy.sh "$h" }
+```
+
+## 4. Expressions
+
+Expressions occur:
+
+- after `=` in `var` and `const`,
+- inside the parentheses of `if`, `while`, and `for (… of …)`,
+- in arguments of method calls,
+- in arrow function bodies,
+- in declared-name statements.
+
+| Kind | Forms |
+|---|---|
+| Literals | `42`, `3.5`, `"text $name ${expression}"`, `'raw text'`, `true`, `false`, `null` |
+| Arrays and records | `[1, 2, 3]`, `{ host: "web1", port: 8080 }` |
+| Access | `record.key`, `array[0]`, `record["key"]`, `value?.key` |
+| Calls | `function(argument)`, `value.method(argument)`, `value.method { |x| … }` |
+| Functions | `x => x * 2`, `(a, b) => a + b` |
+| Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
+| Commands | `$(command)` gives `string` |
+
+- Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
+- `==` and `!=` never convert types. There is no `===`.
+- Built-in methods:
+  - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.
+  - Strings: `length`, `split`, `trim`, `startsWith`, `endsWith`, `includes`, `toUpperCase`, `toLowerCase`.
+  - Records: `keys`, `values`, `entries`.
+
+## 5. Values at the bash boundary
+
+### 5.1 Expansion
+
+| Value | `$x` | `"${x[@]}"` | `${x[key]}` | `${x@J}` |
+|---|---|---|---|---|
+| `string` | The text | One word | Not valid | JSON string |
+| `number` | Decimal text | One word | Not valid | JSON number |
+| `boolean` | `true` or `false` | One word | Not valid | JSON boolean |
+| `null` | Empty text | No words | Not valid | `null` |
+| Array | Element 0, as in bash | One word per element | The element | JSON array |
+| Record | Empty text, as for a bash associative array | One word per value | The value | JSON object |
+
+- A nested array or record in a word position becomes JSON text.
+- `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
+
+### 5.2 Environment
+
+`export` of an array or a record exports JSON text.
+
+### 5.3 Conversion of text to a declared type
+
+| Declared type | Accepted text |
+|---|---|
+| `string` | Any text |
+| `number` | A decimal integer or decimal fraction |
+| `boolean` | `true`, `false` |
+| Literal type | The exact text |
+| Array, record | JSON text of the correct shape |
+| Union | The first member type that accepts the text |
+
+If no rule accepts the text, the runtime stops the script with an error (section 7).
+
+## 6. Types
+
+- Primitives: `string`, `number`, `boolean`, `null`.
+- Literal types: `"web1"`, `8080`, `true`.
+- Arrays: `T[]`. Records: `{ key: T; other?: U }` and `Record<K, V>`.
+- Unions: `A | B`. Aliases: `type Name = …`.
+- Special: `any` (no checks) and `unknown` (checks before use).
+- Assignability is structural, as in TypeScript.
+- Narrowing:
+  - `typeof x == "number"` narrows `x` in the branch where it is true.
+  - `x != null` narrows `x` in the branch where it is true.
+
+## 7. Errors
+
+`lsc` is a separate binary, the same as `tsc`. It does not run the script. It prints one line per error and exits with status 1 when it finds an error:
+
+```console
+$ lsc check-hosts
+check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is not a number
+```
+
+A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 9).
+
+## 8. Compatibility cost
+
+Each row is a valid bash form whose meaning changes in lucash. These forms use part of the 5% budget.
+
+| Bash form | Bash meaning | Lucash meaning | Risk |
+|---|---|---|---|
+| `var …`, `const …` as a command | Runs a command named `var` or `const` | A declaration | Low: few commands have these names |
+| `type Name = …` | The `type` builtin with three arguments | A type alias | Low: only with `=` as the third word |
+| `function f(a: string)` with `{` on the next line | A function whose body is a subshell | A typed function | Low |
+| `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
+| `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
+
+These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
+
+## 9. Open questions
+
+1. **Return values.** What does a typed function return when its type is not `boolean`? Options: its stdout, or a value from a `return expression` statement.
+2. **Modules.** Does `source` bring declared names into scope? Or does lucash need an `import` statement?
+3. **Configuration.** Is `lucash.toml` the right name? What is the form of the first-line directive?
+4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
+5. **Command declarations.** Should declaration files give types to external commands, such as `curl` or `jq`, the same as `.d.ts` files?
+6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
+7. **Exit status.** Which exit status does a runtime type error use?

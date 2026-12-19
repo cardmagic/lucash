@@ -1,0 +1,85 @@
+# Agent guide for lucash
+
+Lucash is **bash reimagined with TypeScript-like progressive typing**. Plain bash is valid lucash. A user adds type annotations step by step, the same way TypeScript adds types to JavaScript.
+
+This file adds to the root `AGENTS.md`, which comes from brush. Where the two files disagree, this file wins.
+
+## Product rules
+
+- Describe lucash as "bash reimagined with TypeScript-like progressive typing". Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
+- Progressive typing comes first. The new data syntax (arrays, records, iteration) comes after it.
+- Syntax mode: lucash syntax starts only after a lucash keyword (`var`, `const`, `type`, a typed `function`, `for (… of …)`) or on a name that `var` or `const` declared. All other text is bash. The `--posix-bash` flag turns the keywords off.
+- Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.
+- The language spec is `docs/lucash/language.md`. The README shows the keywords at the top.
+
+## Where code goes
+
+- Put lucash logic in a crate under `lucash/`.
+- A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
+- `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
+- To add a lucash crate:
+  1. Put it in `lucash/<name>/`.
+  2. Add it to the workspace members in the root `Cargo.toml`.
+  3. Copy `lucash/lints.toml` to the end of its `Cargo.toml`, with no change.
+  4. Add a `LICENSE` symlink to `../../LICENSE`.
+
+## Stay current with upstream brush
+
+Lucash merges upstream brush often. Its history contains each upstream commit, so each merge is an ordinary `git merge`.
+
+- The remote `upstream` points to `https://github.com/reubeno/brush.git`. `just setup` adds it.
+- `just upstream-sync` merges `upstream/main` and runs `just ci`.
+- The `upstream-sync` workflow does the same each Monday. It opens a pull request when the merge is clean and `just check` passes. Otherwise, it opens an issue.
+- Keep the brush crates, their names, and their file layout as upstream has them. A rename or a move in a brush crate makes each later merge conflict.
+- To resolve a conflict in a brush file:
+  1. Take the upstream version of the file.
+  2. Apply the lucash glue again.
+  3. Do not change upstream logic.
+- After a merge, run `scripts/lucash/compat.sh check`. Upstream can add cases and markers. The check measures only lucash changes, so upstream changes always pass it.
+
+## Commands
+
+| Command | When to use it |
+|---|---|
+| `just check` | Before you say that work is done. It must pass. |
+| `just ci` | Before a pull request. |
+| `just compat` | After a change to bash behavior. |
+| `just compat-score` | To print the bash compatibility score. |
+| `cargo test --test brush-compat-tests -- '<case name>'` | To run one compat case. |
+| `cargo test -p lucash-shell --test lucash-cases` | To run the lucash YAML cases. |
+
+The `justfile` unexports `RUSTUP_TOOLCHAIN`, so cargo uses `rust-toolchain.toml`. Outside `just`, run `env -u RUSTUP_TOOLCHAIN cargo …` if your environment sets that variable.
+
+## Limits for the lucash crates
+
+| Limit | Value | Enforced by |
+|---|---|---|
+| Lines per function | 40 | `clippy::too_many_lines` |
+| Cognitive complexity | 10 | `clippy::cognitive_complexity` |
+| Block nesting | 4 | `clippy::excessive_nesting` |
+| Arguments per function | 4 | `clippy::too_many_arguments` |
+| Boolean parameters | 0 | `clippy::fn_params_excessive_bools`. Use an options struct or an enum. |
+| Lines per file | 300 | `scripts/lucash/check-file-length.sh`. Split the module. |
+| Comments | Doc comments only | `scripts/lucash/check-comments.sh`. Put the reason for a decision in the commit message. |
+| Line coverage | 90% | `just coverage` |
+| Panics | None outside tests | `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `string_slice`. Return a `Result`. |
+| Output | No print macros | `print_stdout`, `print_stderr`. Write to an injected `Write`. |
+| Lint suppression | `#[expect(lint, reason = "...")]` only | `allow_attributes`, `allow_attributes_without_reason` |
+
+The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clippy.toml` and the workspace lints.
+
+## Rules
+
+1. Never change a threshold, a lint level, `lucash/lints.toml`, `lucash/clippy.toml`, or a script in `scripts/lucash/` to make a check pass. Fix the code.
+2. Never add a `known_failure` or `skip` marker to a compat case, and never remove a compat case. `scripts/lucash/compat.sh check` rejects both.
+3. Write the failing test first. Add a YAML case for each change to shell behavior:
+   - For bash behavior, add a case in `brush-shell/tests/cases/compat/`.
+   - For lucash behavior, add a case in `lucash/lucash-shell/tests/cases/`.
+4. Never read bash source code. Bash is a black-box test oracle only. Before the brush merge, the `reference/` folder of this repo held bash source. Do not open it in old commits.
+5. Never use `--no-verify`.
+6. Do not add `Assisted-by:` or any other AI attribution to a commit. This rule replaces section 7 of the root `AGENTS.md`. Use the Conventional Commits format.
+7. Add a runtime dependency only after the user agrees.
+
+## Known local issue
+
+On macOS 27, the compat case "empty PATH entry is passed to the command as the working directory" passes in both shells. The harness reports it as an unexpected success. The cause is that `env` prints no `_=` line on that system. Do not change the upstream marker. The `lucash.yml` workflow runs the compat suite on Linux.

@@ -1,5 +1,7 @@
 # Agent Development Guide for `brush`
 
+> **Lucash fork:** read [lucash/AGENTS.md](lucash/AGENTS.md) first. Where it disagrees with this file, it wins.
+
 This guide helps AI agents work efficiently on the `brush` codebase by providing essential context about architecture, patterns, and development workflows.
 
 ## Required: Independent Implementation

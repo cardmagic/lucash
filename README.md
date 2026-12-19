@@ -1,3 +1,115 @@
+# lucash
+
+**Bash, reimagined with TypeScript-like progressive typing.**
+
+Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+
+> **Status: design stage.** The `lucash` binary runs bash today. The syntax on this page is the planned design. The draft spec is [docs/lucash/language.md](docs/lucash/language.md).
+
+## How new keywords extend bash
+
+A few new keywords turn on lucash syntax. All other text is bash.
+
+| Keyword | What it adds to bash | Example |
+|---|---|---|
+| `function name(…): type` | Named parameters with types, and a return type | `function check(host: string, port: number = 80): boolean { … }` |
+| `const`, `var` | Declared values with types: strings, numbers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
+| `type` | Named types | `type Service = { host: string, port: number }` |
+| `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
+| A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }` |
+
+Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
+
+## Add types one step at a time
+
+**Step 1. Plain bash.** lucash runs it unchanged.
+
+```bash
+check() {
+  curl -sf "http://$1:$2/health" > /dev/null
+}
+
+check web1 8080 || echo "web1 is down" >&2
+```
+
+**Step 2. Add types to the function.** The callers do not change. Each argument is still text, as in bash. The runtime checks that `port` is a number, and `boolean` is the exit status.
+
+```bash
+function check(host: string, port: number = 80): boolean {
+  curl -sf "http://$host:$port/health" > /dev/null
+}
+
+check web1 8080 || echo "web1 is down" >&2
+check web1 http
+```
+
+`lsc` finds the error before the script runs (planned output):
+
+```console
+$ lsc check-hosts
+check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is not a number
+```
+
+**Step 3. Add typed data and loops.** `const`, `var`, and `for (… of …)` declare and walk typed values. Bash lines such as `if … then … fi` still work inside them.
+
+```bash
+#!/usr/bin/env lucash
+const hosts: string[] = ["web1", "web2", "db1"]
+var ports: Record<string, number> = { web1: 8080, web2: 8081, db1: 5432 }
+
+function check(host: string, port: number = 80): boolean {
+  curl -sf "http://$host:$port/health" > /dev/null
+}
+
+for (const host of hosts) {
+  if ! check "$host" "${ports[$host]}"; then
+    echo "$host is down" >&2
+  fi
+}
+
+const web = hosts.filter(h => h.startsWith("web"))
+web.each { |h| ./deploy.sh "$h" }
+```
+
+The last line is a method call only because `const` declared `web`. Without that declaration, `web.each` is an ordinary command name, as in bash.
+
+## How lucash is different
+
+Other projects add types to shell scripts. As far as we know, lucash is the first project that combines these three properties:
+
+1. **A real shell, not a compiler.** You run lucash as your shell and as your script interpreter. Typed projects such as Amber and Lash compile a new language to bash, and you then debug bash code that you did not write.
+2. **Plain bash is valid lucash.** Each bash script runs unchanged, the same way each JavaScript file is valid TypeScript. You add types to one function at a time. You do not rewrite the script in a new language.
+3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
+
+| Project | What it is | The difference |
+|---|---|---|
+| [Amber](https://github.com/amber-lang/Amber) | A typed language that compiles to bash | A new language. Plain bash is not valid Amber. |
+| [Lash](https://github.com/crainsaw/lash) | TypeScript-like syntax that compiles to bash | A new language. Plain bash is not valid Lash. |
+| [Oils](https://oilshell.org/release/latest/doc/ysh-vs-shell.html) (OSH and YSH) | A bash-compatible shell plus a new language with typed data | The types live in a separate language mode, not in annotations on bash. |
+| [RT](https://www.usenix.org/conference/osdi26/presentation/li-zekai) (OSDI '26) | A static type checker for streams in shell programs | A checker, not a shell. Its types describe the contents of streams. |
+| [Type-ish](https://github.com/Mythra/typeish) | Runtime type checks for bash functions, written in bash | No static checks and no new syntax. |
+
+## Bash compatibility
+
+The goal is that 95% of the bash test cases pass. `just compat` prints the current score. Each case runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status.
+
+## Build and test
+
+```bash
+just setup    # git hooks and cargo tools
+just check    # the fast gate: format, lint, tests, guardrails
+just compat   # the bash compatibility score
+cargo run -p lucash-shell
+```
+
+Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first.
+
+## The bash engine
+
+The bash engine of lucash comes from [brush](https://github.com/reubeno/brush) (MIT). Lucash merges upstream brush often. The rest of this file is the upstream brush README.
+
+---
+
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/reubeno/brush/737dd57e3fec83448a0358b7099b5ae305e9a853/docs/extras/brand/brush-wordmark-white.svg">
