@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use lsc::Level;
 
 static LEVEL: OnceLock<Level> = OnceLock::new();
+static ARGUMENTS: OnceLock<Vec<String>> = OnceLock::new();
 
 /// The brush options that take the next word as their value.
 const VALUE_OPTIONS: [&str; 12] = [
@@ -23,12 +24,24 @@ const VALUE_OPTIONS: [&str; 12] = [
     "--disable-event",
 ];
 
+/// Sets the command line of the shell, for example `lucash SCRIPT` for
+/// `lv run SCRIPT`.
+pub fn set_arguments(arguments: Vec<String>) {
+    let _ = ARGUMENTS.set(arguments);
+}
+
+/// The filter of the command line: the words that [`set_arguments`] set,
+/// else the words of the process, without the lucash options.
+pub fn filter(arguments: Vec<String>) -> Vec<String> {
+    take_flags(ARGUMENTS.get().cloned().unwrap_or(arguments))
+}
+
 /// Removes `--strict`, `--strong`, and `--offline` from the options of the
 /// command line. It keeps the highest of the levels, and `--offline` turns
 /// off the network for package imports. The options end at the script
 /// name, `--`, `-`, or `-c`. Each later word stays, so a script can get
 /// `--strong` as an argument.
-pub fn take_flags(arguments: Vec<String>) -> Vec<String> {
+fn take_flags(arguments: Vec<String>) -> Vec<String> {
     let mut words = arguments.into_iter();
     let mut kept: Vec<String> = words.next().into_iter().collect();
     let mut level = Level::Off;
