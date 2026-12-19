@@ -5,8 +5,11 @@ use brush_parser::ast::{SimpleCommand, Word};
 use lucash_syntax::{TypedFunction, contract::Contract, types::Type};
 
 use crate::{
-    Diagnostic, Script, aliases, annotations, arguments, calls, contract_calls, literals, modules,
-    typed_names,
+    Diagnostic, Script,
+    aliases::{self, Aliases},
+    annotations, arguments, calls, contract_calls,
+    inference::{TypeContext, may_convert},
+    literals, modules, name_types, typed_names,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -20,13 +23,14 @@ pub fn basic_errors(
 ) -> Vec<Diagnostic> {
     let (aliases, mut diagnostics) = aliases::collect(script, found);
     diagnostics.extend(annotations::errors(script, found, &aliases));
+    let context = type_context(script, found, functions, aliases);
     let mut callable = functions.to_vec();
     callable.extend(modules::imported_functions(script, found));
     let calls = Calls {
         file: script.name,
         functions: &callable,
         contracts: &lucash_syntax::contract::contracts(script.source),
-        aliases: &aliases,
+        context: &context,
     };
     diagnostics.extend(
         found
@@ -34,23 +38,31 @@ pub fn basic_errors(
             .iter()
             .flat_map(|command| calls.check_call(command)),
     );
-    let return_types: Vec<(String, Option<Type>)> = lucash_syntax::return_types(script.source)
-        .into_iter()
-        .map(|(name, text)| {
-            (
-                name,
-                (!text.is_empty()).then(|| aliases.type_of(&text)).flatten(),
-            )
-        })
-        .collect();
-    diagnostics.extend(typed_names::literal_errors(
-        script.name,
-        found,
-        &aliases,
-        &return_types,
-    ));
+    diagnostics.extend(typed_names::literal_errors(script.name, found, &context));
     diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics
+}
+
+/// Returns what lsc knows about the types of a script.
+fn type_context(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    functions: &[TypedFunction],
+    aliases: Aliases,
+) -> TypeContext {
+    let return_types = lucash_syntax::return_types(script.source)
+        .into_iter()
+        .map(|(name, text)| {
+            let returns = (!text.is_empty()).then(|| aliases.type_of(&text)).flatten();
+            (name, returns)
+        })
+        .collect();
+    let names = name_types::collect(found, functions, &aliases);
+    TypeContext {
+        aliases,
+        return_types,
+        names,
+    }
 }
 
 /// The typed functions and the types that the calls of a script use.
@@ -58,7 +70,7 @@ struct Calls<'context> {
     file: &'context str,
     functions: &'context [TypedFunction],
     contracts: &'context [Contract],
-    aliases: &'context aliases::Aliases,
+    context: &'context TypeContext,
 }
 
 impl Calls<'_> {
@@ -102,12 +114,11 @@ struct Call<'function> {
 
 impl Call<'_> {
     fn check(&self, calls: &Calls<'_>, type_name: &str, word: &Word) -> Option<Diagnostic> {
-        if type_name.starts_with("...") || word.value.contains(['$', '`']) {
+        if type_name.starts_with("...") {
             return None;
         }
-        let expected = calls.aliases.type_of(type_name)?;
-        let text = brush_parser::unquote_str(&word.value);
-        let reason = literals::mismatch(&expected, &text)?;
+        let expected = calls.context.aliases.type_of(type_name)?;
+        let reason = word_mismatch(calls.context, &expected, &word.value)?;
         let start = &word.loc.as_ref()?.start;
         let message = format!(
             "argument {} of `{}` must be {}, but {reason}",
@@ -122,4 +133,14 @@ impl Call<'_> {
             message,
         ))
     }
+}
+
+/// Returns the reason why a word cannot convert to a type: a literal that
+/// does not convert, or a word whose inferred type cannot convert.
+pub fn word_mismatch(context: &TypeContext, expected: &Type, word: &str) -> Option<String> {
+    if !word.contains(['$', '`']) {
+        return literals::mismatch(expected, &brush_parser::unquote_str(word));
+    }
+    let inferred = context.word_type(word)?;
+    (!may_convert(&inferred, expected)).then(|| format!("`{word}` is {}", inferred.noun()))
 }

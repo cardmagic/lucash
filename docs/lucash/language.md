@@ -89,6 +89,20 @@ readonly limit: number = 10
 | `"$@"` | `string[]` |
 | `[[ … ]]`, `test`, a command in a condition | `boolean` (the exit status) |
 | A string or number literal | Its literal type, for example `"http"` or `8080` |
+| `$(name …)` of a typed function | The return type of the function, except `boolean` |
+| `${#name}` | `number` |
+| `$name`, `"$name"`, `${name}` | The type of `name`. For an array, the type of an element. |
+| `${name[key]}` | The type of an element of the array, or of a value of the record |
+| A typed parameter, a typed variable, a `const` or `var` with a type | Its declared type, with each alias resolved |
+
+- A name has a type only if each of its declarations in the file gives the same type. Thus a `local count` without a type in a function makes `count` unknown in the whole file.
+- A word with text around an expansion, such as `"$host:$port"`, is a `string`.
+- `lsc` reports a word whose inferred type cannot convert to the type of the parameter or of the typed variable:
+  - A string converts at runtime, so a string is never an error.
+  - A literal must convert with the rules of section 5.3.
+  - A number converts to `number`, `string`, a number literal type, or text that is a number. Thus a number for a `boolean` parameter is an error.
+  - Each member of a union must convert. Thus `"web1" | "db1"` for the literal type `"db1"` is an error.
+  - An error names the word and its inferred type: ``argument 1 of `deploy` must be a boolean, but `$#` is a number``.
 
 ### 2.4 Strictness levels
 

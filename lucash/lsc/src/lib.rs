@@ -26,9 +26,11 @@ mod expect;
 mod forms;
 mod generated;
 mod imports;
+mod inference;
 mod level;
 mod literals;
 mod modules;
+mod name_types;
 mod numbers;
 mod options;
 mod packages;
@@ -48,6 +50,8 @@ mod declaration_tests;
 mod expect_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod inference_tests;
 #[cfg(test)]
 mod level_tests;
 #[cfg(test)]

@@ -6,7 +6,7 @@ use brush_parser::ast::{
 };
 use lucash_syntax::types::Type;
 
-use crate::{Diagnostic, aliases::Aliases, calls::Found, strict::assigned_name};
+use crate::{Diagnostic, calls::Found, inference::TypeContext, strict::assigned_name};
 
 /// A name that `__lucash_type` types, with its type and its line.
 pub struct TypedName<'program> {
@@ -53,12 +53,7 @@ pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
 /// typed function has its return type, so `$(f …)` counts as a value of
 /// that type. `return_types` holds the name and the resolved return type
 /// of each typed function.
-pub fn literal_errors(
-    file: &str,
-    found: &Found<'_>,
-    aliases: &Aliases,
-    return_types: &[(String, Option<Type>)],
-) -> Vec<Diagnostic> {
+pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> Vec<Diagnostic> {
     let typed = typed_names(found);
     found
         .commands
@@ -69,11 +64,9 @@ pub fn literal_errors(
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
-            let declared = aliases.type_of(&entry.type_text)?;
-            let message = match scalar(assignment) {
-                Some(text) => literal_error(name, &declared, &text)?,
-                None => output_error(name, &declared, assignment, return_types)?,
-            };
+            let declared = context.aliases.type_of(&entry.type_text)?;
+            let message = output_error(name, &declared, assignment, &context.return_types)
+                .or_else(|| value_error(name, &declared, assignment, context))?;
             Some(Diagnostic::at(file, line, column, message))
         })
         .collect()
@@ -102,13 +95,22 @@ fn assignments_of(command: &SimpleCommand) -> Vec<(&Assignment, usize, usize)> {
         .collect()
 }
 
-/// Returns the literal text of a scalar value, or `None` for a value with
-/// an expansion, which only the runtime can check.
-fn scalar(assignment: &Assignment) -> Option<String> {
+/// Returns an error for a scalar value that cannot convert to the declared
+/// type: a literal, or a word whose inferred type cannot convert.
+fn value_error(
+    name: &str,
+    declared: &Type,
+    assignment: &Assignment,
+    context: &TypeContext,
+) -> Option<String> {
     let AssignmentValue::Scalar(Word { value, .. }) = &assignment.value else {
         return None;
     };
-    (!value.contains(['$', '`'])).then(|| brush_parser::unquote_str(value))
+    let reason = crate::basic::word_mismatch(context, declared, value)?;
+    Some(format!(
+        "`{name}` must be {}, but {reason}",
+        declared.noun()
+    ))
 }
 
 /// Returns an error for a value `$(f …)` whose function returns another
@@ -139,14 +141,6 @@ fn output_error(
             returns.noun()
         )
     })
-}
-
-fn literal_error(name: &str, declared: &Type, text: &str) -> Option<String> {
-    let reason = crate::literals::mismatch(declared, text)?;
-    Some(format!(
-        "`{name}` must be {}, but {reason}",
-        declared.noun()
-    ))
 }
 
 /// Returns an error for each `const` or `var` value that is not an
