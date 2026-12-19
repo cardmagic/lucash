@@ -5,6 +5,7 @@ use std::{ffi::OsStr, io::Write, path::Path};
 
 use crate::{
     cli_project::{project_command, wrong_usage},
+    project::Outcome,
     search::search,
     settings::{Mode, Settings},
     tool::Tools,
@@ -147,7 +148,7 @@ fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> D
             }
             let outcome = settings(context, offline.as_ref())
                 .and_then(|settings| project_command(command, rest, context.directory, settings));
-            report(terminal, outcome)
+            report_with_warnings(terminal, outcome)
         }
         unknown => {
             let _ = write!(terminal.errors, "lv: unknown command `{unknown}`\n{USAGE}");
@@ -191,6 +192,18 @@ fn settings(context: &Context<'_>, offline: Option<&String>) -> Result<Settings,
         },
         None => settings,
     })
+}
+
+/// Writes each warning of a project command, then its output or its
+/// error.
+fn report_with_warnings(terminal: &mut Terminal<'_>, outcome: Result<Outcome, String>) -> Dispatch {
+    let outcome = outcome.map(|Outcome { output, warnings }| {
+        for warning in warnings {
+            let _ = writeln!(terminal.errors, "lv: warning: {warning}");
+        }
+        output
+    });
+    report(terminal, outcome)
 }
 
 /// Writes the output of a command, or its error with status 1.

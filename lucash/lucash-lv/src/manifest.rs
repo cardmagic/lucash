@@ -6,7 +6,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use crate::{cache::write_whole, resolved::quoted, tree::cannot};
+use crate::{cache::write_whole, resolved::quoted, tree::cannot, version::Range};
 
 /// The name of the manifest.
 pub const MANIFEST: &str = "lucash.toml";
@@ -22,6 +22,9 @@ pub struct Manifest {
     pub bin: BTreeMap<String, String>,
     /// `[dependencies]`: the package specifiers, by name.
     pub dependencies: BTreeMap<String, String>,
+    /// `retract` in `[package]`: the ranges of the versions that the author
+    /// retracts.
+    pub retract: Vec<Range>,
 }
 
 impl Manifest {
@@ -87,12 +90,16 @@ fn parse(text: &str) -> Result<Manifest, String> {
     let table: toml::Table = text
         .parse()
         .map_err(|error: toml::de::Error| error.to_string())?;
-    let main = table
-        .get("package")
-        .and_then(toml::Value::as_table)
+    let package = table.get("package").and_then(toml::Value::as_table);
+    let main = package
         .and_then(|package| package.get("main"))
         .map(|main| package_path(main).ok_or("`main` must be a path in the package"))
         .transpose()?;
+    let retract = package
+        .and_then(|package| package.get("retract"))
+        .map(ranges)
+        .transpose()?
+        .unwrap_or_default();
     let bin = entries(&table, "bin", |name, value| {
         if !is_command_name(name) {
             return Err(format!("`{name}` in [bin] must be a plain command name"));
@@ -110,7 +117,22 @@ fn parse(text: &str) -> Result<Manifest, String> {
         main,
         bin,
         dependencies,
+        retract,
     })
+}
+
+/// Reads `retract`: a list of version ranges.
+fn ranges(value: &toml::Value) -> Result<Vec<Range>, String> {
+    let message = || String::from("`retract` in [package] must be a list of version ranges");
+    value
+        .as_array()
+        .ok_or_else(message)?
+        .iter()
+        .map(|entry| {
+            let text = entry.as_str().ok_or_else(message)?;
+            Range::parse(text).map_err(|_reason| message())
+        })
+        .collect()
 }
 
 fn entries(

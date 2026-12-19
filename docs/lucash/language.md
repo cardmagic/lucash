@@ -648,8 +648,8 @@ Lucash resolves a package import in this order:
    1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored copy, so a project can patch it.
    2. Else the copy in the cache.
    3. Else lucash fetches the locked tag. If its hash differs from the lockfile, the import stops with both hashes.
-2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range. It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
-3. Without a lockfile, lucash takes the highest version in the cache that matches the range. Only if the cache has none does it ask the network. Thus a second run of a single script needs no network.
+2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range and that is not retracted (section 10.3.6). It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
+3. Without a lockfile, lucash takes the highest version in the cache that matches the range and that is not retracted. Only if the cache has none does it ask the network. Thus a second run of a single script needs no network.
 
 - `--offline` before the script name, or `LUCASH_OFFLINE` with a value other than empty text or `0`, turns off the network. Only the cache can then answer, and an import that it cannot answer stops with the hint to run `lv sync` while online. After the script name, `--offline` is an argument of the script.
 - An error prints `file:line: error: cannot import "<specifier>": <reason>` and stops a script with status 2, the same as the other runtime errors. At an interactive prompt, the import returns status 2.
@@ -661,6 +661,24 @@ Lucash resolves a package import in this order:
 - `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
 - `lsc` checks each call to a function of a package with the signature in the package, the same as for a relative module. The strong rule for imports (section 2.4.3) applies to a package module too.
 - The gate of `lucash` checks a strict or strong file before the file runs, so it resolves the packages of the file first. It uses the network as the runtime does, unless lucash is offline.
+
+#### 10.3.6 Retracted versions
+
+There are no accounts, so an author cannot delete or yank a version. The author retracts it in a later version instead, the same idea as `retract` in Go modules.
+
+```toml
+[package]
+retract = ["1.4.0", "~1.3"]
+```
+
+- `retract` in the `[package]` table of `lucash.toml` lists ranges of section 10.2.1. A full version, such as `1.4.0`, names one version.
+- The `retract` of the highest version that matches the range of the specifier counts. Thus an author puts a retraction in a later version that the ranges of the users match, for example a patch version. A version can retract itself.
+- The resolution fetches that highest matching version anyway, so a retraction costs no extra fetch. A retraction in a version outside the range, such as a new major version, does not count.
+- The resolution of a range skips each version that the list covers. If the list covers each matching version, the import stops with the error `each version of SOURCE that matches RANGE is retracted`.
+- A version in `lucash.lock` stays, also when it is retracted. `lv lock`, `lv sync`, and `lv vendor` print `lv: warning: …` for each locked version that the highest matching version retracts. To take another version, run `lv remove NAME` and `lv add SPECIFIER`.
+- Without the network, the highest matching version in the cache gives the list.
+- A retraction removes nothing. The proxy, the checksum log, and the cache keep each version, so a lockfile with a retracted version still works.
+- A `retract` entry that is not a range is an error in the `lucash.toml` of the package.
 
 ### 10.4 Module proxy
 
@@ -721,6 +739,7 @@ A package and a project use the same `lucash.toml`:
 ```toml
 [package]
 main = "lib/retry.lsh"
+retract = ["1.3.0"]
 
 [bin]
 retry = "bin/retry.lsh"
@@ -735,6 +754,7 @@ declarations = ["types/tools.d.lsh"]
 ```
 
 - `main` in `[package]` names the module of a package. The default is `mod.lsh`.
+- `retract` in `[package]` lists the versions that the author retracts (section 10.3.6).
 - `[bin]` names the commands of a package. Each key is a plain command name, and each value is the path of a lucash script in the package.
 - `[dependencies]` maps a name to a package specifier. The name of a package is the last part of its path, without `.git`. A package lists the packages that it imports here, so that `lv lock` finds them.
 - A path in `main` or `[bin]` must stay in the package.
@@ -744,7 +764,7 @@ declarations = ["types/tools.d.lsh"]
 |---|---|
 | `lv add SPECIFIER` | Resolves the package, then adds `name = "SPECIFIER"` to `[dependencies]` and locks it. A specifier without a range gets `^` and the newest version, for example `gh:acme/retry@^1.4.0`. Without a `lucash.toml` in the current folder or a parent folder, `lv add` makes one in the current folder. It keeps each other line of the file. |
 | `lv remove NAME` | Removes the dependency and its lockfile entry. The other entries stay, because an import can use them. |
-| `lv lock` | Locks each dependency, and each dependency in the `lucash.toml` of a locked package. A locked version stays. It prints `specifier = version` for each package. |
+| `lv lock` | Locks each dependency, and each dependency in the `lucash.toml` of a locked package. A locked version stays. It prints `specifier = version` for each package, and a warning for each locked version that is retracted (section 10.3.6). |
 | `lv sync` | Locks, then puts each package of the lockfile in the cache, and checks each hash. After `lv sync`, an offline run works. |
 | `lv vendor` | Syncs, then copies each locked package from the cache into `lucash_modules/<host>/<path>@<version>` in the project folder. Resolution takes the vendored copy first. |
 | `lv tool install SPECIFIER\|NAME` | Resolves the newest version that matches, fetches the dependencies of the package into the cache, and writes one launcher per `[bin]` command into the folder for commands (section 10.8). A launcher is a `sh` script that runs the command file with the real path of the `lucash` binary. `lv` replaces its own launchers, but never another file. Windows cannot run a `sh` launcher, so use `lvx` there. |

@@ -18,6 +18,7 @@ pub mod project;
 pub mod proxy;
 pub mod resolve;
 pub mod resolved;
+pub mod retract;
 pub mod search;
 pub mod settings;
 pub mod sha256;
@@ -57,6 +58,8 @@ mod origin_tests;
 mod proxy_tests;
 #[cfg(test)]
 mod resolve_tests;
+#[cfg(test)]
+mod retract_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]
