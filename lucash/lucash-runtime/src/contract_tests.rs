@@ -111,3 +111,34 @@ fn convert_converts_each_element_of_an_array_and_each_value_of_a_record() {
         )])
     );
 }
+
+#[test]
+fn capture_needs_a_function_name() {
+    let invocation = Invocation::new("__lucash_capture", Vec::<String>::new());
+
+    assert!(crate::capture::Capture::parse(invocation).is_err());
+}
+
+#[test]
+fn result_is_the_output_without_its_last_newlines_as_the_return_type() {
+    use crate::{contract::ClauseNames, evaluate::Names as _};
+
+    let names = ClauseNames::default().with_outcome("0", "number", Some("443\n\n"));
+    let text = ClauseNames::default().with_outcome("0", "string", Some("web1\n"));
+    let without_output = ClauseNames::default().with_outcome("1", "number", None);
+
+    assert_eq!(
+        names.value_of("result"),
+        Some(Value::Number(String::from("443")))
+    );
+    assert_eq!(text.value_of("result"), Some(text_value("web1")));
+    assert_eq!(without_output.value_of("result"), None);
+    assert_eq!(
+        without_output.value_of("status"),
+        Some(Value::Number(String::from("1")))
+    );
+}
+
+fn text_value(value: &str) -> Value {
+    Value::Text(value.to_owned())
+}

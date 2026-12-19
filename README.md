@@ -119,7 +119,7 @@ A path that starts with `./` or `../` is relative to the file that imports it. `
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:
 
 - `requires condition`: each call must meet the condition. The condition can use the parameters.
-- `ensures condition`: the function must meet the condition when it returns. `status` is the exit status. For the return type `boolean`, `result` is `true` if the status is 0.
+- `ensures condition`: the function must meet the condition when it returns. `status` is the exit status. For the return type `boolean`, `result` is `true` if the status is 0. For another return type, `result` is the output of the function, the value that `$(name args)` gives.
 
 ```bash
 #!/usr/bin/env lucash

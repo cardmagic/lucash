@@ -66,3 +66,20 @@ fn a_typed_or_inferred_declaration_is_allowed_in_a_strict_file() {
 
     assert_eq!(messages(source), none());
 }
+
+#[test]
+fn a_command_substitution_of_a_function_with_another_return_type_is_an_error() {
+    let source = "function name_of(id: number): string {\n  echo web1\n}\ndeclare port: number = $(name_of 1)\n";
+
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:4:1: error: `port` must be a number, but `name_of` returns a string"]
+    );
+}
+
+#[test]
+fn a_command_substitution_of_a_function_with_the_same_return_type_or_into_a_string_is_allowed() {
+    let source = "function port_of(service: string): number {\n  echo 443\n}\ndeclare port: number = \"$(port_of https)\"\ndeclare label: string = $(port_of https)\n";
+
+    assert_eq!(messages(source), none());
+}

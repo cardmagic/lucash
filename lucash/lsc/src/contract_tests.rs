@@ -49,14 +49,20 @@ fn the_parameter_of_an_arrow_function_is_a_known_name() {
 }
 
 #[test]
-fn result_without_the_return_type_boolean_is_an_error() {
-    let source =
-        "function count(limit: number): number\n  ensures result\n{\n  echo \"$limit\"\n}\n";
+fn result_without_a_return_type_is_an_error() {
+    let source = "function count(limit: number)\n  ensures result\n{\n  echo \"$limit\"\n}\n";
 
     assert_eq!(
         messages(source),
-        ["deploy.lsh:2:11: error: `result` needs the return type boolean"]
+        ["deploy.lsh:2:11: error: `result` needs a return type"]
     );
+}
+
+#[test]
+fn result_of_a_value_return_type_is_allowed() {
+    let source = "function count(limit: number): number\n  ensures result <= limit\n{\n  echo \"$limit\"\n}\n";
+
+    assert_eq!(messages(source), Vec::<String>::new());
 }
 
 #[test]

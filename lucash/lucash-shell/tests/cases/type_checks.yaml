@@ -173,3 +173,20 @@ cases:
     expected_stdout: ""
     expected_stderr: ""
     expected_exit_code: 1
+
+  - name: "A function whose output breaks an ensures clause on result stops the script at the clause"
+    args: ["ports.lsh"]
+    test_files:
+      - path: "ports.lsh"
+        contents: |
+          function port_of(service: string): number
+            ensures result > 0
+          {
+            echo 0
+          }
+
+          port_of nosuch
+          echo "not reached"
+    expected_stdout: "0\n"
+    expected_stderr: "ports.lsh:2: error: `port_of` breaks `ensures result > 0` (status 0)\n"
+    expected_exit_code: 2

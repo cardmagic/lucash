@@ -119,3 +119,32 @@ cases:
       }
       countdown 2
     expected_stdout: "0\n1\n2\n"
+
+  - name: "An ensures clause checks the output of a function with a value return type as result"
+    stdin: |
+      function port_of(service: string): number
+        ensures result > 0 && result < 65536
+      {
+        case "$service" in
+          https) echo 443 ;;
+          *) echo 80 ;;
+        esac
+      }
+      port=$(port_of https)
+      echo "port $port"
+      port_of http
+    expected_stdout: "port 443\n80\n"
+
+  - name: "The body of a function whose output is the result still changes the shell, and its output stays the same"
+    stdin: |
+      function next_id(prefix: string): string
+        ensures result != ""
+      {
+        counter=$((counter + 1))
+        printf '%s-%s' "$prefix" "$counter"
+      }
+      counter=0
+      next_id web; echo
+      next_id web; echo
+      echo "counter $counter"
+    expected_stdout: "web-1\nweb-2\ncounter 2\n"

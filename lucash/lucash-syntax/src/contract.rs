@@ -93,6 +93,23 @@ impl Contract {
         !matches!(self.opening, Opening::Missing(_))
     }
 
+    /// Returns `true` if an `ensures` clause uses `result` and the return
+    /// type is a value, not `boolean`. Then the output of the body is the
+    /// result, so the runtime keeps a copy of it.
+    pub fn captures_output(&self) -> bool {
+        let has_value_type = !self.return_type.is_empty() && self.return_type != "boolean";
+        has_value_type
+            && self.clauses.iter().any(|clause| {
+                clause.kind == ClauseKind::Ensures
+                    && clause
+                        .expression
+                        .split(|character: char| {
+                            character != '_' && !character.is_ascii_alphanumeric()
+                        })
+                        .any(|word| word == "result")
+            })
+    }
+
     /// Returns `true` if the function has an `ensures` clause.
     pub fn has_ensures(&self) -> bool {
         self.clauses

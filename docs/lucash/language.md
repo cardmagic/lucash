@@ -44,7 +44,8 @@ function run-tests(...arguments: string[]) {
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
-- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 11 asks about other return types.
+- The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
+- Another return type is the type of the standard output of the function, the value that `$(name args)` gives. The exit status keeps its bash meaning. `lsc` checks a typed declaration whose value is `$(name …)`, for example `local port: number = $(port_of https)`.
 - A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
 - A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter. Its type is `string[]`, because each argument is text.
 - A function name can have a hyphen after its first character, as in bash: `function deploy-web(host: string) {`. A parameter name is a bash variable name.
@@ -189,7 +190,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - A clause can use the parameters of the function.
 - An `ensures` clause can also use these names:
   - `status`: the exit status of the function, a `number`.
-  - `result`: `true` if the status is 0, and `false` if not. Only a function with the return type `boolean` has `result`. Section 11 asks what other return types give.
+  - `result`: for the return type `boolean`, `true` if the status is 0, and `false` if not. For another return type, the output of the body without its last newlines, as `$( … )` gives it, converted to the return type (section 5.3). A function without a return type has no `result`.
 - An `ensures` clause sees each parameter with its value at the call, also if the body changes the parameter.
 - A clause cannot use other names, for example a name that `var` or `const` declared.
 
@@ -205,7 +206,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - `lsc` reports these errors before a run, at each level except `off`:
   - A clause that is not a valid expression.
   - A name that the clause cannot use.
-  - `result` in a function whose return type is not `boolean`.
+  - `result` in a function without a return type.
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
   - A signature without `{` that has no `{` line after its clauses.
@@ -214,6 +215,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 #### 2.6.4 Limits
 
 - No `ensures` clause runs if the body calls `exit`, or if `set -e` stops the script in the body.
+- If an `ensures` clause uses `result` and the return type is not `boolean`, lucash keeps the output of the body until the body returns, and then writes it. The output does not stream. The body still runs in the current shell, so its changes to variables stay.
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
 - A declaration file (section 9.6) does not declare contracts. The runtime still checks the contract of an imported function.
 
@@ -518,7 +520,7 @@ The checksum log makes sure that each user sees the same content for each versio
 
 ## 11. Open questions
 
-1. **Return values.** What does a typed function return when its type is not `boolean`? Options: its stdout, or a value from a `return expression` statement.
+1. **Return values.** Decided: a typed function returns its standard output, and `boolean` is the exit status (section 2.1). A `return expression` statement would break the bash meaning of `return`.
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?

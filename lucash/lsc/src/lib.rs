@@ -102,21 +102,13 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     }
     let functions = lucash_syntax::typed_functions(source);
     let contract_errors = contract_names::check(file, source);
-    let contracts = lucash_syntax::contract::contracts(source);
     let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let mut callable = functions.clone();
-    callable.extend(modules::imported_functions(script.path, &found));
-    let mut diagnostics: Vec<Diagnostic> = found
-        .commands
-        .iter()
-        .flat_map(|command| check_call(file, &callable, &contracts, command))
-        .chain(contract_errors)
-        .chain(typed_names::literal_errors(file, &found))
-        .collect();
+    let mut diagnostics = basic_errors(script, &found, &functions);
+    diagnostics.extend(contract_errors);
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));
     }
@@ -125,6 +117,28 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
+    diagnostics
+}
+
+/// Returns the errors of the basic level: each literal argument that does
+/// not fit its parameter, each literal call that breaks a `requires`
+/// clause, and each value of the wrong type for a typed name.
+fn basic_errors(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    functions: &[TypedFunction],
+) -> Vec<Diagnostic> {
+    let (file, source) = (script.name, script.source);
+    let contracts = lucash_syntax::contract::contracts(source);
+    let mut callable = functions.to_vec();
+    callable.extend(modules::imported_functions(script.path, found));
+    let mut diagnostics: Vec<Diagnostic> = found
+        .commands
+        .iter()
+        .flat_map(|command| check_call(file, &callable, &contracts, command))
+        .collect();
+    let return_types = lucash_syntax::return_types(source);
+    diagnostics.extend(typed_names::literal_errors(file, found, &return_types));
     diagnostics
 }
 

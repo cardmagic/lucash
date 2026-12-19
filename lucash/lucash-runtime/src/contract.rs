@@ -9,6 +9,7 @@ use crate::{
 };
 
 /// The names that a clause can use, with their values.
+#[derive(Default)]
 pub struct ClauseNames {
     values: Vec<(String, Value)>,
 }
@@ -29,12 +30,17 @@ impl ClauseNames {
         Self { values }
     }
 
-    /// Puts `status`, and `result` for the return type `boolean`, in front
-    /// of the parameters.
-    pub fn with_status(self, status: &str, return_type: &str) -> Self {
+    /// Puts `status` and `result` in front of the parameters. For the return
+    /// type `boolean`, `result` is `true` if the status is 0. For another
+    /// return type, `result` is the output of the body without its last
+    /// newlines, as `$( … )` gives it, converted to the return type.
+    pub fn with_outcome(self, status: &str, return_type: &str, output: Option<&str>) -> Self {
         let mut values = vec![(String::from("status"), Value::Number(status.to_owned()))];
         if return_type == "boolean" {
             values.push((String::from("result"), Value::Boolean(status == "0")));
+        } else if let Some(output) = output {
+            let text = Value::Text(output.trim_end_matches('\n').to_owned());
+            values.push((String::from("result"), convert(return_type, text)));
         }
         values.extend(self.values);
         Self { values }

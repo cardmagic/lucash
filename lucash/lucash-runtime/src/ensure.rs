@@ -85,8 +85,15 @@ impl Ensure {
         &self,
         context: &ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let names = ClauseNames::of_parameters(context.shell, &self.parameters)
-            .with_status(&self.status.to_string(), &self.return_type);
+        let output = context
+            .shell
+            .builtin_state::<crate::capture::CapturedOutput>()
+            .map(|captured| captured.0.as_str());
+        let names = ClauseNames::of_parameters(context.shell, &self.parameters).with_outcome(
+            &self.status.to_string(),
+            &self.return_type,
+            output,
+        );
         for (line, clause) in &self.clauses {
             let site = ClauseSite {
                 function: &self.function,

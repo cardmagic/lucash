@@ -129,8 +129,10 @@ fn name_error(contract: &Contract, kind: ClauseKind, name: &str) -> Option<Strin
             "a `requires` clause cannot use `{name}`: the body has not run"
         )),
         (ClauseKind::Ensures, "status") => None,
-        (ClauseKind::Ensures, "result") => (contract.return_type != "boolean")
-            .then(|| String::from("`result` needs the return type boolean")),
+        (ClauseKind::Ensures, "result") => contract
+            .return_type
+            .is_empty()
+            .then(|| String::from("`result` needs a return type")),
         (ClauseKind::Requires | ClauseKind::Ensures, _) => Some(format!(
             "`{name}` is not a parameter of `{}`",
             contract.name

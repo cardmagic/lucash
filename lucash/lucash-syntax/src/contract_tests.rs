@@ -182,3 +182,35 @@ fn contracts_marks_a_signature_without_its_brace() {
         vec![&Opening::Missing(3)]
     );
 }
+
+#[test]
+fn an_ensures_clause_with_result_of_a_value_return_type_captures_the_output() {
+    let source =
+        "function port_of(service: string): number\n  ensures result > 0\n{\n  echo 443\n}\n";
+
+    assert!(translate(source).ends_with(
+        "}; __lucash_capture __lucash_body_port_of \"$@\"; __lucash_ensure port_of \"$?\" 'number' \"${BASH_SOURCE[0]:-$0}\" 'service:string' -- 2 'result > 0'; }\n"
+    ));
+}
+
+#[test]
+fn an_ensures_clause_without_result_does_not_capture_the_output() {
+    let source =
+        "function port_of(service: string): number\n  ensures status == 0\n{\n  echo 443\n}\n";
+
+    assert!(translate(source).contains("}; __lucash_body_port_of \"$@\"; __lucash_ensure"));
+}
+
+#[test]
+fn return_types_lists_the_return_type_of_each_typed_function() {
+    let source = "function port_of(service: string): number {\n}\nfunction check(host: string)\n{\n}\nfunction is_up(host: string): boolean\n  ensures status == 0\n{\n}\n";
+
+    assert_eq!(
+        crate::return_types(source),
+        vec![
+            (String::from("port_of"), String::from("number")),
+            (String::from("check"), String::new()),
+            (String::from("is_up"), String::from("boolean")),
+        ]
+    );
+}
