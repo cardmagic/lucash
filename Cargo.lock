@@ -2769,6 +2769,7 @@ name = "lucash-lv"
 version = "0.2.0"
 dependencies = [
  "tempfile",
+ "toml",
 ]
 
 [[package]]
