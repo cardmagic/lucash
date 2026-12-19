@@ -497,7 +497,7 @@ Bash has no package manager of its own, for three reasons: scripts are single fi
 - `lv` manages lucash libraries only. Tools stay with Homebrew, apt, or mise.
 - Each package is a module with its own namespace (section 9).
 
-Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifiers, the module proxy and the checksum log, the cache, `lucash.lock`, `--offline`, and the `lv` and `lvx` commands.
+Lucash implements the three phases of section 10.6: `gh:` and `git:` specifiers, the module proxy and the checksum log, the cache, `lucash.lock`, `--offline`, the `lv` and `lvx` commands, `needs`, declarations of commands, `lv search`, retracted versions, and `lv lucash install`.
 
 ### 10.1 One binary, three names
 
@@ -579,6 +579,7 @@ needs git
 - A range that is not valid fails the check. `lsc` reports it before the run, at each level except `off`. `lsc` does not look for the command, because the command is on the machine that runs the script.
 - The runtime reads `PATH` from the shell. The checks of a script run before its first line, so they use the `PATH` of its environment. A file that the script sources later uses the `PATH` of the script at that time.
 - The `needs` line itself does nothing when it runs, and it keeps `$?`.
+- Lucash finds a `needs` line by its text, the same way as an `import` line. Thus a `needs` line in a heredoc also counts.
 
 ```console
 $ lucash deploy.lsh
@@ -729,8 +730,8 @@ Each `gh:` version that comes into the cache, through the proxy or through git, 
 ### 10.6 Phases
 
 1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, `lv`, `lvx`, the module proxy, and the checksum log. Lucash implements all of phase 1.
-2. Phase 2: `needs`, and type declarations for commands that `lsc` reads.
-3. Phase 3: search over the proxy's index, yanking, and `lv lucash install`.
+2. Phase 2: `needs` (section 10.2.2), and type declarations for commands that `lsc` reads (section 9.6.1). Lucash implements all of phase 2.
+3. Phase 3: search over the index of the proxy (`lv search`, section 10.4), yanking as a retraction in a later version (section 10.3.6), and `lv lucash install` (section 10.7.1). Lucash implements all of phase 3.
 
 ### 10.7 lucash.toml and the commands of lv
 
