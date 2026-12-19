@@ -16,11 +16,12 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 
 1. `lucash-syntax` translates lucash forms into bash before brush parses the text. Each output line comes from the input line with the same number, so line numbers stay correct.
    - A typed signature becomes a bash function that binds its parameters with `local` and calls `__lucash_check_argument` for each `number` parameter.
+   - A typed signature without its `{` starts a contract. A scan finds its `requires` and `ensures` lines and the `{` line before the line pass. A `requires` line calls `__lucash_require`. If the function has an `ensures` clause, the `{` line defines `__lucash_body_NAME` for the body, and the `}` of the body gets a call of that function and of `__lucash_ensure`. lsc and the module exports treat that function as part of NAME.
    - `const` and `var` become calls to `__lucash_declare`.
    - `for (const x of xs) {` and `xs.each { |x|` become bash `for` loops, and their `}` becomes `done`. A second pass finds that `}` with the brush tokenizer, so a `}` in quotes, a comment, or a heredoc does not count. `xs.each do |x|` changes only its first line, and its bash `done` stays.
    - `.each` works only on a name that `const` or `var` declared. `translate_in_session` keeps the declared names across the parts of stdin.
 2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check types, and store bash scalars, indexed arrays, or associative arrays. A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it returns status 2.
-3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
+3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call. It checks the names in each contract clause, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
 4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file.
 
 The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:

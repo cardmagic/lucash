@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, `const` and `var` with arrays and records, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, contracts with `requires` and `ensures`, `const` and `var` with arrays and records, the operators `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `!`, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
 
 Lucash is a regular old bash shell with modern progressive typing. This spec defines:
 

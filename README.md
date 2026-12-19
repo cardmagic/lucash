@@ -18,6 +18,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
 | `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
+| `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
 
 Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
 
@@ -111,6 +112,42 @@ check web2 8081 || echo "web2 is down" >&2
 A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
 
 `lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`.
+
+## Contracts
+
+A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:
+
+- `requires condition`: each call must meet the condition. The condition can use the parameters.
+- `ensures condition`: the function must meet the condition when it returns. `status` is the exit status. For the return type `boolean`, `result` is `true` if the status is 0.
+
+```bash
+#!/usr/bin/env lucash
+function scale(service: string, replicas: number): boolean
+  requires service != ""
+  requires replicas >= 1 && replicas <= 20
+  ensures result || status == 3
+{
+  ./scale-service "$service" "$replicas"
+}
+
+scale web 3
+scale web 0
+```
+
+The runtime checks each clause at each call. A broken `requires` clause is the fault of the caller, so the error is at the call. A broken `ensures` clause is the fault of the function, so the error is at the clause. Each stops the script with status 2.
+
+```console
+$ lucash scale-web
+scaled web to 3
+scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)
+```
+
+`lsc` finds the same error before the script runs, because the arguments of the call are literal text. It also reports a clause that uses a name that is not a parameter.
+
+```console
+$ lsc scale-web
+scale-web:11:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)
+```
 
 ## Strict and strong files
 

@@ -189,3 +189,29 @@ cases:
         contents: |
           web2 down
     expected_stdout: "web1: up\nweb2: down\n"
+
+  - name: "README contracts: a call that breaks a requires clause stops the script at the call"
+    incompatible_platforms: ["windows"]
+    args: ["scale-web"]
+    test_files:
+      - path: "scale-web"
+        contents: |
+          #!/usr/bin/env lucash
+          function scale(service: string, replicas: number): boolean
+            requires service != ""
+            requires replicas >= 1 && replicas <= 20
+            ensures result || status == 3
+          {
+            ./scale-service "$service" "$replicas"
+          }
+
+          scale web 3
+          scale web 0
+      - path: "scale-service"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "scaled $1 to $2"
+    expected_stdout: "scaled web to 3\n"
+    expected_stderr: "scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)\n"
+    expected_exit_code: 2
