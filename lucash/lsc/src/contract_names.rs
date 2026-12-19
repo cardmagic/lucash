@@ -150,9 +150,10 @@ pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
     if let Expression::Template(parts) = expression {
         return parts
             .iter()
-            .filter_map(|part| match part {
-                TemplatePart::Name(name) => free(name),
-                TemplatePart::Text(_) | TemplatePart::Command(_) => None,
+            .flat_map(|part| match part {
+                TemplatePart::Name(name) => free(name).into_iter().collect(),
+                TemplatePart::Expression(inner) => free_names(inner, bound),
+                TemplatePart::Text(_) | TemplatePart::Command(_) => Vec::new(),
             })
             .collect();
     }

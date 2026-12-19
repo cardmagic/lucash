@@ -15,6 +15,7 @@ impl Parser<'_> {
             Some('(') => self.group(),
             Some('{') => self.record(),
             Some('"') => crate::template::string(&mut self.characters),
+            Some('\'') => crate::template::raw(&mut self.characters),
             Some(character) if character.is_ascii_digit() => {
                 Ok(Expression::Number(self.number(character)))
             }

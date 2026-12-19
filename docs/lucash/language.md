@@ -278,10 +278,10 @@ Expressions occur:
 | Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
 | Commands | `$(command)` gives `string` |
 
-- Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
-  - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
-  - An array gives its first element, and a record gives empty text (section 5.1).
-  - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
+- Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
+  - `$name` and `${name}` keep the bash rules. A name that is not set gives empty text, and `\$` is a literal `$`. An array gives its first element, and a record gives empty text (section 5.1).
+  - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
+  - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.
   - `$(command)` in a string runs the command in a subshell and puts its output there, without the last newlines, as in bash. The command ends at its matching `)` by the bash rules, so quotes and a nested `$( … )` in it work: `"$(printf "%s" "$name")"`. A command substitution runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
   - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
 - `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.

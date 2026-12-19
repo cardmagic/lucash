@@ -68,12 +68,18 @@ impl Expression {
     /// Returns the expressions directly inside this one, in source order.
     pub fn children(&self) -> Vec<&Self> {
         match self {
-            Self::Text(_)
-            | Self::Template(_)
-            | Self::Number(_)
-            | Self::Boolean(_)
-            | Self::Null
-            | Self::Name(_) => Vec::new(),
+            Self::Template(parts) => parts
+                .iter()
+                .filter_map(|part| match part {
+                    TemplatePart::Expression(expression) => Some(&**expression),
+                    TemplatePart::Text(_) | TemplatePart::Name(_) | TemplatePart::Command(_) => {
+                        None
+                    }
+                })
+                .collect(),
+            Self::Text(_) | Self::Number(_) | Self::Boolean(_) | Self::Null | Self::Name(_) => {
+                Vec::new()
+            }
             Self::Array(elements) => elements.iter().collect(),
             Self::Record(entries) => entries.iter().map(|(_key, value)| value).collect(),
             Self::Call {

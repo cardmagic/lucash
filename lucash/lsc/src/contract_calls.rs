@@ -183,6 +183,9 @@ fn fold_template(parts: &[TemplatePart], values: &[(String, Literal)]) -> Option
         .map(|part| match part {
             TemplatePart::Text(text) => Some(text.clone()),
             TemplatePart::Name(name) => value_of(name, values).map(|value| value.text()),
+            TemplatePart::Expression(expression) => {
+                fold(expression, values).map(|value| value.text())
+            }
             TemplatePart::Command(_) => None,
         })
         .collect::<Option<String>>()

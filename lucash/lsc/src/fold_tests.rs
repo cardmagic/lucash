@@ -66,3 +66,28 @@ fn a_clause_with_coalesce_and_a_conditional_folds_at_a_literal_call() {
         ]
     );
 }
+
+#[test]
+fn a_clause_with_an_expression_in_a_string_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "\"${replicas * 2}x\" != '4x'",
+        "deploy web1 1\ndeploy web1 2\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:7:1: error: call of `deploy` breaks `requires \"${replicas * 2}x\" != '4x'` (line 2)"
+        ]
+    );
+}
+
+#[test]
+fn a_name_in_an_expression_in_a_string_must_be_a_parameter() {
+    let source = deploy_with("\"${limit + 1}\" != \"\"", "");
+
+    assert_eq!(
+        messages(&source),
+        ["deploy.lsh:2:12: error: `limit` is not a parameter of `deploy`"]
+    );
+}

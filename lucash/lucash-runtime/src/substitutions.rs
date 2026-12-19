@@ -12,9 +12,10 @@ pub fn commands(expression: &Expression) -> Vec<&str> {
     if let Expression::Template(parts) = expression {
         return parts
             .iter()
-            .filter_map(|part| match part {
-                TemplatePart::Command(command) => Some(command.as_str()),
-                TemplatePart::Text(_) | TemplatePart::Name(_) => None,
+            .flat_map(|part| match part {
+                TemplatePart::Command(command) => vec![command.as_str()],
+                TemplatePart::Expression(inner) => commands(inner),
+                TemplatePart::Text(_) | TemplatePart::Name(_) => Vec::new(),
             })
             .collect();
     }

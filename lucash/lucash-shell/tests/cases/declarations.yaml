@@ -104,3 +104,11 @@ cases:
       const size = 3 > 2 ? "large" : "small"
       echo "$port $size"
     expected_stdout: "8080 large\n"
+
+  - name: "A string puts the text of an expression in braces, and single quotes give raw text"
+    stdin: |
+      place=world
+      const greeting = "${place}: ${2 * 21} ${1 > 2}"
+      const raw = 'no $place here'
+      echo "$greeting / $raw"
+    expected_stdout: "world: 42 false / no $place here\n"

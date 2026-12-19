@@ -68,6 +68,18 @@ impl Value {
         }
     }
 
+    /// Returns the text of `${expression}` in a string: the text of a
+    /// scalar, empty text for `null`, and the JSON text of an array or a
+    /// record.
+    pub fn template_text(&self) -> String {
+        match self {
+            Self::Text(text) | Self::Number(text) => text.clone(),
+            Self::Boolean(flag) => flag.to_string(),
+            Self::Null => String::new(),
+            Self::Array(_) | Self::Record(_) => crate::json::text(self),
+        }
+    }
+
     /// Returns the lucash value of a bash value, or `None` for a value that is
     /// not set or is computed.
     pub fn from_shell_value(value: &ShellValue) -> Option<Self> {

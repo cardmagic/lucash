@@ -91,3 +91,49 @@ fn a_command_substitution_without_its_closing_parenthesis_is_an_error() {
         "the expression ends too early"
     );
 }
+
+fn embedded(text: &str) -> TemplatePart {
+    TemplatePart::Expression(Box::new(parse(text).unwrap()))
+}
+
+#[test]
+fn single_quotes_give_raw_text_without_variables_or_escapes() {
+    assert_eq!(
+        parse("'cost $place \\n \"x\"'"),
+        Ok(Expression::Text(String::from("cost $place \\n \"x\"")))
+    );
+    assert_eq!(
+        parse("'open").unwrap_err().to_string(),
+        "the expression ends too early"
+    );
+}
+
+#[test]
+fn braces_hold_any_expression_and_a_lone_name_stays_a_name() {
+    assert_eq!(
+        parse("\"n=${count + 1}, ${ place }, ${\"}\"}\""),
+        Ok(Expression::Template(vec![
+            text("n="),
+            embedded("count + 1"),
+            text(", "),
+            name("place"),
+            text(", "),
+            embedded("\"}\""),
+        ]))
+    );
+}
+
+#[test]
+fn an_expression_in_braces_without_a_closing_brace_is_an_error() {
+    assert_eq!(
+        parse("\"${count + 1\"").unwrap_err().to_string(),
+        "unexpected `\"` in expression"
+    );
+}
+
+#[test]
+fn children_of_a_template_are_its_expressions_in_braces() {
+    let parsed = parse("\"$a ${b + 1} ${c}\"").unwrap();
+
+    assert_eq!(parsed.children(), vec![&parse("b + 1").unwrap()]);
+}

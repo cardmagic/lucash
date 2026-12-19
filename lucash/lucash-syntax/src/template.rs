@@ -1,8 +1,9 @@
-//! Strings with variables in them: `"$HOME/projects"` and `"${place}s"`.
+//! Strings with variables in them: `"$HOME/projects"`, `"${place}s"`, and
+//! `"${count + 1}"`.
 
 use std::{iter::Peekable, str::Chars};
 
-use crate::expression::{Expression, ParseError};
+use crate::expression::{Expression, ParseError, Parser};
 
 /// One part of a string with variables in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +15,8 @@ pub enum TemplatePart {
     /// The text of a command substitution, `$( … )`, whose output goes in
     /// its place.
     Command(String),
+    /// An expression in braces, `${ … }`, whose text goes in its place.
+    Expression(Box<Expression>),
 }
 
 /// Reads a string after its opening `"`, up to and including its closing
@@ -46,15 +49,16 @@ impl Template {
             self.push_part(TemplatePart::Command(command));
             return Ok(());
         }
-        match variable(characters)? {
-            Some(name) => self.push_name(name),
+        if characters.next_if_eq(&'{').is_some() {
+            let part = braced(characters)?;
+            self.push_part(part);
+            return Ok(());
+        }
+        match variable(characters) {
+            Some(name) => self.push_part(TemplatePart::Name(name)),
             None => self.text.push('$'),
         }
         Ok(())
-    }
-
-    fn push_name(&mut self, name: String) {
-        self.push_part(TemplatePart::Name(name));
     }
 
     fn push_part(&mut self, part: TemplatePart) {
@@ -76,21 +80,30 @@ impl Template {
     }
 }
 
-/// Reads the variable name after a `$`: `name` or `{name}`. Returns `None`
-/// if no name follows, so that the `$` stays text.
-fn variable(characters: &mut Peekable<Chars<'_>>) -> Result<Option<String>, ParseError> {
-    if characters.next_if_eq(&'{').is_none() {
-        let starts = characters
-            .peek()
-            .is_some_and(|character| *character == '_' || character.is_ascii_alphabetic());
-        return Ok(starts.then(|| name(characters)));
+/// Reads the expression after `${`, up to and including its `}`. An
+/// expression that is only a name gives that name, so that it keeps the
+/// rules of `$name`.
+fn braced(characters: &mut Peekable<Chars<'_>>) -> Result<TemplatePart, ParseError> {
+    let mut parser = Parser {
+        characters: characters.clone(),
+    };
+    let expression = parser.expression()?;
+    parser.skip_space();
+    parser.expect('}')?;
+    *characters = parser.characters;
+    if let Expression::Name(name) = &expression {
+        return Ok(TemplatePart::Name(name.clone()));
     }
-    let name = name(characters);
-    match characters.next() {
-        Some('}') if !name.is_empty() => Ok(Some(name)),
-        Some(character) => Err(ParseError::unexpected(character)),
-        None => Err(ParseError::end()),
-    }
+    Ok(TemplatePart::Expression(Box::new(expression)))
+}
+
+/// Reads the variable name after a `$`. Returns `None` if no name follows,
+/// so that the `$` stays text.
+fn variable(characters: &mut Peekable<Chars<'_>>) -> Option<String> {
+    let starts = characters
+        .peek()
+        .is_some_and(|character| *character == '_' || character.is_ascii_alphabetic());
+    starts.then(|| name(characters))
 }
 
 fn name(characters: &mut Peekable<Chars<'_>>) -> String {
@@ -101,4 +114,17 @@ fn name(characters: &mut Peekable<Chars<'_>>) -> String {
         name.push(character);
     }
     name
+}
+
+/// Reads a raw string after its opening `'`, up to and including its
+/// closing `'`. It has no variables and no escapes, as in bash.
+pub fn raw(characters: &mut Peekable<Chars<'_>>) -> Result<Expression, ParseError> {
+    let mut text = String::new();
+    loop {
+        match characters.next() {
+            Some('\'') => return Ok(Expression::Text(text)),
+            Some(character) => text.push(character),
+            None => return Err(ParseError::end()),
+        }
+    }
 }
