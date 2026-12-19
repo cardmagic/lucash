@@ -6,6 +6,7 @@ pub mod cache;
 pub mod cli;
 pub mod git;
 pub mod head;
+pub mod http;
 pub mod json;
 pub mod lockfile;
 pub mod manifest;
@@ -32,6 +33,8 @@ mod git_tests;
 #[cfg(test)]
 mod head_tests;
 #[cfg(test)]
+mod http_tests;
+#[cfg(test)]
 mod json_tests;
 #[cfg(test)]
 mod lockfile_tests;
@@ -57,6 +60,8 @@ mod sync_tests;
 mod test_log;
 #[cfg(test)]
 mod test_mirror;
+#[cfg(test)]
+mod test_server;
 #[cfg(test)]
 mod tool_tests;
 #[cfg(test)]
