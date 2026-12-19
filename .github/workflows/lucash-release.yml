@@ -87,6 +87,7 @@ jobs:
           dry-run: ${{ github.event_name != 'release' && inputs.tag == '' }}
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag || 'dry-run' }}
           bin: lucash,lsc
+          package: lucash-shell,lsc
           archive: lucash-$target
           locked: true
           target: ${{ matrix.build.target }}
