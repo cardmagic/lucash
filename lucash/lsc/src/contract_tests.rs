@@ -239,3 +239,10 @@ fn a_literal_call_that_breaks_a_clause_with_a_string_of_a_parameter_is_an_error(
         ["deploy.lsh:7:1: error: call of `greet` breaks `requires \"${name}!\" != \"!\"` (line 2)"]
     );
 }
+
+#[test]
+fn each_parameter_of_an_arrow_function_is_a_known_name() {
+    let source = "function check(hosts: string[]): boolean\n  requires [hosts].filter((h, i) => h != \"\" && i >= 0) != [\"x\"]\n{\n}\n";
+
+    assert_eq!(messages(source), Vec::<String>::new());
+}

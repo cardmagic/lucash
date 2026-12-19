@@ -50,10 +50,10 @@ pub enum Expression {
         /// The arguments, in source order.
         arguments: Vec<Self>,
     },
-    /// An arrow function with one parameter: `parameter => body`.
+    /// An arrow function: `x => body`, `(a, b) => body`, or `() => body`.
     Arrow {
-        /// The name of the parameter.
-        parameter: String,
+        /// The names of the parameters, in order.
+        parameters: Vec<String>,
         /// The expression that gives the result.
         body: Box<Self>,
     },

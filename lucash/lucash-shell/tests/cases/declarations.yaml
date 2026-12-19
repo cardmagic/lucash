@@ -137,3 +137,10 @@ cases:
     expected_stdout: ""
     expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
     expected_exit_code: 2
+
+  - name: "An arrow function with two parameters gets the element and its index"
+    stdin: |
+      const hosts = ["web1", "web2", "web3"]
+      const later = hosts.filter((host, index) => index >= 1 && host != "web3")
+      declare -p later
+    expected_stdout: "declare -ar later=([0]=\"web2\")\n"

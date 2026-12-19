@@ -3,7 +3,8 @@
 use lucash_syntax::expression::Expression;
 
 use crate::{
-    evaluate::{Binding, EvaluationError, Names, evaluate},
+    arrows::Arrow,
+    evaluate::{EvaluationError, Names, evaluate},
     value::Value,
 };
 
@@ -32,15 +33,18 @@ fn filter(
     arguments: &[Expression],
     names: &dyn Names,
 ) -> Result<Value, EvaluationError> {
-    let [Expression::Arrow { parameter, body }] = arguments else {
+    let [argument] = arguments else {
         return Err(EvaluationError::new(String::from(
             "`filter` needs one arrow function",
         )));
     };
+    let arrow = Arrow::of(argument, "filter")?;
     let mut kept = Vec::new();
-    for element in elements {
-        let binding = Binding::new(parameter, element.clone(), names);
-        if evaluate(body, &binding)? == Value::Boolean(true) {
+    for (index, element) in elements.into_iter().enumerate() {
+        if arrow.test(
+            vec![element.clone(), Value::Number(index.to_string())],
+            names,
+        )? {
             kept.push(element);
         }
     }

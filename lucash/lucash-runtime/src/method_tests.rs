@@ -154,3 +154,25 @@ fn each_builtin_describes_itself_for_help() {
     assert!(declare.unwrap().starts_with("__lucash_declare: "));
     assert!(check.unwrap().starts_with("__lucash_check_argument: "));
 }
+
+#[test]
+fn an_arrow_function_gets_the_element_and_its_index() {
+    let expression =
+        lucash_syntax::expression::parse("[\"a\", \"b\", \"c\"].filter((x, i) => i > 0)").unwrap();
+
+    assert_eq!(
+        evaluate(&expression, &NoNames),
+        Ok(Value::Array(vec![
+            Value::Text(String::from("b")),
+            Value::Text(String::from("c"))
+        ]))
+    );
+}
+
+#[test]
+fn an_arrow_function_with_too_many_parameters_is_an_error() {
+    assert_eq!(
+        error_of("[1].filter((a, b, c) => true)"),
+        "the function of `filter` takes at most 2 parameters, but it has 3"
+    );
+}

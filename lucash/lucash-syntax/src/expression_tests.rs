@@ -53,7 +53,7 @@ fn a_method_call_with_an_arrow_function_parses_to_a_call_tree() {
             receiver: Box::new(Expression::Name(String::from("hosts"))),
             method: String::from("filter"),
             arguments: vec![Expression::Arrow {
-                parameter: String::from("h"),
+                parameters: vec![String::from("h")],
                 body: Box::new(starts_with_web),
             }],
         })

@@ -91,30 +91,3 @@ fn name_value(name: &str, names: &dyn Names) -> Result<Value, EvaluationError> {
         .value_of(name)
         .ok_or_else(|| EvaluationError::new(format!("`{name}` is not declared")))
 }
-
-/// A name bound to a value, in front of the names of an outer scope.
-pub struct Binding<'outer> {
-    name: &'outer str,
-    value: Value,
-    outer: &'outer dyn Names,
-}
-
-impl<'outer> Binding<'outer> {
-    /// Binds the name to the value in front of the outer names.
-    pub const fn new(name: &'outer str, value: Value, outer: &'outer dyn Names) -> Self {
-        Self { name, value, outer }
-    }
-}
-
-impl Names for Binding<'_> {
-    fn value_of(&self, name: &str) -> Option<Value> {
-        if name == self.name {
-            return Some(self.value.clone());
-        }
-        self.outer.value_of(name)
-    }
-
-    fn command_output(&self, command: &str) -> Option<String> {
-        self.outer.command_output(command)
-    }
-}

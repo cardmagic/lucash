@@ -30,6 +30,8 @@ mod access_tests;
 #[cfg(test)]
 mod arithmetic_tests;
 #[cfg(test)]
+mod arrow_tests;
+#[cfg(test)]
 mod block_tests;
 #[cfg(test)]
 mod brace_tests;

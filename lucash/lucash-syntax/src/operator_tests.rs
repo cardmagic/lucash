@@ -177,7 +177,7 @@ fn an_arrow_function_body_can_hold_a_comparison() {
     assert_eq!(
         parse("n => n > 1"),
         Ok(Expression::Arrow {
-            parameter: String::from("n"),
+            parameters: vec![String::from("n")],
             body: boxed(binary(Operator::Greater, name("n"), number("1"))),
         })
     );

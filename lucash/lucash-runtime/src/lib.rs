@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use brush_core::builtins::Registration;
 
 mod access;
+mod arrows;
 mod capture;
 mod check_argument;
 mod contract;

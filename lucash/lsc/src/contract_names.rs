@@ -157,9 +157,9 @@ pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
             })
             .collect();
     }
-    if let Expression::Arrow { parameter, body } = expression {
+    if let Expression::Arrow { parameters, body } = expression {
         let mut inner: Vec<&str> = bound.to_vec();
-        inner.push(parameter);
+        inner.extend(parameters.iter().map(String::as_str));
         return free_names(body, &inner);
     }
     expression

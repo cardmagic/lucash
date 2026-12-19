@@ -243,7 +243,7 @@ Lucash syntax starts only at these points. All other text is bash.
 
 ### 3.2 Blocks and arrow functions
 
-- `x => expression` is an arrow function. Its body is an expression.
+- `x => expression` is an arrow function. Its body is an expression. An arrow function has zero, one, or more parameters: `x => …`, `(a, b) => …`, and `() => …`.
 - `{ |x| … }` is a block. Its body is bash statements, so a block can run commands.
 - A block over several lines ends at the `}` that matches its `{` by the bash rules for words. A `}` in quotes, in a comment, in a heredoc, or as an argument does not end it.
 - `do |x| … done` is the same block with bash words. Only its first line changes, and the bash parser finds its `done`.
@@ -301,6 +301,7 @@ Expressions occur:
 - `array[index]` gives an element. The index is a whole number, and the first element has the index 0. An index outside the array gives `null`. `text[index]` gives one character of a string in the same way.
 - `length` is a property, as in TypeScript: `hosts.length` gives the number of elements, and `name.length` gives the number of characters, not bytes. `hosts.length()` is an error.
 - `value?.key`, `value?.[index]`, and `value?.method()` give `null` if `value` is `null`. The rest of the chain then also gives `null`: `server?.host.length` is `null` if `server` is `null`. An access on `null` without `?.` is an error.
+- An arrow function is an argument of a method. It cannot be the value of a `const` or `var`, because a bash variable cannot hold a function. The method gives each parameter a value by its position, so a function can leave out the last values: `filter` gives the element and its index, and both `h => …` and `(h, i) => …` are valid. A function with more parameters than the method gives is an error.
 - `a ?? b` gives `a` unless `a` is `null`. Then it gives `b`. If `a` is not `null`, lucash does not evaluate `b`.
 - `condition ? a : b` gives `a` if the condition is `true`, and `b` if it is `false`. The condition must be a `boolean`. Lucash evaluates only the value that the condition chooses.
 - The operators use the precedence of TypeScript. This table starts with the operators that bind first:

@@ -49,7 +49,15 @@ impl Parser<'_> {
         }
     }
 
+    /// Reads the rest of an arrow function after `(`, or a group in
+    /// parentheses.
     fn group(&mut self) -> Result<Expression, ParseError> {
+        if let Some(parameters) = self.arrow_parameters() {
+            return Ok(Expression::Arrow {
+                parameters,
+                body: Box::new(self.expression()?),
+            });
+        }
         let inner = self.expression()?;
         self.skip_space();
         self.expect(')')?;
@@ -68,9 +76,46 @@ impl Parser<'_> {
             });
         }
         Ok(Expression::Arrow {
-            parameter: name,
+            parameters: vec![name],
             body: Box::new(self.expression()?),
         })
+    }
+
+    /// Reads `a, b) =>` after a `(`, if it comes next, and returns the
+    /// names. Reads nothing if the parentheses are not the parameters of an
+    /// arrow function.
+    fn arrow_parameters(&mut self) -> Option<Vec<String>> {
+        let mut lookahead = Parser {
+            characters: self.characters.clone(),
+        };
+        let parameters = lookahead.parameter_names()?;
+        lookahead.skip_space();
+        if !lookahead.arrow_follows() {
+            return None;
+        }
+        self.characters = lookahead.characters;
+        Some(parameters)
+    }
+
+    fn parameter_names(&mut self) -> Option<Vec<String>> {
+        let mut parameters = Vec::new();
+        self.skip_space();
+        if self.characters.next_if_eq(&')').is_some() {
+            return Some(parameters);
+        }
+        loop {
+            self.skip_space();
+            let name = self.word();
+            if !name.starts_with(|first: char| first == '_' || first.is_ascii_alphabetic()) {
+                return None;
+            }
+            parameters.push(name);
+            self.skip_space();
+            if self.characters.next_if_eq(&')').is_some() {
+                return Some(parameters);
+            }
+            self.characters.next_if_eq(&',')?;
+        }
     }
 
     fn arrow_follows(&mut self) -> bool {
