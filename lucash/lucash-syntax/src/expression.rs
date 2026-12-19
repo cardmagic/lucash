@@ -13,6 +13,8 @@ pub enum Expression {
     Template(Vec<TemplatePart>),
     /// A number literal, kept as its text.
     Number(String),
+    /// `true` or `false`.
+    Boolean(bool),
     /// An array literal.
     Array(Vec<Self>),
     /// A record literal: keys and values, in source order.
@@ -35,6 +37,8 @@ pub enum Expression {
         /// The expression that gives the result.
         body: Box<Self>,
     },
+    /// `!operand`: the other boolean.
+    Not(Box<Self>),
 }
 
 /// Parses the text of one expression.
@@ -58,6 +62,14 @@ struct Parser<'text> {
 
 impl Parser<'_> {
     fn expression(&mut self) -> Result<Expression, ParseError> {
+        self.unary()
+    }
+
+    fn unary(&mut self) -> Result<Expression, ParseError> {
+        self.skip_space();
+        if self.characters.next_if_eq(&'!').is_some() {
+            return Ok(Expression::Not(Box::new(self.unary()?)));
+        }
         let primary = self.primary()?;
         self.calls(primary)
     }
@@ -66,6 +78,7 @@ impl Parser<'_> {
         self.skip_space();
         match self.characters.next() {
             Some('[') => self.array(),
+            Some('(') => self.group(),
             Some('{') => self.record(),
             Some('"') => crate::template::string(&mut self.characters),
             Some(character) if character == '-' || character.is_ascii_digit() => {
@@ -79,11 +92,22 @@ impl Parser<'_> {
         }
     }
 
+    fn group(&mut self) -> Result<Expression, ParseError> {
+        let inner = self.expression()?;
+        self.skip_space();
+        self.expect(')')?;
+        Ok(inner)
+    }
+
     fn name_or_arrow(&mut self, first: char) -> Result<Expression, ParseError> {
         let name = format!("{first}{}", self.word());
         self.skip_space();
         if !self.arrow_follows() {
-            return Ok(Expression::Name(name));
+            return Ok(match name.as_str() {
+                "true" => Expression::Boolean(true),
+                "false" => Expression::Boolean(false),
+                _ => Expression::Name(name),
+            });
         }
         Ok(Expression::Arrow {
             parameter: name,

@@ -4,7 +4,7 @@ use std::fmt;
 
 use lucash_syntax::expression::{Expression, TemplatePart};
 
-use crate::{methods, value::Value};
+use crate::{methods, operators, value::Value};
 
 /// Looks up the value of a name.
 pub trait Names {
@@ -37,6 +37,8 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         Expression::Text(text) => Ok(Value::Text(text.clone())),
         Expression::Template(parts) => Ok(Value::Text(expand(parts, names))),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
+        Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
+        Expression::Not(operand) => operators::not(operand, names),
         Expression::Array(elements) => elements
             .iter()
             .map(|element| evaluate(element, names))

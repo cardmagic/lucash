@@ -11,6 +11,7 @@ mod import;
 mod import_plan;
 mod methods;
 mod modules;
+mod operators;
 mod shell_names;
 mod type_check;
 mod value;
@@ -21,6 +22,8 @@ mod import_tests;
 mod method_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod operator_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]

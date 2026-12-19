@@ -16,6 +16,13 @@ cases:
       echo "${ports[web1]}"
     expected_stdout: "8081 3\n9000\n"
 
+  - name: "const with true, false, and not declares a boolean"
+    stdin: |
+      const ready: boolean = true
+      const waiting = !(true)
+      echo "$ready $waiting"
+    expected_stdout: "true false\n"
+
   - name: "const with filter and an arrow function declares the elements that match"
     stdin: |
       const hosts: string[] = ["web1", "web2", "db1"]
