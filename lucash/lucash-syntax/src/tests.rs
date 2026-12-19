@@ -40,7 +40,7 @@ fn a_number_parameter_checks_its_argument_at_the_call() {
 
     assert_eq!(
         translate(source),
-        "function wait { local seconds=\"$1\"; \
+        "function wait { local seconds=\"$1\"; __lucash_parameters 'seconds:number'; \
          __lucash_check_argument wait 1 number \"$seconds\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }

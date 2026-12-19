@@ -81,14 +81,19 @@ pub const SHELL_VARIABLES: [&str; 57] = [
 ];
 
 /// Returns the errors of the strict rules in a program.
-pub fn check(file: &str, found: &Found<'_>, functions: &[TypedFunction]) -> Vec<Diagnostic> {
+pub fn check(
+    script: &crate::Script<'_>,
+    found: &Found<'_>,
+    functions: &[TypedFunction],
+) -> Vec<Diagnostic> {
+    let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
     diagnostics.extend(new_names(file, found));
     diagnostics.extend(untyped_declarations(file, found, functions));
     diagnostics.extend(crate::strict_reads::positional_errors(
         file, found, functions,
     ));
-    diagnostics.extend(crate::strict_reads::environment_errors(file, found));
+    diagnostics.extend(crate::strict_reads::environment_errors(script, found));
     diagnostics
 }
 

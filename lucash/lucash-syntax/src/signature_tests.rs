@@ -90,6 +90,19 @@ fn a_return_type_with_a_space_inside_its_brackets_still_translates() {
 
     assert_eq!(
         translate(source),
-        "function check { local level=\"$1\"; __lucash_check_argument check 1 number \"$level\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+        "function check { local level=\"$1\"; __lucash_parameters 'level:number'; __lucash_check_argument check 1 number \"$level\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+    );
+}
+
+#[test]
+fn each_parameter_that_is_not_a_string_gets_its_type_after_the_bindings() {
+    let source =
+        "function scale(replicas: number, verbose: boolean, host: string, ...rest: string[]) {\n";
+
+    assert_eq!(
+        translate(source),
+        "function scale { local replicas=\"$1\" verbose=\"$2\" host=\"$3\" rest=(\"${@:4}\"); \
+         __lucash_parameters 'replicas:number' 'verbose:boolean'; \
+         __lucash_check_argument scale 1 number \"$replicas\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }

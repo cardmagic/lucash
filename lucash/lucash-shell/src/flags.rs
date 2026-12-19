@@ -1,12 +1,16 @@
-//! The lucash options of the command line: `--strict`, `--strong`, and
-//! `--offline`.
+//! The lucash options of the command line: `--strict`, `--strong`,
+//! `--offline`, and `--posix-bash`.
 
-use std::sync::OnceLock;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
 use lsc::Level;
 
 static LEVEL: OnceLock<Level> = OnceLock::new();
 static ARGUMENTS: OnceLock<Vec<String>> = OnceLock::new();
+static POSIX_BASH: AtomicBool = AtomicBool::new(false);
 
 /// The brush options that take the next word as their value.
 const VALUE_OPTIONS: [&str; 12] = [
@@ -36,9 +40,10 @@ pub fn filter(arguments: Vec<String>) -> Vec<String> {
     take_flags(ARGUMENTS.get().cloned().unwrap_or(arguments))
 }
 
-/// Removes `--strict`, `--strong`, and `--offline` from the options of the
-/// command line. It keeps the highest of the levels, and `--offline` turns
-/// off the network for package imports. The options end at the script
+/// Removes `--strict`, `--strong`, `--offline`, and `--posix-bash` from the
+/// options of the command line. It keeps the highest of the levels,
+/// `--offline` turns off the network for package imports, and
+/// `--posix-bash` turns off the lucash keywords and the gate. The options end at the script
 /// name, `--`, `-`, or `-c`. Each later word stays, so a script can get
 /// `--strong` as an argument.
 fn take_flags(arguments: Vec<String>) -> Vec<String> {
@@ -70,9 +75,17 @@ pub fn level() -> Level {
     LEVEL.get().copied().unwrap_or(Level::Off)
 }
 
+/// Returns `true` if `--posix-bash` came before the script name or `-c`.
+/// The shell then reads each program as bash: no lucash keywords, and no
+/// gate.
+pub fn posix_bash() -> bool {
+    POSIX_BASH.load(Ordering::Relaxed)
+}
+
 enum Flag {
     Level(Level),
     Offline,
+    PosixBash,
 }
 
 impl Flag {
@@ -84,6 +97,10 @@ impl Flag {
                 lucash_lv::settings::go_offline();
                 level
             }
+            Self::PosixBash => {
+                POSIX_BASH.store(true, Ordering::Relaxed);
+                level
+            }
         }
     }
 }
@@ -93,6 +110,7 @@ fn flag(word: &str) -> Option<Flag> {
         "--strict" => Some(Flag::Level(Level::Strict)),
         "--strong" => Some(Flag::Level(Level::Strong)),
         "--offline" => Some(Flag::Offline),
+        "--posix-bash" => Some(Flag::PosixBash),
         _ => None,
     }
 }

@@ -1,0 +1,47 @@
+name: "posix bash"
+cases:
+  - name: "With --posix-bash, const runs a command named const"
+    args: ["--posix-bash", "-c", "const x = 1; echo \"status $?\""]
+    expected_stdout: "status 127\n"
+    expected_stderr: "error: command not found: const\n"
+
+  - name: "With --posix-bash, a lucash form is bash text"
+    args: ["--posix-bash", "deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          hosts() { echo "web1 web2"; }
+          echo "$(hosts)"
+          if (true); then echo "subshell"; fi
+          local count: number = 1 2>/dev/null || echo "local failed"
+    expected_stdout: "web1 web2\nsubshell\nlocal failed\n"
+    expected_stderr: ""
+
+  - name: "With --posix-bash, the gate does not check a strict file"
+    args: ["--posix-bash", "deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strict
+          port=8080
+          echo "port $port"
+    expected_stdout: "port 8080\n"
+    expected_stderr: ""
+
+  - name: "With --posix-bash, a stdin program runs as bash"
+    args: ["--posix-bash"]
+    stdin: |
+      var() { echo "var function $1"; }
+      var x = 1
+    expected_stdout: "var function x\n"
+    expected_stderr: ""
+
+  - name: "--posix-bash after the script name is an argument of the script"
+    args: ["deploy.lsh", "--posix-bash"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          const label = "argument"
+          echo "$label $1"
+    expected_stdout: "argument --posix-bash\n"
+    expected_stderr: ""

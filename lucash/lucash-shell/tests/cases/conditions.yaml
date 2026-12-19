@@ -1,0 +1,214 @@
+name: "conditions"
+cases:
+  - name: "if, else if, and else run the first branch whose condition is true"
+    stdin: |
+      var replicas: number = 2
+      if (replicas > 2) {
+        echo "many"
+      } else if (replicas == 2) {
+        echo "two"
+      } else {
+        echo "few"
+      }
+      if (replicas < 2) {
+        echo "few"
+      } else {
+        echo "enough"
+      }
+      echo "after"
+    expected_stdout: "two\nenough\nafter\n"
+    expected_stderr: ""
+
+  - name: "while runs its body until its condition is false"
+    stdin: |
+      var count: number = 0
+      while (count < 3) {
+        echo "count $count"
+        count=$((count + 1))
+      }
+      echo "done $count"
+    expected_stdout: "count 0\ncount 1\ncount 2\ndone 3\n"
+    expected_stderr: ""
+
+  - name: "break and continue work in a while loop"
+    stdin: |
+      var count: number = 0
+      while (count < 10) {
+        count=$((count + 1))
+        if (count == 2) {
+          continue
+        }
+        if (count > 3) {
+          break
+        }
+        echo "count $count"
+      }
+    expected_stdout: "count 1\ncount 3\n"
+    expected_stderr: ""
+
+  - name: "The one-line forms of if, else if, else, and while run"
+    stdin: |
+      var replicas: number = 3
+      if (replicas > 2) { echo "big" } else { echo "small" }
+      if (replicas > 5) { echo "huge" } else if (replicas > 2) { echo "big"; } else { echo "small" }
+      if (replicas > 5) { echo "huge" }
+      var left: number = 2
+      while (left > 0) { echo "left $left"; left=$((left - 1)); }
+      echo "after"
+    expected_stdout: "big\nbig\nleft 2\nleft 1\nafter\n"
+    expected_stderr: ""
+
+  - name: "A condition can call a method and use the name of a for of loop"
+    stdin: |
+      const hosts: string[] = ["web1", "db1", "web2"]
+      for (const host of hosts) {
+        if (host.startsWith("web")) {
+          echo "deploy $host"
+        } else {
+          echo "skip $host"
+        }
+      }
+    expected_stdout: "deploy web1\nskip db1\ndeploy web2\n"
+    expected_stderr: ""
+
+  - name: "A condition in a function and in an each block runs"
+    stdin: |
+      function scale(count: string) {
+        local replicas: number = $count
+        if (replicas >= 1 && replicas <= 20) {
+          echo "scale to $replicas"
+        } else {
+          echo "no scale"
+        }
+      }
+      scale 3
+      scale 30
+      const web = ["web1", "web2"]
+      web.each { |h|
+        if (h == "web2") {
+          echo "last $h"
+        }
+      }
+    expected_stdout: "scale to 3\nno scale\nlast web2\n"
+    expected_stderr: ""
+
+  - name: "A brace in a string of a branch does not end the branch"
+    stdin: |
+      var flag: boolean = true
+      if (flag) {
+        echo "}"
+        echo "{ x }"
+      } else {
+        echo "no"
+      }
+    expected_stdout: "}\n{ x }\n"
+    expected_stderr: ""
+
+  - name: "A bash if with a subshell condition stays bash"
+    stdin: |
+      if (true); then
+        echo "yes"
+      fi
+      if (exit 1); then echo "no"; else echo "else"; fi
+    expected_stdout: "yes\nelse\n"
+    expected_stderr: ""
+
+  - name: "A bash group after then and else stays bash"
+    stdin: |
+      if true; then {
+        echo "then group"
+      } else {
+        echo "else group"
+      } fi
+      while false; do {
+        echo "never"
+      } done
+      echo "after"
+    expected_stdout: "then group\nafter\n"
+    expected_stderr: ""
+
+  - name: "A condition that is not a boolean stops the script at its line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          var replicas: number = 3
+          echo "first"
+          if (replicas) {
+            echo "not reached"
+          }
+          echo "not reached"
+    expected_stdout: "first\n"
+    expected_stderr: "deploy.lsh:3: error: the condition `replicas` gives a number, not a boolean\n"
+    expected_exit_code: 2
+
+  - name: "A condition that does not parse stops the script at its line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          var replicas: number = 3
+          while (replicas >) {
+            echo "not reached"
+          }
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2: error: cannot read the condition `replicas >`: the expression ends too early\n"
+    expected_exit_code: 2
+
+  - name: "A condition with a name that is not set stops the script in a function at its line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          check() {
+            echo "check"
+            if (missing_flag) {
+              echo "not reached"
+            }
+          }
+          check
+          echo "not reached"
+    expected_stdout: "check\n"
+    expected_stderr: "deploy.lsh:3: error: cannot check the condition `missing_flag`: `missing_flag` is not declared\n"
+    expected_exit_code: 2
+
+  - name: "At the prompt, a condition that is not a boolean prints the error and fails with status 2"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      var replicas: number = 3
+      while (replicas) { echo "not reached" }
+      echo "status $?"
+    expected_stdout: "status 0\n"
+    expected_stderr: "error: the condition `replicas` gives a number, not a boolean\nexit\n"
+
+  - name: "A condition reads a number or boolean parameter of a typed function with its type"
+    stdin: |
+      function scale(replicas: number, verbose: boolean) {
+        if (replicas >= 1 && replicas <= 20) {
+          echo "scale to $replicas"
+        } else {
+          echo "no scale"
+        }
+        if (verbose) {
+          echo "verbose"
+        }
+      }
+      scale 3 true
+      scale 30 false
+    expected_stdout: "scale to 3\nverbose\nno scale\n"
+    expected_stderr: ""
+
+  - name: "A condition in the body of a function with an ensures clause reads a parameter with its type"
+    stdin: |
+      function scale(replicas: number): boolean
+        ensures status == 0
+      {
+        if (replicas > 2) {
+          echo "many"
+        }
+      }
+      scale 3
+    expected_stdout: "many\n"
+    expected_stderr: ""

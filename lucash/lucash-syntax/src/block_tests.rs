@@ -77,7 +77,7 @@ fn a_one_line_typed_function_becomes_a_one_line_bash_function() {
 
     assert_eq!(
         translate(source),
-        "function wait_for { local seconds=\"$1\"; \
+        "function wait_for { local seconds=\"$1\"; __lucash_parameters 'seconds:number'; \
          __lucash_check_argument wait_for 1 number \"$seconds\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2; \
          sleep \"$seconds\"; }\n"
     );
@@ -89,6 +89,29 @@ fn a_one_line_typed_function_leaves_no_block_open() {
 
     assert!(
         translate(source).ends_with("\ndone\n"),
+        "{}",
+        translate(source)
+    );
+}
+
+#[test]
+fn a_one_line_each_block_with_a_semicolon_before_its_brace_ends_with_one_separator() {
+    let source = "const web = hosts\nweb.each { |h| echo \"$h\"; }\n";
+
+    assert!(
+        translate(source).ends_with("\nfor h in \"${web[@]}\"; do echo \"$h\"; done\n"),
+        "{}",
+        translate(source)
+    );
+}
+
+#[test]
+fn a_one_line_each_block_that_ends_with_an_escaped_semicolon_keeps_it_as_a_word() {
+    let source = "const web = hosts\nweb.each { |h| find \"$h\" -exec touch {} \\; }\n";
+
+    assert!(
+        translate(source)
+            .ends_with("\nfor h in \"${web[@]}\"; do find \"$h\" -exec touch {} \\;; done\n"),
         "{}",
         translate(source)
     );

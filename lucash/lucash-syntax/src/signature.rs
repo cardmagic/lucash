@@ -110,7 +110,9 @@ impl Signature<'_> {
     }
 
     /// Returns the `local` command that binds each parameter to its argument,
-    /// or empty text for a function without parameters.
+    /// or empty text for a function without parameters. Then a call of
+    /// `__lucash_parameters` attaches the type of each parameter that is
+    /// not a string, so an expression reads the parameter with its type.
     pub fn bindings(&self) -> String {
         if self.parameters.is_empty() {
             return String::new();
@@ -121,7 +123,25 @@ impl Signature<'_> {
             .zip(1..)
             .map(|(parameter, position)| parameter.to_binding(position))
             .collect();
-        format!("local {};", bindings.join(" "))
+        let typed: Vec<String> = self
+            .parameters
+            .iter()
+            .filter(|parameter| !parameter.is_rest() && parameter.type_name != "string")
+            .map(|parameter| {
+                crate::declaration::single_quoted(&format!(
+                    "{}:{}",
+                    parameter.name, parameter.type_name
+                ))
+            })
+            .collect();
+        if typed.is_empty() {
+            return format!("local {};", bindings.join(" "));
+        }
+        format!(
+            "local {}; __lucash_parameters {};",
+            bindings.join(" "),
+            typed.join(" ")
+        )
     }
 
     /// Returns the bash line that opens the function and binds each parameter

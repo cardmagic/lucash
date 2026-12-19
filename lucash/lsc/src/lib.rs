@@ -9,6 +9,7 @@ use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
 
+pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
 pub use project::project_level;
@@ -16,9 +17,11 @@ pub use project::project_level;
 mod basic;
 mod calls;
 mod commands;
+mod conditions;
 mod contract_calls;
 mod contract_names;
 mod declaration_file;
+mod dependencies;
 mod diagnostic;
 mod expansions;
 mod expect;
@@ -42,9 +45,13 @@ mod words;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
+mod condition_tests;
+#[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
 mod declaration_tests;
+#[cfg(test)]
+mod dependency_tests;
 #[cfg(test)]
 mod expect_tests;
 #[cfg(test)]
@@ -125,9 +132,10 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     diagnostics.extend(commands.diagnostics);
     diagnostics.extend(contract_errors);
     diagnostics.extend(needs::check(file, source));
+    diagnostics.extend(conditions::check(file, source));
     diagnostics.extend(packages::check(script, &found));
     if level >= Level::Strict {
-        diagnostics.extend(strict::check(file, &found, &functions));
+        diagnostics.extend(strict::check(script, &found, &functions));
     }
     if level >= Level::Strong {
         diagnostics.extend(strong_errors(script, &found, &functions));

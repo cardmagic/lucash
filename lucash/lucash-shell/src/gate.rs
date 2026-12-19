@@ -4,16 +4,23 @@
 use std::path::Path;
 
 use brush_core::SourceText;
-use lsc::{Level, Mode, Script};
+use lsc::{Diagnostic, Level, Mode, Script};
 use lucash_lv::settings::Settings;
 
-use crate::flags;
+use crate::{
+    flags,
+    gate_cache::{self, GateCache},
+};
 
 /// Returns the bash text to run for a program. For a strict or strong
 /// program with type errors, the text prints the errors and stops instead.
 /// The path of a script file finds the modules that it imports. The checks
-/// of the `needs` lines come before the first line.
+/// of the `needs` lines come before the first line. With `--posix-bash`, the
+/// program stays as it is.
 pub fn transform(source: &SourceText<'_>) -> String {
+    if flags::posix_bash() {
+        return source.text.to_owned();
+    }
     rejection(source).unwrap_or_else(|| {
         let checks = lucash_syntax::needs::checks(source.text);
         checks + &lucash_syntax::translate_in_session(source.text)
@@ -32,13 +39,7 @@ fn rejection(source: &SourceText<'_>) -> Option<String> {
     if level < Level::Strict {
         return None;
     }
-    let diagnostics = lsc::check_script(&Script {
-        name: "",
-        path: source.path.unwrap_or_else(|| Path::new("")),
-        source: source.text,
-        floor,
-        packages: package_mode(),
-    });
+    let diagnostics = diagnostics(source, floor, level);
     if diagnostics.is_empty() {
         return None;
     }
@@ -58,6 +59,25 @@ fn rejection(source: &SourceText<'_>) -> Option<String> {
         level.name()
     ));
     Some(stopped(lines))
+}
+
+/// Returns the type errors of a program at a level. The cache of the gate
+/// answers for files that passed a check before.
+fn diagnostics(source: &SourceText<'_>, floor: Level, level: Level) -> Vec<Diagnostic> {
+    let script = Script {
+        name: "",
+        path: source.path.unwrap_or_else(|| Path::new("")),
+        source: source.text,
+        floor,
+        packages: package_mode(),
+    };
+    let mut check = lsc::check_script;
+    gate_cache::checked(
+        &script,
+        level,
+        GateCache::from_process().as_ref(),
+        &mut check,
+    )
 }
 
 /// Returns the lowest level of a script file: from its project, and from

@@ -16,7 +16,7 @@ Lucash is a regular old bash shell with modern progressive typing. This spec def
 1. Plain bash is valid lucash. A bash script runs with the same result, except for the forms in section 8.
 2. Types are optional. A user adds them one function or one variable at a time.
 3. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
-4. One language in each file and at the prompt. The `--posix-bash` flag turns the lucash keywords off.
+4. One language in each file and at the prompt. `lucash --posix-bash` turns the lucash keywords and the gate off, so the shell reads each program as bash.
 5. At least 95% of the bash compatibility cases pass.
 
 ## 2. Progressive typing on plain bash
@@ -42,6 +42,7 @@ function run-tests(...arguments: string[]) {
 ```
 
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
+- A parameter of a type other than `string` keeps its type when its argument has that type. An expression, such as a condition (section 3.3), then reads it as a value of the type, and the runtime checks each later assignment to it (section 2.2).
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
@@ -60,6 +61,8 @@ readonly limit: number = 10
 ```
 
 - The forms are `local`, `declare`, `typeset`, and `readonly`, with one name, a type, and an optional `= value`.
+- A form can start a line, or it can come where a command starts on the line: after `{`, `;`, `then`, `do`, or another separator, as in `count() { local n: number = 1; n=2; }`. A form in quotes or as an argument of a command stays bash.
+- A form ends at the next `;`, `&&`, `||`, or `&`, or at the end of the line. A type can hold `|`, `<`, and `>`, so these characters do not end it.
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
@@ -105,7 +108,9 @@ Each level keeps all the rules of the levels below it.
 
 The project, the command line, and the environment each set a floor. A file can set a higher level, but not a lower one. The highest of these levels applies. An unknown level name is an error with status 2.
 
-The floors of `lucash` apply only to script files: the script, a file that `source` reads, and a module that `import` loads. They do not apply to the text of `eval` or of a command substitution. An interactive shell ignores the command line and the environment, so that `LUCASH_LEVEL=strong` cannot stop `~/.bashrc`. It uses the project level, the same as a directive, because the level belongs to the files of the project. The directive of a file applies in each shell. `--posix-bash` turns off the keywords and the gate.
+The floors of `lucash` apply only to script files: the script, a file that `source` reads, and a module that `import` loads. They do not apply to the text of `eval` or of a command substitution. An interactive shell ignores the command line and the environment, so that `LUCASH_LEVEL=strong` cannot stop `~/.bashrc`. It uses the project level, the same as a directive, because the level belongs to the files of the project. The directive of a file applies in each shell.
+
+`lucash --posix-bash` turns off the keywords and the gate for each program of the shell: the script, the prompt, `source`, `eval`, and command substitutions. Lucash then translates no text, so `const x = 1` runs a command named `const`. The flag comes before the script name or `-c`, the same as `--strict`. After the script name, it is an argument of the script.
 
 #### 2.4.2 Strict rules
 
@@ -147,6 +152,11 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 #### 2.4.5 Cost
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
+- The cache keeps only a check that passed. A file with errors gets a check on each run.
+- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, the declaration file of each module, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
+- The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
+- Without a lockfile, a new version of a package in the cache does not check the files that import it again.
 - The strict rules are mostly syntax. The strong rules need the flow of types through the program.
 
 ### 2.5 Command output and exit status
@@ -232,7 +242,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
-| Condition | `if (expression) { … } else { … }`, `while (expression) { … }` |
+| Condition | `if (expression) { … } else if (expression) { … } else { … }`, `while (expression) { … }` (section 3.3) |
 | Declared-name statement | A statement that starts with `name.` or `name[`, where `var` or `const` declared `name` |
 
 ### 3.1 The declared-name rule
@@ -240,6 +250,10 @@ Lucash syntax starts only at these points. All other text is bash.
 - A statement that starts with `name.` or `name[` is a lucash expression only if `var` or `const` declared `name` in the same file or an enclosing function.
 - The rule is lexical. The parser decides it before the script runs.
 - Without a declaration, `web.each` is a bash command name.
+- Lucash implements the declared-name statement for an `.each` block. The receiver of `.each` can be the name, a chain such as `hosts.filter(h => h.startsWith("web"))`, or an index such as `groups[0]`.
+- The runtime gets the value of a chain or an index before the loop, and puts it in the variable `__lucash_values`. The loop walks the words of `"${__lucash_values[@]}"` (section 5.1): one word for each element of an array or each value of a record, and one word for a string, a number, or a boolean.
+- If the value of the chain is not valid, the runtime prints `file:line: error: …`, and a script stops with status 2.
+- Other declared-name statements, such as `hosts.map(h => h)` without a block, stay bash.
 
 ### 3.2 Blocks and arrow functions
 
@@ -255,7 +269,42 @@ web.each do |h|
   ./deploy.sh "$h"
   ./check.sh "$h"
 done
+hosts.filter(h => h.startsWith("db")).each { |h| ./backup.sh "$h" }
 ```
+
+### 3.3 Conditions
+
+```bash
+var replicas: number = 3
+if (replicas > 2) {
+  echo "many"
+} else if (replicas == 2) {
+  echo "two"
+} else {
+  echo "few"
+}
+
+var left: number = 3
+while (left > 0) {
+  ./deploy.sh "web$left"
+  left=$((left - 1))
+}
+
+if (replicas > 2) { echo "big" } else { echo "small" }
+```
+
+- The forms are `if (expression) {`, `} else if (expression) {`, `} else {`, and `while (expression) {`. Each form is on its own line, and a `}` on a later line closes it. The `}` matches its `{` by the bash rules for words, the same as a block (section 3.2).
+- The text after the `{` of a form can start the body on the same line.
+- A whole `if` or `while` can be on one line. A branch then ends at the first word `}` before the word `else`, or at the word `}` at the end of the line.
+- The one-line form and the form on several lines do not mix. A line such as `} else { echo "few" }` after a block on several lines is not valid.
+- In the one-line form, each body is bash text. A lucash `if` or `while` in it is not valid.
+- The expression is a lucash expression (section 4). Its value must be a `boolean`. Lucash does not change other values into a `boolean`.
+- A condition reads names the same way as the value of a `const` or `var`. A name with a declared type gives a value of that type. Another bash variable gives text.
+- `break` and `continue` work in a `while` loop, as in bash.
+- If the expression is not valid, or its value is not a `boolean`, the runtime prints `file:line: error: …`. A script stops with status 2.
+- At an interactive prompt, the condition fails with status 2 after the error. Bash then treats the condition as false.
+- `lsc` reports a condition that is not a valid expression, at the line and the column of the expression, at each level except `off`.
+- A line without `) {` after the condition stays bash, so `if (cd /tmp && ls); then` keeps its bash meaning. `} else {` after a bash group such as `then {` also stays bash.
 
 ## 4. Expressions
 
@@ -278,6 +327,7 @@ Expressions occur:
 | Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
 | Commands | `$(command)` gives `string` |
 
+- A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
   - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
   - An array gives its first element, and a record gives empty text (section 5.1).
@@ -369,8 +419,10 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
 | `needs name` or `needs name "range"` at the first column | Runs a command named `needs` | A check of a command before the first line of the file (section 10.2.2) | Low: few commands have this name |
+| `name[…].each { \|x\| …` after `var name` or `const name` | A command named `name[…].each`, after a glob match | A loop over the element | None for old scripts: they have no `var` or `const` |
+| `} else {` after a lucash `if (…) {` block | The end of a group, then `else` and a new group | The `else` branch of the lucash `if` | None: after a bash group, such as `then {`, it keeps the bash meaning |
 
-These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
+These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `} else if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
 ## 9. Modules and namespaces (proposal)
 
@@ -597,6 +649,7 @@ The global cache keeps each fetched version once, in a folder named by its hash.
 - `index/<host>/<path>/<version>.toml` records the `version`, `tag`, `commit`, and `hash` of each cached version, so lucash can find a cached version without the network.
 - A fetch puts the files of the tag in `staging/`: a shallow clone from git, or the tar archive of the proxy without its top folder. Lucash then copies only the regular files. It does not copy the `.git` folder, symlinks, or other special files, so a package cannot point outside its folder.
 - `sum/<host of the log>/latest` keeps the newest head of the checksum log that lucash verified (section 10.5).
+- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5).
 
 #### 10.3.2 The hash
 

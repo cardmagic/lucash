@@ -121,3 +121,18 @@ cases:
       echo "status $?"
     expected_stdout: "status 2\n"
     expected_stderr: "error: `total` must be a number, but \"lots\" is not a number\nexit\n"
+
+  - name: "A prompt call of a function whose assignment has the wrong type returns 2 with no file and line of the prompt"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      count_hosts() {
+        local total: number = 1
+        total=abc
+        echo "not reached"
+      }
+      count_hosts
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: `total` must be a number, but \"abc\" is not a number\nexit\n"

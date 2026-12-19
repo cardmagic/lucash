@@ -6,7 +6,7 @@ use crate::{
 
 const HEAD: &str = "function deploy(host: string, replicas: number): boolean\n";
 
-const HEAD_BASH: &str = "function deploy { local host=\"$1\" replicas=\"$2\"; __lucash_check_argument deploy 2 number \"$replicas\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n";
+const HEAD_BASH: &str = "function deploy { local host=\"$1\" replicas=\"$2\"; __lucash_parameters 'replicas:number'; __lucash_check_argument deploy 2 number \"$replicas\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n";
 
 const BODY: &str = "  ./restart-app \"$host\" \"$replicas\"\n}\n";
 
@@ -41,7 +41,7 @@ fn an_ensures_clause_runs_the_body_in_a_second_function_and_checks_after_it() {
     assert_eq!(
         translate(&source),
         format!(
-            "{HEAD_BASH}\nfunction __lucash_body_deploy {{ local host=\"$1\" replicas=\"$2\";\n  ./restart-app \"$host\" \"$replicas\"\n}}; __lucash_body_deploy \"$@\"; __lucash_ensure deploy \"$?\" 'boolean' \"${{BASH_SOURCE[0]:-$0}}\" {PARAMETERS} -- 2 'result || status == 3'; }}\n"
+            "{HEAD_BASH}\nfunction __lucash_body_deploy {{ local host=\"$1\" replicas=\"$2\"; __lucash_parameters 'replicas:number';\n  ./restart-app \"$host\" \"$replicas\"\n}}; __lucash_body_deploy \"$@\"; __lucash_ensure deploy \"$?\" 'boolean' \"${{BASH_SOURCE[0]:-$0}}\" {PARAMETERS} -- 2 'result || status == 3'; }}\n"
         )
     );
 }

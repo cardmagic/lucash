@@ -115,3 +115,60 @@ cases:
     expected_stdout: "retries 4\n"
     expected_stderr: "retries.lsh:4: error: `retries` must be a number, but \"many\" is not a number\n"
     expected_exit_code: 2
+
+  - name: "An assignment of the wrong type in a function stops the script at the line of the assignment"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          count_hosts() {
+            local total: number = 1
+            total=abc
+            echo "not reached"
+          }
+          count_hosts
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "count.lsh:3: error: `total` must be a number, but \"abc\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "An assignment of the wrong type in a nested function names the line in the inner function"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          inner() {
+            local total: number = 1
+
+            total=abc
+          }
+          outer() {
+            inner
+            echo "not reached"
+          }
+          outer
+    expected_stdout: ""
+    expected_stderr: "count.lsh:4: error: `total` must be a number, but \"abc\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A typed local after the brace of a one-line function checks each later assignment"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          count_hosts() { local total: number = 1; total=2; echo "total=$total"; total=abc; echo "not reached"; }
+          count_hosts
+    expected_stdout: "total=2\n"
+    expected_stderr: "count.lsh:1: error: `total` must be a number, but \"abc\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A typed declaration after then and do attaches its type"
+    stdin: |
+      if true; then declare label: string = web; fi
+      for i in 1; do typeset port: number = 80; done
+      echo "$label $port"
+      port=x
+      echo "status $? port $port"
+    expected_stdout: "web 80\n"
+    expected_stderr: "main:4: error: `port` must be a number, but \"x\" is not a number\n"
+    expected_exit_code: 2
