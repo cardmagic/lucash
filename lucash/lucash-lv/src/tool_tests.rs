@@ -190,7 +190,10 @@ fn lvx_takes_a_dependency_name_a_file_and_offline() {
         unreachable!("{}", by_file.errors);
     };
     assert_eq!(file_words[1], "--offline");
-    assert!(file_words[2].ends_with("/bin/other.lsh"), "{file_words:?}");
+    assert!(
+        Path::new(&file_words[2]).ends_with("bin/other.lsh"),
+        "{file_words:?}"
+    );
 }
 
 #[test]
