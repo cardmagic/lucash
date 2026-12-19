@@ -189,7 +189,8 @@ impl Translator {
             .map_or((line, ""), |text| (text, "\n"));
         let translated = role
             .or_else(|| self.translate_text(text))
-            .unwrap_or_else(|| Translated::from(text.to_owned()));
+            .unwrap_or_else(|| Translated::from(text.to_owned()))
+            .with_typed_locals();
         Translated {
             bash: format!("{}{newline}", translated.bash),
             block: translated.block,
@@ -225,9 +226,6 @@ impl Translator {
                 ));
             }
             return Some(each.to_bash().into());
-        }
-        if let Some(typed) = typed_local::parse(text) {
-            return Some(typed.to_bash().into());
         }
         let declaration = declaration::parse(text)?;
         Some(self.declaration(&declaration).into())

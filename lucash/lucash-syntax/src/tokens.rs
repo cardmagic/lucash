@@ -4,6 +4,14 @@
 
 use brush_parser::{Token, TokenizerOptions};
 
+/// The operators after which a command starts.
+const SEPARATORS: [&str; 12] = [
+    "\n", ";", "&", "&&", "||", "|", "|&", ";;", ";&", ";;&", "(", ")",
+];
+
+/// The words after which a command starts.
+const COMMAND_WORDS: [&str; 9] = ["{", "}", "then", "do", "else", "fi", "done", "esac", "!"];
+
 /// Returns the tokens of bash text, or `None` for text that the tokenizer
 /// cannot read, such as text with an open quote.
 pub fn of(text: &str) -> Option<Vec<Token>> {
@@ -54,5 +62,28 @@ pub fn branch_end(text: &str) -> Option<usize> {
     let brace = before_else.or_else(|| tokens.last().filter(|token| is_brace(token)))?;
     match brace {
         Token::Word(_, location) | Token::Operator(_, location) => Some(location.start.byte_offset),
+    }
+}
+
+/// Returns the byte offset of the first character of a token.
+pub fn offset_of(token: &Token) -> usize {
+    match token {
+        Token::Word(_, location) | Token::Operator(_, location) => location.start.byte_offset,
+    }
+}
+
+/// Returns the token `distance` places before the token at `index`.
+pub fn before(tokens: &[Token], index: usize, distance: usize) -> Option<&Token> {
+    tokens.get(index.checked_sub(distance)?)
+}
+
+/// Returns `true` if a command starts after the token: at the start of the
+/// text, after a separator such as `;` or `&&`, or after a word such as
+/// `{`, `then`, or `do`.
+pub fn starts_command(token: Option<&Token>) -> bool {
+    match token {
+        None => true,
+        Some(Token::Operator(operator, _)) => SEPARATORS.contains(&operator.as_str()),
+        Some(Token::Word(word, _)) => COMMAND_WORDS.contains(&word.as_str()),
     }
 }

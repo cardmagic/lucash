@@ -50,3 +50,69 @@ fn bash_forms_of_local_and_declare_stay_bash() {
         assert_eq!(translate(source), source, "{source}");
     }
 }
+
+#[test]
+fn a_typed_local_after_the_brace_of_a_one_line_function_attaches_its_type() {
+    assert_eq!(
+        translate("count() { local n: number = 1; n=abc; echo \"n=$n\"; }\n"),
+        format!(
+            "count() {{ local n=1; __lucash_type local n 'number' {LOCATION}; n=abc; echo \"n=$n\"; }}\n"
+        )
+    );
+}
+
+#[test]
+fn typed_declarations_after_then_do_and_a_semicolon_attach_their_types() {
+    assert_eq!(
+        translate("if true; then declare d: string = x; fi\n"),
+        format!("if true; then declare d=x; __lucash_type declare d 'string' {LOCATION}; fi\n")
+    );
+    assert_eq!(
+        translate("for i in 1; do typeset t: number = 2; done\n"),
+        format!("for i in 1; do typeset t=2; __lucash_type typeset t 'number' {LOCATION}; done\n")
+    );
+    assert_eq!(
+        translate("echo start; readonly r: number = 3\n"),
+        format!("echo start; readonly r=3; __lucash_type readonly r 'number' {LOCATION}\n")
+    );
+}
+
+#[test]
+fn a_typed_local_at_the_start_of_a_line_ends_at_its_separator() {
+    assert_eq!(
+        translate("local a: number = 1; local b: string = \"x; y\"\n"),
+        format!(
+            "local a=1; __lucash_type local a 'number' {LOCATION}; local b=\"x; y\"; __lucash_type local b 'string' {LOCATION}\n"
+        )
+    );
+}
+
+#[test]
+fn a_typed_local_in_quotes_or_as_an_argument_stays_bash() {
+    for source in [
+        "echo \"x; local n: number = 1\"\n",
+        "echo local n: number = 1\n",
+        "f() { echo 'local n: number = 1'; }\n",
+        "# local n: number = 1\n",
+    ] {
+        assert_eq!(translate(source), source, "{source}");
+    }
+}
+
+#[test]
+fn a_type_with_operator_characters_after_a_separator_stays_whole() {
+    assert_eq!(
+        translate("f() { local id: string | number = 7; local m: Record<string, number>; }\n"),
+        format!(
+            "f() {{ local id=7; __lucash_type local id 'string | number' {LOCATION}; local m; __lucash_type local m 'Record<string, number>' {LOCATION}; }}\n"
+        )
+    );
+}
+
+#[test]
+fn a_comment_after_a_typed_local_stays_after_the_type() {
+    assert_eq!(
+        translate("local count: number = 1 # hosts\n"),
+        format!("local count=1; __lucash_type local count 'number' {LOCATION} # hosts\n")
+    );
+}

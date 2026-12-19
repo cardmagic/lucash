@@ -7,11 +7,7 @@
 
 use brush_parser::Token;
 
-const SEPARATORS: [&str; 12] = [
-    "\n", ";", "&", "&&", "||", "|", "|&", ";;", ";&", ";;&", "(", ")",
-];
-
-const COMMAND_WORDS: [&str; 9] = ["{", "}", "then", "do", "else", "fi", "done", "esac", "!"];
+use crate::tokens::{before, offset_of, starts_command};
 
 /// The words after the `}` of a branch that continue its `if`.
 const CONTINUATIONS: [&str; 2] = ["else", "elif"];
@@ -115,30 +111,12 @@ fn lucash_block<'blocks>(
         .then_some(block)
 }
 
-fn offset_of(token: &Token) -> usize {
-    match token {
-        Token::Word(_, location) | Token::Operator(_, location) => location.start.byte_offset,
-    }
-}
-
-fn before(tokens: &[Token], index: usize, distance: usize) -> Option<&Token> {
-    tokens.get(index.checked_sub(distance)?)
-}
-
 fn is_word(token: Option<&Token>, words: &[&str]) -> bool {
     matches!(token, Some(Token::Word(word, _)) if words.contains(&word.as_str()))
 }
 
 fn opens_group(tokens: &[Token], index: usize) -> bool {
     starts_command(before(tokens, index, 1)) || is_word(before(tokens, index, 2), &["function"])
-}
-
-fn starts_command(token: Option<&Token>) -> bool {
-    match token {
-        None => true,
-        Some(Token::Operator(operator, _)) => SEPARATORS.contains(&operator.as_str()),
-        Some(Token::Word(word, _)) => COMMAND_WORDS.contains(&word.as_str()),
-    }
 }
 
 /// Removes the ` {` of each loop and branch, writes `done` or `fi` for its

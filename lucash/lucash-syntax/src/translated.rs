@@ -30,3 +30,27 @@ impl Translated {
         Self { bash, block }
     }
 }
+
+impl Translated {
+    /// Returns the line with each typed declaration command translated. The
+    /// `{` of a block keeps its place in the new text.
+    pub fn with_typed_locals(self) -> Self {
+        let edits = crate::typed_local::edits(&self.bash);
+        if edits.is_empty() {
+            return self;
+        }
+        let block = self.block.map(|(offset, closing)| {
+            let shifted = edits
+                .iter()
+                .filter(|edit| edit.end <= offset)
+                .fold(offset, |shifted, edit| {
+                    (shifted + edit.text.len()).saturating_sub(edit.end - edit.start)
+                });
+            (shifted, closing)
+        });
+        Self {
+            bash: crate::typed_local::apply(&self.bash, &edits),
+            block,
+        }
+    }
+}

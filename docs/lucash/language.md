@@ -60,6 +60,8 @@ readonly limit: number = 10
 ```
 
 - The forms are `local`, `declare`, `typeset`, and `readonly`, with one name, a type, and an optional `= value`.
+- A form can start a line, or it can come where a command starts on the line: after `{`, `;`, `then`, `do`, or another separator, as in `count() { local n: number = 1; n=2; }`. A form in quotes or as an argument of a command stays bash.
+- A form ends at the next `;`, `&&`, `||`, or `&`, or at the end of the line. A type can hold `|`, `<`, and `>`, so these characters do not end it.
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
