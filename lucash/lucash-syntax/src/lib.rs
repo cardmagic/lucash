@@ -12,6 +12,7 @@ mod declaration;
 mod each;
 mod for_of;
 mod module;
+mod parse_error;
 mod signature;
 mod template;
 

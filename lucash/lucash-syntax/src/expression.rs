@@ -1,8 +1,8 @@
 //! The lucash expression language.
 
-use std::{fmt, iter::Peekable, str::Chars};
+use std::{iter::Peekable, str::Chars};
 
-pub use crate::template::TemplatePart;
+pub use crate::{parse_error::ParseError, template::TemplatePart};
 
 /// A parsed lucash expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,37 +35,6 @@ pub enum Expression {
         /// The expression that gives the result.
         body: Box<Self>,
     },
-}
-
-/// An error in the text of an expression.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseError {
-    message: String,
-}
-
-impl ParseError {
-    /// Returns an error with the message.
-    pub(crate) const fn new(message: String) -> Self {
-        Self { message }
-    }
-
-    pub(crate) fn unexpected(character: char) -> Self {
-        Self {
-            message: format!("unexpected `{character}` in expression"),
-        }
-    }
-
-    pub(crate) fn end() -> Self {
-        Self {
-            message: String::from("the expression ends too early"),
-        }
-    }
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
 }
 
 /// Parses the text of one expression.
