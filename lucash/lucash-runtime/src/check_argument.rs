@@ -1,37 +1,41 @@
 //! The `__lucash_check_argument` builtin.
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, ShellExtensions, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
+use lucash_syntax::types::{self, Type};
 
-use lucash_syntax::types::is_number;
+use crate::{
+    conversion::{describe, from_shell, noun, shell_form},
+    place::{Place, fail},
+    value::Value,
+};
 
-use crate::place::{Place, fail};
+const USAGE: &str = "usage: __lucash_check_argument FUNCTION POSITION NAME TYPE FILE LINE";
 
-const USAGE: &str = "usage: __lucash_check_argument FUNCTION POSITION TYPE VALUE FILE LINE";
-
-/// Checks the argument of a typed parameter at a call.
+/// Checks the argument of a typed parameter at a call, and converts the
+/// parameter to its type (section 5.3).
 pub struct CheckArgument {
     function: String,
     position: String,
-    type_name: String,
-    value: String,
+    name: String,
+    type_text: String,
     file: String,
     line: String,
 }
 
 impl CheckArgument {
-    /// Returns the error message for an argument of the wrong type.
-    pub fn message(&self) -> String {
+    /// Returns the error message for an argument that does not convert to
+    /// its type.
+    pub fn message(&self, expected: &Type, argument: &str) -> String {
         format!(
-            "argument {} of `{}` must be a {}, but \"{}\" is not a {}",
-            self.position, self.function, self.type_name, self.value, self.type_name
+            "argument {} of `{}` must be {}, but {}",
+            self.position,
+            self.function,
+            noun(expected),
+            describe(expected, &Value::Text(argument.to_owned()))
         )
-    }
-
-    fn accepts_value(&self) -> bool {
-        self.type_name != "number" || is_number(&self.value)
     }
 }
 
@@ -48,13 +52,13 @@ impl ParseArgs for CheckArgument {
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
         let words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
-        let [function, position, type_name, value, file, line] =
+        let [function, position, name, type_text, file, line] =
             <[String; 6]>::try_from(words).map_err(|_words| UsageError::new(USAGE))?;
         Ok(Self {
             function,
             position,
-            type_name,
-            value,
+            name,
+            type_text,
             file,
             line,
         })
@@ -66,24 +70,40 @@ impl<SE: ShellExtensions> Builtin<SE> for CheckArgument {
 
     fn execute(
         self,
-        context: ExecutionContext<'_, SE>,
+        mut context: ExecutionContext<'_, SE>,
     ) -> impl Future<Output = Result<ExecutionResult, Self::Error>> + Send {
-        std::future::ready(self.check(&context))
+        std::future::ready(self.check(&mut context))
     }
 }
 
 impl CheckArgument {
     fn check<SE: ShellExtensions>(
         &self,
-        context: &ExecutionContext<'_, SE>,
+        context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        if self.accepts_value() {
-            return Ok(ExecutionResult::new(0));
-        }
         let place = Place {
             file: &self.file,
             line: &self.line,
         };
-        fail(context, &place, &self.message())
+        let expected = match types::parse(&self.type_text) {
+            Ok(expected) => expected,
+            Err(error) => return fail(context, &place, &error.to_string()),
+        };
+        let Some((scope, variable)) = context.shell.env().get(&self.name) else {
+            return Ok(ExecutionResult::new(0));
+        };
+        let argument = Value::from_shell_value(variable.value()).unwrap_or(Value::Null);
+        let Some(converted) = from_shell(&expected, &argument) else {
+            let message = self.message(&expected, &argument.word_text());
+            return fail(context, &place, &message);
+        };
+        if let Some(form) = shell_form(&argument, &converted) {
+            let parameter = ShellVariable::new(form);
+            context
+                .shell
+                .env_mut()
+                .add(self.name.clone(), parameter, scope)?;
+        }
+        Ok(ExecutionResult::new(0))
     }
 }

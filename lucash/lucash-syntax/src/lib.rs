@@ -11,11 +11,13 @@ pub mod types;
 
 mod binary;
 mod blocks;
+mod brackets;
 mod contract_bash;
 mod declaration;
 mod each;
 mod for_of;
 mod module;
+mod parameters;
 mod parse_error;
 mod signature;
 mod substitution;

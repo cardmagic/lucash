@@ -90,6 +90,114 @@ fn a_return_type_with_a_space_inside_its_brackets_still_translates() {
 
     assert_eq!(
         translate(source),
-        "function check { local level=\"$1\"; __lucash_check_argument check 1 number \"$level\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+        "function check { local level=\"$1\"; __lucash_check_argument check 1 level 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+    );
+}
+
+const LOCATION: &str = "\"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;";
+
+fn check(function: &str, position: usize, name: &str, type_text: &str) -> String {
+    format!(" __lucash_check_argument {function} {position} {name} '{type_text}' {LOCATION}")
+}
+
+#[test]
+fn each_parameter_type_that_does_not_take_all_text_gets_a_check() {
+    let source = "function deploy(host: string, port: number, verbose: boolean) {\n";
+
+    assert_eq!(
+        translate(source),
+        format!(
+            "function deploy {{ local host=\"$1\" port=\"$2\" verbose=\"$3\";{}{}\n",
+            check("deploy", 2, "port", "number"),
+            check("deploy", 3, "verbose", "boolean")
+        )
+    );
+}
+
+#[test]
+fn a_string_any_or_unknown_parameter_gets_no_check() {
+    let source = "function show(a: string, b: any, c: unknown, d: string | number) {\n";
+
+    assert_eq!(
+        translate(source),
+        "function show { local a=\"$1\" b=\"$2\" c=\"$3\" d=\"$4\";\n"
+    );
+}
+
+#[test]
+fn a_parameter_type_can_hold_commas_parentheses_and_braces() {
+    let source = "function deploy(ports: Record<string, number>, hosts: (\"web1\" | \"db1\")[], target: { host: string, port?: number }) {\n";
+
+    assert_eq!(
+        translate(source),
+        format!(
+            "function deploy {{ local ports=\"$1\" hosts=\"$2\" target=\"$3\";{}{}{}\n",
+            check("deploy", 1, "ports", "Record<string, number>"),
+            check("deploy", 2, "hosts", "(\"web1\" | \"db1\")[]"),
+            check("deploy", 3, "target", "{ host: string; port?: number }")
+        )
+    );
+}
+
+#[test]
+fn a_literal_type_with_a_quote_is_quoted_for_bash() {
+    let source = "function greet(word: \"it's\") {\n";
+
+    assert_eq!(
+        translate(source),
+        format!(
+            "function greet {{ local word=\"$1\"; __lucash_check_argument greet 1 word '\"it'\\''s\"' {LOCATION}\n"
+        )
+    );
+}
+
+#[test]
+fn an_optional_parameter_is_empty_without_its_argument_and_gets_a_check_only_with_it() {
+    let source = "function check(host: string, verbose?: boolean) {\n";
+
+    assert_eq!(
+        translate(source),
+        format!(
+            "function check {{ local host=\"$1\" verbose=\"${{2-}}\"; (( $# < 2 )) ||{}\n",
+            check("check", 2, "verbose", "boolean")
+        )
+    );
+}
+
+#[test]
+fn an_optional_parameter_with_a_default_stays_bash() {
+    let source = "function check(port?: number = 80) {\n";
+
+    assert_eq!(translate(source), source);
+}
+
+#[test]
+fn a_parameter_type_that_does_not_parse_stays_bash() {
+    let source = "function check(port: Map<string, number>) {\n";
+
+    assert_eq!(translate(source), source);
+}
+
+#[test]
+fn an_object_return_type_ends_before_the_brace_of_the_body() {
+    let source = "function status(): { ok: boolean } {\n";
+
+    assert_eq!(translate(source), "function status {\n");
+    assert_eq!(
+        crate::return_types(source),
+        vec![(String::from("status"), String::from("{ ok: boolean }"))]
+    );
+}
+
+#[test]
+fn typed_functions_lists_the_canonical_text_of_each_parameter_type() {
+    let source = "function deploy(mode: 'a'|'b', verbose?: boolean) {\n}\n";
+
+    assert_eq!(
+        typed_functions(source),
+        vec![TypedFunction {
+            name: String::from("deploy"),
+            parameter_types: vec![String::from("\"a\" | \"b\""), String::from("boolean")],
+        }]
     );
 }

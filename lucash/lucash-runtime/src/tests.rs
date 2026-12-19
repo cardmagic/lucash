@@ -34,13 +34,27 @@ fn empty_text_is_not_a_number() {
 fn the_message_names_the_argument_the_function_and_the_value() {
     let invocation = Invocation::new(
         "__lucash_check_argument",
-        ["check", "2", "number", "http", "check-hosts", "6"],
+        ["check", "2", "port", "number", "check-hosts", "6"],
     );
     let check = CheckArgument::parse(invocation).unwrap();
 
     assert_eq!(
-        check.message(),
+        check.message(&type_of("number"), "http"),
         "argument 2 of `check` must be a number, but \"http\" is not a number"
+    );
+}
+
+#[test]
+fn the_message_for_json_text_names_the_part_that_does_not_convert() {
+    let invocation = Invocation::new(
+        "__lucash_check_argument",
+        ["deploy", "1", "hosts", "string[]", "deploy.lsh", "4"],
+    );
+    let check = CheckArgument::parse(invocation).unwrap();
+
+    assert_eq!(
+        check.message(&type_of("string[]"), "[\"web1\", 2]"),
+        "argument 1 of `deploy` must be a string[], but an element is a number"
     );
 }
 
