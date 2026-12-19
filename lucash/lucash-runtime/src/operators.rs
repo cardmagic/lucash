@@ -34,6 +34,21 @@ pub fn negate(operand: &Expression, names: &dyn Names) -> Result<Value, Evaluati
     }
 }
 
+/// Returns the value that the condition chooses: the second expression
+/// for `true`, and the third for `false`. Only that value is evaluated.
+pub fn conditional(
+    [condition, then, otherwise]: [&Expression; 3],
+    names: &dyn Names,
+) -> Result<Value, EvaluationError> {
+    let condition = evaluate(condition, names)?;
+    let message = "the condition of `?` needs a boolean, but the value is";
+    if boolean(&condition, message)? {
+        evaluate(then, names)
+    } else {
+        evaluate(otherwise, names)
+    }
+}
+
 /// The two operands of a binary operator.
 pub struct Operands<'expression> {
     /// The expression before the operator.
@@ -51,6 +66,13 @@ pub fn binary(
 ) -> Result<Value, EvaluationError> {
     if matches!(operator, Operator::Or | Operator::And) {
         return logic(operator, operands, names);
+    }
+    if operator == Operator::Coalesce {
+        let left = evaluate(operands.left, names)?;
+        if left == Value::Null {
+            return evaluate(operands.right, names);
+        }
+        return Ok(left);
     }
     let left = evaluate(operands.left, names)?;
     let right = evaluate(operands.right, names)?;

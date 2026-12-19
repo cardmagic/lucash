@@ -21,6 +21,7 @@ mod place;
 mod require;
 mod shell_names;
 mod substitutions;
+mod template;
 mod type_check;
 mod type_declaration;
 pub mod typed_value;

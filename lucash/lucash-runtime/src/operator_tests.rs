@@ -154,3 +154,30 @@ fn minus_before_a_value_negates_a_number() {
 fn division_by_zero_is_an_error() {
     assert_eq!(value_of("1 / 0"), Err(String::from("division by zero")));
 }
+
+fn text(value: &str) -> Value {
+    Value::Text(String::from(value))
+}
+
+#[test]
+fn coalesce_gives_the_left_value_unless_it_is_null() {
+    assert_eq!(value_of("null ?? \"default\""), Ok(text("default")));
+    assert_eq!(value_of("\"set\" ?? missing"), Ok(text("set")));
+    assert_eq!(value_of("false ?? true"), Ok(Value::Boolean(false)));
+}
+
+#[test]
+fn a_conditional_gives_the_value_that_its_condition_chooses() {
+    assert_eq!(value_of("1 < 2 ? \"yes\" : missing"), Ok(text("yes")));
+    assert_eq!(value_of("false ? missing : \"no\""), Ok(text("no")));
+}
+
+#[test]
+fn a_conditional_needs_a_boolean_condition() {
+    assert_eq!(
+        value_of("1 ? \"yes\" : \"no\""),
+        Err(String::from(
+            "the condition of `?` needs a boolean, but the value is a number"
+        ))
+    );
+}

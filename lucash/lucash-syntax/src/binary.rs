@@ -1,8 +1,10 @@
 //! Reads the operators of an expression, with the precedence of
-//! TypeScript. From the first to bind to the last: `!` and `-` before an
-//! operand, then `*`, `/`, and `%`, then `+` and `-`, then the
-//! comparisons, then `&&`, then `||`. A comparison cannot be an operand of
-//! a second comparison.
+//! TypeScript.
+//!
+//! From the first to bind to the last: `!` and `-` before an operand, then
+//! `*`, `/`, and `%`, then `+` and `-`, then the comparisons, then `&&`,
+//! then `||` and `??`, then `? :`. A comparison cannot be an operand of a
+//! second comparison, and `??` cannot mix with `&&` or `||`.
 
 use crate::{
     expression::{Expression, Parser},
@@ -29,22 +31,59 @@ const MULTIPLICATIONS: [(&str, Operator); 3] = [
 
 const CHAINED: &str = "a comparison cannot be the operand of a second comparison: use parentheses";
 
+const MIXED: &str = "`??` cannot mix with `&&` or `||` without parentheses: use parentheses";
+
 impl Parser<'_> {
-    /// Reads operands with `||` between them.
-    pub(crate) fn or(&mut self) -> Result<Expression, ParseError> {
-        let mut left = self.and()?;
-        while self.operator_follows("||") {
-            left = binary(Operator::Or, left, self.and()?);
+    /// Reads `condition ? then : otherwise`, or an expression without `?`.
+    pub(crate) fn conditional(&mut self) -> Result<Expression, ParseError> {
+        let condition = self.coalesce()?;
+        if !self.operator_follows("?") {
+            return Ok(condition);
+        }
+        let then = self.expression()?;
+        self.skip_space();
+        self.expect(':')?;
+        Ok(Expression::Conditional {
+            condition: Box::new(condition),
+            then: Box::new(then),
+            otherwise: Box::new(self.expression()?),
+        })
+    }
+
+    /// Reads operands with `??` between them.
+    fn coalesce(&mut self) -> Result<Expression, ParseError> {
+        let (mut left, mut logic) = self.or()?;
+        while self.operator_follows("??") {
+            let (right, right_logic) = self.or()?;
+            if logic || right_logic {
+                return Err(ParseError::new(String::from(MIXED)));
+            }
+            left = binary(Operator::Coalesce, left, right);
+            logic = false;
         }
         Ok(left)
     }
 
-    fn and(&mut self) -> Result<Expression, ParseError> {
+    /// Reads operands with `||` between them. The flag is `true` if `||` or
+    /// `&&` joins the operands outside parentheses.
+    fn or(&mut self) -> Result<(Expression, bool), ParseError> {
+        let (mut left, mut logic) = self.and()?;
+        while self.operator_follows("||") {
+            let (right, _right_logic) = self.and()?;
+            left = binary(Operator::Or, left, right);
+            logic = true;
+        }
+        Ok((left, logic))
+    }
+
+    fn and(&mut self) -> Result<(Expression, bool), ParseError> {
         let mut left = self.comparison()?;
+        let mut logic = false;
         while self.operator_follows("&&") {
             left = binary(Operator::And, left, self.comparison()?);
+            logic = true;
         }
-        Ok(left)
+        Ok((left, logic))
     }
 
     fn comparison(&mut self) -> Result<Expression, ParseError> {

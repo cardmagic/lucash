@@ -64,3 +64,22 @@ fn a_method_call_with_an_arrow_function_parses_to_a_call_tree() {
 fn null_parses_to_the_null_literal() {
     assert_eq!(parse("null"), Ok(Expression::Null));
 }
+
+#[test]
+fn children_gives_the_direct_parts_of_an_expression_in_source_order() {
+    let parsed = parse("a ? [b, -c] : { k: !d } ?? e.m(f, x => g)").unwrap();
+    let expected = ["a", "[b, -c]", "{ k: !d } ?? e.m(f, x => g)"].map(|text| parse(text).unwrap());
+
+    assert_eq!(parsed.children(), expected.iter().collect::<Vec<_>>());
+    let parts = ["b", "-c"].map(|text| parse(text).unwrap());
+    assert_eq!(
+        parse("[b, -c]").unwrap().children(),
+        parts.iter().collect::<Vec<_>>()
+    );
+    assert_eq!(parse("{ k: !d }").unwrap().children().len(), 1);
+    assert_eq!(parse("e.m(f, x => g)").unwrap().children().len(), 3);
+    assert_eq!(
+        parse("\"$x\"").unwrap().children(),
+        Vec::<&Expression>::new()
+    );
+}

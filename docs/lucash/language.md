@@ -297,6 +297,23 @@ Expressions occur:
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
 - A comparison cannot be the operand of a second comparison: `a < b < c` is an error. Use parentheses to group.
+- `a ?? b` gives `a` unless `a` is `null`. Then it gives `b`. If `a` is not `null`, lucash does not evaluate `b`.
+- `condition ? a : b` gives `a` if the condition is `true`, and `b` if it is `false`. The condition must be a `boolean`. Lucash evaluates only the value that the condition chooses.
+- The operators use the precedence of TypeScript. This table starts with the operators that bind first:
+
+  | Precedence | Operators | Grouping |
+  |---|---|---|
+  | 1 | `.key`, `?.key`, `[index]`, calls | From the left |
+  | 2 | `!` and `-` before a value | From the right |
+  | 3 | `*`, `/`, `%` | From the left |
+  | 4 | `+`, `-` | From the left |
+  | 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` | None: one comparison only |
+  | 6 | `&&` | From the left |
+  | 7 | `\|\|`, `??` | From the left |
+  | 8 | `condition ? a : b` | From the right |
+  | 9 | `x => …` | From the right |
+
+- As in TypeScript, `??` cannot mix with `&&` or `||` without parentheses: `a ?? b || c` is an error, and `(a ?? b) || c` is valid.
 - Built-in methods:
   - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.
   - Strings: `length`, `split`, `trim`, `startsWith`, `endsWith`, `includes`, `toUpperCase`, `toLowerCase`.

@@ -97,3 +97,10 @@ cases:
     expected_stdout: ""
     expected_stderr: "count:1: error: `+` adds two numbers or joins two strings, but the values are a string and a number\n"
     expected_exit_code: 2
+
+  - name: "Coalesce and a conditional choose a value"
+    stdin: |
+      const port = null ?? 8080
+      const size = 3 > 2 ? "large" : "small"
+      echo "$port $size"
+    expected_stdout: "8080 large\n"

@@ -2,9 +2,9 @@
 
 use std::fmt;
 
-use lucash_syntax::expression::{Expression, TemplatePart};
+use lucash_syntax::expression::Expression;
 
-use crate::{methods, operators, value::Value};
+use crate::{methods, operators, template, value::Value};
 
 /// Looks up the value of a name.
 pub trait Names {
@@ -41,10 +41,13 @@ impl fmt::Display for EvaluationError {
 pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
     match expression {
         Expression::Text(text) => Ok(Value::Text(text.clone())),
-        Expression::Template(parts) => expand(parts, names).map(Value::Text),
+        Expression::Template(parts) => template::expand(parts, names).map(Value::Text),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
         Expression::Null => Ok(Value::Null),
+        Expression::Array(elements) => array(elements, names),
+        Expression::Record(entries) => record(entries, names),
+        Expression::Name(name) => name_value(name, names),
         Expression::Not(operand) => operators::not(operand, names),
         Expression::Negate(operand) => operators::negate(operand, names),
         Expression::Binary {
@@ -52,19 +55,11 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
             left,
             right,
         } => operators::binary(*operator, &operators::Operands { left, right }, names),
-        Expression::Array(elements) => elements
-            .iter()
-            .map(|element| evaluate(element, names))
-            .collect::<Result<_, _>>()
-            .map(Value::Array),
-        Expression::Record(entries) => entries
-            .iter()
-            .map(|(key, value)| Ok((key.clone(), evaluate(value, names)?)))
-            .collect::<Result<_, _>>()
-            .map(Value::Record),
-        Expression::Name(name) => names
-            .value_of(name)
-            .ok_or_else(|| EvaluationError::new(format!("`{name}` is not declared"))),
+        Expression::Conditional {
+            condition,
+            then,
+            otherwise,
+        } => operators::conditional([condition, then, otherwise], names),
         Expression::Call {
             receiver,
             method,
@@ -76,25 +71,26 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
     }
 }
 
-/// Returns the text of a template: each name gives the text of its value, as
-/// `$name` does in bash. A name that is not set gives empty text. A command
-/// substitution gives the output of its command, which runs only in the
-/// value of a `const` or `var`.
-fn expand(parts: &[TemplatePart], names: &dyn Names) -> Result<String, EvaluationError> {
-    parts
+fn array(elements: &[Expression], names: &dyn Names) -> Result<Value, EvaluationError> {
+    elements
         .iter()
-        .map(|part| match part {
-            TemplatePart::Text(text) => Ok(text.clone()),
-            TemplatePart::Name(name) => Ok(names
-                .value_of(name)
-                .map_or_else(String::new, |value| value.word_text())),
-            TemplatePart::Command(command) => names.command_output(command).ok_or_else(|| {
-                EvaluationError::new(format!(
-                    "`$({command})` can run only in the value of a const or var"
-                ))
-            }),
-        })
-        .collect()
+        .map(|element| evaluate(element, names))
+        .collect::<Result<_, _>>()
+        .map(Value::Array)
+}
+
+fn record(entries: &[(String, Expression)], names: &dyn Names) -> Result<Value, EvaluationError> {
+    entries
+        .iter()
+        .map(|(key, value)| Ok((key.clone(), evaluate(value, names)?)))
+        .collect::<Result<_, _>>()
+        .map(Value::Record)
+}
+
+fn name_value(name: &str, names: &dyn Names) -> Result<Value, EvaluationError> {
+    names
+        .value_of(name)
+        .ok_or_else(|| EvaluationError::new(format!("`{name}` is not declared")))
 }
 
 /// A name bound to a value, in front of the names of an outer scope.

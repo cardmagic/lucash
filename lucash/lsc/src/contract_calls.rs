@@ -19,6 +19,7 @@ enum Literal {
     Text(String),
     Number(String),
     Boolean(bool),
+    Null,
 }
 
 impl Literal {
@@ -27,6 +28,7 @@ impl Literal {
             Self::Text(text) => Scalar::Text(text),
             Self::Number(number) => Scalar::Number(number),
             Self::Boolean(flag) => Scalar::Boolean(*flag),
+            Self::Null => Scalar::Null,
         }
     }
 
@@ -34,13 +36,14 @@ impl Literal {
         match self {
             Self::Text(text) | Self::Number(text) => text.clone(),
             Self::Boolean(flag) => flag.to_string(),
+            Self::Null => String::new(),
         }
     }
 
     const fn flag(&self) -> Option<bool> {
         match self {
             Self::Boolean(flag) => Some(*flag),
-            Self::Text(_) | Self::Number(_) => None,
+            Self::Text(_) | Self::Number(_) | Self::Null => None,
         }
     }
 }
@@ -121,33 +124,56 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
         Expression::Text(text) => Some(Literal::Text(text.clone())),
         Expression::Number(number) => Some(Literal::Number(number.clone())),
         Expression::Boolean(flag) => Some(Literal::Boolean(*flag)),
-        Expression::Name(name) => values
-            .iter()
-            .find(|(known, _value)| known == name)
-            .map(|(_name, value)| value.clone()),
+        Expression::Null => Some(Literal::Null),
+        Expression::Name(name) => value_of(name, values),
         Expression::Not(operand) => fold(operand, values)?
             .flag()
             .map(|flag| Literal::Boolean(!flag)),
-        Expression::Negate(operand) => match fold(operand, values)? {
-            Literal::Number(number) => negate(&number).ok().map(Literal::Number),
-            Literal::Text(_) | Literal::Boolean(_) => None,
-        },
+        Expression::Negate(operand) => fold_negate(operand, values),
         Expression::Binary {
             operator,
             left,
             right,
         } => fold_binary(*operator, (left, right), values),
+        Expression::Conditional {
+            condition,
+            then,
+            otherwise,
+        } => fold_conditional([condition, then, otherwise], values),
         Expression::Template(parts) => fold_template(parts, values),
         Expression::Call {
             receiver,
             method,
             arguments,
         } => fold_call(fold(receiver, values)?, method, arguments, values),
-        Expression::Null
-        | Expression::Array(_)
-        | Expression::Record(_)
-        | Expression::Arrow { .. } => None,
+        Expression::Array(_) | Expression::Record(_) | Expression::Arrow { .. } => None,
     }
+}
+
+fn value_of(name: &str, values: &[(String, Literal)]) -> Option<Literal> {
+    values
+        .iter()
+        .find(|(known, _value)| known == name)
+        .map(|(_name, value)| value.clone())
+}
+
+fn fold_negate(operand: &Expression, values: &[(String, Literal)]) -> Option<Literal> {
+    match fold(operand, values)? {
+        Literal::Number(number) => negate(&number).ok().map(Literal::Number),
+        Literal::Text(_) | Literal::Boolean(_) | Literal::Null => None,
+    }
+}
+
+fn fold_conditional(
+    [condition, then, otherwise]: [&Expression; 3],
+    values: &[(String, Literal)],
+) -> Option<Literal> {
+    let chosen = if fold(condition, values)?.flag()? {
+        then
+    } else {
+        otherwise
+    };
+    fold(chosen, values)
 }
 
 /// Folds a string with names in it. Each name must have a known value.
@@ -156,10 +182,7 @@ fn fold_template(parts: &[TemplatePart], values: &[(String, Literal)]) -> Option
         .iter()
         .map(|part| match part {
             TemplatePart::Text(text) => Some(text.clone()),
-            TemplatePart::Name(name) => values
-                .iter()
-                .find(|(known, _value)| known == name)
-                .map(|(_name, value)| value.text()),
+            TemplatePart::Name(name) => value_of(name, values).map(|value| value.text()),
             TemplatePart::Command(_) => None,
         })
         .collect::<Option<String>>()
@@ -204,6 +227,13 @@ fn fold_binary(
             Arithmetic::Number(number) => Some(Literal::Number(number)),
             Arithmetic::Text(text) => Some(Literal::Text(text)),
         };
+    }
+    if operator == Operator::Coalesce {
+        let known = fold(left, values)?;
+        if matches!(known, Literal::Null) {
+            return fold(right, values);
+        }
+        return Some(known);
     }
     let decides = operator == Operator::Or;
     if fold(left, values)?.flag()? == decides {

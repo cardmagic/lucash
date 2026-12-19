@@ -9,41 +9,20 @@ use crate::{evaluate::Names, value::Value};
 /// Returns the text of each command substitution in an expression, in source
 /// order.
 pub fn commands(expression: &Expression) -> Vec<&str> {
-    match expression {
-        Expression::Template(parts) => parts
+    if let Expression::Template(parts) = expression {
+        return parts
             .iter()
             .filter_map(|part| match part {
                 TemplatePart::Command(command) => Some(command.as_str()),
                 TemplatePart::Text(_) | TemplatePart::Name(_) => None,
             })
-            .collect(),
-        Expression::Array(elements) => elements.iter().flat_map(commands).collect(),
-        Expression::Record(entries) => entries
-            .iter()
-            .flat_map(|(_key, value)| commands(value))
-            .collect(),
-        Expression::Call {
-            receiver,
-            arguments,
-            ..
-        } => std::iter::once(&**receiver)
-            .chain(arguments)
-            .flat_map(commands)
-            .collect(),
-        Expression::Arrow { body, .. } | Expression::Not(body) | Expression::Negate(body) => {
-            commands(body)
-        }
-        Expression::Binary { left, right, .. } => {
-            let mut found = commands(left);
-            found.extend(commands(right));
-            found
-        }
-        Expression::Text(_)
-        | Expression::Number(_)
-        | Expression::Boolean(_)
-        | Expression::Null
-        | Expression::Name(_) => Vec::new(),
+            .collect();
     }
+    expression
+        .children()
+        .into_iter()
+        .flat_map(commands)
+        .collect()
 }
 
 /// Names that also know the output of each command that ran.

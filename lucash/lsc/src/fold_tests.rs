@@ -50,3 +50,19 @@ fn a_clause_with_a_division_by_zero_is_not_checked_at_a_call() {
 
     assert_eq!(messages(&source), Vec::<String>::new());
 }
+
+#[test]
+fn a_clause_with_coalesce_and_a_conditional_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "((host == \"db1\" ? replicas : 1) ?? 0) >= 1 && (null ?? replicas) > 0",
+        "deploy web1 0\ndeploy db1 1\ndeploy db1 0\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:6:1: error: call of `deploy` breaks `requires ((host == \"db1\" ? replicas : 1) ?? 0) >= 1 && (null ?? replicas) > 0` (line 2)",
+            "deploy.lsh:8:1: error: call of `deploy` breaks `requires ((host == \"db1\" ? replicas : 1) ?? 0) >= 1 && (null ?? replicas) > 0` (line 2)",
+        ]
+    );
+}

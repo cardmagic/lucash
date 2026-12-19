@@ -144,44 +144,28 @@ fn name_error(contract: &Contract, kind: ClauseKind, name: &str) -> Option<Strin
 /// source order.
 pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
     let free = |name: &String| (!bound.contains(&name.as_str())).then(|| name.clone());
-    let all = |expressions: &[&Expression]| -> Vec<String> {
-        expressions
-            .iter()
-            .flat_map(|inner| free_names(inner, bound))
-            .collect()
-    };
-    match expression {
-        Expression::Text(_) | Expression::Number(_) | Expression::Boolean(_) | Expression::Null => {
-            Vec::new()
-        }
-        Expression::Name(name) => free(name).into_iter().collect(),
-        Expression::Template(parts) => parts
+    if let Expression::Name(name) = expression {
+        return free(name).into_iter().collect();
+    }
+    if let Expression::Template(parts) = expression {
+        return parts
             .iter()
             .filter_map(|part| match part {
                 TemplatePart::Name(name) => free(name),
                 TemplatePart::Text(_) | TemplatePart::Command(_) => None,
             })
-            .collect(),
-        Expression::Array(elements) => all(&elements.iter().collect::<Vec<_>>()),
-        Expression::Record(entries) => all(&entries
-            .iter()
-            .map(|(_key, value)| value)
-            .collect::<Vec<_>>()),
-        Expression::Call {
-            receiver,
-            arguments,
-            ..
-        } => all(&std::iter::once(&**receiver)
-            .chain(arguments)
-            .collect::<Vec<_>>()),
-        Expression::Arrow { parameter, body } => {
-            let mut inner: Vec<&str> = bound.to_vec();
-            inner.push(parameter);
-            free_names(body, &inner)
-        }
-        Expression::Not(operand) | Expression::Negate(operand) => free_names(operand, bound),
-        Expression::Binary { left, right, .. } => all(&[&**left, &**right]),
+            .collect();
     }
+    if let Expression::Arrow { parameter, body } = expression {
+        let mut inner: Vec<&str> = bound.to_vec();
+        inner.push(parameter);
+        return free_names(body, &inner);
+    }
+    expression
+        .children()
+        .into_iter()
+        .flat_map(|child| free_names(child, bound))
+        .collect()
 }
 
 fn first_column(lines: &[&str], line: usize) -> usize {

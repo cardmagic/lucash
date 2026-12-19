@@ -43,7 +43,17 @@ pub enum Expression {
     Not(Box<Self>),
     /// `-operand`: the number with the other sign.
     Negate(Box<Self>),
-    /// `left operator right`: arithmetic, a comparison, `&&`, or `||`.
+    /// `condition ? then : otherwise`: one of two values.
+    Conditional {
+        /// The boolean that chooses the value.
+        condition: Box<Self>,
+        /// The value if the condition is `true`.
+        then: Box<Self>,
+        /// The value if the condition is `false`.
+        otherwise: Box<Self>,
+    },
+    /// `left operator right`: arithmetic, a comparison, `&&`, `||`, or
+    /// `??`.
     Binary {
         /// The operator.
         operator: Operator,
@@ -52,6 +62,34 @@ pub enum Expression {
         /// The expression after the operator.
         right: Box<Self>,
     },
+}
+
+impl Expression {
+    /// Returns the expressions directly inside this one, in source order.
+    pub fn children(&self) -> Vec<&Self> {
+        match self {
+            Self::Text(_)
+            | Self::Template(_)
+            | Self::Number(_)
+            | Self::Boolean(_)
+            | Self::Null
+            | Self::Name(_) => Vec::new(),
+            Self::Array(elements) => elements.iter().collect(),
+            Self::Record(entries) => entries.iter().map(|(_key, value)| value).collect(),
+            Self::Call {
+                receiver,
+                arguments,
+                ..
+            } => std::iter::once(&**receiver).chain(arguments).collect(),
+            Self::Arrow { body, .. } | Self::Not(body) | Self::Negate(body) => vec![body],
+            Self::Binary { left, right, .. } => vec![left, right],
+            Self::Conditional {
+                condition,
+                then,
+                otherwise,
+            } => vec![condition, then, otherwise],
+        }
+    }
 }
 
 /// Parses the text of one expression.
@@ -77,7 +115,7 @@ pub(crate) struct Parser<'text> {
 impl Parser<'_> {
     /// Reads a whole expression.
     pub(crate) fn expression(&mut self) -> Result<Expression, ParseError> {
-        self.or()
+        self.conditional()
     }
 
     /// Reads a name: letters, digits, and `_`.

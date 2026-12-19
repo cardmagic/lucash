@@ -34,6 +34,8 @@ mod brace_tests;
 #[cfg(test)]
 mod compare_tests;
 #[cfg(test)]
+mod conditional_tests;
+#[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
 mod do_block_tests;
