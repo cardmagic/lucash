@@ -124,16 +124,3 @@ fn an_unknown_command_is_an_error() {
         format!("lv: unknown command `publish`\n{USAGE}")
     );
 }
-
-#[test]
-fn lv_lucash_install_is_not_built_yet() {
-    let world = World::new();
-
-    let result = run(&world, &["lv", "lucash", "install", "0.3.0"]);
-
-    assert_eq!(result.dispatch, Dispatch::Exit(2));
-    assert_eq!(
-        result.errors,
-        "lv: `lv lucash install` comes in phase 3 (spec section 10.6), and it is not built yet\n"
-    );
-}

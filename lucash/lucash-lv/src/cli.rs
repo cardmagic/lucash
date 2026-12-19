@@ -6,6 +6,7 @@ use std::{ffi::OsStr, io::Write, path::Path};
 use crate::{
     cli_project::{project_command, wrong_usage},
     project::Outcome,
+    release::Releases,
     search::search,
     settings::{Mode, Settings},
     tool::Tools,
@@ -21,6 +22,7 @@ usage: lv [--offline] COMMAND
   lv sync                       fetch each locked package into the cache
   lv vendor                     copy the locked packages into lucash_modules
   lv search TERM                find the packages of the module proxy
+  lv lucash install VERSION     install a release of lucash as lucash-VERSION
   lv tool install SPECIFIER|NAME
                                 install the commands of a package
   lv help                       print this text
@@ -129,10 +131,7 @@ fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> D
             let _ = write!(terminal.output, "{USAGE}");
             Dispatch::Exit(0)
         }
-        "lucash" => fail(
-            terminal,
-            "`lv lucash install` comes in phase 3 (spec section 10.6), and it is not built yet",
-        ),
+        "lucash" => lucash_command(rest, context, offline.as_ref(), terminal),
         "tool" => tool_command(rest, context, offline.as_ref(), terminal),
         "search" => {
             let [term] = rest else {
@@ -177,6 +176,25 @@ fn tool_command(
             executable: context.executable,
         }
         .install(word)
+    });
+    report(terminal, outcome)
+}
+
+/// `lv lucash install VERSION`.
+fn lucash_command(
+    rest: &[String],
+    context: &Context<'_>,
+    offline: Option<&String>,
+    terminal: &mut Terminal<'_>,
+) -> Dispatch {
+    let [install, version] = rest else {
+        return fail(terminal, "usage: lv lucash install VERSION");
+    };
+    if install != "install" {
+        return fail(terminal, "usage: lv lucash install VERSION");
+    }
+    let outcome = settings(context, offline).and_then(|settings| {
+        Releases::from_variables(&settings, context.variable)?.install(version)
     });
     report(terminal, outcome)
 }

@@ -508,7 +508,7 @@ Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifi
 | `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project (section 10.7). |
 | `lv tool install name` | Install a command that a package provides. |
 | `lv search term` | Find packages on the module proxy. |
-| `lv lucash install version` | Install a lucash version. Phase 3: today it is an error. |
+| `lv lucash install version` | Install a release of lucash, which then runs as `lucash-VERSION`. |
 | `lvx name args` | Run a command from a package without an install. |
 
 - `lv` and `lvx` are names of the `lucash` binary, for example symlinks `lv -> lucash` and `lvx -> lucash`. The binary reads the base name of the first word of its command line, the same way busybox does. Each other name runs the shell.
@@ -771,7 +771,22 @@ declarations = ["types/tools.d.lsh"]
 | `lv search TERM` | Prints the search of the module proxy (section 10.4), one package per line. No match is an error. It needs the network and the proxy, so `--offline` and `LUCASH_PROXY=direct` are errors. |
 | `lvx SPECIFIER\|NAME [ARGUMENT...]` | Runs a command without an install: the file after the range, else the `[bin]` command with the name of the package, else the only command. It uses the lockfile of the project of the current folder, and it runs `lucash FILE ARGUMENT...`. |
 
+| `lv lucash install VERSION` | Installs a release of lucash (section 10.7.1). |
+
 A NAME is the name of a dependency in the `lucash.toml` of the current folder or a parent folder.
+
+#### 10.7.1 lv lucash install
+
+`lv lucash install 0.4.0` installs the release `v0.4.0` of lucash next to the `lucash` that runs it.
+
+1. VERSION is a full version, such as `0.4.0` or `v0.4.0`.
+2. If the folder of the version has `lucash`, `lv` needs no download. Else `lv` gets `lucash-<target>.tar.gz` and `lucash-<target>.sha256` from `<base>/vVERSION/`, with `curl`. The base is `LUCASH_RELEASES` (section 10.8). A new version needs the network.
+3. `lv` checks the sha256 of the archive against the first word of the `.sha256` file. A difference stops the install, and `lv` installs nothing.
+4. `tar` unpacks the archive into the folder of the version: `$XDG_DATA_HOME/lucash/versions/VERSION`, else `~/.local/share/lucash/versions/VERSION`.
+5. `lv` links `lucash-VERSION` and `lsc-VERSION` in the folder for commands (section 10.8) to the commands in the folder of the version. It replaces a link into the versions folder, but never another file.
+
+- The target is the platform of the running binary: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, or `x86_64-unknown-linux-gnu`. Other platforms have no release build.
+- `lv lucash install` does not change the `lucash` on `PATH`. Run another version by its link, for example `lucash-0.4.0 deploy.lsh`, or with the shebang `#!/usr/bin/env lucash-0.4.0`.
 
 ### 10.8 Settings
 
@@ -780,7 +795,8 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 | `LUCASH_CACHE` | The cache folder | `$XDG_CACHE_HOME/lucash`, else `~/.cache/lucash` |
 | `LUCASH_OFFLINE` | Any value other than empty text or `0` turns off the network. `--offline` does the same. | Online |
 | `LUCASH_GIT_MIRROR` | The base of a git mirror. Lucash fetches `HOST/PATH` from `<base>/HOST/PATH` instead of `https://HOST/PATH`. A base without `://` is an absolute folder. Tests and private mirrors use it. | The host |
-| `LUCASH_BIN` | The folder for the commands of `lv tool install` | `~/.local/bin` |
+| `LUCASH_BIN` | The folder for the commands of `lv tool install` and the links of `lv lucash install` | `~/.local/bin` |
+| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/cardmagic/lucash/releases/download` |
 | `LUCASH_PROXY` | The module proxy for `gh:` packages. `direct` fetches with git. | `https://proxy.lucash.org` |
 | `LUCASH_PRIVATE` | Globs of private sources over `host/path`, with commas between them. A private source never uses the proxy or the log. | None |
 | `LUCASH_SUMDB` | The checksum log. `off` turns the check off. | `https://sum.lucash.org` |

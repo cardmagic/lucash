@@ -16,6 +16,7 @@ pub mod needs;
 pub mod origin;
 pub mod project;
 pub mod proxy;
+pub mod release;
 pub mod resolve;
 pub mod resolved;
 pub mod retract;
@@ -56,6 +57,8 @@ mod needs_tests;
 mod origin_tests;
 #[cfg(test)]
 mod proxy_tests;
+#[cfg(test)]
+mod release_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
