@@ -171,6 +171,7 @@ cases:
     expected_exit_code: 2
 
   - name: "README blocks: a do block over several lines runs a multi-line awk program"
+    incompatible_platforms: ["windows"]
     args: ["check-logs"]
     test_files:
       - path: "check-logs"

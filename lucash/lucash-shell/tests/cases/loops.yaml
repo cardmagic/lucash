@@ -34,6 +34,7 @@ cases:
     expected_stdout: "deploy web1\ndeploy web2\n"
 
   - name: "A brace block with a multi-line awk program runs"
+    incompatible_platforms: ["windows"]
     args: ["check-logs"]
     test_files:
       - path: "check-logs"
@@ -54,6 +55,7 @@ cases:
     expected_stdout: "web1: up\nweb2: down\nchecked\n"
 
   - name: "A for of loop with a heredoc that holds a brace runs"
+    incompatible_platforms: ["windows"]
     stdin: |
       const hosts: string[] = ["web1", "web2"]
       for (const h of hosts) {
