@@ -11,8 +11,8 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         &self,
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if let Some(transform) = SOURCE_TRANSFORM.get() {
-            let text = read_transformed(reader, *transform)?;
+        if let Some(transform) = crate::lucash::source_transform() {
+            let text = read_transformed(reader, transform)?;
             return parse_string_impl(&text, &self.parser_options());
         }
         let mut parser = create_parser(reader, &self.parser_options());
@@ -32,7 +32,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         s: S,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
         let s: String = s.into();
-        let s = match SOURCE_TRANSFORM.get() {
+        let s = match crate::lucash::source_transform() {
             Some(transform) => transform(&s),
             None => s,
         };
@@ -68,20 +68,9 @@ fn parse_string_impl(
     parser.parse_program()
 }
 
-/// Rewrites the text of a program before the parser reads it.
-pub type SourceTransform = fn(&str) -> String;
-
-static SOURCE_TRANSFORM: std::sync::OnceLock<SourceTransform> = std::sync::OnceLock::new();
-
-/// Sets the transform that rewrites each program in this process before it is
-/// parsed. Returns `false` if a transform was set before.
-pub fn set_source_transform(transform: SourceTransform) -> bool {
-    SOURCE_TRANSFORM.set(transform).is_ok()
-}
-
 fn read_transformed<R: Read>(
     mut reader: R,
-    transform: SourceTransform,
+    transform: crate::lucash::SourceTransform,
 ) -> Result<String, brush_parser::ParseError> {
     let mut bytes = Vec::new();
     reader

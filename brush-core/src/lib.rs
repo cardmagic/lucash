@@ -28,6 +28,7 @@ mod interp;
 mod ioutils;
 pub mod jobs;
 mod keywords;
+mod lucash;
 pub mod namedoptions;
 pub mod openfiles;
 pub mod options;
@@ -62,12 +63,12 @@ pub use commands::{CommandArg, ExecutionContext};
 pub use error::{BuiltinError, Error, ErrorKind};
 pub use extensions::ShellExtensions;
 pub use interp::{ExecutionParameters, ProcessGroupPolicy};
+pub use lucash::{SourceTransform, product_name, set_product_name, set_source_transform};
 pub use parser::{SourcePosition, SourcePositionOffset, SourceSpan};
 pub use results::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, ExecutionSpawnResult};
 pub use shell::{
     CreateOptions, ProfileLoadBehavior, RcLoadBehavior, SavedCommandStatus, Shell, ShellBuilder,
-    ShellBuilderState, ShellFd, ShellState, SourceTransform, set_product_rc_file_name,
-    set_source_transform,
+    ShellBuilderState, ShellFd, ShellState,
 };
 pub use sourceinfo::SourceInfo;
 pub use variables::{ShellValue, ShellVariable};
