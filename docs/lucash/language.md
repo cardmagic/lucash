@@ -560,7 +560,7 @@ hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 ```
 
 - The key of a package is its specifier without the file after the range. Thus `gh:acme/retry@^1` and `gh:acme/retry@^1/lib/backoff.lsh` use one entry.
-- The lockfile of a project is `lucash.lock` next to its `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the real path of the file or in a parent folder, as in section 2.4.1. A command at the prompt or in `-c` text uses the project of the current folder.
+- The lockfile of a project is `lucash.lock` next to its `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the real path of the file or in a parent folder, as in section 2.4.1. An import at the prompt uses the project of the current folder.
 - A file outside a project has no lockfile. Lucash does not write a lockfile next to a single script, because the script can be in a shared folder such as `~/bin`.
 - A file in the cache has no project, so lucash never changes a hashed folder.
 - A module that a package import loads takes the lockfile of the file that imported it first. This is also true for each module that it imports. Thus the lockfile of the project records the packages that a package imports.
