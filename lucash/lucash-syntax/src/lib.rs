@@ -45,6 +45,24 @@ pub fn translate_in_session(source: &str) -> String {
     bash
 }
 
+/// A function with a typed signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedFunction {
+    /// The name of the function.
+    pub name: String,
+    /// The type of each parameter, in order.
+    pub parameter_types: Vec<String>,
+}
+
+/// Returns each function with a typed signature in a lucash program.
+pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
+    source
+        .lines()
+        .filter_map(signature::parse)
+        .map(|signature| signature.typed_function())
+        .collect()
+}
+
 /// A block that a later line with only `}` closes.
 enum Block {
     /// A bash brace group or function body: its `}` stays.

@@ -34,6 +34,18 @@ impl Parameter<'_> {
 }
 
 impl Signature<'_> {
+    /// Returns the name and the parameter types of the function.
+    pub fn typed_function(&self) -> crate::TypedFunction {
+        crate::TypedFunction {
+            name: self.name.to_owned(),
+            parameter_types: self
+                .parameters
+                .iter()
+                .map(|parameter| parameter.type_name.to_owned())
+                .collect(),
+        }
+    }
+
     /// Returns the bash line that opens the function and binds each parameter
     /// to a local variable.
     pub fn to_bash(&self) -> String {

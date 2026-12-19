@@ -1,0 +1,44 @@
+//! Type errors and their text.
+
+use std::fmt;
+
+/// One type error in a script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    file: String,
+    location: Option<(usize, usize)>,
+    message: String,
+}
+
+impl Diagnostic {
+    /// Returns an error at a line and a column of a file.
+    pub fn at(file: &str, line: usize, column: usize, message: String) -> Self {
+        Self {
+            file: file.to_owned(),
+            location: Some((line, column)),
+            message,
+        }
+    }
+
+    /// Returns an error for a whole file.
+    pub fn in_file(file: &str, message: String) -> Self {
+        Self {
+            file: file.to_owned(),
+            location: None,
+            message,
+        }
+    }
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.location {
+            Some((line, column)) => write!(
+                formatter,
+                "{}:{line}:{column}: error: {}",
+                self.file, self.message
+            ),
+            None => write!(formatter, "{}: error: {}", self.file, self.message),
+        }
+    }
+}

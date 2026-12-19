@@ -72,3 +72,16 @@ fn a_command_named_const_without_an_assignment_stays_bash() {
 
     assert_eq!(translate(source), source);
 }
+
+#[test]
+fn typed_functions_lists_each_typed_signature_with_its_parameter_types() {
+    let source = "function check(host: string, port: number = 80): boolean {\n}\nplain() {\n}\n";
+
+    assert_eq!(
+        crate::typed_functions(source),
+        vec![crate::TypedFunction {
+            name: String::from("check"),
+            parameter_types: vec![String::from("string"), String::from("number")],
+        }]
+    );
+}
