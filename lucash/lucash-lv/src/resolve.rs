@@ -82,6 +82,12 @@ impl Resolver<'_> {
         Ok(package)
     }
 
+    /// Returns the newest matching version of a package, without a
+    /// lockfile. Offline, it is the newest matching version in the cache.
+    pub fn latest(&self, specifier: &Specifier) -> Result<Package, String> {
+        self.choose(specifier, Choice::Newest)
+    }
+
     fn cache(&self) -> Cache {
         Cache::new(&self.settings.cache)
     }

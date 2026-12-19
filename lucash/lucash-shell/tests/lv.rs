@@ -8,6 +8,80 @@ mod lv {
 
     use assert_cmd::Command;
 
+    /// Commits files as a tag of a source in a mirror folder.
+    fn publish(mirror: &Path, source: &str, tag: &str, files: &[(&str, &str)]) {
+        let repository = mirror.join(source);
+        fs::create_dir_all(&repository).unwrap();
+        for (name, contents) in files {
+            let path = repository.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        }
+        for arguments in [
+            &["init", "--quiet"][..],
+            &["add", "--all"],
+            &["commit", "--quiet", "-m", tag],
+            &["tag", tag],
+        ] {
+            let status = std::process::Command::new("git")
+                .current_dir(&repository)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(["-c", "user.name=lv", "-c", "user.email=lv@example.com"])
+                .args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
+                .args(arguments)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+    }
+
+    /// A mirror with a deploy package that has a module and a command, and
+    /// a cache, a project, and a folder for commands.
+    struct Packages {
+        mirror: tempfile::TempDir,
+        cache: tempfile::TempDir,
+        project: tempfile::TempDir,
+        bin: tempfile::TempDir,
+    }
+
+    impl Packages {
+        fn new() -> Self {
+            let mirror = tempfile::tempdir().unwrap();
+            publish(
+                mirror.path(),
+                "github.com/acme/deploy",
+                "v1.0.0",
+                &[
+                    ("lucash.toml", "[bin]\ndeploy = \"bin/deploy.lsh\"\n"),
+                    (
+                        "mod.lsh",
+                        "export function deploy(host: string) {\n  echo \"deploy $host\"\n}\n",
+                    ),
+                    (
+                        "bin/deploy.lsh",
+                        "import { deploy } from \"../mod.lsh\"\ndeploy \"$1\"\n",
+                    ),
+                ],
+            );
+            Self {
+                mirror,
+                cache: tempfile::tempdir().unwrap(),
+                project: tempfile::tempdir().unwrap(),
+                bin: tempfile::tempdir().unwrap(),
+            }
+        }
+
+        fn command(&self, names: &Names, name: &str) -> Command {
+            let mut command = names.command(name, self.project.path());
+            command
+                .env("LUCASH_CACHE", self.cache.path())
+                .env("LUCASH_GIT_MIRROR", self.mirror.path())
+                .env("LUCASH_BIN", self.bin.path());
+            command
+        }
+    }
+
     /// A folder with `lv` and `lvx` symlinks to the binary.
     pub struct Names {
         pub folder: tempfile::TempDir,
@@ -77,5 +151,62 @@ mod lv {
             .assert()
             .code(0)
             .stdout("the add script one\n");
+    }
+
+    #[test]
+    fn lvx_runs_the_command_of_a_package_without_an_install() {
+        let names = Names::new();
+        let packages = Packages::new();
+
+        packages
+            .command(&names, "lvx")
+            .args(["gh:acme/deploy@^1", "web1"])
+            .assert()
+            .code(0)
+            .stdout("deploy web1\n");
+    }
+
+    #[test]
+    fn a_command_that_lv_tool_install_writes_runs_the_package() {
+        let names = Names::new();
+        let packages = Packages::new();
+
+        packages
+            .command(&names, "lv")
+            .args(["tool", "install", "gh:acme/deploy@^1"])
+            .assert()
+            .code(0);
+
+        Command::new(packages.bin.path().join("deploy"))
+            .arg("web2")
+            .assert()
+            .code(0)
+            .stdout("deploy web2\n");
+    }
+
+    #[test]
+    fn lv_add_then_an_offline_run_imports_the_package_from_the_cache() {
+        let names = Names::new();
+        let packages = Packages::new();
+        fs::write(
+            packages.project.path().join("main.lsh"),
+            "import { deploy } from \"gh:acme/deploy@^1\"\ndeploy web3\n",
+        )
+        .unwrap();
+
+        packages
+            .command(&names, "lv")
+            .args(["add", "gh:acme/deploy@^1"])
+            .assert()
+            .code(0)
+            .stdout("added deploy = \"gh:acme/deploy@^1\" (1.0.0)\n");
+        fs::remove_dir_all(packages.mirror.path().join("github.com")).unwrap();
+
+        packages
+            .command(&names, "lv")
+            .args(["--offline", "run", "main.lsh"])
+            .assert()
+            .code(0)
+            .stdout("deploy web3\n");
     }
 }

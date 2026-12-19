@@ -61,6 +61,10 @@ fn a_manifest_path_outside_the_package_is_an_error() {
             "[dependencies]\nx = 1\n",
             "`x` in [dependencies] must be text",
         ),
+        (
+            "[bin]\n\"../x\" = \"x.lsh\"\n",
+            "`../x` in [bin] must be a plain command name",
+        ),
         ("[package\n", "TOML parse error"),
     ] {
         fs::write(&path, text).unwrap();

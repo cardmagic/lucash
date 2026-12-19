@@ -13,6 +13,7 @@ pub mod resolved;
 pub mod settings;
 pub mod sha256;
 pub mod specifier;
+pub mod tool;
 pub mod tree;
 pub mod version;
 
@@ -44,6 +45,8 @@ mod specifier_tests;
 mod sync_tests;
 #[cfg(test)]
 mod test_mirror;
+#[cfg(test)]
+mod tool_tests;
 #[cfg(test)]
 mod tree_tests;
 #[cfg(test)]

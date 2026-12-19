@@ -6,6 +6,7 @@ use std::{ffi::OsStr, io::Write, path::Path};
 use crate::{
     project::Project,
     settings::{Mode, Settings},
+    tool::Tools,
 };
 
 /// The usage of `lv`.
@@ -17,8 +18,14 @@ usage: lv [--offline] COMMAND
   lv lock                       resolve the packages and write lucash.lock
   lv sync                       fetch each locked package into the cache
   lv vendor                     copy the locked packages into lucash_modules
+  lv tool install SPECIFIER|NAME
+                                install the commands of a package
   lv help                       print this text
+lvx [--offline] SPECIFIER|NAME [ARGUMENT...] runs a command of a package.
 ";
+
+/// The usage of `lvx`.
+pub const LVX_USAGE: &str = "usage: lvx [--offline] SPECIFIER|NAME [ARGUMENT...]\n";
 
 /// What the binary does after it reads its command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,15 +71,48 @@ pub fn dispatch(
     let mut terminal = Terminal { output, errors };
     match name {
         "lv" => lv(words, context, &mut terminal),
+        "lvx" => lvx(words, context, &mut terminal),
         _ => Dispatch::Shell(arguments.to_vec()),
     }
 }
 
-fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> Dispatch {
-    let (offline, words) = match words.split_first() {
+/// Splits a first `--offline` word from the other words.
+fn offline_word(words: &[String]) -> (Option<String>, &[String]) {
+    match words.split_first() {
         Some((first, rest)) if first == "--offline" => (Some(first.clone()), rest),
         Some(_) | None => (None, words),
+    }
+}
+
+fn lvx(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> Dispatch {
+    let (offline, words) = offline_word(words);
+    let Some((word, arguments)) = words.split_first() else {
+        let _ = write!(terminal.errors, "{LVX_USAGE}");
+        return Dispatch::Exit(2);
     };
+    let file = settings(context, offline.as_ref()).and_then(|settings| {
+        Tools {
+            directory: context.directory,
+            settings: &settings,
+            executable: context.executable,
+        }
+        .command(word)
+    });
+    match file {
+        Ok(file) => {
+            let shell = std::iter::once(String::from("lucash")).chain(offline);
+            let file = std::iter::once(file.display().to_string());
+            Dispatch::Shell(shell.chain(file).chain(arguments.iter().cloned()).collect())
+        }
+        Err(message) => {
+            let _ = writeln!(terminal.errors, "lvx: {message}");
+            Dispatch::Exit(1)
+        }
+    }
+}
+
+fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> Dispatch {
+    let (offline, words) = offline_word(words);
     let Some((command, rest)) = words.split_first() else {
         let _ = write!(terminal.errors, "{USAGE}");
         return Dispatch::Exit(2);
@@ -90,6 +130,7 @@ fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> D
             terminal,
             "`lv lucash install` comes in phase 3 (spec section 10.6), and it is not built yet",
         ),
+        "tool" => tool_command(rest, context, offline.as_ref(), terminal),
         "add" | "remove" | "lock" | "sync" | "vendor" => {
             if let Some(usage) = wrong_usage(command, rest.len()) {
                 return fail(terminal, &format!("usage: {usage}"));
@@ -103,6 +144,30 @@ fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> D
             Dispatch::Exit(2)
         }
     }
+}
+
+/// `lv tool install SPECIFIER|NAME`.
+fn tool_command(
+    rest: &[String],
+    context: &Context<'_>,
+    offline: Option<&String>,
+    terminal: &mut Terminal<'_>,
+) -> Dispatch {
+    let [install, word] = rest else {
+        return fail(terminal, "usage: lv tool install SPECIFIER|NAME");
+    };
+    if install != "install" {
+        return fail(terminal, "usage: lv tool install SPECIFIER|NAME");
+    }
+    let outcome = settings(context, offline).and_then(|settings| {
+        Tools {
+            directory: context.directory,
+            settings: &settings,
+            executable: context.executable,
+        }
+        .install(word)
+    });
+    report(terminal, outcome)
 }
 
 /// Returns the usage of a project command with the wrong count of words.

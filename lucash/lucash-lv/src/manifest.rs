@@ -94,6 +94,9 @@ fn parse(text: &str) -> Result<Manifest, String> {
         .map(|main| package_path(main).ok_or("`main` must be a path in the package"))
         .transpose()?;
     let bin = entries(&table, "bin", |name, value| {
+        if !is_command_name(name) {
+            return Err(format!("`{name}` in [bin] must be a plain command name"));
+        }
         package_path(value)
             .ok_or_else(|| format!("`{name}` in [bin] must be a path in the package"))
     })?;
@@ -122,6 +125,13 @@ fn entries(
         .iter()
         .map(|(key, value)| Ok((key.clone(), check(key, value)?)))
         .collect()
+}
+
+/// Returns `true` for a name that can be a file in the folder for
+/// commands: letters, digits, `.`, `-`, and `_`, but not `.` or `..`.
+fn is_command_name(name: &str) -> bool {
+    let allowed = |character: char| character.is_ascii_alphanumeric() || "._-".contains(character);
+    !name.is_empty() && name != "." && name != ".." && name.chars().all(allowed)
 }
 
 /// Returns the text of a relative path that stays in the package.
