@@ -6,6 +6,7 @@ use std::{io::ErrorKind, path::Path};
 use crate::{
     Diagnostic, Level, Script,
     calls::Found,
+    commands::is_declaration_file,
     declaration_file, level,
     modules::{self, declaration_name, declaration_path, module_path},
     strong::at_word,
@@ -25,7 +26,11 @@ pub fn check(script: &Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
 
 /// A package that lsc cannot find has its own error (see the packages
 /// module), so it gives no second error here.
+/// A declaration file is not a module, and the commands module checks it.
 fn module_problem(script: &Script<'_>, specifier: &str) -> Option<String> {
+    if is_declaration_file(specifier) {
+        return None;
+    }
     let module = module_path(script, specifier).ok()?;
     match std::fs::read_to_string(&module) {
         Ok(text) if level(&text) >= Level::Strict => None,

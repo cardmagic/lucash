@@ -16,6 +16,15 @@ use crate::{
     tree::{self, cannot},
 };
 
+/// The output of a project command, and its warnings.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    /// The output.
+    pub output: String,
+    /// The warnings, such as a locked version that its author retracted.
+    pub warnings: Vec<String>,
+}
+
 /// A project: the folder of `lucash.toml` and `lucash.lock`.
 pub struct Project {
     folder: PathBuf,
@@ -64,7 +73,7 @@ impl Project {
             self.relock(&specifier, &package)?
         };
         manifest::set_dependency(&self.folder, specifier.name(), &ranged)?;
-        self.lock()?;
+        self.locked_packages()?;
         let version = package.resolved.version;
         Ok(format!(
             "added {} = \"{ranged}\" ({version})",
@@ -102,36 +111,53 @@ impl Project {
     }
 
     /// Locks each dependency and each dependency of its packages. A locked
-    /// version stays. Returns the lines `specifier = version`.
-    pub fn lock(&self) -> Result<String, String> {
-        let roots = Manifest::read(&self.folder)?.dependencies.into_values();
+    /// version stays. Returns the lines `specifier = version`, and a
+    /// warning for each locked version that its author retracted.
+    pub fn lock(&self) -> Result<Outcome, String> {
+        let packages = self.locked_packages()?;
         let resolver = self.resolver();
-        let packages = walk(roots, |specifier| resolver.package(specifier))?;
-        Ok(packages
+        let output = packages
             .iter()
             .fold(String::new(), |mut lines, (key, package)| {
                 let _ = writeln!(lines, "{key} = {}", package.resolved.version);
                 lines
-            }))
+            });
+        let warnings = packages
+            .iter()
+            .filter_map(|(key, package)| {
+                let specifier = Specifier::parse(key).ok()?;
+                resolver.retraction_warning(key, &specifier, &package.resolved)
+            })
+            .collect();
+        Ok(Outcome { output, warnings })
+    }
+
+    /// Locks each dependency and each dependency of its packages, and
+    /// returns each package specifier with its package.
+    fn locked_packages(&self) -> Result<Vec<(String, Package)>, String> {
+        let roots = Manifest::read(&self.folder)?.dependencies.into_values();
+        let resolver = self.resolver();
+        walk(roots, |specifier| resolver.package(specifier))
     }
 
     /// Locks the dependencies, then puts each locked package in the cache.
-    /// Returns the count of locked packages.
-    pub fn sync(&self) -> Result<usize, String> {
-        self.lock()?;
+    /// Returns the count of locked packages and the warnings of the lock.
+    pub fn sync(&self) -> Result<(usize, Vec<String>), String> {
+        let warnings = self.lock()?.warnings;
         let lockfile = Lockfile::load(&self.folder)?;
         let resolver = self.resolver();
         for (key, resolved) in lockfile.packages() {
             let specifier = Specifier::parse(key).map_err(about(key))?;
             resolver.cached(&specifier, resolved).map_err(about(key))?;
         }
-        Ok(lockfile.packages().count())
+        Ok((lockfile.packages().count(), warnings))
     }
 
     /// Syncs, then copies each locked package from the cache into
-    /// `lucash_modules`. Returns the count of locked packages.
-    pub fn vendor(&self) -> Result<usize, String> {
-        let count = self.sync()?;
+    /// `lucash_modules`. Returns the count of locked packages and the
+    /// warnings of the lock.
+    pub fn vendor(&self) -> Result<(usize, Vec<String>), String> {
+        let (count, warnings) = self.sync()?;
         let lockfile = Lockfile::load(&self.folder)?;
         let cache = Cache::new(&self.settings.cache);
         for (key, resolved) in lockfile.packages() {
@@ -143,7 +169,7 @@ impl Project {
             }
             tree::copy(&cache.package(&resolved.hash), &target)?;
         }
-        Ok(count)
+        Ok((count, warnings))
     }
 }
 

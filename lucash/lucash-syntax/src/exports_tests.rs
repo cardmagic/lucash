@@ -1,6 +1,6 @@
 use crate::{
     TypedFunction,
-    exports::{Export, declarations, exports},
+    exports::{CommandDeclaration, Export, commands, declarations, exports},
 };
 
 fn function(name: &str, parameter_types: &[&str]) -> Export {
@@ -66,4 +66,61 @@ fn exports_lists_an_exported_function_with_a_contract() {
         exports(source),
         vec![function("deploy", &["string"]), value("limit")]
     );
+}
+
+#[test]
+fn commands_lists_each_declared_command_with_its_return_type() {
+    let source = "# tools\ncommand nproc(): number\n\ncommand sleep(seconds: number): boolean\ncommand jq(...arguments: string[])\nexport const port: number\n";
+
+    assert_eq!(
+        commands(source),
+        [
+            (
+                2,
+                CommandDeclaration {
+                    function: TypedFunction {
+                        name: String::from("nproc"),
+                        parameter_types: Vec::new(),
+                    },
+                    return_type: String::from("number"),
+                }
+            ),
+            (
+                4,
+                CommandDeclaration {
+                    function: TypedFunction {
+                        name: String::from("sleep"),
+                        parameter_types: vec![String::from("number")],
+                    },
+                    return_type: String::from("boolean"),
+                }
+            ),
+            (
+                5,
+                CommandDeclaration {
+                    function: TypedFunction {
+                        name: String::from("jq"),
+                        parameter_types: vec![String::from("string[]")],
+                    },
+                    return_type: String::new(),
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_command_declaration_is_a_valid_line_of_a_declaration_file() {
+    let source = "command nproc(): number\nexport const port: number\n";
+
+    assert_eq!(declarations(source), Ok(vec![(2, value("port"))]));
+}
+
+#[test]
+fn a_command_line_with_a_body_or_without_types_is_not_a_declaration() {
+    let source =
+        "command nproc(): number {\ncommand nproc\ncommand nproc()\ncommand nproc(): huge\n";
+
+    assert_eq!(declarations(source), Err(vec![1, 2, 3, 4]));
+    assert_eq!(commands(source), []);
 }

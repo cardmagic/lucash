@@ -108,6 +108,11 @@ pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFu
 }
 
 impl Import<'_> {
+    /// Returns `true` if the import binds names: a list or a namespace.
+    pub fn binds_names(&self) -> bool {
+        self.kind == "namespace" || !self.bindings.is_empty()
+    }
+
     fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
         let module = module_path(script, &self.specifier)
             .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()));

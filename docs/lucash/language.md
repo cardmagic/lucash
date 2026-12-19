@@ -153,7 +153,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
 - A command in a condition has the type `boolean`.
-- Section 11 asks about declaration files for external commands, the same idea as `.d.ts` files.
+- A declaration file can give the types of the arguments and the output of an external command, the same idea as `.d.ts` files (section 9.6.1).
 
 ### 2.6 Contracts
 
@@ -368,6 +368,7 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `function f(a: string)`, then `requires …` or `ensures …` lines | A function whose body is a subshell, then commands named `requires` or `ensures` | A typed function with a contract | Low: few commands have these names |
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
+| `needs name` or `needs name "range"` at the first column | Runs a command named `needs` | A check of a command before the first line of the file (section 10.2.2) | Low: few commands have this name |
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
@@ -431,6 +432,7 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
 | `import "./name.lsh"`, `import "gh:owner/repo@^1"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:` or `git:` specifier |
+| `import "./tools.d.lsh"` | A command named `import` with one argument | Nothing at runtime. `lsc` reads the declarations of commands (section 9.6.1). | Low: the same form as the row above |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 
@@ -444,11 +446,48 @@ export function check(host: string, port: number): boolean
 export const port: number
 ```
 
-- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, or `export var name: type`.
+- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, or `command name(parameters): type` (section 9.6.1).
 - `lsc hosts.d.lsh` checks that each line is a declaration, that `hosts.lsh` exports each declared name, and that each declared function has the same parameter types as in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
 - `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
 - The runtime does not read declaration files.
+
+#### 9.6.1 Declarations of commands
+
+A declaration file can also give the types of external commands, such as `nproc`, `sleep`, or `jq`.
+
+```bash
+# tools.d.lsh: types for external commands
+command nproc(): number
+command sleep(seconds: number): boolean
+command jq(...arguments: string[]): string
+```
+
+```bash
+import "./tools.d.lsh"
+
+local cores: number = $(nproc)
+sleep soon
+```
+
+```console
+$ lsc deploy.lsh
+deploy.lsh:4:7: error: argument 1 of `sleep` must be a number, but "soon" is not a number
+```
+
+- `command name(parameters): type` declares an external command. It has no body. The parameters have the forms of a typed function (section 2.1). The return type is optional. It is the type of the standard output, and `boolean` is the exit status, the same as for a typed function.
+- A command name has the form of a function name.
+- A declaration file with only `command` lines, blank lines, and comments belongs to no module. `lsc tools.d.lsh` checks only its lines. A declaration file with `export` lines is the declaration file of its module.
+- A file gets the commands of a declaration file in two ways:
+  1. An import of the file: `import "./tools.d.lsh"`, or a file of a package, such as `import "gh:acme/types@^1/curl.d.lsh"`. The import binds no names. The runtime loads nothing for it, and it does not look for the file.
+  2. `declarations = ["types/tools.d.lsh"]` in the `[types]` table of `lucash.toml`. Each entry is a path from the folder of `lucash.toml`, or a package specifier with a file. The commands apply to each file of the project.
+- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
+- A typed function of the file or an imported function comes before a declared command with the same name, as a function comes before a command in bash.
+- `lsc` reports these errors at each level except `off`:
+  - At an import: a declaration file that does not exist, a declaration file with a line that is not a declaration, and an import of a declaration file with names.
+  - For each file of a project: a declaration file of `declarations` that does not exist or has errors, and a `declarations` value that is not a list of text.
+- The strong rule for imports (section 2.4.3) does not apply to a declaration file, because it is not a module.
+- The declarations are types for `lsc` only. The runtime does not check the arguments or the output of an external command.
 
 ## 10. Packages and lv
 
@@ -458,7 +497,7 @@ Bash has no package manager of its own, for three reasons: scripts are single fi
 - `lv` manages lucash libraries only. Tools stay with Homebrew, apt, or mise.
 - Each package is a module with its own namespace (section 9).
 
-Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifiers, the module proxy and the checksum log, the cache, `lucash.lock`, `--offline`, and the `lv` and `lvx` commands.
+Lucash implements the three phases of section 10.6: `gh:` and `git:` specifiers, the module proxy and the checksum log, the cache, `lucash.lock`, `--offline`, the `lv` and `lvx` commands, `needs`, declarations of commands, `lv search`, retracted versions, and `lv lucash install`.
 
 ### 10.1 One binary, three names
 
@@ -468,7 +507,8 @@ Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifi
 | `lv run script.lsh` | Exactly the same as `lucash script.lsh`. |
 | `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project (section 10.7). |
 | `lv tool install name` | Install a command that a package provides. |
-| `lv lucash install version` | Install a lucash version. Phase 3: today it is an error. |
+| `lv search term` | Find packages on the module proxy. |
+| `lv lucash install version` | Install a release of lucash, which then runs as `lucash-VERSION`. |
 | `lvx name args` | Run a command from a package without an install. |
 
 - `lv` and `lvx` are names of the `lucash` binary, for example symlinks `lv -> lucash` and `lvx -> lucash`. The binary reads the base name of the first word of its command line, the same way busybox does. Each other name runs the shell.
@@ -500,7 +540,7 @@ needs jq ">=1.7"
 - `import "gh:…"` and `import "git:…"` without names load the module and bind no names, the same as `import "./name.lsh"`.
 - An import names a package by its full specifier. A name from `[dependencies]` (section 10.7) is not a specifier.
 - Lucash runs the `git` command for each fetch from a git host. Thus the settings of git apply, for example `url.<base>.insteadOf` for SSH, and credential helpers. Lucash sets `GIT_TERMINAL_PROMPT=0`, so a fetch never waits for a password.
-- `needs command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands. `needs` is phase 2, and lucash does not implement it yet.
+- `needs command "range"` states a command that the file needs. Before the first line runs, lucash checks that the command is on `PATH` in a matching version, and it stops with an install hint if not (section 10.2.2). Lucash does not install commands.
 - A package cannot run code when it is installed. It holds only lucash modules and type declarations.
 
 #### 10.2.1 Versions and ranges
@@ -517,6 +557,34 @@ A range is one or more comparisons. Spaces or commas join them, and a version mu
 | `~2.1` | Changes to the patch number. `~2` allows changes to the minor number. | `~2.1` is `>=2.1.0 <2.2.0` |
 | `>=1.7`, `>1.7`, `<2`, `<=1.9` | A comparison. `>1.7` is `>=1.8.0`, and `<=1.9` is `<1.10.0`. | `>=1.2, <1.5` |
 | `*` | Each version | `*` |
+
+#### 10.2.2 needs
+
+```bash
+needs jq ">=1.7"
+needs git
+```
+
+- A `needs` line states a command that the file needs. The forms are `needs NAME` and `needs NAME "RANGE"`, with a range of section 10.2.1 in double quotes.
+- A `needs` line starts at the first column, and nothing comes after the range. Each other line with the word `needs` stays bash, for example an indented line or a range without quotes.
+- A NAME has letters, digits, `.`, `_`, `+`, and `-`. It does not start with `-`.
+- Lucash checks each `needs` line of a file before the first line of the file runs. This applies to a script, a file that `source` reads, and a module that `import` loads. Thus a `needs` line at the end of a module also stops the module before its first line.
+- The check of one line:
+  1. Lucash finds the first executable file NAME in the folders of `PATH`, in order. A relative or empty entry starts at the current folder. A function, an alias, or a builtin does not count.
+  2. Without a range, the check stops here. Lucash does not run the command.
+  3. With a range, lucash runs `NAME --version` with no input. The version is the first number with two or three parts, such as `1.7` or `1.7.1`, in the standard output, else in the standard error. A missing third part is 0. The exit status of the command does not matter.
+  4. The version must match the range.
+- If a check fails, lucash prints `file:line: error: …` with the line of the `needs` line and an install hint. A script stops with status 2. At an interactive prompt, the `needs` line returns status 2, and a file that `source` or `import` reads stops with status 2.
+- A command that gives no version fails a check with a range. Remove the range to check only that the command is on `PATH`.
+- A range that is not valid fails the check. `lsc` reports it before the run, at each level except `off`. `lsc` does not look for the command, because the command is on the machine that runs the script.
+- The runtime reads `PATH` from the shell. The checks of a script run before its first line, so they use the `PATH` of its environment. A file that the script sources later uses the `PATH` of the script at that time.
+- The `needs` line itself does nothing when it runs, and it keeps `$?`.
+- Lucash finds a `needs` line by its text, the same way as an `import` line. Thus a `needs` line in a heredoc also counts.
+
+```console
+$ lucash deploy.lsh
+deploy.lsh:2: error: needs jq ">=1.7": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise
+```
 
 ### 10.3 Cache and lockfile
 
@@ -581,8 +649,8 @@ Lucash resolves a package import in this order:
    1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored copy, so a project can patch it.
    2. Else the copy in the cache.
    3. Else lucash fetches the locked tag. If its hash differs from the lockfile, the import stops with both hashes.
-2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range. It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
-3. Without a lockfile, lucash takes the highest version in the cache that matches the range. Only if the cache has none does it ask the network. Thus a second run of a single script needs no network.
+2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range and that is not retracted (section 10.3.6). It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
+3. Without a lockfile, lucash takes the highest version in the cache that matches the range and that is not retracted. Only if the cache has none does it ask the network. Thus a second run of a single script needs no network.
 
 - `--offline` before the script name, or `LUCASH_OFFLINE` with a value other than empty text or `0`, turns off the network. Only the cache can then answer, and an import that it cannot answer stops with the hint to run `lv sync` while online. After the script name, `--offline` is an argument of the script.
 - An error prints `file:line: error: cannot import "<specifier>": <reason>` and stops a script with status 2, the same as the other runtime errors. At an interactive prompt, the import returns status 2.
@@ -595,6 +663,24 @@ Lucash resolves a package import in this order:
 - `lsc` checks each call to a function of a package with the signature in the package, the same as for a relative module. The strong rule for imports (section 2.4.3) applies to a package module too.
 - The gate of `lucash` checks a strict or strong file before the file runs, so it resolves the packages of the file first. It uses the network as the runtime does, unless lucash is offline.
 
+#### 10.3.6 Retracted versions
+
+There are no accounts, so an author cannot delete or yank a version. The author retracts it in a later version instead, the same idea as `retract` in Go modules.
+
+```toml
+[package]
+retract = ["1.4.0", "~1.3"]
+```
+
+- `retract` in the `[package]` table of `lucash.toml` lists ranges of section 10.2.1. A full version, such as `1.4.0`, names one version.
+- The `retract` of the highest version that matches the range of the specifier counts. Thus an author puts a retraction in a later version that the ranges of the users match, for example a patch version. A version can retract itself.
+- The resolution fetches that highest matching version anyway, so a retraction costs no extra fetch. A retraction in a version outside the range, such as a new major version, does not count.
+- The resolution of a range skips each version that the list covers. If the list covers each matching version, the import stops with the error `each version of SOURCE that matches RANGE is retracted`.
+- A version in `lucash.lock` stays, also when it is retracted. `lv lock`, `lv sync`, and `lv vendor` print `lv: warning: …` for each locked version that the highest matching version retracts. To take another version, run `lv remove NAME` and `lv add SPECIFIER`.
+- Without the network, the highest matching version in the cache gives the list.
+- A retraction removes nothing. The proxy, the checksum log, and the cache keep each version, so a lockfile with a retracted version still works.
+- A `retract` entry that is not a range is an error in the `lucash.toml` of the package.
+
 ### 10.4 Module proxy
 
 The proxy keeps each published version of a `gh:` package available, even after its author moves a tag or deletes the repository. It runs as a Cloudflare Worker at `https://proxy.lucash.org`. The owner and the repository are in lowercase.
@@ -604,8 +690,10 @@ The proxy keeps each published version of a `gh:` package available, even after 
 | `GET /gh/owner/repo/@v/list` | One `vX.Y.Z` per line, sorted. 404 for a repository that the proxy does not know. |
 | `GET /gh/owner/repo/@v/v1.4.0.info` | JSON: `Version`, `Commit`, and `Time`, the time of the first fetch |
 | `GET /gh/owner/repo/@v/v1.4.0.tar` | A plain tar archive with one top folder, `repo-<commit>/` |
+| `GET /search?q=term` | One line `gh:owner/repo vX.Y.Z` for each module that the proxy knows and whose path holds the term, with its newest version. The lines are sorted by the path, and there are at most 50. |
 
 - On the first request for a version, the proxy fetches the tag from the git host, stores the archive, and never changes it after that.
+- The proxy knows a module after its first fetch of a version of the module. A search term has 1 to 100 letters, digits, `.`, `_`, `-`, and `/`, and case does not matter. The search does not ask GitHub.
 - `gh:` specifiers use the proxy by default. The `tar` command unpacks the archive without its top folder, and the files then take the same path into the cache as a git fetch. Thus the hash (section 10.3.2) is the same.
 - `LUCASH_PROXY=<url>` names another proxy, and `LUCASH_PROXY=direct` fetches from the git host. `git:` specifiers always fetch with git.
 - `LUCASH_PRIVATE` lists the private sources: globs over `host/path`, with commas between them, for example `github.com/acme/*`. A glob matches the start of a source, one part for each `/`. `*` matches any characters in one part, and case does not matter. A private source never uses the proxy or the checksum log.
@@ -642,8 +730,8 @@ Each `gh:` version that comes into the cache, through the proxy or through git, 
 ### 10.6 Phases
 
 1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, `lv`, `lvx`, the module proxy, and the checksum log. Lucash implements all of phase 1.
-2. Phase 2: `needs`, and type declarations for commands that `lsc` reads.
-3. Phase 3: search over the proxy's index, yanking, and `lv lucash install`.
+2. Phase 2: `needs` (section 10.2.2), and type declarations for commands that `lsc` reads (section 9.6.1). Lucash implements all of phase 2.
+3. Phase 3: search over the index of the proxy (`lv search`, section 10.4), yanking as a retraction in a later version (section 10.3.6), and `lv lucash install` (section 10.7.1). Lucash implements all of phase 3.
 
 ### 10.7 lucash.toml and the commands of lv
 
@@ -652,6 +740,7 @@ A package and a project use the same `lucash.toml`:
 ```toml
 [package]
 main = "lib/retry.lsh"
+retract = ["1.3.0"]
 
 [bin]
 retry = "bin/retry.lsh"
@@ -662,24 +751,43 @@ deploy = "git:repo.example.com/team/deploy@~1.4"
 
 [types]
 level = "strict"
+declarations = ["types/tools.d.lsh"]
 ```
 
 - `main` in `[package]` names the module of a package. The default is `mod.lsh`.
+- `retract` in `[package]` lists the versions that the author retracts (section 10.3.6).
 - `[bin]` names the commands of a package. Each key is a plain command name, and each value is the path of a lucash script in the package.
 - `[dependencies]` maps a name to a package specifier. The name of a package is the last part of its path, without `.git`. A package lists the packages that it imports here, so that `lv lock` finds them.
 - A path in `main` or `[bin]` must stay in the package.
+- `level` in `[types]` sets the level of the project (section 2.4.1), and `declarations` lists declaration files of commands for `lsc` (section 9.6.1).
 
 | Command | What it does |
 |---|---|
 | `lv add SPECIFIER` | Resolves the package, then adds `name = "SPECIFIER"` to `[dependencies]` and locks it. A specifier without a range gets `^` and the newest version, for example `gh:acme/retry@^1.4.0`. Without a `lucash.toml` in the current folder or a parent folder, `lv add` makes one in the current folder. It keeps each other line of the file. |
 | `lv remove NAME` | Removes the dependency and its lockfile entry. The other entries stay, because an import can use them. |
-| `lv lock` | Locks each dependency, and each dependency in the `lucash.toml` of a locked package. A locked version stays. It prints `specifier = version` for each package. |
+| `lv lock` | Locks each dependency, and each dependency in the `lucash.toml` of a locked package. A locked version stays. It prints `specifier = version` for each package, and a warning for each locked version that is retracted (section 10.3.6). |
 | `lv sync` | Locks, then puts each package of the lockfile in the cache, and checks each hash. After `lv sync`, an offline run works. |
 | `lv vendor` | Syncs, then copies each locked package from the cache into `lucash_modules/<host>/<path>@<version>` in the project folder. Resolution takes the vendored copy first. |
 | `lv tool install SPECIFIER\|NAME` | Resolves the newest version that matches, fetches the dependencies of the package into the cache, and writes one launcher per `[bin]` command into the folder for commands (section 10.8). A launcher is a `sh` script that runs the command file with the real path of the `lucash` binary. `lv` replaces its own launchers, but never another file. Windows cannot run a `sh` launcher, so use `lvx` there. |
+| `lv search TERM` | Prints the search of the module proxy (section 10.4), one package per line. No match is an error. It needs the network and the proxy, so `--offline` and `LUCASH_PROXY=direct` are errors. |
 | `lvx SPECIFIER\|NAME [ARGUMENT...]` | Runs a command without an install: the file after the range, else the `[bin]` command with the name of the package, else the only command. It uses the lockfile of the project of the current folder, and it runs `lucash FILE ARGUMENT...`. |
 
+| `lv lucash install VERSION` | Installs a release of lucash (section 10.7.1). |
+
 A NAME is the name of a dependency in the `lucash.toml` of the current folder or a parent folder.
+
+#### 10.7.1 lv lucash install
+
+`lv lucash install 0.4.0` installs the release `v0.4.0` of lucash next to the `lucash` that runs it.
+
+1. VERSION is a full version, such as `0.4.0` or `v0.4.0`.
+2. If the folder of the version has `lucash`, `lv` needs no download. Else `lv` gets `lucash-<target>.tar.gz` and `lucash-<target>.sha256` from `<base>/vVERSION/`, with `curl`. The base is `LUCASH_RELEASES` (section 10.8). A new version needs the network.
+3. `lv` checks the sha256 of the archive against the first word of the `.sha256` file. A difference stops the install, and `lv` installs nothing.
+4. `tar` unpacks the archive into the folder of the version: `$XDG_DATA_HOME/lucash/versions/VERSION`, else `~/.local/share/lucash/versions/VERSION`.
+5. `lv` links `lucash-VERSION` and `lsc-VERSION` in the folder for commands (section 10.8) to the commands in the folder of the version. It replaces a link into the versions folder, but never another file.
+
+- The target is the platform of the running binary: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, or `x86_64-unknown-linux-gnu`. Other platforms have no release build.
+- `lv lucash install` does not change the `lucash` on `PATH`. Run another version by its link, for example `lucash-0.4.0 deploy.lsh`, or with the shebang `#!/usr/bin/env lucash-0.4.0`.
 
 ### 10.8 Settings
 
@@ -688,7 +796,8 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 | `LUCASH_CACHE` | The cache folder | `$XDG_CACHE_HOME/lucash`, else `~/.cache/lucash` |
 | `LUCASH_OFFLINE` | Any value other than empty text or `0` turns off the network. `--offline` does the same. | Online |
 | `LUCASH_GIT_MIRROR` | The base of a git mirror. Lucash fetches `HOST/PATH` from `<base>/HOST/PATH` instead of `https://HOST/PATH`. A base without `://` is an absolute folder. Tests and private mirrors use it. | The host |
-| `LUCASH_BIN` | The folder for the commands of `lv tool install` | `~/.local/bin` |
+| `LUCASH_BIN` | The folder for the commands of `lv tool install` and the links of `lv lucash install` | `~/.local/bin` |
+| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/cardmagic/lucash/releases/download` |
 | `LUCASH_PROXY` | The module proxy for `gh:` packages. `direct` fetches with git. | `https://proxy.lucash.org` |
 | `LUCASH_PRIVATE` | Globs of private sources over `host/path`, with commas between them. A private source never uses the proxy or the log. | None |
 | `LUCASH_SUMDB` | The checksum log. `off` turns the check off. | `https://sum.lucash.org` |
@@ -702,7 +811,7 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
-5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
+5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
 7. **Exit status.** Which exit status does a runtime type error use?
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.

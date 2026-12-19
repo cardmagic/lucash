@@ -11,6 +11,7 @@ use crate::{
     origin::{Intake, Origin},
     proxy::Proxy,
     resolved::Resolved,
+    retract::pick,
     settings::{Mode, Settings},
     specifier::Specifier,
     sumdb::SumLog,
@@ -90,7 +91,8 @@ impl Resolver<'_> {
         self.choose(specifier, Choice::Newest)
     }
 
-    fn cache(&self) -> Cache {
+    /// Returns the cache of the settings.
+    pub fn cache(&self) -> Cache {
         Cache::new(&self.settings.cache)
     }
 
@@ -104,11 +106,13 @@ impl Resolver<'_> {
         if online && choice == Choice::Newest {
             return self.newest(specifier);
         }
+        let retractions = self.cached_retractions(specifier);
         let cached = self
             .cache()
             .versions(&specifier.source())
             .into_iter()
             .filter(|resolved| specifier.range().matches(resolved.version))
+            .filter(|resolved| !retractions.covers(resolved.version))
             .max_by_key(|resolved| resolved.version);
         match cached {
             Some(resolved) => Ok(self.in_cache(resolved)),
@@ -117,28 +121,30 @@ impl Resolver<'_> {
         }
     }
 
-    /// Asks the network for the highest matching tag. A version that the
-    /// cache has needs no fetch.
+    /// Asks the network for the highest matching tag that the highest
+    /// version does not retract. A version that the cache has needs no
+    /// fetch.
     fn newest(&self, specifier: &Specifier) -> Result<Package, String> {
         let versions = self.origin(specifier).versions(specifier)?;
-        let (version, tag) = versions
-            .into_iter()
-            .filter(|(version, _tag)| specifier.range().matches(*version))
-            .max_by_key(|(version, _tag)| *version)
-            .ok_or_else(|| {
-                let range = specifier.range().text();
-                format!("no tag of {} matches {range}", specifier.source())
-            })?;
+        let retractions = self.retractions(specifier, &versions)?;
+        let (version, tag) = pick(specifier, versions, &retractions)?;
+        let resolved = self.known_or_fetched(specifier, version, &tag)?;
+        Ok(self.in_cache(resolved))
+    }
+
+    /// Returns a version from the index of the cache, else from its tag.
+    pub fn known_or_fetched(
+        &self,
+        specifier: &Specifier,
+        version: Version,
+        tag: &str,
+    ) -> Result<Resolved, String> {
         let cache = self.cache();
         let known = cache
             .versions(&specifier.source())
             .into_iter()
             .find(|resolved| resolved.version == version && resolved.tag == tag);
-        let resolved = match known {
-            Some(resolved) => resolved,
-            None => self.fetch(specifier, &cache, &tag)?,
-        };
-        Ok(self.in_cache(resolved))
+        known.map_or_else(|| self.fetch(specifier, &cache, tag), Ok)
     }
 
     fn locked(
@@ -183,7 +189,7 @@ impl Resolver<'_> {
 
     /// The origin of a package: the module proxy for a `gh:` specifier
     /// that is not private, else git or the git mirror of the settings.
-    fn origin(&self, specifier: &Specifier) -> Box<dyn Origin + '_> {
+    pub fn origin(&self, specifier: &Specifier) -> Box<dyn Origin + '_> {
         match self.settings.proxy.as_deref() {
             Some(base)
                 if specifier.is_github() && !self.settings.is_private(&specifier.source()) =>

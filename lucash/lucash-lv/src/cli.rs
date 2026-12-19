@@ -4,7 +4,10 @@
 use std::{ffi::OsStr, io::Write, path::Path};
 
 use crate::{
-    project::Project,
+    cli_project::{project_command, wrong_usage},
+    project::Outcome,
+    release::Releases,
+    search::search,
     settings::{Mode, Settings},
     tool::Tools,
 };
@@ -18,6 +21,8 @@ usage: lv [--offline] COMMAND
   lv lock                       resolve the packages and write lucash.lock
   lv sync                       fetch each locked package into the cache
   lv vendor                     copy the locked packages into lucash_modules
+  lv search TERM                find the packages of the module proxy
+  lv lucash install VERSION     install a release of lucash as lucash-VERSION
   lv tool install SPECIFIER|NAME
                                 install the commands of a package
   lv help                       print this text
@@ -126,18 +131,23 @@ fn lv(words: &[String], context: &Context<'_>, terminal: &mut Terminal<'_>) -> D
             let _ = write!(terminal.output, "{USAGE}");
             Dispatch::Exit(0)
         }
-        "lucash" => fail(
-            terminal,
-            "`lv lucash install` comes in phase 3 (spec section 10.6), and it is not built yet",
-        ),
+        "lucash" => lucash_command(rest, context, offline.as_ref(), terminal),
         "tool" => tool_command(rest, context, offline.as_ref(), terminal),
+        "search" => {
+            let [term] = rest else {
+                return fail(terminal, "usage: lv search TERM");
+            };
+            let outcome =
+                settings(context, offline.as_ref()).and_then(|settings| search(&settings, term));
+            report(terminal, outcome)
+        }
         "add" | "remove" | "lock" | "sync" | "vendor" => {
             if let Some(usage) = wrong_usage(command, rest.len()) {
                 return fail(terminal, &format!("usage: {usage}"));
             }
             let outcome = settings(context, offline.as_ref())
                 .and_then(|settings| project_command(command, rest, context.directory, settings));
-            report(terminal, outcome)
+            report_with_warnings(terminal, outcome)
         }
         unknown => {
             let _ = write!(terminal.errors, "lv: unknown command `{unknown}`\n{USAGE}");
@@ -170,14 +180,23 @@ fn tool_command(
     report(terminal, outcome)
 }
 
-/// Returns the usage of a project command with the wrong count of words.
-fn wrong_usage(command: &str, count: usize) -> Option<String> {
-    match (command, count) {
-        ("add" | "remove", 1) | ("lock" | "sync" | "vendor", 0) => None,
-        ("add", _) => Some(String::from("lv add SPECIFIER")),
-        ("remove", _) => Some(String::from("lv remove NAME")),
-        (other, _) => Some(format!("lv {other}")),
+/// `lv lucash install VERSION`.
+fn lucash_command(
+    rest: &[String],
+    context: &Context<'_>,
+    offline: Option<&String>,
+    terminal: &mut Terminal<'_>,
+) -> Dispatch {
+    let [install, version] = rest else {
+        return fail(terminal, "usage: lv lucash install VERSION");
+    };
+    if install != "install" {
+        return fail(terminal, "usage: lv lucash install VERSION");
     }
+    let outcome = settings(context, offline).and_then(|settings| {
+        Releases::from_variables(&settings, context.variable)?.install(version)
+    });
+    report(terminal, outcome)
 }
 
 /// Returns the settings from the environment, and offline mode for the
@@ -193,44 +212,16 @@ fn settings(context: &Context<'_>, offline: Option<&String>) -> Result<Settings,
     })
 }
 
-fn project_command(
-    command: &str,
-    rest: &[String],
-    directory: &Path,
-    settings: Settings,
-) -> Result<String, String> {
-    let word = rest.first().map_or("", String::as_str);
-    match command {
-        "add" => Project::find_or_new(directory, settings)
-            .add(word)
-            .map(|text| line(&text)),
-        "remove" => Project::find(directory, settings)?
-            .remove(word)
-            .map(|text| line(&text)),
-        "lock" => Project::find(directory, settings)?.lock(),
-        "sync" => {
-            let count = Project::find(directory, settings)?.sync()?;
-            Ok(line(&format!("synced {}", packages(count))))
+/// Writes each warning of a project command, then its output or its
+/// error.
+fn report_with_warnings(terminal: &mut Terminal<'_>, outcome: Result<Outcome, String>) -> Dispatch {
+    let outcome = outcome.map(|Outcome { output, warnings }| {
+        for warning in warnings {
+            let _ = writeln!(terminal.errors, "lv: warning: {warning}");
         }
-        _ => {
-            let count = Project::find(directory, settings)?.vendor()?;
-            Ok(line(&format!(
-                "vendored {} into lucash_modules",
-                packages(count)
-            )))
-        }
-    }
-}
-
-fn line(text: &str) -> String {
-    format!("{text}\n")
-}
-
-fn packages(count: usize) -> String {
-    match count {
-        1 => String::from("1 package"),
-        count => format!("{count} packages"),
-    }
+        output
+    });
+    report(terminal, outcome)
 }
 
 /// Writes the output of a command, or its error with status 1.

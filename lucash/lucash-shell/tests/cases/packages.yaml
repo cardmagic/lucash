@@ -65,6 +65,30 @@ cases:
           retry 3
     expected_stdout: "retry 1.2.0 3\n"
 
+  - name: "An import skips a version that the newest matching version retracts"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "retracting/mod.lsh"
+        contents: |
+          export function retry(times: number) {
+            echo "retry 1.3.0 $times"
+          }
+      - path: "retracting/lucash.toml"
+        contents: |
+          [package]
+          retract = ["1.2.0", "1.3.0"]
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.0.0 retry-1.0.0
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          publish github.com/acme/retry v1.3.0 retracting
+          import { retry } from "gh:acme/retry@^1"
+          retry 3
+    expected_stdout: "retry 1.0.0 3\n"
+    expected_stderr: ""
+
   - name: "An import of a git: package loads the module from any host"
     incompatible_platforms: ["windows", "wasi"]
     args: ["main.lsh"]

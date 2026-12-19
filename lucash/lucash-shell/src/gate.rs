@@ -11,9 +11,13 @@ use crate::flags;
 
 /// Returns the bash text to run for a program. For a strict or strong
 /// program with type errors, the text prints the errors and stops instead.
-/// The path of a script file finds the modules that it imports.
+/// The path of a script file finds the modules that it imports. The checks
+/// of the `needs` lines come before the first line.
 pub fn transform(source: &SourceText<'_>) -> String {
-    rejection(source).unwrap_or_else(|| lucash_syntax::translate_in_session(source.text))
+    rejection(source).unwrap_or_else(|| {
+        let checks = lucash_syntax::needs::checks(source.text);
+        checks + &lucash_syntax::translate_in_session(source.text)
+    })
 }
 
 fn rejection(source: &SourceText<'_>) -> Option<String> {

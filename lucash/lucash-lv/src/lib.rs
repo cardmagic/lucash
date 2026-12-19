@@ -4,6 +4,7 @@
 pub mod base64;
 pub mod cache;
 pub mod cli;
+mod cli_project;
 pub mod git;
 pub mod head;
 pub mod http;
@@ -11,11 +12,15 @@ pub mod json;
 pub mod lockfile;
 pub mod manifest;
 pub mod merkle;
+pub mod needs;
 pub mod origin;
 pub mod project;
 pub mod proxy;
+pub mod release;
 pub mod resolve;
 pub mod resolved;
+pub mod retract;
+pub mod search;
 pub mod settings;
 pub mod sha256;
 pub mod specifier;
@@ -47,11 +52,19 @@ mod merkle_tests;
 #[cfg(test)]
 mod module_tests;
 #[cfg(test)]
+mod needs_tests;
+#[cfg(test)]
 mod origin_tests;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
+mod release_tests;
+#[cfg(test)]
 mod resolve_tests;
+#[cfg(test)]
+mod retract_tests;
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod services_tests;
 #[cfg(test)]

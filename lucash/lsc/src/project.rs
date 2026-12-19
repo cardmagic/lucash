@@ -38,7 +38,8 @@ pub fn project_level(script: &Path) -> Result<Level, String> {
     })
 }
 
-fn find(script: &Path) -> Option<PathBuf> {
+/// Returns the nearest `lucash.toml` in a parent folder of a script.
+pub fn find(script: &Path) -> Option<PathBuf> {
     let absolute = std::path::absolute(script).ok()?;
     absolute
         .ancestors()
