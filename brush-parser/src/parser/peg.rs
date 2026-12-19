@@ -683,19 +683,16 @@ peg::parser! {
         }
 
         pub(crate) rule assignment_word() -> (ast::Assignment, ast::Word) =
+            non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") [Token::Word(rest, rest_loc) if locations_are_contiguous(end.location(), rest_loc)] {?
+                let text = compound_assignment_text(w, &elements) + rest;
+                let mut parsed = word::parse_scalar_assignment(&text, parser_options).map_err(|_| "not assignment word")?;
+                let loc = SourceSpan::within(l, rest_loc);
+                parsed.loc = loc.clone();
+                Ok((parsed, ast::Word::with_location(&text, &loc)))
+            } /
             non_posix_extensions_enabled() [Token::Word(w, l)] specific_operator("(") elements:array_elements() end:specific_operator(")") {?
                 let mut parsed = word::parse_array_assignment(w.as_str(), elements.as_slice(), parser_options)?;
-
-                let mut all_as_word = w.to_owned();
-                all_as_word.push('(');
-                for (i, e) in elements.iter().enumerate() {
-                    if i > 0 {
-                        all_as_word.push(' ');
-                    }
-                    all_as_word.push_str(e);
-                }
-                all_as_word.push(')');
-
+                let all_as_word = compound_assignment_text(w, &elements);
                 let loc = SourceSpan::within(l, end.location());
                 parsed.loc = loc.clone();
                 Ok((parsed, ast::Word::with_location(&all_as_word, &loc)))
@@ -784,6 +781,13 @@ fn add_pipe_extension_redirection(c: &mut ast::Command) {
 }
 
 #[inline]
+/// Returns the text of a compound assignment: the name and `=`, then each
+/// element in parentheses, with one space between elements.
+fn compound_assignment_text(name: &str, elements: &[&String]) -> String {
+    let elements: Vec<&str> = elements.iter().map(|element| element.as_str()).collect();
+    format!("{name}({})", elements.join(" "))
+}
+
 fn locations_are_contiguous(loc_left: &crate::SourceSpan, loc_right: &crate::SourceSpan) -> bool {
     loc_left.end.byte_offset == loc_right.start.byte_offset
 }
