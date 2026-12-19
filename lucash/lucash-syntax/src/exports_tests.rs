@@ -57,3 +57,13 @@ fn declarations_returns_each_line_that_is_not_a_declaration() {
 
     assert_eq!(declarations(source), Err(vec![1, 2, 3, 4, 5, 6]));
 }
+
+#[test]
+fn exports_lists_an_exported_function_with_a_contract() {
+    let source = "export function deploy(host: string): boolean\n  requires host != \"\"\n{\n}\nexport const limit = 20\n";
+
+    assert_eq!(
+        exports(source),
+        vec![function("deploy", &["string"]), value("limit")]
+    );
+}

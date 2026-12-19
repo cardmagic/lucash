@@ -3,6 +3,7 @@
 //! Each output line comes from the input line with the same number, so line
 //! numbers in errors stay correct.
 
+pub mod contract;
 pub mod exports;
 pub mod expression;
 pub mod operators;
@@ -10,6 +11,7 @@ pub mod types;
 
 mod binary;
 mod blocks;
+mod contract_bash;
 mod declaration;
 mod each;
 mod for_of;
@@ -24,6 +26,8 @@ mod block_tests;
 mod brace_tests;
 #[cfg(test)]
 mod compare_tests;
+#[cfg(test)]
+mod contract_tests;
 #[cfg(test)]
 mod do_block_tests;
 #[cfg(test)]
@@ -82,19 +86,48 @@ pub struct TypedFunction {
 /// Returns each function with a typed signature in a lucash program, also
 /// each function after `export`.
 pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
+    let heads = contract_heads(source);
     source
         .lines()
-        .map(|line| module::exported(line).map_or(line, |(_indent, form)| form))
-        .filter_map(signature::parse)
+        .zip(1..)
+        .filter_map(|(line, number)| {
+            let form = module::exported(line).map_or(line, |(_indent, form)| form);
+            signature_on(form, number, &heads)
+        })
         .map(|signature| signature.typed_function())
         .collect()
 }
 
-/// A translated line, and the byte index in it of the `{` of a loop that a
-/// later `}` closes.
+/// Returns the line number of the signature of each function with a
+/// contract that lucash translates.
+fn contract_heads(source: &str) -> BTreeSet<usize> {
+    contract::contracts(source)
+        .iter()
+        .filter(|contract| contract.translates())
+        .map(|contract| contract.line)
+        .collect()
+}
+
+/// Returns the typed signature on a line: a signature with its `{`, or the
+/// signature of a function with a contract.
+fn signature_on<'line>(
+    form: &'line str,
+    line: usize,
+    heads: &BTreeSet<usize>,
+) -> Option<signature::Signature<'line>> {
+    signature::parse(form).or_else(|| {
+        heads
+            .contains(&line)
+            .then(|| signature::parse_head(form))
+            .flatten()
+    })
+}
+
+/// A translated line, and the byte index in it of the `{` of a block that
+/// a later `}` closes, with what happens to that `}`.
 struct Translated {
     bash: String,
-    block: Option<usize>,
+    block: Option<(usize, blocks::Closing)>,
 }
 
 impl From<String> for Translated {
@@ -107,7 +140,7 @@ impl Translated {
     /// Returns the opening of a loop that a later `}` closes: `do {`, then
     /// the rest of the line.
     fn block(opening: &str, rest: &str) -> Self {
-        let block = Some(opening.len() + 1);
+        let block = Some((opening.len() + 1, blocks::Closing::Done));
         let bash = if rest.is_empty() {
             format!("{opening} {{")
         } else {
@@ -120,28 +153,34 @@ impl Translated {
 #[derive(Default)]
 struct Translator {
     declared: BTreeSet<String>,
-    blocks: Vec<usize>,
+    blocks: Vec<blocks::Block>,
 }
 
 impl Translator {
     fn translate(&mut self, source: &str) -> String {
+        let mut roles = contract_bash::roles(source);
         let mut bash = String::with_capacity(source.len());
-        for line in source.split_inclusive('\n') {
-            let translated = self.line(line);
-            if let Some(index) = translated.block {
-                self.blocks.push(bash.len() + index);
+        for (index, line) in source.split_inclusive('\n').enumerate() {
+            let translated = self.line(line, roles.remove(&index));
+            if let Some((brace_index, closing)) = translated.block {
+                self.blocks.push(blocks::Block {
+                    offset: bash.len() + brace_index,
+                    closing,
+                });
             }
             bash.push_str(&translated.bash);
         }
         blocks::close(&bash, &self.blocks)
     }
 
-    fn line(&mut self, line: &str) -> Translated {
+    /// Translates one line. A line of a function with a contract has its
+    /// bash text already, in `role`.
+    fn line(&mut self, line: &str, role: Option<Translated>) -> Translated {
         let (text, newline) = line
             .strip_suffix('\n')
             .map_or((line, ""), |text| (text, "\n"));
-        let translated = self
-            .translate_text(text)
+        let translated = role
+            .or_else(|| self.translate_text(text))
             .unwrap_or_else(|| Translated::from(text.to_owned()));
         Translated {
             bash: format!("{}{newline}", translated.bash),

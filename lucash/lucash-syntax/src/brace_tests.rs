@@ -64,3 +64,17 @@ fn a_closing_brace_that_is_an_argument_does_not_end_a_block() {
 
     assert_eq!(each_block(body), each_loop(body));
 }
+
+#[test]
+fn an_epilogue_block_keeps_its_braces_and_puts_its_text_after_the_closing_brace() {
+    let bash = "function f {\n  echo '}'\n}\n";
+    let block = crate::blocks::Block {
+        offset: bash.find('{').unwrap_or_default(),
+        closing: crate::blocks::Closing::Epilogue(String::from("; after; }")),
+    };
+
+    assert_eq!(
+        crate::blocks::close(bash, &[block]),
+        "function f {\n  echo '}'\n}; after; }\n"
+    );
+}

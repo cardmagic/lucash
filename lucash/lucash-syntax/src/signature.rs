@@ -7,11 +7,13 @@ const REST_TYPE: &str = "string[]";
 /// return type with one of these words is not a return type.
 const CLAUSE_WORDS: [&str; 2] = ["requires", "ensures"];
 
-/// A typed function signature that opens a function body on its line.
+/// A typed function signature. It opens a function body on its line, or,
+/// for the head of a contract, on a later line.
 pub struct Signature<'source> {
     indent: &'source str,
     name: &'source str,
     parameters: Vec<Parameter<'source>>,
+    return_type: &'source str,
     body: &'source str,
 }
 
@@ -76,11 +78,38 @@ impl Signature<'_> {
         }
     }
 
-    /// Returns the bash line that opens the function and binds each parameter
-    /// to a local variable.
-    pub fn to_bash(&self) -> String {
+    /// Returns the return type without its `:`, or empty text if the
+    /// signature has none.
+    pub const fn return_type(&self) -> &str {
+        self.return_type
+    }
+
+    /// Returns each parameter as `name:type`, the form that the contract
+    /// builtins read.
+    pub fn parameter_words(&self) -> Vec<String> {
+        self.parameters
+            .iter()
+            .map(|parameter| format!("{}:{}", parameter.name, parameter.type_name))
+            .collect()
+    }
+
+    /// Returns each parameter as a parameter of a contract.
+    pub fn contract_parameters(&self) -> Vec<crate::contract::ContractParameter> {
+        self.parameters
+            .iter()
+            .map(|parameter| crate::contract::ContractParameter {
+                name: parameter.name.to_owned(),
+                type_name: parameter.type_name.to_owned(),
+                rest: parameter.is_rest(),
+            })
+            .collect()
+    }
+
+    /// Returns the `local` command that binds each parameter to its argument,
+    /// or empty text for a function without parameters.
+    pub fn bindings(&self) -> String {
         if self.parameters.is_empty() {
-            return format!("{}function {} {{{}", self.indent, self.name, self.body);
+            return String::new();
         }
         let bindings: Vec<String> = self
             .parameters
@@ -88,6 +117,15 @@ impl Signature<'_> {
             .zip(1..)
             .map(|(parameter, position)| parameter.to_binding(position))
             .collect();
+        format!("local {};", bindings.join(" "))
+    }
+
+    /// Returns the bash line that opens the function and binds each parameter
+    /// to a local variable.
+    pub fn to_bash(&self) -> String {
+        if self.parameters.is_empty() {
+            return format!("{}function {} {{{}", self.indent, self.name, self.body);
+        }
         let checks: String = self
             .parameters
             .iter()
@@ -95,10 +133,10 @@ impl Signature<'_> {
             .filter_map(|(parameter, position)| parameter.to_check(self.name, position))
             .collect();
         format!(
-            "{}function {} {{ local {};{checks}{}",
+            "{}function {} {{ {}{checks}{}",
             self.indent,
             self.name,
-            bindings.join(" "),
+            self.bindings(),
             self.body
         )
     }
@@ -109,27 +147,72 @@ impl Signature<'_> {
 /// without parameters needs a return type, because `function name() {` is a
 /// bash function.
 pub fn parse(line: &str) -> Option<Signature<'_>> {
-    let text = line.trim_start();
-    let indent = line.strip_suffix(text)?;
-    let (name, rest) = text.strip_prefix("function ")?.split_once('(')?;
-    let (parameter_list, rest) = rest.split_once(')')?;
-    let (return_type, body) = rest.split_once('{')?;
-    let return_type = return_type.trim();
-    if !return_type.is_empty() && !return_type.starts_with(':') {
+    let parts = Parts::of(line)?;
+    let (return_type, body) = parts.rest.split_once('{')?;
+    parts.signature(return_type, body)
+}
+
+/// Parses a line that holds a typed signature without its `{`: the head of
+/// a function whose body opens on a later line.
+pub fn parse_head(line: &str) -> Option<Signature<'_>> {
+    let parts = Parts::of(line)?;
+    if parts.rest.contains('{') {
         return None;
     }
-    if return_type
+    parts.signature(parts.rest, "")
+}
+
+/// The text of a signature line, split at its parentheses.
+struct Parts<'source> {
+    indent: &'source str,
+    name: &'source str,
+    parameter_list: &'source str,
+    rest: &'source str,
+}
+
+impl<'source> Parts<'source> {
+    fn of(line: &'source str) -> Option<Self> {
+        let text = line.trim_start();
+        let indent = line.strip_suffix(text)?;
+        let (name, rest) = text.strip_prefix("function ")?.split_once('(')?;
+        let (parameter_list, rest) = rest.split_once(')')?;
+        Some(Self {
+            indent,
+            name,
+            parameter_list,
+            rest,
+        })
+    }
+
+    fn signature(
+        &self,
+        return_type: &'source str,
+        body: &'source str,
+    ) -> Option<Signature<'source>> {
+        let return_type = return_type_of(return_type)?;
+        Some(Signature {
+            indent: self.indent,
+            name: function_name(self.name.trim())?,
+            parameters: parameters(self.parameter_list, return_type)?,
+            return_type,
+            body,
+        })
+    }
+}
+
+/// Returns the type after the `:`, or empty text for no return type.
+/// Returns `None` if the text is not a return type, for example if it holds
+/// a contract clause.
+fn return_type_of(text: &str) -> Option<&str> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(text);
+    }
+    let type_text = text.strip_prefix(':')?.trim();
+    let has_clause = type_text
         .split_whitespace()
-        .any(|word| CLAUSE_WORDS.contains(&word))
-    {
-        return None;
-    }
-    Some(Signature {
-        indent,
-        name: function_name(name.trim())?,
-        parameters: parameters(parameter_list, return_type)?,
-        body,
-    })
+        .any(|word| CLAUSE_WORDS.contains(&word));
+    (!type_text.is_empty() && !has_clause).then_some(type_text)
 }
 
 fn parameters<'source>(list: &'source str, return_type: &str) -> Option<Vec<Parameter<'source>>> {
