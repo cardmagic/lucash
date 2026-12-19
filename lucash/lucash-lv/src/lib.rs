@@ -1,10 +1,13 @@
 //! The lucash package manager: `gh:` and `git:` import specifiers, the
 //! global cache, and `lucash.lock`.
 
+pub mod settings;
 pub mod sha256;
 pub mod specifier;
 pub mod version;
 
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod sha256_tests;
 #[cfg(test)]

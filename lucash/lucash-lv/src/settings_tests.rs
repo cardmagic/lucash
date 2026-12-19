@@ -1,0 +1,105 @@
+use std::{collections::HashMap, path::PathBuf};
+
+use crate::settings::{Mode, Settings};
+
+fn settings(pairs: &[(&str, &str)]) -> Result<Settings, String> {
+    let variables: HashMap<String, String> = pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    Settings::from_variables(|name| variables.get(name).cloned())
+}
+
+#[test]
+fn lucash_cache_names_the_cache_folder() {
+    let found = settings(&[
+        ("LUCASH_CACHE", "/data/lucash"),
+        ("XDG_CACHE_HOME", "/xdg"),
+        ("HOME", "/home/user"),
+    ])
+    .unwrap();
+
+    assert_eq!(found.cache, PathBuf::from("/data/lucash"));
+}
+
+#[test]
+fn without_lucash_cache_the_cache_is_in_xdg_cache_home() {
+    let found = settings(&[("XDG_CACHE_HOME", "/xdg"), ("HOME", "/home/user")]).unwrap();
+
+    assert_eq!(found.cache, PathBuf::from("/xdg/lucash"));
+}
+
+#[test]
+fn without_xdg_cache_home_the_cache_is_in_the_home_folder() {
+    let found = settings(&[("XDG_CACHE_HOME", ""), ("HOME", "/home/user")]).unwrap();
+
+    assert_eq!(found.cache, PathBuf::from("/home/user/.cache/lucash"));
+}
+
+#[test]
+fn without_a_home_folder_the_cache_is_an_error() {
+    assert_eq!(
+        settings(&[]).err(),
+        Some(String::from(
+            "cannot find the package cache; set LUCASH_CACHE or HOME"
+        ))
+    );
+}
+
+#[test]
+fn lucash_offline_turns_off_the_network() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(settings(&[home]).unwrap().mode, Mode::Online);
+    assert_eq!(
+        settings(&[home, ("LUCASH_OFFLINE", "1")]).unwrap().mode,
+        Mode::Offline
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_OFFLINE", "0")]).unwrap().mode,
+        Mode::Online
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_OFFLINE", "")]).unwrap().mode,
+        Mode::Online
+    );
+}
+
+#[test]
+fn read_only_settings_never_use_the_network_or_write() {
+    let found = settings(&[("HOME", "/home/user")]).unwrap().read_only();
+
+    assert_eq!(found.mode, Mode::ReadOnly);
+}
+
+#[test]
+fn lucash_proxy_gives_a_base_unless_it_is_direct() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(settings(&[home]).unwrap().proxy, None);
+    assert_eq!(
+        settings(&[home, ("LUCASH_PROXY", "direct")]).unwrap().proxy,
+        None
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_PROXY", "/srv/mirror")])
+            .unwrap()
+            .proxy,
+        Some(String::from("/srv/mirror"))
+    );
+}
+
+#[test]
+fn lucash_bin_names_the_folder_for_commands_or_the_default_is_local_bin() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(
+        settings(&[home]).unwrap().bin,
+        Some(PathBuf::from("/home/user/.local/bin"))
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_BIN", "/opt/tools")]).unwrap().bin,
+        Some(PathBuf::from("/opt/tools"))
+    );
+    assert_eq!(settings(&[("LUCASH_CACHE", "/cache")]).unwrap().bin, None);
+}
