@@ -182,7 +182,7 @@ fn a_boolean_parameter_folds_true_and_false() {
 #[test]
 fn a_clause_that_lsc_cannot_fold_is_not_checked_at_a_call() {
     let source = with_calls(
-        "  requires host.startsWith(\"web\")\n  requires replicas > \"x\"\n",
+        "  requires [host].filter(h => h != \"\") != [\"x\"]\n  requires replicas > \"x\"\n",
         "deploy db1 3\n",
     );
 
@@ -216,4 +216,26 @@ fn an_expect_error_comment_above_a_call_allows_a_broken_requires_clause() {
     );
 
     assert_eq!(messages(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_literal_call_that_breaks_a_clause_with_a_method_is_an_error() {
+    let source = "function path_prepend(dir: string)\n  requires dir.startsWith(\"/\")\n{\n  echo \"$dir\"\n}\npath_prepend /usr/local/bin\npath_prepend relative/bin\n";
+
+    assert_eq!(
+        messages(source),
+        [
+            "deploy.lsh:7:1: error: call of `path_prepend` breaks `requires dir.startsWith(\"/\")` (line 2)"
+        ]
+    );
+}
+
+#[test]
+fn a_literal_call_that_breaks_a_clause_with_a_string_of_a_parameter_is_an_error() {
+    let source = "function greet(name: string)\n  requires \"${name}!\" != \"!\"\n{\n  echo \"$name\"\n}\ngreet ann\ngreet \"\"\n";
+
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:7:1: error: call of `greet` breaks `requires \"${name}!\" != \"!\"` (line 2)"]
+    );
 }

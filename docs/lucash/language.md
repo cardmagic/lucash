@@ -210,7 +210,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
   - A signature without `{` that has no `{` line after its clauses.
-  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call.
+  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, and `startsWith`. It skips a clause with another method or with a command substitution.
 
 #### 2.6.4 Limits
 
@@ -282,6 +282,8 @@ Expressions occur:
   - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
   - An array gives its first element, and a record gives empty text (section 5.1).
   - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
+  - `$(command)` in a string runs the command in a subshell and puts its output there, without the last newlines, as in bash. The command ends at its matching `)` by the bash rules, so quotes and a nested `$( … )` in it work: `"$(printf "%s" "$name")"`. A command substitution runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
+  - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
 - `==` and `!=` never convert types. There is no `===`.
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.

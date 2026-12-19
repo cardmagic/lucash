@@ -5,7 +5,7 @@
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{
     contract::{Clause, ClauseKind, Contract, ContractParameter},
-    expression::{self, Expression},
+    expression::{self, Expression, TemplatePart},
     operators::{Operator, Scalar, compare},
     types::is_number,
 };
@@ -26,6 +26,13 @@ impl Literal {
             Self::Text(text) => Scalar::Text(text),
             Self::Number(number) => Scalar::Number(number),
             Self::Boolean(flag) => Scalar::Boolean(*flag),
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Self::Text(text) | Self::Number(text) => text.clone(),
+            Self::Boolean(flag) => flag.to_string(),
         }
     }
 
@@ -125,11 +132,48 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
             left,
             right,
         } => fold_binary(*operator, (left, right), values),
-        Expression::Template(_)
-        | Expression::Array(_)
-        | Expression::Record(_)
-        | Expression::Call { .. }
-        | Expression::Arrow { .. } => None,
+        Expression::Template(parts) => fold_template(parts, values),
+        Expression::Call {
+            receiver,
+            method,
+            arguments,
+        } => fold_call(fold(receiver, values)?, method, arguments, values),
+        Expression::Array(_) | Expression::Record(_) | Expression::Arrow { .. } => None,
+    }
+}
+
+/// Folds a string with names in it. Each name must have a known value.
+fn fold_template(parts: &[TemplatePart], values: &[(String, Literal)]) -> Option<Literal> {
+    parts
+        .iter()
+        .map(|part| match part {
+            TemplatePart::Text(text) => Some(text.clone()),
+            TemplatePart::Name(name) => values
+                .iter()
+                .find(|(known, _value)| known == name)
+                .map(|(_name, value)| value.text()),
+            TemplatePart::Command(_) => None,
+        })
+        .collect::<Option<String>>()
+        .map(Literal::Text)
+}
+
+/// Folds a method call with the rules of the runtime. Only `startsWith`
+/// takes a literal string; lsc skips each other method.
+fn fold_call(
+    receiver: Literal,
+    method: &str,
+    arguments: &[Expression],
+    values: &[(String, Literal)],
+) -> Option<Literal> {
+    let [argument] = arguments else {
+        return None;
+    };
+    match (method, receiver, fold(argument, values)?) {
+        ("startsWith", Literal::Text(text), Literal::Text(prefix)) => {
+            Some(Literal::Boolean(text.starts_with(&prefix)))
+        }
+        _ => None,
     }
 }
 
