@@ -15,6 +15,9 @@ publish = false
 [lib]
 bench = false
 
+[dependencies]
+brush-parser = { path = "../../brush-parser" }
+
 [lints.rust]
 warnings = { level = "deny" }
 future_incompatible = { level = "deny" }

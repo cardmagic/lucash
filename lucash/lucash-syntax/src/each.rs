@@ -35,24 +35,35 @@ impl Each<'_> {
         }
     }
 
-    /// Returns the bash line: a whole loop for a one-line block, or the
-    /// opening of a loop that a later line closes.
-    pub fn to_bash(&self) -> String {
-        let opening = format!(
+    /// Returns the bash line that opens the loop.
+    pub fn loop_opening(&self) -> String {
+        format!(
             "{}for {} in \"${{{}[@]}}\"; do",
             self.indent, self.name, self.values
-        );
-        if matches!(self.opener, Opener::Do) {
-            return if self.rest.is_empty() {
-                opening
-            } else {
-                format!("{opening} {}", self.rest)
-            };
-        }
-        let Some(body) = self.rest.trim_end().strip_suffix('}') else {
-            return format!("{opening}{}", self.rest);
+        )
+    }
+
+    /// Returns the text after `|name|` on the line.
+    pub const fn rest(&self) -> &str {
+        self.rest
+    }
+
+    /// Returns the bash line for a block that needs no later `}`: a block
+    /// on one line, or a `do` block, which a bash `done` ends.
+    pub fn to_bash(&self) -> String {
+        let opening = self.loop_opening();
+        let body = match self.opener {
+            Opener::Brace => self
+                .rest
+                .trim_end()
+                .strip_suffix('}')
+                .map(|body| format!("{}; done", body.trim())),
+            Opener::Do => Some(self.rest.to_owned()),
         };
-        format!("{opening} {}; done", body.trim())
+        match body.filter(|body| !body.is_empty()) {
+            Some(body) => format!("{opening} {body}"),
+            None => opening,
+        }
     }
 }
 

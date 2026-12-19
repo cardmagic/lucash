@@ -40,11 +40,6 @@ impl Signature<'_> {
         self.name
     }
 
-    /// Returns `true` if the function body also ends on this line.
-    pub fn closes(&self) -> bool {
-        self.body.trim_end().ends_with('}')
-    }
-
     /// Returns the name and the parameter types of the function.
     pub fn typed_function(&self) -> crate::TypedFunction {
         crate::TypedFunction {

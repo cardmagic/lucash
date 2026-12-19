@@ -74,7 +74,7 @@ web.each { |h| ./deploy.sh "$h" }
 
 The last line is a method call only because `const` declared `web`. Without that declaration, `web.each` is an ordinary command name, as in bash.
 
-A block over several lines uses `do` and `done`, the words of a bash loop. Lucash changes only the first line, so bash finds the end of the block, also after a multi-line `awk` program or a heredoc:
+A block over several lines can also use `do` and `done`, the words of a bash loop. Lucash changes only the first line, and bash finds the end of the block:
 
 ```bash
 #!/usr/bin/env lucash

@@ -32,3 +32,35 @@ cases:
       const hosts: string[] = ["web1", "web2"]
       hosts.each do |h| echo "deploy $h"; done
     expected_stdout: "deploy web1\ndeploy web2\n"
+
+  - name: "A brace block with a multi-line awk program runs"
+    args: ["check-logs"]
+    test_files:
+      - path: "check-logs"
+        contents: |
+          const hosts: string[] = ["web1", "web2"]
+          hosts.each { |h|
+            awk -v host="$h" '{
+              print host ": " $2
+            }' "$h.log"
+          }
+          echo "checked"
+      - path: "web1.log"
+        contents: |
+          web1 up
+      - path: "web2.log"
+        contents: |
+          web2 down
+    expected_stdout: "web1: up\nweb2: down\nchecked\n"
+
+  - name: "A for of loop with a heredoc that holds a brace runs"
+    stdin: |
+      const hosts: string[] = ["web1", "web2"]
+      for (const h of hosts) {
+        cat <<EOF
+      {"host": "$h"}
+      }
+      EOF
+      }
+      echo "after"
+    expected_stdout: "{\"host\": \"web1\"}\n}\n{\"host\": \"web2\"}\n}\nafter\n"

@@ -157,7 +157,8 @@ Lucash syntax starts only at these points. All other text is bash.
 
 - `x => expression` is an arrow function. Its body is an expression.
 - `{ |x| … }` is a block. Its body is bash statements, so a block can run commands.
-- `do |x| … done` is the same block over several lines. `done` is the bash word that ends a loop, so the bash parser finds the end of the block, also after a quoted `}` or a heredoc. Use `{ |x| … }` for a block on one line.
+- A block over several lines ends at the `}` that matches its `{` by the bash rules for words. A `}` in quotes, in a comment, in a heredoc, or as an argument does not end it.
+- `do |x| … done` is the same block with bash words. Only its first line changes, and the bash parser finds its `done`.
 
 ```bash
 const web = hosts.filter(h => h.startsWith("web"))

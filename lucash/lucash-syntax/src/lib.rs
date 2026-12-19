@@ -7,6 +7,7 @@ pub mod exports;
 pub mod expression;
 pub mod types;
 
+mod blocks;
 mod declaration;
 mod each;
 mod for_of;
@@ -15,6 +16,8 @@ mod signature;
 
 #[cfg(test)]
 mod block_tests;
+#[cfg(test)]
+mod brace_tests;
 #[cfg(test)]
 mod do_block_tests;
 #[cfg(test)]
@@ -47,8 +50,8 @@ pub fn translate_in_session(source: &str) -> String {
     static DECLARED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
     let mut translator = Translator {
-        blocks: Vec::new(),
         declared: std::mem::take(&mut *declared),
+        ..Translator::default()
     };
     let bash = translator.translate(source);
     *declared = translator.declared;
@@ -75,72 +78,94 @@ pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
         .collect()
 }
 
-/// A block that a later line with only `}` closes.
-enum Block {
-    /// A bash brace group or function body: its `}` stays.
-    Brace,
-    /// A lucash loop: its `}` becomes `done`.
-    Loop,
+/// A translated line, and the byte index in it of the `{` of a loop that a
+/// later `}` closes.
+struct Translated {
+    bash: String,
+    block: Option<usize>,
+}
+
+impl From<String> for Translated {
+    fn from(bash: String) -> Self {
+        Self { bash, block: None }
+    }
+}
+
+impl Translated {
+    /// Returns the opening of a loop that a later `}` closes: `do {`, then
+    /// the rest of the line.
+    fn block(opening: &str, rest: &str) -> Self {
+        let block = Some(opening.len() + 1);
+        let bash = if rest.is_empty() {
+            format!("{opening} {{")
+        } else {
+            format!("{opening} {{ {rest}")
+        };
+        Self { bash, block }
+    }
 }
 
 #[derive(Default)]
 struct Translator {
-    blocks: Vec<Block>,
     declared: BTreeSet<String>,
+    blocks: Vec<usize>,
 }
 
 impl Translator {
     fn translate(&mut self, source: &str) -> String {
-        source
-            .split_inclusive('\n')
-            .map(|line| self.line(line))
-            .collect()
+        let mut bash = String::with_capacity(source.len());
+        for line in source.split_inclusive('\n') {
+            let translated = self.line(line);
+            if let Some(index) = translated.block {
+                self.blocks.push(bash.len() + index);
+            }
+            bash.push_str(&translated.bash);
+        }
+        blocks::close(&bash, &self.blocks)
     }
 
-    fn line(&mut self, line: &str) -> String {
+    fn line(&mut self, line: &str) -> Translated {
         let (text, newline) = line
             .strip_suffix('\n')
             .map_or((line, ""), |text| (text, "\n"));
-        let bash = self.translate_text(text);
-        format!("{}{newline}", bash.as_deref().unwrap_or(text))
+        let translated = self
+            .translate_text(text)
+            .unwrap_or_else(|| Translated::from(text.to_owned()));
+        Translated {
+            bash: format!("{}{newline}", translated.bash),
+            block: translated.block,
+        }
     }
 
-    fn translate_text(&mut self, text: &str) -> Option<String> {
+    fn translate_text(&mut self, text: &str) -> Option<Translated> {
         if let Some(bash) = module::import(text) {
-            return Some(bash);
+            return Some(bash.into());
         }
         if let Some((indent, form)) = module::exported(text) {
-            return self.export(indent, form);
+            return self.export(indent, form).map(Translated::from);
         }
         if let Some(signature) = signature::parse(text) {
-            return Some(self.function(&signature));
+            return Some(signature.to_bash().into());
         }
         if let Some(for_of) = for_of::parse(text) {
-            self.blocks.push(Block::Loop);
-            return Some(for_of.to_bash());
+            return Some(Translated::block(&for_of.to_bash(), ""));
         }
         if let Some(each) = each::parse(text).filter(|each| self.declared.contains(each.values())) {
             if each.waits_for_brace() {
-                self.blocks.push(Block::Loop);
+                return Some(Translated::block(&each.loop_opening(), each.rest()));
             }
-            return Some(each.to_bash());
-        }
-        if text.trim() == "}" {
-            return self.close(text);
-        }
-        if text.trim_end().ends_with('{') {
-            self.blocks.push(Block::Brace);
+            return Some(each.to_bash().into());
         }
         let declaration = declaration::parse(text)?;
-        Some(self.declaration(&declaration))
+        Some(self.declaration(&declaration).into())
     }
 
     fn export(&mut self, indent: &str, form: &str) -> Option<String> {
         if let Some(signature) = signature::parse(form) {
-            let bash = self.function(&signature);
             return Some(format!(
-                "{indent}__lucash_export {}; {bash}",
-                signature.name()
+                "{indent}__lucash_export {}; {}",
+                signature.name(),
+                signature.to_bash()
             ));
         }
         let declaration = declaration::parse(form)?;
@@ -151,22 +176,8 @@ impl Translator {
         ))
     }
 
-    fn function(&mut self, signature: &signature::Signature<'_>) -> String {
-        if !signature.closes() {
-            self.blocks.push(Block::Brace);
-        }
-        signature.to_bash()
-    }
-
     fn declaration(&mut self, declaration: &declaration::Declaration<'_>) -> String {
         self.declared.insert(declaration.name().to_owned());
         declaration.to_bash()
-    }
-
-    fn close(&mut self, text: &str) -> Option<String> {
-        match self.blocks.pop() {
-            Some(Block::Loop) => Some(text.replacen('}', "done", 1)),
-            Some(Block::Brace) | None => None,
-        }
     }
 }
