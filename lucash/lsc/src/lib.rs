@@ -23,6 +23,7 @@ mod declaration_file;
 mod diagnostic;
 mod expansions;
 mod expect;
+mod expression_types;
 mod forms;
 mod generated;
 mod imports;
@@ -48,6 +49,8 @@ mod contract_tests;
 mod declaration_tests;
 #[cfg(test)]
 mod expect_tests;
+#[cfg(test)]
+mod expression_type_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]

@@ -9,6 +9,7 @@ pub mod expression;
 pub mod operators;
 pub mod types;
 
+mod assignable;
 mod binary;
 mod blocks;
 mod brackets;
@@ -29,6 +30,8 @@ mod type_parser;
 mod type_values;
 mod typed_local;
 
+#[cfg(test)]
+mod assignable_tests;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]

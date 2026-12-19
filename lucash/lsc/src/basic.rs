@@ -7,7 +7,7 @@ use lucash_syntax::{TypedFunction, contract::Contract, types::Type};
 use crate::{
     Diagnostic, Script,
     aliases::{self, Aliases},
-    annotations, arguments, calls, contract_calls,
+    annotations, arguments, calls, contract_calls, expression_types,
     inference::{TypeContext, may_convert},
     literals, modules, name_types, typed_names,
 };
@@ -39,6 +39,11 @@ pub fn basic_errors(
             .flat_map(|command| calls.check_call(command)),
     );
     diagnostics.extend(typed_names::literal_errors(script.name, found, &context));
+    diagnostics.extend(expression_types::errors(
+        script.name,
+        found,
+        &context.aliases,
+    ));
     diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics
 }

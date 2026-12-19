@@ -384,7 +384,20 @@ If no rule accepts the text, the runtime stops the script with an error (section
 - The key of a record is always text. Thus the key type `K` is `string`, `number`, a literal type, or a union of them.
 - `Record` is the only generic type.
 - Each type has a canonical text: one space after each `:` and on each side of `|`, and `; ` between the fields. Errors show this text.
-- Assignability is structural, as in TypeScript.
+- Assignability is structural, as in TypeScript:
+  - `any` goes to each type, and each type goes to `any` and `unknown`. `unknown` goes only to `any` and `unknown`, so a value of `unknown` needs a check (section 6.2) before a use.
+  - A union goes to a type if each of its members goes to that type. A type goes to a union if it goes to one member.
+  - A literal type goes to its primitive type: `"web1"` goes to `string`.
+  - `T[]` goes to `U[]` if `T` goes to `U`. The keys and the values of a record compare the same way.
+  - An object type goes to another object type if it has each field that the other needs, with a type that goes to the type of that field. An optional field cannot go to a field that is not optional. An object type goes to `Record<K, V>` if the type of each field goes to `V`.
+- `lsc` checks the value of each `const` or `var` with a type: the type of the value must go to the declared type. ``var v: string | number = 3`` then ``const s: string = v`` is an error.
+- The type of an expression:
+  - A literal has its literal type. A string with `$name` in it is a `string`.
+  - An array literal has the union of the types of its elements, and `[]` is `any[]`. A record literal is an object type. A literal in an array or a record becomes its primitive type.
+  - A comparison, `&&`, `||`, and `!` give a `boolean`.
+  - `filter`, `slice`, and `sort` keep the type of the array. `startsWith`, `endsWith`, `includes`, `some`, and `every` give a `boolean`. `join`, `trim`, `toUpperCase`, and `toLowerCase` give a `string`. `split` and `keys` give a `string[]`.
+  - The name of a `const` or `var` has its declared type. Without a declared type, a `const` keeps the type of its value, and a `var` changes a literal type to its primitive type, because a later assignment can change the value.
+  - `lsc` does not know the type of each other name or expression, so these values get no check before the run.
 
 ### 6.1 Type aliases
 

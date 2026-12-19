@@ -1,6 +1,7 @@
 //! The lucash type language.
 
 pub use crate::{
+    assignable::assignable,
     type_aliases::{BUILT_IN_NAMES, resolve},
     type_parser::{parse, parse_prefix},
     type_values::{Shape, View, accepts, text_member},
@@ -104,13 +105,12 @@ impl Type {
             Self::String => String::from("a string"),
             Self::Number => String::from("a number"),
             Self::Boolean => String::from("a boolean"),
-            Self::Null | Self::Literal(_) | Self::Union(_) => self.to_string(),
-            Self::Any
-            | Self::Unknown
-            | Self::Array(_)
-            | Self::Record(..)
-            | Self::Object(_)
-            | Self::Alias(_) => format!("a {self}"),
+            Self::Null | Self::Any | Self::Unknown | Self::Literal(_) | Self::Union(_) => {
+                self.to_string()
+            }
+            Self::Array(_) | Self::Record(..) | Self::Object(_) | Self::Alias(_) => {
+                format!("a {self}")
+            }
         }
     }
 
