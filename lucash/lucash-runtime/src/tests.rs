@@ -1,6 +1,8 @@
 use brush_core::builtins::{Invocation, ParseArgs};
 
-use crate::{check_argument::CheckArgument, value_types::is_number};
+use lucash_syntax::types::is_number;
+
+use crate::check_argument::CheckArgument;
 
 #[test]
 fn a_decimal_integer_is_a_number() {

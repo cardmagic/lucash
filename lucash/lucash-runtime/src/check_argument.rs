@@ -7,7 +7,7 @@ use brush_core::{
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
-use crate::value_types::is_number;
+use lucash_syntax::types::is_number;
 
 const USAGE: &str = "usage: __lucash_check_argument FUNCTION POSITION TYPE VALUE FILE LINE";
 
