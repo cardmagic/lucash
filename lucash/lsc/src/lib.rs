@@ -32,6 +32,7 @@ mod level;
 mod literals;
 mod modules;
 mod name_types;
+mod narrowing;
 mod numbers;
 mod options;
 mod packages;
@@ -57,6 +58,8 @@ mod import_tests;
 mod inference_tests;
 #[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod narrowing_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]

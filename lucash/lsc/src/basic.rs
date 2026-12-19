@@ -9,7 +9,7 @@ use crate::{
     aliases::{self, Aliases},
     annotations, arguments, calls, contract_calls, expression_types,
     inference::{TypeContext, may_convert},
-    literals, modules, name_types, typed_names,
+    literals, modules, name_types, narrowing, typed_names,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -43,6 +43,7 @@ pub fn basic_errors(
         script.name,
         found,
         &context.aliases,
+        &narrowing::regions(script.source),
     ));
     diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics

@@ -426,8 +426,24 @@ function deploy(stage: Stage, server: Server) {
 
 ### 6.2 Narrowing
 
-- `typeof x == "number"` narrows `x` in the branch where it is true.
-- `x != null` narrows `x` in the branch where it is true.
+```bash
+var port: number | null = null
+if (port != null) {
+  const next: number = port
+} else {
+  const missing: null = port
+}
+```
+
+- `typeof x == "kind"` narrows `x` in the branch where the condition is true: the type keeps only its members of that kind. `typeof x != "kind"` removes these members.
+  - The kinds are `"string"`, `"number"`, `"boolean"`, `"null"`, and `"object"` for an array or a record. A literal type has the kind of its primitive type.
+  - For `any` or `unknown`, `typeof x == "number"` gives `number`, and `"object"` gives `any[] | Record<string, any>`.
+- `x != null` removes `null` from the type of `x` in the branch where the condition is true. `x == null` keeps only `null`. `null != x` and `null == x` are the same.
+- `} else {` narrows with the opposite condition.
+- In a condition with `&&`, each part must narrow a name. Then each part narrows its name in the true branch, and the `else` branch does not narrow. A condition with `||` does not narrow.
+- `lsc` uses the narrowed types for the value of each `const` and `var` in the branch.
+- `lsc` finds the branches from the source lines. A line that ends with `{` opens a block, and a line that starts with `}` closes the innermost block. Thus a branch on one line, `if (…) { … }`, does not narrow.
+- Narrowing exists only in `lsc`. The runtime checks each value against the declared type.
 
 ## 7. Errors
 

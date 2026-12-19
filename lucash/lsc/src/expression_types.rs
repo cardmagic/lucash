@@ -8,7 +8,12 @@ use lucash_syntax::{
     types::{Field, Literal, Type, assignable},
 };
 
-use crate::{Diagnostic, aliases::Aliases, calls::Found};
+use crate::{
+    Diagnostic,
+    aliases::Aliases,
+    calls::Found,
+    narrowing::{Region, narrowed_names},
+};
 
 /// Makes the result type of a method.
 type ResultType = fn() -> Type;
@@ -169,17 +174,24 @@ pub fn widen(found: &Type) -> Type {
 
 /// Returns an error for each `const` or `var` with a type whose value has a
 /// type that is not assignable to it. The names of the declarations before
-/// a value give the types of the names in it.
-pub fn errors(file: &str, found: &Found<'_>, aliases: &Aliases) -> Vec<Diagnostic> {
+/// a value give the types of the names in it, and each region of an `if`
+/// that holds the value narrows them.
+pub fn errors(
+    file: &str,
+    found: &Found<'_>,
+    aliases: &Aliases,
+    regions: &[Region],
+) -> Vec<Diagnostic> {
     let mut names = Names::new();
     let mut diagnostics = Vec::new();
     for command in &found.commands {
         let Some(declaration) = Declaration::of(command) else {
             continue;
         };
+        let visible = narrowed_names(&names, regions, declaration.line);
         let value = expression::parse(&declaration.expression)
             .ok()
-            .and_then(|parsed| type_of(&parsed, &names));
+            .and_then(|parsed| type_of(&parsed, &visible));
         if declaration.type_text.is_empty() {
             let kept = value.map(|value_type| declaration.untyped(&value_type));
             update(&mut names, declaration.name, kept);
