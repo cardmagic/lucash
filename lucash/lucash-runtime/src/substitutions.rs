@@ -39,6 +39,7 @@ pub fn commands(expression: &Expression) -> Vec<&str> {
         Expression::Text(_)
         | Expression::Number(_)
         | Expression::Boolean(_)
+        | Expression::Null
         | Expression::Name(_) => Vec::new(),
     }
 }

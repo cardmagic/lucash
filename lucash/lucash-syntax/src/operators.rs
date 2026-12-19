@@ -55,6 +55,8 @@ pub enum Scalar<'value> {
     Number(&'value str),
     /// `true` or `false`.
     Boolean(bool),
+    /// `null`.
+    Null,
 }
 
 impl Scalar<'_> {
@@ -64,6 +66,7 @@ impl Scalar<'_> {
             Self::Text(_) => "a string",
             Self::Number(_) => "a number",
             Self::Boolean(_) => "a boolean",
+            Self::Null => "null",
         }
     }
 }
@@ -91,7 +94,8 @@ fn equal(left: Scalar<'_>, right: Scalar<'_>) -> bool {
         }
         (Scalar::Text(left), Scalar::Text(right)) => left == right,
         (Scalar::Boolean(left), Scalar::Boolean(right)) => left == right,
-        (Scalar::Text(_) | Scalar::Number(_) | Scalar::Boolean(_), _) => false,
+        (Scalar::Null, Scalar::Null) => true,
+        (Scalar::Text(_) | Scalar::Number(_) | Scalar::Boolean(_) | Scalar::Null, _) => false,
     }
 }
 
@@ -109,7 +113,9 @@ fn order(operator: Operator, left: Scalar<'_>, right: Scalar<'_>) -> Result<Orde
             number_order(left_text, right_text).ok_or_else(error)
         }
         (Scalar::Text(left_text), Scalar::Text(right_text)) => Ok(left_text.cmp(right_text)),
-        (Scalar::Text(_) | Scalar::Number(_) | Scalar::Boolean(_), _) => Err(error()),
+        (Scalar::Text(_) | Scalar::Number(_) | Scalar::Boolean(_) | Scalar::Null, _) => {
+            Err(error())
+        }
     }
 }
 

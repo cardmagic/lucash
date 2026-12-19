@@ -96,7 +96,7 @@ pub fn holds(clause: &str, names: &dyn Names) -> Result<bool, String> {
     let value = evaluate(&expression, names).map_err(|error| error.to_string())?;
     match value {
         Value::Boolean(flag) => Ok(flag),
-        Value::Text(_) | Value::Number(_) | Value::Array(_) | Value::Record(_) => {
+        Value::Text(_) | Value::Number(_) | Value::Null | Value::Array(_) | Value::Record(_) => {
             Err(format!("the clause gives {}, not a boolean", value.kind()))
         }
     }

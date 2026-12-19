@@ -59,3 +59,8 @@ fn a_method_call_with_an_arrow_function_parses_to_a_call_tree() {
         })
     );
 }
+
+#[test]
+fn null_parses_to_the_null_literal() {
+    assert_eq!(parse("null"), Ok(Expression::Null));
+}

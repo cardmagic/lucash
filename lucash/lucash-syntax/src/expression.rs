@@ -15,6 +15,8 @@ pub enum Expression {
     Number(String),
     /// `true` or `false`.
     Boolean(bool),
+    /// `null`: no value.
+    Null,
     /// An array literal.
     Array(Vec<Self>),
     /// A record literal: keys and values, in source order.
@@ -117,6 +119,7 @@ impl Parser<'_> {
             return Ok(match name.as_str() {
                 "true" => Expression::Boolean(true),
                 "false" => Expression::Boolean(false),
+                "null" => Expression::Null,
                 _ => Expression::Name(name),
             });
         }

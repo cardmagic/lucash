@@ -151,7 +151,9 @@ pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
             .collect()
     };
     match expression {
-        Expression::Text(_) | Expression::Number(_) | Expression::Boolean(_) => Vec::new(),
+        Expression::Text(_) | Expression::Number(_) | Expression::Boolean(_) | Expression::Null => {
+            Vec::new()
+        }
         Expression::Name(name) => free(name).into_iter().collect(),
         Expression::Template(parts) => parts
             .iter()
