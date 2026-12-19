@@ -22,6 +22,8 @@ mod parse_error;
 mod signature;
 mod substitution;
 mod template;
+mod type_alias;
+mod type_aliases;
 mod type_display;
 mod type_parser;
 mod type_values;
@@ -53,6 +55,8 @@ mod signature_tests;
 mod template_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod type_alias_tests;
 #[cfg(test)]
 mod type_values_tests;
 #[cfg(test)]
@@ -241,6 +245,9 @@ impl Translator {
         if let Some(typed) = typed_local::parse(text) {
             return Some(typed.to_bash().into());
         }
+        if let Some(alias) = type_alias::parse(text) {
+            return Some(alias.to_bash().into());
+        }
         let declaration = declaration::parse(text)?;
         Some(self.declaration(&declaration).into())
     }
@@ -251,6 +258,13 @@ impl Translator {
                 "{indent}__lucash_export {}; {}",
                 signature.name(),
                 signature.to_bash()
+            ));
+        }
+        if let Some(alias) = type_alias::parse(form) {
+            return Some(format!(
+                "{indent}{}; __lucash_export {}",
+                alias.to_bash(),
+                alias.name()
             ));
         }
         let declaration = declaration::parse(form)?;

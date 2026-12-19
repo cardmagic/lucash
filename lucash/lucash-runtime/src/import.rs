@@ -176,12 +176,13 @@ impl Import {
                 self.specifier, missing.exported
             ));
         }
-        for Binding { exported, local } in bindings {
-            if let Some(function) = modules.resolve(module, &exported).map(str::to_owned) {
-                modules.bind_all(&scopes, &local, &function);
-                bound.push((local, function));
+        for Binding { exported, local } in &bindings {
+            if let Some(function) = modules.resolve(module, exported).map(str::to_owned) {
+                modules.bind_all(&scopes, local, &function);
+                bound.push((local.clone(), function));
             }
         }
+        crate::type_alias::bind_imported(context.shell, module, &bindings, &scopes);
         if scopes.contains(&Scope::Global) {
             register_globally(context.shell, &bound);
         }

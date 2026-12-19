@@ -1,6 +1,7 @@
 //! The lucash type language.
 
 pub use crate::{
+    type_aliases::{BUILT_IN_NAMES, resolve},
     type_parser::{parse, parse_prefix},
     type_values::{Shape, View, accepts, text_member},
 };

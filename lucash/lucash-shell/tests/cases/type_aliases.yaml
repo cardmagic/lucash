@@ -1,0 +1,130 @@
+name: "type aliases"
+cases:
+  - name: "A type alias names a type for parameters and typed variables"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          type Port = number
+          type Stage = "build" | "deploy"
+          function run(stage: Stage, port: Port) {
+            echo "run $stage on $port"
+          }
+          run build 8080
+          declare ports: Port[] = "[80, 443]"
+          echo "ports ${ports[*]}"
+          run test 8080
+          echo "not reached"
+    expected_stdout: "run build on 8080\nports 80 443\n"
+    expected_stderr: "deploy.lsh:9: error: argument 1 of `run` must be \"build\" | \"deploy\", but \"test\" is not \"build\" | \"deploy\"\n"
+    expected_exit_code: 2
+
+  - name: "The type builtin of bash still works"
+    stdin: |
+      type -t type
+      type Port=number || echo "status $?"
+    ignore_stderr: true
+    expected_stdout: "builtin\nstatus 1\n"
+
+  - name: "An alias can use an alias that comes before it"
+    stdin: |
+      type Host = "web1" | "db1"
+      type Hosts = Host[]
+      declare hosts: Hosts = '["web1", "db1"]'
+      echo "${hosts[*]}"
+    expected_stdout: "web1 db1\n"
+
+  - name: "A type name without an alias stops the script"
+    args: ["typo.lsh"]
+    test_files:
+      - path: "typo.lsh"
+        contents: |
+          type Port = number
+          declare port: Prot = 80
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "typo.lsh:2: error: unknown type `Prot`\n"
+    expected_exit_code: 2
+
+  - name: "An alias cannot have the name of a built-in type"
+    args: ["string.lsh"]
+    test_files:
+      - path: "string.lsh"
+        contents: |
+          type string = number
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "string.lsh:1: error: `string` is a built-in type, so it cannot be the name of an alias\n"
+    expected_exit_code: 2
+
+  - name: "A var, a const, and a contract use an alias"
+    args: ["retries.lsh"]
+    test_files:
+      - path: "retries.lsh"
+        contents: |
+          type Count = number
+          var retries: Count = 3
+          const limit: Count = 5
+          function retry(times: Count): boolean
+            requires times <= 5
+          {
+            echo "retry $times"
+          }
+          retry "$retries"
+          retry 9
+    expected_stdout: "retry 3\n"
+    expected_stderr: "retries.lsh:10: error: call of `retry` breaks `requires times <= 5` (line 5)\n"
+    expected_exit_code: 2
+
+  - name: "export type makes an alias that an import binds by name or by namespace"
+    args: ["main.lsh"]
+    test_files:
+      - path: "net.lsh"
+        contents: |
+          export type Port = number
+          type Secret = "hidden"
+          export function open(port: Port) {
+            local note: Secret = hidden
+            echo "open $port $note"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { Port, open } from "./net.lsh"
+          import * as net from "./net.lsh"
+          declare first: Port = 22
+          open "$first"
+          declare second: net.Port = x
+          echo "not reached"
+    expected_stdout: "open 22 hidden\n"
+    expected_stderr: "main.lsh:5: error: `second` must be a number, but \"x\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "An alias without export stays private to its module"
+    args: ["main.lsh"]
+    test_files:
+      - path: "net.lsh"
+        contents: |
+          type Secret = "hidden"
+          export function open(): boolean {
+            echo "open"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { Secret } from "./net.lsh"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:1: error: \"./net.lsh\" does not export `Secret`\n"
+    expected_exit_code: 2
+
+  - name: "An alias of a sourced file is visible in the file that sources it"
+    args: ["main.lsh"]
+    test_files:
+      - path: "types.lsh"
+        contents: |
+          type Port = number
+      - path: "main.lsh"
+        contents: |
+          source ./types.lsh
+          declare port: Port = 80
+          echo "port $port"
+    expected_stdout: "port 80\n"

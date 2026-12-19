@@ -58,8 +58,12 @@ impl<SE: ShellExtensions> Builtin<SE> for Declare {
         self,
         mut context: ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
-        let outputs = self.command_outputs(&mut context).await?;
-        self.declare(&mut context, outputs)
+        let declare = match crate::type_alias::declared_text(context.shell, &self.type_text) {
+            Ok(type_text) => Self { type_text, ..self },
+            Err(message) => return fail(&context, &self.place(), &message),
+        };
+        let outputs = declare.command_outputs(&mut context).await?;
+        declare.declare(&mut context, outputs)
     }
 }
 

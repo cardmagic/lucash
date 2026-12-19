@@ -4,11 +4,12 @@ use brush_core::{
     ExecutionContext, ExecutionResult, ShellExtensions, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
-use lucash_syntax::types::{self, Type};
+use lucash_syntax::types::Type;
 
 use crate::{
     conversion::{describe, from_shell, noun, shell_form},
     place::{Place, fail},
+    type_alias,
     value::Value,
 };
 
@@ -85,9 +86,9 @@ impl CheckArgument {
             file: &self.file,
             line: &self.line,
         };
-        let expected = match types::parse(&self.type_text) {
+        let expected = match type_alias::resolve(context.shell, &self.type_text) {
             Ok(expected) => expected,
-            Err(error) => return fail(context, &place, &error.to_string()),
+            Err(message) => return fail(context, &place, &message),
         };
         let Some((scope, variable)) = context.shell.env().get(&self.name) else {
             return Ok(ExecutionResult::new(0));

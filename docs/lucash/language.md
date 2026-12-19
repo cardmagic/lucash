@@ -371,9 +371,36 @@ If no rule accepts the text, the runtime stops the script with an error (section
 - `Record` is the only generic type.
 - Each type has a canonical text: one space after each `:` and on each side of `|`, and `; ` between the fields. Errors show this text.
 - Assignability is structural, as in TypeScript.
-- Narrowing:
-  - `typeof x == "number"` narrows `x` in the branch where it is true.
-  - `x != null` narrows `x` in the branch where it is true.
+
+### 6.1 Type aliases
+
+```bash
+type Port = number
+type Stage = "build" | "deploy"
+type Server = { host: string; port: Port }
+
+function deploy(stage: Stage, server: Server) {
+  ./deploy.sh "$stage" "${server[host]}" "${server[port]}"
+}
+```
+
+- `type Name = T` gives a name to a type. The line is lucash only with `=` as its third word. Thus `type ls` and `type -t cd` stay the bash builtin.
+- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `true`, `false`, or `Record`.
+- The alias line runs as a command, and the alias exists after its line runs. Thus an alias can use only the aliases before it, and an alias cannot refer to itself.
+- A typed parameter, a typed variable, and a contract find an alias when their code runs. Thus a function can use an alias from a later line, if the call comes after that line.
+- An alias has the scopes of an import (section 9.3):
+  - An alias belongs to the file that declares it.
+  - `source` shares the alias with the file that sources it, and so on up to a module, a function, or a script that runs.
+  - An alias at the prompt or in a startup file is global. A file sees its own aliases first, then the global aliases.
+  - A module keeps its aliases private. `export type Name = T` lets `import { Name }` bind the alias in the importing file, and `import * as net` binds it as `net.Name`.
+- A name that is not an alias is an error: ``unknown type `Prot` ``.
+- An error shows the type of an alias, not its name, for example ``argument 1 of `deploy` must be "build" | "deploy"``.
+- `lsc` reads the aliases of the file and of each module that the file imports.
+
+### 6.2 Narrowing
+
+- `typeof x == "number"` narrows `x` in the branch where it is true.
+- `x != null` narrows `x` in the branch where it is true.
 
 ## 7. Errors
 
@@ -424,6 +451,7 @@ export const port: number = 80
 
 - A module is a file that another file loads with `import`.
 - `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
+- `export type Name = T` exports a type alias (section 6.1). An import binds it as a type, so a type annotation of the importing file can use it.
 - `export NAME=value` keeps its bash meaning.
 
 ### 9.2 Import

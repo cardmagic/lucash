@@ -8,7 +8,7 @@ use brush_core::{
 
 use crate::{
     place::{Place, fail},
-    typed_value,
+    type_alias, typed_value,
 };
 
 const USAGE: &str = "usage: __lucash_type KIND NAME TYPE FILE LINE";
@@ -61,7 +61,15 @@ impl TypeDeclaration {
         &self,
         context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let tag = typed_value::tag(&self.name, &self.type_text);
+        let place = Place {
+            file: &self.file,
+            line: &self.line,
+        };
+        let type_text = match type_alias::resolve(context.shell, &self.type_text) {
+            Ok(resolved) => resolved.to_string(),
+            Err(message) => return fail(context, &place, &message),
+        };
+        let tag = typed_value::tag(&self.name, &type_text);
         let Some((scope, variable)) = context.shell.env_mut().get_mut(&self.name) else {
             return Ok(ExecutionResult::new(0));
         };
@@ -69,13 +77,9 @@ impl TypeDeclaration {
             if self.kind != "readonly" {
                 context.shell.env_mut().unset(&self.name)?;
             }
-            let place = Place {
-                file: &self.file,
-                line: &self.line,
-            };
             return fail(context, &place, &message);
         }
-        let Some(form) = typed_value::converted_form(&self.type_text, variable.value()) else {
+        let Some(form) = typed_value::converted_form(&type_text, variable.value()) else {
             variable.set_lucash_type(Some(tag));
             return Ok(ExecutionResult::new(0));
         };

@@ -25,7 +25,8 @@ impl ClauseNames {
                 let (name, type_text) = word.split_once(':')?;
                 let (_scope, variable) = shell.env().get(name)?;
                 let value = Value::from_shell_value(variable.value())?;
-                Some((name.to_owned(), convert(type_text, value)))
+                let type_text = crate::type_alias::resolved_text(shell, type_text);
+                Some((name.to_owned(), convert(&type_text, value)))
             })
             .collect();
         Self { values }

@@ -89,9 +89,10 @@ impl Ensure {
             .shell
             .builtin_state::<crate::capture::CapturedOutput>()
             .map(|captured| captured.0.as_str());
+        let return_type = crate::type_alias::resolved_text(context.shell, &self.return_type);
         let names = ClauseNames::of_parameters(context.shell, &self.parameters).with_outcome(
             &self.status.to_string(),
-            &self.return_type,
+            &return_type,
             output,
         );
         for (line, clause) in &self.clauses {
