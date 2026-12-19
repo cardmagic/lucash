@@ -72,7 +72,7 @@ readonly limit: number = 10
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
   - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
-- `lsc` checks a literal value, in the declaration and in each later assignment to the name. A value with an expansion gets only the runtime check.
+- `lsc` checks a literal value, in the declaration and in each later assignment to the name. It checks a value with one expansion by its inferred type (section 2.3). Each other value gets only the runtime check.
 - An untyped variable has the type `any`, the same as implicit `any` in TypeScript.
 
 ### 2.3 Types that the checker infers from plain bash
