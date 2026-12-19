@@ -2,6 +2,9 @@
 //! global cache, and `lucash.lock`.
 
 pub mod sha256;
+pub mod version;
 
 #[cfg(test)]
 mod sha256_tests;
+#[cfg(test)]
+mod version_tests;
