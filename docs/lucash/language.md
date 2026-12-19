@@ -240,6 +240,10 @@ Lucash syntax starts only at these points. All other text is bash.
 - A statement that starts with `name.` or `name[` is a lucash expression only if `var` or `const` declared `name` in the same file or an enclosing function.
 - The rule is lexical. The parser decides it before the script runs.
 - Without a declaration, `web.each` is a bash command name.
+- Lucash implements the declared-name statement for an `.each` block. The receiver of `.each` can be the name, a chain such as `hosts.filter(h => h.startsWith("web"))`, or an index such as `groups[0]`.
+- The runtime gets the value of a chain or an index before the loop, and puts it in the variable `__lucash_values`. The loop walks the words of `"${__lucash_values[@]}"` (section 5.1): one word for each element of an array or each value of a record, and one word for a string, a number, or a boolean.
+- If the value of the chain is not valid, the runtime prints `file:line: error: …`, and a script stops with status 2.
+- Other declared-name statements, such as `hosts.map(h => h)` without a block, stay bash.
 
 ### 3.2 Blocks and arrow functions
 
@@ -255,6 +259,7 @@ web.each do |h|
   ./deploy.sh "$h"
   ./check.sh "$h"
 done
+hosts.filter(h => h.startsWith("db")).each { |h| ./backup.sh "$h" }
 ```
 
 ### 3.3 Conditions

@@ -74,3 +74,42 @@ cases:
       echo "after"
     expected_stdout: "deploy web1\ndeploy web2\nafter\n"
     expected_stderr: ""
+
+  - name: "An each block on a chain of a declared name runs once for each element of the chain"
+    stdin: |
+      const hosts: string[] = ["web1", "db1", "web2"]
+      hosts.filter(h => h.startsWith("web")).each { |h| echo "deploy $h" }
+      hosts.filter(h => h != "db1").each { |h|
+        echo "check $h"
+      }
+      hosts.filter(h => h.startsWith("db")).each do |h|
+        echo "backup $h"
+      done
+      echo "after"
+    expected_stdout: "deploy web1\ndeploy web2\ncheck web1\ncheck web2\nbackup db1\nafter\n"
+    expected_stderr: ""
+
+  - name: "Each blocks on chains nest"
+    stdin: |
+      const hosts: string[] = ["web1", "web2"]
+      const ports: string[] = ["80", "443"]
+      hosts.filter(h => h != "").each { |h|
+        ports.filter(p => p != "80").each { |p|
+          echo "$h:$p"
+        }
+        echo "after $h"
+      }
+    expected_stdout: "web1:443\nafter web1\nweb2:443\nafter web2\n"
+    expected_stderr: ""
+
+  - name: "A chain whose value cannot be read stops the script at its line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          const hosts: string[] = ["web1"]
+          hosts.filter(h => h == missing_host).each { |h| echo "$h" }
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2: error: `missing_host` is not declared\n"
+    expected_exit_code: 2
