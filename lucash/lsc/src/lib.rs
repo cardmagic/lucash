@@ -13,6 +13,7 @@ pub use level::{Level, level};
 pub use project::project_level;
 
 mod calls;
+mod contract_names;
 mod declaration_file;
 mod diagnostic;
 mod expansions;
@@ -30,6 +31,8 @@ mod strong;
 mod substitutions;
 mod words;
 
+#[cfg(test)]
+mod contract_tests;
 #[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
@@ -91,9 +94,10 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         return declaration_file::check(script);
     }
     let functions = lucash_syntax::typed_functions(source);
+    let contract_errors = contract_names::check(file, source);
     let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
-        Err(error) => return vec![Diagnostic::in_file(file, error.to_string())],
+        Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
     let mut callable = functions.clone();
@@ -102,17 +106,45 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         .commands
         .iter()
         .flat_map(|command| check_call(file, &callable, command))
+        .chain(contract_errors)
         .collect();
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));
     }
     if level >= Level::Strong {
-        let numbers = numbers::number_names(&found, &functions);
-        diagnostics.extend(strong::check(file, &found, &numbers));
-        diagnostics.extend(substitutions::check(file, &found, &numbers));
-        diagnostics.extend(imports::check(script, &found));
+        diagnostics.extend(strong_errors(script, &found, &functions));
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
+    diagnostics.sort();
+    diagnostics
+}
+
+/// Returns the errors of the strong rules.
+fn strong_errors(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    functions: &[TypedFunction],
+) -> Vec<Diagnostic> {
+    let numbers = numbers::number_names(found, functions);
+    let mut diagnostics = strong::check(script.name, found, &numbers);
+    diagnostics.extend(substitutions::check(script.name, found, &numbers));
+    diagnostics.extend(imports::check(script, found));
+    diagnostics
+}
+
+/// Returns the errors of a script whose bash does not parse. A contract
+/// error, such as a signature without its `{`, explains the parse error
+/// better, so it comes instead of the parse error.
+fn unparsed(
+    file: &str,
+    source: &str,
+    error: &brush_parser::ParseError,
+    contract_errors: Vec<Diagnostic>,
+) -> Vec<Diagnostic> {
+    if contract_errors.is_empty() {
+        return vec![Diagnostic::in_file(file, error.to_string())];
+    }
+    let mut diagnostics = expect::apply(file, source, contract_errors);
     diagnostics.sort();
     diagnostics
 }
