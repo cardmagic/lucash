@@ -327,7 +327,7 @@ Expressions occur:
 | Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
 | Commands | `$(command)` gives `string` |
 
-- A name reads the shell variable with that name. A variable with a declared type, from `var`, `const`, or a typed `local`, gives a value of that type, so `var count: number = 3` gives the number 3. Another variable gives text.
+- A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
   - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
   - An array gives its first element, and a record gives empty text (section 5.1).
@@ -420,7 +420,6 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
 | `name[…].each { \|x\| …` after `var name` or `const name` | A command named `name[…].each`, after a glob match | A loop over the element | None for old scripts: they have no `var` or `const` |
 | `} else {` after a lucash `if (…) {` block | The end of a group, then `else` and a new group | The `else` branch of the lucash `if` | None: after a bash group, such as `then {`, it keeps the bash meaning |
-| `if (…) { … }` with `else` on one line | A subshell, then a syntax error | A one-line `if` | None: bash rejects it |
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `} else if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 

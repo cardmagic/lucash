@@ -1,4 +1,4 @@
-use crate::translate;
+use crate::{blocks::Closing, translate, translated::Translated};
 
 const LOCATION: &str = "\"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"";
 
@@ -115,4 +115,19 @@ fn a_comment_after_a_typed_local_stays_after_the_type() {
         translate("local count: number = 1 # hosts\n"),
         format!("local count=1; __lucash_type local count 'number' {LOCATION} # hosts\n")
     );
+}
+
+#[test]
+fn a_typed_local_before_the_brace_of_a_block_keeps_the_place_of_the_brace() {
+    let bash = String::from("local n: number = 1; while true; do {");
+    let brace = bash.len() - 1;
+
+    let translated = Translated {
+        bash,
+        block: Some((brace, Closing::Done)),
+    }
+    .with_typed_locals();
+
+    let offset = translated.block.map(|(offset, _closing)| offset).unwrap();
+    assert_eq!(translated.bash.get(offset..), Some("{"));
 }
