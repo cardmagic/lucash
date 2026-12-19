@@ -321,7 +321,8 @@ const all = hosts.port
 - The top-level functions and variables of a module live in the namespace of the module, not in the global scope.
 - Code in a module looks up a name in this order: its own names, its imports, then the global scope (builtins, the environment, and commands on `PATH`).
 - A module function that calls `log` gets the `log` of its own module, even when the caller defines another `log`.
-- `source` runs a file in the current scope, as in bash.
+- `source` runs a file in the current scope, as in bash. Thus an import in a file that `source` reads also binds its names for the file that sources it, and so on up to a module, a function, or a script that runs.
+- An import in a startup file of an interactive shell, such as `~/.lucashrc`, binds its names for the prompt.
 - A file that never uses `import` sees no change.
 
 ### 9.4 Implementation options

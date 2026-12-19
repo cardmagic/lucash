@@ -13,7 +13,7 @@ use brush_core::{
 use crate::{
     declare::fail,
     import_plan::{Binding, Bindings, resolve},
-    modules::{Modules, current_file, install_hooks},
+    modules::{Modules, current_file, import_scopes, install_hooks},
 };
 
 const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
@@ -145,7 +145,7 @@ impl Import {
         context: &mut ExecutionContext<'_, SE>,
         module: &str,
     ) -> Result<(), String> {
-        let importer = current_file(context.shell).to_owned();
+        let scopes = import_scopes(context.shell);
         let modules = context.state_mut::<Modules>();
         let exports = modules.exports(module);
         let bindings = Bindings::parse(&self.kind, &self.words)?.for_exports(&exports);
@@ -160,7 +160,7 @@ impl Import {
         }
         for Binding { exported, local } in bindings {
             if let Some(function) = modules.resolve(module, &exported).map(str::to_owned) {
-                modules.bind(&importer, &local, &function);
+                modules.bind_all(&scopes, &local, &function);
             }
         }
         Ok(())
