@@ -5,17 +5,22 @@ use std::collections::HashMap;
 use brush_core::builtins::Registration;
 
 mod check_argument;
+mod contract;
 mod declare;
+mod ensure;
 mod evaluate;
 mod import;
 mod import_plan;
 mod methods;
 mod modules;
 mod operators;
+mod require;
 mod shell_names;
 mod type_check;
 mod value;
 
+#[cfg(test)]
+mod contract_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
@@ -35,6 +40,14 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_check_argument"),
             Registration::of::<check_argument::CheckArgument>().hidden(),
+        ),
+        (
+            String::from("__lucash_require"),
+            Registration::of::<require::Require>().hidden(),
+        ),
+        (
+            String::from("__lucash_ensure"),
+            Registration::of::<ensure::Ensure>().hidden(),
         ),
         (
             String::from("__lucash_declare"),

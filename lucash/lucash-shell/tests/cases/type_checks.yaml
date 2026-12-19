@@ -69,3 +69,107 @@ cases:
       const count: number = "x"
       echo "status=$? count=${count-unset}"
     expected_stdout: "status=2 count=unset\n"
+
+  - name: "A call that breaks a requires clause stops the script with status 2 at the call"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          function deploy(host: string, replicas: number): boolean
+            requires host != ""
+            requires replicas >= 1 && replicas <= 20
+          {
+            echo "deploy $host $replicas"
+          }
+
+          deploy web1 3
+          deploy web1 0
+          echo "not reached"
+    expected_stdout: "deploy web1 3\n"
+    expected_stderr: "deploy.lsh:9: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` (line 3)\n"
+    expected_exit_code: 2
+
+  - name: "A function that breaks an ensures clause stops the script with status 2 at the clause"
+    args: ["probe.lsh"]
+    test_files:
+      - path: "probe.lsh"
+        contents: |
+          function probe(host: string): boolean
+            ensures result || status == 3
+          {
+            return 4
+          }
+
+          probe web1
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "probe.lsh:2: error: `probe` breaks `ensures result || status == 3` (status 4)\n"
+    expected_exit_code: 2
+
+  - name: "An interactive call that breaks a contract returns status 2 and the shell keeps running"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      function scale(replicas: number): boolean
+        requires replicas >= 1
+        ensures status == 0
+      {
+        echo "scale $replicas"
+        return 1
+      }
+      scale 0
+      echo "requires: $?"
+      scale 2
+      echo "ensures: $?"
+    expected_stdout: "requires: 2\nscale 2\nensures: 2\n"
+
+  - name: "A clause that cannot be checked stops the script with an error at the clause"
+    args: ["limit.lsh"]
+    test_files:
+      - path: "limit.lsh"
+        contents: |
+          function limit(count: number): boolean
+            requires count > "ten"
+          {
+            echo "not reached"
+          }
+
+          limit 3
+    expected_stdout: ""
+    expected_stderr: "limit.lsh:2: error: `limit` cannot check `requires count > \"ten\"`: `>` compares two numbers or two strings, but the values are a number and a string\n"
+    expected_exit_code: 2
+
+  - name: "A clause whose value is not a boolean stops the script with an error at the clause"
+    args: ["limit.lsh"]
+    test_files:
+      - path: "limit.lsh"
+        contents: |
+          function limit(count: number): boolean
+            requires count
+          {
+            echo "not reached"
+          }
+
+          limit 3
+    expected_stdout: ""
+    expected_stderr: "limit.lsh:2: error: `limit` cannot check `requires count`: the clause gives a number, not a boolean\n"
+    expected_exit_code: 2
+
+  - name: "Under set -e, a failure in the body ends the script before the ensures clauses run"
+    args: ["strict-exit.lsh"]
+    test_files:
+      - path: "strict-exit.lsh"
+        contents: |
+          set -e
+          function step(code: number): boolean
+            ensures status == 0
+          {
+            false
+            echo "not reached"
+          }
+
+          step 1
+          echo "not reached either"
+    expected_stdout: ""
+    expected_stderr: ""
+    expected_exit_code: 1

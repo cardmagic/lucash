@@ -73,3 +73,49 @@ cases:
     ignore_stderr: true
     expected_stdout: ""
     expected_exit_code: 2
+
+  - name: "A function with a contract runs its body when each clause holds"
+    stdin: |
+      function deploy(host: string, replicas: number): boolean
+        requires host != ""
+        requires replicas >= 1 && replicas <= 20
+        ensures result || status == 3
+      {
+        echo "deploy $host $replicas"
+      }
+      deploy web1 3; echo "status $?"
+    expected_stdout: "deploy web1 3\nstatus 0\n"
+
+  - name: "A call of a function with an ensures clause returns the status of the body"
+    stdin: |
+      function probe(host: string): boolean
+        ensures result || status == 3
+      {
+        [[ $host == web* ]] || return 3
+      }
+      probe web1; echo "web1 $?"
+      probe db1; echo "db1 $?"
+    expected_stdout: "web1 0\ndb1 3\n"
+
+  - name: "An ensures clause sees each parameter with its value at the call"
+    stdin: |
+      function bump(count: number): boolean
+        ensures count == 1
+      {
+        count=5
+        echo "inside $count"
+      }
+      bump 1; echo "status $?"
+    expected_stdout: "inside 5\nstatus 0\n"
+
+  - name: "A recursive function with a contract checks its clauses at each call"
+    stdin: |
+      function countdown(n: number): boolean
+        requires n >= 0
+        ensures status == 0
+      {
+        if (( n > 0 )); then countdown $(( n - 1 )); fi
+        echo "$n"
+      }
+      countdown 2
+    expected_stdout: "0\n1\n2\n"
