@@ -1,4 +1,5 @@
-//! The lucash options of the command line: `--strict` and `--strong`.
+//! The lucash options of the command line: `--strict`, `--strong`, and
+//! `--offline`.
 
 use std::sync::OnceLock;
 
@@ -22,17 +23,18 @@ const VALUE_OPTIONS: [&str; 12] = [
     "--disable-event",
 ];
 
-/// Removes `--strict` and `--strong` from the options of the command line,
-/// and keeps the highest of their levels. The options end at the script
+/// Removes `--strict`, `--strong`, and `--offline` from the options of the
+/// command line. It keeps the highest of the levels, and `--offline` turns
+/// off the network for package imports. The options end at the script
 /// name, `--`, `-`, or `-c`. Each later word stays, so a script can get
 /// `--strong` as an argument.
-pub fn take_level(arguments: Vec<String>) -> Vec<String> {
+pub fn take_flags(arguments: Vec<String>) -> Vec<String> {
     let mut words = arguments.into_iter();
     let mut kept: Vec<String> = words.next().into_iter().collect();
     let mut level = Level::Off;
     while let Some(word) = words.next() {
-        if let Some(flag_level) = flag(&word) {
-            level = level.max(flag_level);
+        if let Some(flag) = flag(&word) {
+            level = flag.apply(level);
             continue;
         }
         let takes_value = VALUE_OPTIONS.contains(&word.as_str());
@@ -55,10 +57,29 @@ pub fn level() -> Level {
     LEVEL.get().copied().unwrap_or(Level::Off)
 }
 
-fn flag(word: &str) -> Option<Level> {
+enum Flag {
+    Level(Level),
+    Offline,
+}
+
+impl Flag {
+    /// Applies the flag, and returns the level after it.
+    fn apply(self, level: Level) -> Level {
+        match self {
+            Self::Level(flag_level) => level.max(flag_level),
+            Self::Offline => {
+                lucash_lv::settings::go_offline();
+                level
+            }
+        }
+    }
+}
+
+fn flag(word: &str) -> Option<Flag> {
     match word {
-        "--strict" => Some(Level::Strict),
-        "--strong" => Some(Level::Strong),
+        "--strict" => Some(Flag::Level(Level::Strict)),
+        "--strong" => Some(Flag::Level(Level::Strong)),
+        "--offline" => Some(Flag::Offline),
         _ => None,
     }
 }

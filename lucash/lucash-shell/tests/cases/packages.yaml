@@ -131,6 +131,28 @@ cases:
       use.lsh:1: error: cannot import "gh:acme/retry@^1": tag v1.2.0 of github.com/acme/retry has sha256 HASH, but lucash.lock has HASH
       status 2
 
+  - name: "--offline stops an import that the cache cannot answer"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["--offline", "main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          import { retry } from "gh:acme/retry@^1"
+          echo "not reached"
+    expected_stderr: "main.lsh:3: error: cannot import \"gh:acme/retry@^1\": the package is not in the cache, and lucash is offline; run `lv sync` while online\n"
+    expected_exit_code: 2
+
+  - name: "--offline after the script name is an argument of the script"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh", "--offline"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          echo "arguments: $*"
+    expected_stdout: "arguments: --offline\n"
+
   - name: "LUCASH_OFFLINE=1 uses the cache and stops an import that the cache cannot answer"
     incompatible_platforms: ["windows", "wasi"]
     args: ["main.lsh"]
