@@ -164,7 +164,9 @@ fn make_executable(_path: &Path) -> Result<(), String> {
 }
 
 fn existing(specifier: &Specifier, package: &Package, path: &str) -> Result<PathBuf, String> {
-    let file = package.folder.join(path);
+    let file = path
+        .split('/')
+        .fold(package.folder.clone(), |folder, part| folder.join(part));
     if file.is_file() {
         return Ok(file);
     }

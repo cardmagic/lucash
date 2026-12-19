@@ -30,6 +30,7 @@ fn bin(world: &World) -> std::path::PathBuf {
 }
 
 #[test]
+#[cfg(unix)]
 fn lv_tool_install_writes_a_launcher_for_each_command() {
     let world = with_tool();
 
@@ -153,7 +154,10 @@ fn lvx_runs_the_command_of_a_package_with_its_arguments() {
         unreachable!("{}", result.errors);
     };
     assert_eq!(words.first().map(String::as_str), Some("lucash"));
-    assert!(words[1].ends_with("/bin/deploy.lsh"), "{words:?}");
+    assert!(
+        Path::new(&words[1]).ends_with("bin/deploy.lsh"),
+        "{words:?}"
+    );
     assert_eq!(fs::read_to_string(&words[1]).unwrap(), "echo deploy\n");
     assert_eq!(words[2..], ["web1"]);
 }
@@ -173,7 +177,10 @@ fn lvx_takes_a_dependency_name_a_file_and_offline() {
     let Dispatch::Shell(words) = by_name.dispatch else {
         unreachable!("{}", by_name.errors);
     };
-    assert!(words[1].ends_with("/bin/deploy.lsh"), "{words:?}");
+    assert!(
+        Path::new(&words[1]).ends_with("bin/deploy.lsh"),
+        "{words:?}"
+    );
 
     let by_file = run(
         &world,
