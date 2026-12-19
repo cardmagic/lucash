@@ -211,4 +211,28 @@ mod lv {
             .code(0)
             .stdout("deploy web3\n");
     }
+
+    #[test]
+    fn a_git_fetch_keeps_the_line_ends_of_the_repository_when_git_would_change_them() {
+        let names = Names::new();
+        let packages = Packages::new();
+        let config = packages.bin.path().join("gitconfig");
+        fs::write(&config, "[core]\n\tautocrlf = true\n").unwrap();
+
+        packages
+            .command(&names, "lv")
+            .env("GIT_CONFIG_GLOBAL", &config)
+            .args(["add", "gh:acme/deploy@^1"])
+            .assert()
+            .code(0);
+
+        let folder = fs::read_dir(packages.cache.path().join("packages"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let module = fs::read_to_string(folder.join("mod.lsh")).unwrap();
+        assert!(!module.contains('\r'), "{module:?}");
+    }
 }

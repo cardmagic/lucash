@@ -154,6 +154,11 @@ fn make_executable(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
+#[expect(
+    clippy::missing_const_for_fn,
+    clippy::unnecessary_wraps,
+    reason = "the unix form sets the mode bits and can fail, so both forms keep one signature"
+)]
 fn make_executable(_path: &Path) -> Result<(), String> {
     Ok(())
 }

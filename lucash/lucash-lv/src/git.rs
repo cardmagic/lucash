@@ -40,12 +40,19 @@ impl Origin for Git<'_> {
     }
 }
 
-/// Clones one tag without its history, and returns its commit.
+/// Clones one tag without its history, and returns its commit. The files
+/// keep the bytes of the repository: a user setting such as
+/// `core.autocrlf` must not change the tree hash, which the checksum log
+/// computes from an archive made on a server with LF line ends.
 fn clone_tag(url: &str, tag: &str, into: &Path) -> Result<String, String> {
     let folder = into.to_string_lossy();
     git(&[
         "-c",
         "advice.detachedHead=false",
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "core.eol=lf",
         "clone",
         "--quiet",
         "--depth",
