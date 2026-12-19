@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, `const` and `var` with arrays and records, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 
@@ -31,10 +31,23 @@ function check(host: string, port: number = 80, verbose?: boolean): boolean {
 check web1 8080
 ```
 
+```bash
+function cleanup(): boolean {
+  rm -rf ./tmp
+}
+
+function run-tests(...arguments: string[]) {
+  ./test.sh "${arguments[@]}"
+}
+```
+
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
 - `?` marks an optional parameter. `= value` gives a default value.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`. Section 11 asks about other return types.
+- A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
+- A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter. Its type is `string[]`, because each argument is text.
+- A function name can have a hyphen after its first character, as in bash: `function deploy-web(host: string) {`. A parameter name is a bash variable name.
 - A function without types is a bash function, and its parameters have the type `any`.
 
 ### 2.2 Typed variables

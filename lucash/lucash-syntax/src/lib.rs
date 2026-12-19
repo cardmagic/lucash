@@ -30,6 +30,8 @@ mod expression_tests;
 #[cfg(test)]
 mod module_tests;
 #[cfg(test)]
+mod signature_tests;
+#[cfg(test)]
 mod template_tests;
 #[cfg(test)]
 mod tests;

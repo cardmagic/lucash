@@ -122,3 +122,29 @@ fn a_strict_exported_function_with_a_typed_signature_is_allowed() {
         none()
     );
 }
+
+#[test]
+fn a_strict_function_without_parameters_and_with_a_return_type_is_allowed() {
+    assert_eq!(
+        messages("# typed: strict\nfunction cleanup(): boolean {\n  echo cleanup\n}\ncleanup\n"),
+        none()
+    );
+}
+
+#[test]
+fn a_strict_function_with_a_hyphen_in_its_name_is_allowed() {
+    assert_eq!(
+        messages("# typed: strict\nfunction deploy-web(host: string) {\n  echo \"$host\"\n}\n"),
+        none()
+    );
+}
+
+#[test]
+fn a_strict_function_with_a_rest_parameter_is_allowed() {
+    assert_eq!(
+        messages(
+            "# typed: strict\nfunction run_all(...arguments: string[]) {\n  echo \"${arguments[@]}\"\n}\nrun_all a b\n"
+        ),
+        none()
+    );
+}

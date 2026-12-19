@@ -1,5 +1,8 @@
 //! Typed function signatures: `function name(param: type, …): type {`.
 
+/// The only type that a rest parameter can have: each argument is text.
+const REST_TYPE: &str = "string[]";
+
 /// A typed function signature that opens a function body on its line.
 pub struct Signature<'source> {
     indent: &'source str,
@@ -12,15 +15,32 @@ pub struct Signature<'source> {
 pub struct Parameter<'source> {
     name: &'source str,
     type_name: &'source str,
-    default: Option<&'source str>,
+    binding: Binding<'source>,
+}
+
+/// How a parameter gets its value from the arguments.
+enum Binding<'source> {
+    /// The argument at the position of the parameter.
+    Required,
+    /// The argument at the position, or this text if the argument is missing.
+    Default(&'source str),
+    /// Each argument from the position to the end, as an array.
+    Rest,
 }
 
 impl Parameter<'_> {
+    const fn is_rest(&self) -> bool {
+        matches!(self.binding, Binding::Rest)
+    }
+
     fn to_binding(&self, position: usize) -> String {
-        self.default.map_or_else(
-            || format!("{}=\"${position}\"", self.name),
-            |default| format!("{}=\"${{{position}-{default}}}\"", self.name),
-        )
+        match self.binding {
+            Binding::Required => format!("{}=\"${position}\"", self.name),
+            Binding::Default(default) => {
+                format!("{}=\"${{{position}-{default}}}\"", self.name)
+            }
+            Binding::Rest => format!("{}=(\"${{@:{position}}}\")", self.name),
+        }
     }
 
     fn to_check(&self, function: &str, position: usize) -> Option<String> {
@@ -55,6 +75,9 @@ impl Signature<'_> {
     /// Returns the bash line that opens the function and binds each parameter
     /// to a local variable.
     pub fn to_bash(&self) -> String {
+        if self.parameters.is_empty() {
+            return format!("{}function {} {{{}", self.indent, self.name, self.body);
+        }
         let bindings: Vec<String> = self
             .parameters
             .iter()
@@ -78,7 +101,9 @@ impl Signature<'_> {
 }
 
 /// Parses a line that holds a typed signature. Returns `None` for any other
-/// line, including a bash function with empty parentheses.
+/// line, including a bash function with empty parentheses. A signature
+/// without parameters needs a return type, because `function name() {` is a
+/// bash function.
 pub fn parse(line: &str) -> Option<Signature<'_>> {
     let text = line.trim_start();
     let indent = line.strip_suffix(text)?;
@@ -89,30 +114,55 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
     if !return_type.is_empty() && !return_type.starts_with(':') {
         return None;
     }
-    let parameters = parameter_list
-        .split(',')
-        .map(parse_parameter)
-        .collect::<Option<Vec<_>>>()?;
     Some(Signature {
         indent,
-        name: identifier(name.trim())?,
-        parameters,
+        name: function_name(name.trim())?,
+        parameters: parameters(parameter_list, return_type)?,
         body,
     })
 }
 
+fn parameters<'source>(list: &'source str, return_type: &str) -> Option<Vec<Parameter<'source>>> {
+    if list.trim().is_empty() {
+        return (!return_type.is_empty()).then(Vec::new);
+    }
+    let parameters = list
+        .split(',')
+        .map(parse_parameter)
+        .collect::<Option<Vec<_>>>()?;
+    let rest_before_end = parameters.iter().rev().skip(1).any(Parameter::is_rest);
+    (!rest_before_end).then_some(parameters)
+}
+
 fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
     let (name, annotation) = text.split_once(':')?;
-    let (type_name, default) = annotation
+    if let Some(rest_name) = name.trim().strip_prefix("...") {
+        let type_name = annotation.trim();
+        return (type_name == REST_TYPE).then_some(Parameter {
+            name: identifier(rest_name)?,
+            type_name,
+            binding: Binding::Rest,
+        });
+    }
+    let (type_name, binding) = annotation
         .split_once('=')
-        .map_or((annotation, None), |(type_name, default)| {
-            (type_name, Some(default.trim()))
+        .map_or((annotation, Binding::Required), |(type_name, default)| {
+            (type_name, Binding::Default(default.trim()))
         });
     Some(Parameter {
         name: identifier(name.trim())?,
         type_name: type_name.trim(),
-        default,
+        binding,
     })
+}
+
+/// Returns the text if it is a valid name for a typed function: a bash
+/// variable name that can also have a hyphen after its first character.
+fn function_name(text: &str) -> Option<&str> {
+    if text.starts_with('-') {
+        return None;
+    }
+    identifier(&text.replace('-', "_")).map(|_name| text)
 }
 
 /// Returns the text if it is a valid bash variable name.

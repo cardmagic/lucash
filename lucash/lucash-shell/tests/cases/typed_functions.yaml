@@ -35,3 +35,29 @@ cases:
       function wait_for(seconds: number) { echo "waited $seconds"; }
       wait_for 0
     expected_stdout: "hello web1\nhello web2\nwaited 0\n"
+
+  - name: "A typed function without parameters needs a return type and runs its body"
+    stdin: |
+      function cleanup(): boolean {
+        echo "cleanup ran with $# arguments"
+      }
+      cleanup
+    expected_stdout: "cleanup ran with 0 arguments\n"
+
+  - name: "A typed function name can have a hyphen"
+    stdin: |
+      function deploy-web(host: string) {
+        echo "host=$host"
+      }
+      deploy-web web1
+    expected_stdout: "host=web1\n"
+
+  - name: "A rest parameter binds the remaining arguments as an array"
+    stdin: |
+      function run(command: string, ...arguments: string[]) {
+        echo "command=$command count=${#arguments[@]}"
+        printf '[%s]\n' "${arguments[@]}"
+      }
+      run build "notes/a b.txt" --verbose
+      run build
+    expected_stdout: "command=build count=2\n[notes/a b.txt]\n[--verbose]\ncommand=build count=0\n[]\n"
