@@ -7,15 +7,25 @@ use brush_core::ShellValue;
 pub enum Value {
     /// Text.
     Text(String),
+    /// A number, kept as its text.
+    Number(String),
     /// An array of values.
     Array(Vec<Self>),
+    /// A record: keys and values, in source order.
+    Record(Vec<(String, Self)>),
 }
 
 impl Value {
     /// Returns the bash value that holds this value.
     pub fn to_shell_value(&self) -> ShellValue {
         match self {
-            Self::Text(text) => ShellValue::String(text.clone()),
+            Self::Text(text) | Self::Number(text) => ShellValue::String(text.clone()),
+            Self::Record(entries) => ShellValue::AssociativeArray(
+                entries
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.to_text()))
+                    .collect(),
+            ),
             Self::Array(elements) => ShellValue::IndexedArray(
                 (0..)
                     .zip(elements)
@@ -27,7 +37,12 @@ impl Value {
 
     fn to_text(&self) -> String {
         match self {
-            Self::Text(text) => text.clone(),
+            Self::Text(text) | Self::Number(text) => text.clone(),
+            Self::Record(entries) => entries
+                .iter()
+                .map(|(_key, value)| value.to_text())
+                .collect::<Vec<_>>()
+                .join(" "),
             Self::Array(elements) => elements
                 .iter()
                 .map(Self::to_text)

@@ -8,6 +8,13 @@ use crate::value::Value;
 pub fn evaluate(expression: &Expression) -> Value {
     match expression {
         Expression::Text(text) => Value::Text(text.clone()),
+        Expression::Number(number) => Value::Number(number.clone()),
         Expression::Array(elements) => Value::Array(elements.iter().map(evaluate).collect()),
+        Expression::Record(entries) => Value::Record(
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), evaluate(value)))
+                .collect(),
+        ),
     }
 }

@@ -62,3 +62,19 @@ fn an_array_of_text_becomes_an_indexed_bash_array() {
         brush_core::ShellValue::IndexedArray(elements) if elements == expected
     ));
 }
+
+#[test]
+fn a_record_becomes_an_associative_bash_array() {
+    let expression = lucash_syntax::expression::parse("{ web1: 8080, db1: 5432 }").unwrap();
+
+    let value = crate::evaluate::evaluate(&expression);
+
+    let expected = std::collections::BTreeMap::from([
+        (String::from("web1"), String::from("8080")),
+        (String::from("db1"), String::from("5432")),
+    ]);
+    assert!(matches!(
+        value.to_shell_value(),
+        brush_core::ShellValue::AssociativeArray(entries) if entries == expected
+    ));
+}

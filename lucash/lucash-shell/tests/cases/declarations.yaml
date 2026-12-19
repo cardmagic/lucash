@@ -6,3 +6,12 @@ cases:
       declare -p hosts
       printf '<%s>\n' "${hosts[@]}"
     expected_stdout: "declare -ar hosts=([0]=\"web1\" [1]=\"web2\" [2]=\"db1\")\n<web1>\n<web2>\n<db1>\n"
+
+  - name: "var with a record declares a writable associative array"
+    stdin: |
+      var ports: Record<string, number> = { web1: 8080, web2: 8081, db1: 5432 }
+      host=web2
+      echo "${ports[$host]} ${#ports[@]}"
+      ports[web1]=9000
+      echo "${ports[web1]}"
+    expected_stdout: "8081 3\n9000\n"

@@ -7,8 +7,12 @@ use std::{fmt, iter::Peekable, str::Chars};
 pub enum Expression {
     /// A string literal.
     Text(String),
+    /// A number literal, kept as its text.
+    Number(String),
     /// An array literal.
     Array(Vec<Self>),
+    /// A record literal: keys and values, in source order.
+    Record(Vec<(String, Self)>),
 }
 
 /// An error in the text of an expression.
@@ -61,7 +65,11 @@ impl Parser<'_> {
         self.skip_space();
         match self.characters.next() {
             Some('[') => self.array(),
+            Some('{') => self.record(),
             Some('"') => self.text().map(Expression::Text),
+            Some(character) if character == '-' || character.is_ascii_digit() => {
+                Ok(Expression::Number(self.number(character)))
+            }
             Some(character) => Err(ParseError::unexpected(character)),
             None => Err(ParseError::end()),
         }
@@ -75,13 +83,81 @@ impl Parser<'_> {
         }
         loop {
             elements.push(self.expression()?);
-            self.skip_space();
-            match self.characters.next() {
-                Some(',') => {}
-                Some(']') => return Ok(Expression::Array(elements)),
-                Some(character) => return Err(ParseError::unexpected(character)),
-                None => return Err(ParseError::end()),
+            if self.list_ends(']')? {
+                return Ok(Expression::Array(elements));
             }
+        }
+    }
+
+    fn record(&mut self) -> Result<Expression, ParseError> {
+        let mut entries = Vec::new();
+        self.skip_space();
+        if self.characters.next_if_eq(&'}').is_some() {
+            return Ok(Expression::Record(entries));
+        }
+        loop {
+            let key = self.key()?;
+            self.skip_space();
+            self.expect(':')?;
+            entries.push((key, self.expression()?));
+            if self.list_ends('}')? {
+                return Ok(Expression::Record(entries));
+            }
+        }
+    }
+
+    fn list_ends(&mut self, close: char) -> Result<bool, ParseError> {
+        self.skip_space();
+        match self.characters.next() {
+            Some(',') => Ok(false),
+            Some(character) if character == close => Ok(true),
+            Some(character) => Err(ParseError::unexpected(character)),
+            None => Err(ParseError::end()),
+        }
+    }
+
+    fn key(&mut self) -> Result<String, ParseError> {
+        self.skip_space();
+        if self.characters.next_if_eq(&'"').is_some() {
+            return self.text();
+        }
+        let key = self.word();
+        if key.is_empty() {
+            return Err(self
+                .characters
+                .next()
+                .map_or_else(ParseError::end, ParseError::unexpected));
+        }
+        Ok(key)
+    }
+
+    fn word(&mut self) -> String {
+        let mut word = String::new();
+        while let Some(character) = self
+            .characters
+            .next_if(|character| *character == '_' || character.is_ascii_alphanumeric())
+        {
+            word.push(character);
+        }
+        word
+    }
+
+    fn number(&mut self, first: char) -> String {
+        let mut number = String::from(first);
+        while let Some(character) = self
+            .characters
+            .next_if(|character| *character == '.' || character.is_ascii_digit())
+        {
+            number.push(character);
+        }
+        number
+    }
+
+    fn expect(&mut self, expected: char) -> Result<(), ParseError> {
+        match self.characters.next() {
+            Some(character) if character == expected => Ok(()),
+            Some(character) => Err(ParseError::unexpected(character)),
+            None => Err(ParseError::end()),
         }
     }
 
