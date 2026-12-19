@@ -10,6 +10,7 @@ use lucash_syntax::{TypedFunction, types::is_number};
 
 pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
+pub use project::project_level;
 
 mod calls;
 mod declaration_file;
@@ -22,6 +23,7 @@ mod level;
 mod modules;
 mod numbers;
 mod options;
+mod project;
 mod strict;
 mod strong;
 mod substitutions;
@@ -35,6 +37,8 @@ mod expect_tests;
 mod import_tests;
 #[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod project_tests;
 #[cfg(test)]
 mod strict_tests;
 #[cfg(test)]
@@ -74,7 +78,11 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     let Script {
         name: file, source, ..
     } = *script;
-    let level = level::level(source).max(script.floor);
+    let project = match project_level(script.path) {
+        Ok(level) => level,
+        Err(message) => return vec![Diagnostic::in_file(file, message)],
+    };
+    let level = level::level(source).max(script.floor).max(project);
     if level == Level::Off {
         return Vec::new();
     }

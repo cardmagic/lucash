@@ -84,3 +84,48 @@ cases:
   - name: "A level flag after -c is an argument of the command"
     args: ["-c", "echo \"name $0\"", "--strong"]
     expected_stdout: "name --strong\n"
+
+  - name: "A script in a strict project runs no line if it has type errors"
+    args: ["bin/deploy.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: |
+          [types]
+          level = "strict"
+      - path: "bin/deploy.lsh"
+        contents: |
+          echo "first line ran"
+          port=8080
+    expected_stdout: ""
+    expected_stderr: "bin/deploy.lsh:2:1: error: `port` has no declared type; declare it with var or const\nlucash: bin/deploy.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "An interactive shell checks a file of a strict project that it sources"
+    args: ["-i"]
+    ignore_stderr: true
+    test_files:
+      - path: "lucash.toml"
+        contents: |
+          [types]
+          level = "strict"
+      - path: "lib.lsh"
+        contents: |
+          port=8080
+    stdin: |
+      source ./lib.lsh
+      echo "status $?"
+    expected_stdout: "status 2\n"
+
+  - name: "A script in a project with an unknown level runs no line"
+    args: ["deploy.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "lucash.toml"
+        contents: |
+          [types]
+          level = "loud"
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line ran"
+    expected_stdout: ""
+    expected_exit_code: 2

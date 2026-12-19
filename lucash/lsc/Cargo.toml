@@ -23,6 +23,7 @@ bench = false
 [dependencies]
 brush-parser = { path = "../../brush-parser" }
 lucash-syntax = { path = "../lucash-syntax" }
+toml = "1.1.0"
 
 [dev-dependencies]
 assert_cmd = "2.2.0"

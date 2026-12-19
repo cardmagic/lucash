@@ -54,13 +54,18 @@ fn rejection(source: &SourceText<'_>) -> Option<String> {
     Some(stopped(lines))
 }
 
-/// Returns the lowest level of a script file, from `--strict`, `--strong`,
-/// and `LUCASH_LEVEL`. A command string, such as the text of `eval` or of a
-/// command substitution, has no lowest level. An interactive shell sets no
-/// lowest level, so that it can still read `~/.bashrc`.
+/// Returns the lowest level of a script file: from its project, and from
+/// `--strict`, `--strong`, and `LUCASH_LEVEL`. A command string, such as
+/// the text of `eval` or of a command substitution, has no lowest level.
+/// An interactive shell uses only the project, so that `LUCASH_LEVEL` cannot
+/// stop `~/.bashrc`.
 fn floor(source: &SourceText<'_>) -> Result<Level, String> {
-    if source.interactive || source.path.is_none() {
+    let Some(path) = source.path else {
         return Ok(Level::Off);
+    };
+    let project = lsc::project_level(path).map_err(|message| format!("lucash: {message}"))?;
+    if source.interactive {
+        return Ok(project);
     }
     let environment = match std::env::var("LUCASH_LEVEL") {
         Ok(name) if !name.is_empty() => Level::from_name(&name).ok_or_else(|| {
@@ -70,7 +75,7 @@ fn floor(source: &SourceText<'_>) -> Result<Level, String> {
         })?,
         Ok(_) | Err(_) => Level::Off,
     };
-    Ok(environment.max(flags::level()))
+    Ok(project.max(environment).max(flags::level()))
 }
 
 /// Ends the lines that stop a program: a `return` at an interactive prompt,
