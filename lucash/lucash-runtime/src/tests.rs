@@ -53,7 +53,7 @@ fn an_invocation_without_six_arguments_is_a_usage_error() {
 fn an_array_of_text_becomes_an_indexed_bash_array() {
     let expression = lucash_syntax::expression::parse("[\"web1\", \"web2\"]").unwrap();
 
-    let value = crate::evaluate::evaluate(&expression);
+    let value = crate::evaluate::evaluate(&expression, &NoNames).unwrap();
 
     let expected =
         std::collections::BTreeMap::from([(0, String::from("web1")), (1, String::from("web2"))]);
@@ -67,7 +67,7 @@ fn an_array_of_text_becomes_an_indexed_bash_array() {
 fn a_record_becomes_an_associative_bash_array() {
     let expression = lucash_syntax::expression::parse("{ web1: 8080, db1: 5432 }").unwrap();
 
-    let value = crate::evaluate::evaluate(&expression);
+    let value = crate::evaluate::evaluate(&expression, &NoNames).unwrap();
 
     let expected = std::collections::BTreeMap::from([
         (String::from("web1"), String::from("8080")),
@@ -80,7 +80,11 @@ fn a_record_becomes_an_associative_bash_array() {
 }
 
 fn value_of(expression: &str) -> crate::value::Value {
-    crate::evaluate::evaluate(&lucash_syntax::expression::parse(expression).unwrap())
+    crate::evaluate::evaluate(
+        &lucash_syntax::expression::parse(expression).unwrap(),
+        &NoNames,
+    )
+    .unwrap()
 }
 
 fn type_of(text: &str) -> lucash_syntax::types::Type {
@@ -134,4 +138,41 @@ fn the_kind_of_a_value_names_it_for_error_messages() {
     assert_eq!(value_of("1").kind(), "a number");
     assert_eq!(value_of("[1]").kind(), "an array");
     assert_eq!(value_of("{ a: 1 }").kind(), "a record");
+}
+
+struct NoNames;
+
+impl crate::evaluate::Names for NoNames {
+    fn value_of(&self, _name: &str) -> Option<crate::value::Value> {
+        None
+    }
+}
+
+struct Hosts;
+
+impl crate::evaluate::Names for Hosts {
+    fn value_of(&self, name: &str) -> Option<crate::value::Value> {
+        let text = |host: &str| crate::value::Value::Text(String::from(host));
+        (name == "hosts")
+            .then(|| crate::value::Value::Array(vec![text("web1"), text("web2"), text("db1")]))
+    }
+}
+
+#[test]
+fn filter_keeps_the_elements_for_which_the_function_returns_true() {
+    let expression =
+        lucash_syntax::expression::parse("hosts.filter(h => h.startsWith(\"web\"))").unwrap();
+
+    let value = crate::evaluate::evaluate(&expression, &Hosts).unwrap();
+
+    assert_eq!(value, value_of("[\"web1\", \"web2\"]"));
+}
+
+#[test]
+fn an_undeclared_name_is_an_error_that_names_it() {
+    let expression = lucash_syntax::expression::parse("servers").unwrap();
+
+    let error = crate::evaluate::evaluate(&expression, &NoNames).unwrap_err();
+
+    assert_eq!(error.to_string(), "`servers` is not declared");
 }

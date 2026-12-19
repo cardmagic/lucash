@@ -9,7 +9,7 @@ pub fn accepts(expected: &Type, value: &Value) -> bool {
     match expected {
         Type::String => matches!(value, Value::Text(_)),
         Type::Number => matches!(value, Value::Number(_)),
-        Type::Boolean => false,
+        Type::Boolean => matches!(value, Value::Boolean(_)),
         Type::Array(element) => matches!(
             value,
             Value::Array(elements) if elements.iter().all(|item| accepts(element, item))

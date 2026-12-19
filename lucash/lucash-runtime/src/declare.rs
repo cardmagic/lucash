@@ -8,7 +8,7 @@ use brush_core::{
     env::EnvironmentScope,
 };
 
-use crate::{evaluate::evaluate, type_check::accepts, value::Value};
+use crate::{evaluate::evaluate, shell_names::ShellNames, type_check::accepts, value::Value};
 
 const USAGE: &str = "usage: __lucash_declare KIND NAME TYPE EXPRESSION FILE LINE";
 
@@ -62,7 +62,8 @@ impl Declare {
         &self,
         context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        match self.checked_value() {
+        let checked = self.checked_value(&ShellNames::new(context.shell));
+        match checked {
             Ok(value) => self.store(context, &value),
             Err(message) => {
                 let message = format!("{}:{}: error: {message}", self.file, self.line);
@@ -71,10 +72,10 @@ impl Declare {
         }
     }
 
-    fn checked_value(&self) -> Result<Value, String> {
+    fn checked_value(&self, names: &dyn crate::evaluate::Names) -> Result<Value, String> {
         let expression = lucash_syntax::expression::parse(&self.expression)
             .map_err(|error| error.to_string())?;
-        let value = evaluate(&expression);
+        let value = evaluate(&expression, names).map_err(|error| error.to_string())?;
         if self.type_text.is_empty() {
             return Ok(value);
         }

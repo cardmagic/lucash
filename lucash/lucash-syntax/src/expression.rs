@@ -13,6 +13,24 @@ pub enum Expression {
     Array(Vec<Self>),
     /// A record literal: keys and values, in source order.
     Record(Vec<(String, Self)>),
+    /// The name of a declared value or of an arrow function parameter.
+    Name(String),
+    /// A method call: `receiver.method(arguments)`.
+    Call {
+        /// The value whose method runs.
+        receiver: Box<Self>,
+        /// The name of the method.
+        method: String,
+        /// The arguments, in source order.
+        arguments: Vec<Self>,
+    },
+    /// An arrow function with one parameter: `parameter => body`.
+    Arrow {
+        /// The name of the parameter.
+        parameter: String,
+        /// The expression that gives the result.
+        body: Box<Self>,
+    },
 }
 
 /// An error in the text of an expression.
@@ -67,6 +85,11 @@ struct Parser<'text> {
 
 impl Parser<'_> {
     fn expression(&mut self) -> Result<Expression, ParseError> {
+        let primary = self.primary()?;
+        self.calls(primary)
+    }
+
+    fn primary(&mut self) -> Result<Expression, ParseError> {
         self.skip_space();
         match self.characters.next() {
             Some('[') => self.array(),
@@ -75,8 +98,70 @@ impl Parser<'_> {
             Some(character) if character == '-' || character.is_ascii_digit() => {
                 Ok(Expression::Number(self.number(character)))
             }
+            Some(character) if character == '_' || character.is_ascii_alphabetic() => {
+                self.name_or_arrow(character)
+            }
             Some(character) => Err(ParseError::unexpected(character)),
             None => Err(ParseError::end()),
+        }
+    }
+
+    fn name_or_arrow(&mut self, first: char) -> Result<Expression, ParseError> {
+        let name = format!("{first}{}", self.word());
+        self.skip_space();
+        if !self.arrow_follows() {
+            return Ok(Expression::Name(name));
+        }
+        Ok(Expression::Arrow {
+            parameter: name,
+            body: Box::new(self.expression()?),
+        })
+    }
+
+    fn arrow_follows(&mut self) -> bool {
+        let mut lookahead = self.characters.clone();
+        let arrow = lookahead.next() == Some('=') && lookahead.next() == Some('>');
+        if arrow {
+            self.characters = lookahead;
+        }
+        arrow
+    }
+
+    fn calls(&mut self, mut receiver: Expression) -> Result<Expression, ParseError> {
+        loop {
+            self.skip_space();
+            if self.characters.next_if_eq(&'.').is_none() {
+                return Ok(receiver);
+            }
+            let method = self.word();
+            if method.is_empty() {
+                return Err(self
+                    .characters
+                    .next()
+                    .map_or_else(ParseError::end, ParseError::unexpected));
+            }
+            self.skip_space();
+            self.expect('(')?;
+            let arguments = self.arguments()?;
+            receiver = Expression::Call {
+                receiver: Box::new(receiver),
+                method,
+                arguments,
+            };
+        }
+    }
+
+    fn arguments(&mut self) -> Result<Vec<Expression>, ParseError> {
+        let mut arguments = Vec::new();
+        self.skip_space();
+        if self.characters.next_if_eq(&')').is_some() {
+            return Ok(arguments);
+        }
+        loop {
+            arguments.push(self.expression()?);
+            if self.list_ends(')')? {
+                return Ok(arguments);
+            }
         }
     }
 

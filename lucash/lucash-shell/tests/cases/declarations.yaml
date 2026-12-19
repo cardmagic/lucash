@@ -15,3 +15,10 @@ cases:
       ports[web1]=9000
       echo "${ports[web1]}"
     expected_stdout: "8081 3\n9000\n"
+
+  - name: "const with filter and an arrow function declares the elements that match"
+    stdin: |
+      const hosts: string[] = ["web1", "web2", "db1"]
+      const web = hosts.filter(h => h.startsWith("web"))
+      declare -p web
+    expected_stdout: "declare -ar web=([0]=\"web1\" [1]=\"web2\")\n"
