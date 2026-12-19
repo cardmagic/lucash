@@ -23,8 +23,8 @@ cases:
     stdin: |
       type -t type
       type Port=number || echo "status $?"
-    ignore_stderr: true
     expected_stdout: "builtin\nstatus 1\n"
+    expected_stderr: "type: Port=number: not found\n"
 
   - name: "An alias can use an alias that comes before it"
     stdin: |

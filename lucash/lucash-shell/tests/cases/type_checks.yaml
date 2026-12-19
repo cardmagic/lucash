@@ -282,3 +282,17 @@ cases:
       }
       count '["web1", "web2", "db1"]'
     expected_stdout: "3\n"
+
+  - name: "The result of a contract converts to a union return type"
+    args: ["port.lsh"]
+    test_files:
+      - path: "port.lsh"
+        contents: |
+          function port_of(host: string): number | null
+            ensures result == null || result > 0
+          {
+            if [[ $host == web* ]]; then echo 8080; else echo null; fi
+          }
+          port_of web1
+          port_of db1
+    expected_stdout: "8080\nnull\n"
