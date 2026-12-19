@@ -371,6 +371,10 @@ Expressions occur:
 
 - An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
+  - It gives the JSON text of the whole variable, with the type of its tag (section 5.1). A bash variable gives a JSON string, an array of strings, or an object of strings.
+  - `${x[index]@J}` gives the JSON text of one element. The index is a literal number or key.
+  - A variable that is not set gives `null`.
+  - The `brush` binary does not know the `J` operator.
 - A `const` or `var` keeps a type in its variable, so that a read in a later expression restores numbers, booleans, `null`, and nested values from the text of bash:
   - With a declared type, the variable keeps that type, and the runtime checks each later assignment (section 2.2).
   - Without a declared type, the variable keeps the type of its first value, as lucash infers it: for example `number`, `number[][]`, `(number | null)[]`, `Record<string, string>`, or `{ host: string; port: number }`. Lucash infers no type for an empty array or an empty record.

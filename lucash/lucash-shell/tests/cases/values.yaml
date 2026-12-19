@@ -43,3 +43,15 @@ cases:
     expected_stdout: ""
     expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
     expected_exit_code: 2
+
+  - name: "The J transform gives the JSON text of a variable with its lucash type"
+    stdin: |
+      const hosts = ["web1", "web2"]
+      const ports = { web: [80, 443] }
+      var count = 3
+      const nothing = null
+      plain=hello
+      words=(a "b c")
+      echo "${hosts@J} ${ports@J} ${count@J} ${nothing@J}"
+      echo "${plain@J} ${words@J} ${missing@J} ${hosts[1]@J} ${ports[web]@J}"
+    expected_stdout: "[\"web1\",\"web2\"] {\"web\":[80,443]} 3 null\n\"hello\" [\"a\",\"b c\"] null \"web2\" [80,443]\n"

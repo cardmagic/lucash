@@ -16,7 +16,7 @@ static ARGUMENT_FILTER: OnceLock<fn(Vec<String>) -> Vec<String>> = OnceLock::new
 /// and checks each assignment to a variable with a lucash type.
 pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
-    brush_core::set_value_check(lucash_runtime::tags::check);
+    lucash_runtime::set_hooks();
 }
 
 /// Sets the filter that takes the lucash options out of the command line

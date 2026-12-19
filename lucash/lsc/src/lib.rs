@@ -93,8 +93,10 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
     })
 }
 
-/// Returns the type errors in a script.
+/// Returns the type errors in a script. The check reads `${name@J}` as an
+/// expansion, as the lucash runtime does.
 pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
+    brush_parser::lucash::enable_json_transform();
     let Script {
         name: file, source, ..
     } = *script;

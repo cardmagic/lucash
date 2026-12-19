@@ -471,6 +471,9 @@ pub enum ParameterTransformOp {
     ToLowerCase,
     /// Translate to uppercase.
     ToUpperCase,
+    /// Translate to JSON text: a lucash extension, which `${name@J}` gives
+    /// only after [`crate::lucash::enable_json_transform`].
+    ToJson,
 }
 
 /// Represents a sub-word that is either a brace expression or some other word text.
@@ -1301,7 +1304,8 @@ peg::parser! {
             "A" { ParameterTransformOp::ToAssignmentLogic } /
             "K" { ParameterTransformOp::PossiblyQuoteWithArraysExpanded { separate_words: false } } /
             "a" { ParameterTransformOp::ToAttributeFlags } /
-            "k" { ParameterTransformOp::PossiblyQuoteWithArraysExpanded { separate_words: true } }
+            "k" { ParameterTransformOp::PossiblyQuoteWithArraysExpanded { separate_words: true } } /
+            "J" {? if crate::lucash::json_transform_enabled() { Ok(ParameterTransformOp::ToJson) } else { Err("J") } }
 
 
         rule unbraced_parameter() -> Parameter =

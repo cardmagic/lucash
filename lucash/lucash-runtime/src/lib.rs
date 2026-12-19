@@ -8,6 +8,7 @@ mod access;
 mod array_methods;
 mod array_order;
 mod arrows;
+pub mod boundary;
 mod capture;
 mod check_argument;
 mod contract;
@@ -64,6 +65,14 @@ mod tests;
 mod typed_value_tests;
 #[cfg(test)]
 mod value_tests;
+
+/// Sets the process-wide brush hooks of the runtime: the check of each
+/// assignment to a variable with a type tag, and the JSON text of
+/// `${name@J}`.
+pub fn set_hooks() {
+    brush_core::set_value_check(tags::check);
+    brush_core::set_json_text(boundary::json_text);
+}
 
 /// Returns the builtins that translated lucash code calls.
 pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registration<SE>> {

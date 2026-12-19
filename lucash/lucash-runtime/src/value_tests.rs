@@ -155,3 +155,29 @@ fn read_keeps_text_that_does_not_have_the_type_and_text_without_a_tag() {
         Some(Value::Text(String::from("7")))
     );
 }
+
+#[test]
+fn json_text_gives_the_json_of_a_variable_or_of_one_element() {
+    use crate::boundary::json_text;
+    let ports = parsed("{ web: [80, 443] }").to_shell_value();
+    let hosts = parsed("[\"a\", \"b\"]").to_shell_value();
+    let word = ShellValue::String(String::from("x"));
+
+    assert_eq!(
+        json_text(Some("ports=Record<string, number[]>"), Some(&ports), None),
+        "{\"web\":[80,443]}"
+    );
+    assert_eq!(
+        json_text(
+            Some("ports=Record<string, number[]>"),
+            Some(&ports),
+            Some("web")
+        ),
+        "[80,443]"
+    );
+    assert_eq!(json_text(None, Some(&hosts), Some("1")), "\"b\"");
+    assert_eq!(json_text(None, Some(&hosts), Some("9")), "null");
+    assert_eq!(json_text(None, Some(&word), Some("0")), "\"x\"");
+    assert_eq!(json_text(None, Some(&word), Some("1")), "null");
+    assert_eq!(json_text(None, None, None), "null");
+}
