@@ -151,6 +151,8 @@ lucash: check-hosts is strong and has 2 type errors. No line ran.
 
 To fix the file, add `# typed: strict` on line 1 of `hosts.lsh`, and write `"$host"`. A `number` cannot split, so an expansion of a `number` needs no quotes.
 
+To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If that line has no error, the comment itself is an error, so an old comment cannot stay after a fix.
+
 ## How lucash is different
 
 Other projects add types to shell scripts. As far as we know, lucash is the first project that combines these three properties:

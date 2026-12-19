@@ -78,3 +78,14 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy.lsh:4:15: error: `$1` is a pattern here; put it in double quotes\ndeploy.lsh:5:9: error: `eval` is not allowed in a strong file\nlucash: deploy.lsh is strong and has 2 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strong file runs when a comment allows its only type error"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          const words: string = "a b"
+          # lsc-expect-error: the words must split here
+          printf '%s\n' $words
+    expected_stdout: "a\nb\n"

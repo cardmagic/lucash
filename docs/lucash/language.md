@@ -111,7 +111,13 @@ External commands such as `curl`, `grep`, and `jq` are allowed at all levels. Th
 
 #### 2.4.4 The escape hatch
 
-A comment `# lsc-expect-error: <reason>` allows the type error on the next line, the same as `// @ts-expect-error` in TypeScript. If the next line has no type error, the comment itself is an error. Thus an old escape hatch cannot stay after a fix.
+A comment `# lsc-expect-error: <reason>` on its own line allows each type error on the next line, the same as `// @ts-expect-error` in TypeScript. The comment works at each level, and the reason is optional. If the next line has no type error, the comment itself is an error. Thus an old escape hatch cannot stay after a fix.
+
+```bash
+# typed: strong
+# lsc-expect-error: the user names the tool
+"$tool" run
+```
 
 #### 2.4.5 Cost
 

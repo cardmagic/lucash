@@ -31,6 +31,12 @@ impl Diagnostic {
 }
 
 impl Diagnostic {
+    /// Returns the line of the error, or `None` for an error in a whole
+    /// file.
+    pub fn line(&self) -> Option<usize> {
+        self.location.map(|(line, _column)| line)
+    }
+
     /// Returns the same error at another line and column. An error in the
     /// text of a command substitution moves to the word that holds it.
     #[must_use]

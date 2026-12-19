@@ -14,6 +14,7 @@ pub use level::{Level, level};
 mod calls;
 mod diagnostic;
 mod expansions;
+mod expect;
 mod forms;
 mod imports;
 mod level;
@@ -23,6 +24,8 @@ mod strong;
 mod substitutions;
 mod words;
 
+#[cfg(test)]
+mod expect_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
@@ -81,6 +84,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         diagnostics.extend(substitutions::check(file, &found, &numbers));
         diagnostics.extend(imports::check(script, &found));
     }
+    let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
     diagnostics
 }
