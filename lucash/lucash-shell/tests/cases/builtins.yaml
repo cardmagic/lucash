@@ -3,10 +3,10 @@ cases:
   - name: "The internal lucash builtins appear in no listing, and declarations still run"
     incompatible_platforms: ["windows"]
     stdin: |
-      enable | grep -c lucash
-      compgen -b | grep -c lucash
-      compgen -A command __ | grep -c lucash
-      help | grep -c lucash
+      enable | grep -c __lucash
+      compgen -b | grep -c __lucash
+      compgen -A command __ | grep -c __lucash
+      help | grep -c __lucash
       const greeting = "hello"
       echo "$greeting"
     expected_stdout: "0\n0\n0\n0\nhello\n"

@@ -109,7 +109,9 @@ impl CommandLineArgs {
 
         if this.version {
             return Err(ParseError {
-                message: format!("{} {}", productinfo::PRODUCT_NAME, crate::args::VERSION),
+                message: crate::lucash::version::version_text().unwrap_or_else(|| {
+                    format!("{} {}", productinfo::PRODUCT_NAME, crate::args::VERSION)
+                }),
                 exit_code: 0,
             });
         }
@@ -603,7 +605,10 @@ async fn instantiate_shell_from_args(
         .print_commands_and_arguments(args.print_commands_and_arguments)
         .read_commands_from_stdin(read_commands_from_stdin)
         .maybe_shell_name(shell_name)
-        .shell_product_display_str(productinfo::get_product_display_str())
+        .shell_product_display_str(
+            crate::lucash::version::display_text()
+                .unwrap_or_else(productinfo::get_product_display_str),
+        )
         .sh_mode(args.sh_mode)
         .treat_unset_variables_as_error(args.treat_unset_variables_as_error)
         .exit_on_nonzero_command_exit(args.exit_on_nonzero_command_exit)

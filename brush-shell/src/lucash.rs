@@ -6,6 +6,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+pub(crate) mod version;
+pub use version::set_product_version;
+
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static ARGUMENT_FILTER: OnceLock<fn(Vec<String>) -> Vec<String>> = OnceLock::new();
 

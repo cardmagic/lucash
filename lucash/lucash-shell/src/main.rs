@@ -39,6 +39,10 @@ fn main() -> ExitCode {
 fn run_shell() {
     brush_core::set_source_transform(gate::transform);
     brush_core::set_product_name("lucash");
+    brush_shell::lucash::set_product_version(
+        env!("CARGO_PKG_VERSION"),
+        env!("CARGO_PKG_REPOSITORY"),
+    );
     brush_shell::lucash::set_argument_filter(flags::filter);
     brush_shell::lucash::enable();
     brush_shell::entry::run();
