@@ -20,6 +20,9 @@ mod parse_error;
 mod signature;
 mod substitution;
 mod template;
+mod type_display;
+mod type_parser;
+mod type_values;
 mod typed_local;
 
 #[cfg(test)]
@@ -48,6 +51,8 @@ mod signature_tests;
 mod template_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod type_values_tests;
 #[cfg(test)]
 mod typed_local_tests;
 #[cfg(test)]

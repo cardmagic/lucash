@@ -88,6 +88,9 @@ fn declaration_line(text: &str) -> Option<Export> {
         return None;
     }
     let (name, type_text) = rest.split_once(':')?;
-    types::parse(type_text).ok()?;
+    let declared = types::parse(type_text).ok()?;
+    if !declared.alias_names().is_empty() {
+        return None;
+    }
     identifier(name.trim()).map(Export::value)
 }

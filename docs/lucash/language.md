@@ -328,11 +328,29 @@ If no rule accepts the text, the runtime stops the script with an error (section
 
 ## 6. Types
 
-- Primitives: `string`, `number`, `boolean`, `null`.
-- Literal types: `"web1"`, `8080`, `true`.
-- Arrays: `T[]`. Records: `{ key: T; other?: U }` and `Record<K, V>`.
-- Unions: `A | B`. Aliases: `type Name = …`.
-- Special: `any` (no checks) and `unknown` (checks before use).
+| Form | Meaning |
+|---|---|
+| `string`, `number`, `boolean` | Text, a number, or `true` and `false` |
+| `null` | No value |
+| `"web1"`, `'web1'`, `8080`, `true` | A literal type: one exact value |
+| `T[]` | An array whose elements all have the type `T` |
+| `Record<K, V>` | A record whose keys have the type `K` and whose values have the type `V` |
+| `{ host: string; port?: number }` | An object type: a record with these fields |
+| `A \| B` | A union: a value of `A` or a value of `B` |
+| `(A \| B)[]` | Parentheses group a type. |
+| `Name` | A type alias: `type Name = …` |
+| `any` | Each value, with no checks |
+| `unknown` | Each value. A use of the value needs a check first. |
+
+- `[]` binds closer than `|`. Thus `string | number[]` is a string or an array of numbers.
+- A union can start with `|`, as in TypeScript.
+- In an object type, `;` or `,` separates the fields. A separator after the last field is allowed.
+- `?` after a field name makes the field optional. A record can omit an optional field, but a field that it has must have the field type. `null` is not a value of `port?: number`.
+- A field name that is not a bash variable name needs quotes: `{ "content-type": string }`.
+- An object type accepts a record with more keys, because assignability is structural.
+- The key of a record is always text. Thus the key type `K` is `string`, `number`, a literal type, or a union of them.
+- `Record` is the only generic type.
+- Each type has a canonical text: one space after each `:` and on each side of `|`, and `; ` between the fields. Errors show this text.
 - Assignability is structural, as in TypeScript.
 - Narrowing:
   - `typeof x == "number"` narrows `x` in the branch where it is true.

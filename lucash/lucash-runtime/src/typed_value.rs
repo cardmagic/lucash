@@ -41,7 +41,7 @@ fn mismatch(expected: &Type, value: &Value) -> String {
         (Type::Record(_key, entry), Value::Record(entries)) => {
             element_mismatch(entry, entries.iter().map(|(_entry_key, item)| item))
         }
-        (_, Value::Text(text)) => format!("\"{text}\" is not {}", article(expected)),
+        (_, Value::Text(text)) => format!("\"{text}\" is not {}", noun(expected)),
         (_, other) => format!("the value is {}", other.kind()),
     }
 }
@@ -53,7 +53,7 @@ fn element_mismatch<'value>(
     elements
         .find(|item| !accepts(expected, item))
         .map_or_else(String::new, |item| match item {
-            Value::Text(text) => format!("the element \"{text}\" is not {}", article(expected)),
+            Value::Text(text) => format!("the element \"{text}\" is not {}", noun(expected)),
             Value::Number(_)
             | Value::Boolean(_)
             | Value::Null
@@ -64,12 +64,19 @@ fn element_mismatch<'value>(
         })
 }
 
-const fn article(expected: &Type) -> &'static str {
+/// Names the values of a type, for error messages: `a number`, `null`,
+/// `"web1" | "db1"`, or `a number[]`.
+pub fn noun(expected: &Type) -> String {
     match expected {
-        Type::String => "a string",
-        Type::Number => "a number",
-        Type::Boolean => "a boolean",
-        Type::Array(_) => "an array",
-        Type::Record(..) => "a record",
+        Type::String => String::from("a string"),
+        Type::Number => String::from("a number"),
+        Type::Boolean => String::from("a boolean"),
+        Type::Null | Type::Literal(_) | Type::Union(_) => expected.to_string(),
+        Type::Any
+        | Type::Unknown
+        | Type::Array(_)
+        | Type::Record(..)
+        | Type::Object(_)
+        | Type::Alias(_) => format!("a {expected}"),
     }
 }

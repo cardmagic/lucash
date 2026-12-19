@@ -1,6 +1,9 @@
 //! The lucash type language.
 
-use crate::expression::ParseError;
+pub use crate::{
+    type_parser::{parse, parse_prefix},
+    type_values::{Shape, View, accepts},
+};
 
 /// A lucash type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,32 +14,101 @@ pub enum Type {
     Number,
     /// `true` or `false`.
     Boolean,
+    /// `null`: no value.
+    Null,
+    /// Each value, with no checks.
+    Any,
+    /// Each value. A use needs a check first.
+    Unknown,
+    /// One exact value.
+    Literal(Literal),
     /// An array whose elements all have the inner type.
     Array(Box<Self>),
     /// A record with keys of the first type and values of the second type.
     Record(Box<Self>, Box<Self>),
+    /// A record with named fields: `{ host: string; port?: number }`.
+    Object(Vec<Field>),
+    /// A value of one of the member types: `A | B`.
+    Union(Vec<Self>),
+    /// The name of a type alias: `type Name = …`.
+    Alias(String),
 }
 
-/// Parses the text of a type.
-pub fn parse(text: &str) -> Result<Type, ParseError> {
-    let text = text.trim();
-    if let Some(element) = text.strip_suffix("[]") {
-        return Ok(Type::Array(Box::new(parse(element)?)));
+/// The value of a literal type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Literal {
+    /// A string, such as `"web1"`.
+    Text(String),
+    /// A number, kept as its text, such as `8080`.
+    Number(String),
+    /// `true` or `false`.
+    Boolean(bool),
+}
+
+/// One field of an object type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Field {
+    /// The key of the field.
+    pub name: String,
+    /// The type of the value.
+    pub value: Type,
+    /// `true` if a record can omit the field: `port?: number`.
+    pub optional: bool,
+}
+
+impl Type {
+    /// Returns the members of a union, or the type itself.
+    pub fn members(&self) -> &[Self] {
+        match self {
+            Self::Union(members) => members,
+            Self::String
+            | Self::Number
+            | Self::Boolean
+            | Self::Null
+            | Self::Any
+            | Self::Unknown
+            | Self::Literal(_)
+            | Self::Array(_)
+            | Self::Record(..)
+            | Self::Object(_)
+            | Self::Alias(_) => std::slice::from_ref(self),
+        }
     }
-    if let Some(arguments) = text
-        .strip_prefix("Record<")
-        .and_then(|rest| rest.strip_suffix('>'))
-    {
-        let (key, value) = arguments.split_once(',').ok_or_else(|| {
-            ParseError::new(format!("`{text}` needs a key type and a value type"))
-        })?;
-        return Ok(Type::Record(Box::new(parse(key)?), Box::new(parse(value)?)));
+
+    /// Returns each alias name in the type, at each depth, in source order.
+    pub fn alias_names(&self) -> Vec<&str> {
+        match self {
+            Self::Alias(name) => vec![name.as_str()],
+            Self::Array(element) => element.alias_names(),
+            Self::Record(key, value) => [key.alias_names(), value.alias_names()].concat(),
+            Self::Object(fields) => fields
+                .iter()
+                .flat_map(|field| field.value.alias_names())
+                .collect(),
+            Self::Union(members) => members.iter().flat_map(Self::alias_names).collect(),
+            Self::String
+            | Self::Number
+            | Self::Boolean
+            | Self::Null
+            | Self::Any
+            | Self::Unknown
+            | Self::Literal(_) => Vec::new(),
+        }
     }
-    match text {
-        "string" => Ok(Type::String),
-        "number" => Ok(Type::Number),
-        "boolean" => Ok(Type::Boolean),
-        _ => Err(ParseError::new(format!("unknown type `{text}`"))),
+
+    /// Returns `true` for an array, a record, or an object type: a type
+    /// whose text form is JSON.
+    pub const fn is_structured(&self) -> bool {
+        matches!(self, Self::Array(_) | Self::Record(..) | Self::Object(_))
+    }
+
+    /// Returns `true` if text of each form converts to the type, so that a
+    /// check of the text can never fail: `string`, `any`, `unknown`, and a
+    /// union with one of them.
+    pub fn accepts_all_text(&self) -> bool {
+        self.members()
+            .iter()
+            .any(|member| matches!(member, Self::String | Self::Any | Self::Unknown))
     }
 }
 
