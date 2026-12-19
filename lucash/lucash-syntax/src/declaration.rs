@@ -12,6 +12,11 @@ pub struct Declaration<'source> {
 }
 
 impl Declaration<'_> {
+    /// Returns the declared name.
+    pub const fn name(&self) -> &str {
+        self.name
+    }
+
     /// Returns the bash line that calls the declare builtin.
     pub fn to_bash(&self) -> String {
         format!(

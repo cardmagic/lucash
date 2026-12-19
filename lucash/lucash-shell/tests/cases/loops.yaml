@@ -10,3 +10,19 @@ cases:
       }
       echo "done"
     expected_stdout: "web1 is a web host\nweb2 is a web host\ndone\n"
+
+  - name: "each on a declared array runs its block once for each element, in the one-line and the multi-line form"
+    stdin: |
+      const hosts: string[] = ["web1", "web2", "db1"]
+      const web = hosts.filter(h => h.startsWith("web"))
+      web.each { |h| echo "deploy $h" }
+      web.each { |h|
+        echo "check $h"
+      }
+    expected_stdout: "deploy web1\ndeploy web2\ncheck web1\ncheck web2\n"
+
+  - name: "each on an undeclared name is an ordinary bash pipeline"
+    ignore_stderr: true
+    stdin: |
+      web.each { |h| echo "x" }
+    expected_stdout: "x }\n"

@@ -29,3 +29,44 @@ fn the_brace_of_a_typed_function_stays_a_brace() {
 
     assert!(translated.ends_with("  done\n}\n"), "{translated}");
 }
+
+#[test]
+fn a_one_line_each_block_on_a_declared_name_becomes_a_bash_for_loop() {
+    let source = "const web = hosts\nweb.each { |h| ./deploy.sh \"$h\" }\n";
+
+    assert!(
+        translate(source).ends_with("\nfor h in \"${web[@]}\"; do ./deploy.sh \"$h\"; done\n"),
+        "{}",
+        translate(source)
+    );
+}
+
+#[test]
+fn a_multi_line_each_block_on_a_declared_name_ends_with_done() {
+    let source = "var web = hosts\nweb.each { |h|\n  echo \"$h\"\n}\n";
+
+    assert!(
+        translate(source).ends_with("\nfor h in \"${web[@]}\"; do\n  echo \"$h\"\ndone\n"),
+        "{}",
+        translate(source)
+    );
+}
+
+#[test]
+fn an_each_block_on_an_undeclared_name_stays_bash() {
+    let source = "web.each { |h| echo \"$h\" }\n";
+
+    assert_eq!(translate(source), source);
+}
+
+#[test]
+fn a_name_that_one_session_call_declares_stays_declared_in_the_next_call() {
+    crate::translate_in_session("const session_hosts = hosts\n");
+
+    let translated = crate::translate_in_session("session_hosts.each { |h| echo \"$h\" }\n");
+
+    assert_eq!(
+        translated,
+        "for h in \"${session_hosts[@]}\"; do echo \"$h\"; done\n"
+    );
+}

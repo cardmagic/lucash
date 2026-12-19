@@ -7,6 +7,7 @@ pub mod expression;
 pub mod types;
 
 mod declaration;
+mod each;
 mod for_of;
 mod signature;
 
@@ -19,13 +20,29 @@ mod tests;
 #[cfg(test)]
 mod types_tests;
 
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, PoisonError},
+};
+
 /// Returns the bash text for a lucash program.
 pub fn translate(source: &str) -> String {
-    let mut translator = Translator::default();
-    source
-        .split_inclusive('\n')
-        .map(|line| translator.line(line))
-        .collect()
+    Translator::default().translate(source)
+}
+
+/// Returns the bash text for a lucash program in the session of this
+/// process: a name that an earlier call declared stays declared. A shell
+/// that reads its input in parts uses this form.
+pub fn translate_in_session(source: &str) -> String {
+    static DECLARED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut translator = Translator {
+        blocks: Vec::new(),
+        declared: std::mem::take(&mut *declared),
+    };
+    let bash = translator.translate(source);
+    *declared = translator.declared;
+    bash
 }
 
 /// A block that a later line with only `}` closes.
@@ -39,9 +56,17 @@ enum Block {
 #[derive(Default)]
 struct Translator {
     blocks: Vec<Block>,
+    declared: BTreeSet<String>,
 }
 
 impl Translator {
+    fn translate(&mut self, source: &str) -> String {
+        source
+            .split_inclusive('\n')
+            .map(|line| self.line(line))
+            .collect()
+    }
+
     fn line(&mut self, line: &str) -> String {
         let (text, newline) = line
             .strip_suffix('\n')
@@ -59,13 +84,21 @@ impl Translator {
             self.blocks.push(Block::Loop);
             return Some(for_of.to_bash());
         }
+        if let Some(each) = each::parse(text).filter(|each| self.declared.contains(each.values())) {
+            if !each.closes() {
+                self.blocks.push(Block::Loop);
+            }
+            return Some(each.to_bash());
+        }
         if text.trim() == "}" {
             return self.close(text);
         }
         if text.trim_end().ends_with('{') {
             self.blocks.push(Block::Brace);
         }
-        declaration::parse(text).map(|declaration| declaration.to_bash())
+        let declaration = declaration::parse(text)?;
+        self.declared.insert(declaration.name().to_owned());
+        Some(declaration.to_bash())
     }
 
     fn close(&mut self, text: &str) -> Option<String> {
