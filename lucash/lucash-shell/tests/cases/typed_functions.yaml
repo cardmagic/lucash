@@ -8,3 +8,11 @@ cases:
       check web1 8080
       echo "outside: host=${host-unset}"
     expected_stdout: "host=web1 port=8080 first=web1 second=8080\noutside: host=unset\n"
+
+  - name: "A parameter with a default gets the default when the call omits the argument"
+    stdin: |
+      function check(host: string, port: number = 80): boolean {
+        echo "host=$host port=$port"
+      }
+      check web1
+    expected_stdout: "host=web1 port=80\n"

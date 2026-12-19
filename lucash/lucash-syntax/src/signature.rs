@@ -10,6 +10,16 @@ pub struct Signature<'source> {
 /// One typed parameter of a signature.
 pub struct Parameter<'source> {
     name: &'source str,
+    default: Option<&'source str>,
+}
+
+impl Parameter<'_> {
+    fn to_binding(&self, position: usize) -> String {
+        self.default.map_or_else(
+            || format!("{}=\"${position}\"", self.name),
+            |default| format!("{}=\"${{{position}-{default}}}\"", self.name),
+        )
+    }
 }
 
 impl Signature<'_> {
@@ -20,7 +30,7 @@ impl Signature<'_> {
             .parameters
             .iter()
             .zip(1..)
-            .map(|(parameter, position)| format!("{}=\"${position}\"", parameter.name))
+            .map(|(parameter, position)| parameter.to_binding(position))
             .collect();
         format!(
             "{}function {} {{ local {};",
@@ -54,9 +64,13 @@ pub fn parse(line: &str) -> Option<Signature<'_>> {
 }
 
 fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
-    let (name, _type_name) = text.split_once(':')?;
+    let (name, annotation) = text.split_once(':')?;
+    let default = annotation
+        .split_once('=')
+        .map(|(_type_name, default)| default.trim());
     Some(Parameter {
         name: identifier(name.trim())?,
+        default,
     })
 }
 
