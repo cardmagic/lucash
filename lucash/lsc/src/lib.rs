@@ -13,6 +13,8 @@ pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
 pub use project::project_level;
 
+mod aliases;
+mod annotations;
 mod basic;
 mod calls;
 mod contract_calls;
@@ -25,6 +27,7 @@ mod forms;
 mod generated;
 mod imports;
 mod level;
+mod literals;
 mod modules;
 mod numbers;
 mod options;
@@ -59,6 +62,8 @@ mod strong_forms_tests;
 mod strong_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod type_tests;
 #[cfg(test)]
 mod typed_local_tests;
 

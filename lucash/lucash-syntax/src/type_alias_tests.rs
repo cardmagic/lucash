@@ -76,3 +76,26 @@ fn resolve_reports_a_name_without_an_alias() {
         Err(String::from("unknown type `Prot`"))
     );
 }
+
+#[test]
+fn aliases_lists_each_alias_line_with_its_line_and_its_export() {
+    let source = "type Port = number\necho hi\n  export type Stage = \"a\" | \"b\"\ntype ls\n";
+
+    assert_eq!(
+        crate::type_alias::aliases(source),
+        vec![
+            crate::type_alias::AliasLine {
+                name: String::from("Port"),
+                type_text: String::from("number"),
+                exported: false,
+                line: 1,
+            },
+            crate::type_alias::AliasLine {
+                name: String::from("Stage"),
+                type_text: String::from("\"a\" | \"b\""),
+                exported: true,
+                line: 3,
+            },
+        ]
+    );
+}

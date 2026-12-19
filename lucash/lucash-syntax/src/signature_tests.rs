@@ -68,7 +68,7 @@ fn typed_functions_lists_a_function_without_parameters_and_a_rest_parameter() {
             },
             TypedFunction {
                 name: String::from("run"),
-                parameter_types: vec![String::from("string[]")],
+                parameter_types: vec![String::from("...string[]")],
             },
         ]
     );

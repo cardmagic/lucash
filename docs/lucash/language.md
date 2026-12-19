@@ -395,7 +395,7 @@ function deploy(stage: Stage, server: Server) {
   - A module keeps its aliases private. `export type Name = T` lets `import { Name }` bind the alias in the importing file, and `import * as net` binds it as `net.Name`.
 - A name that is not an alias is an error: ``unknown type `Prot` ``.
 - An error shows the type of an alias, not its name, for example ``argument 1 of `deploy` must be "build" | "deploy"``.
-- `lsc` reads the aliases of the file and of each module that the file imports.
+- `lsc` reads the aliases of the file and the exported aliases of each module that the file imports. It reports a name that is not an alias, and an alias line whose type does not resolve. A file that runs `source` or `.` can get aliases that `lsc` does not see, so in such a file an unknown name has the type `any`.
 
 ### 6.2 Narrowing
 

@@ -22,14 +22,21 @@ impl Signature<'_> {
         self.name
     }
 
-    /// Returns the name and the parameter types of the function.
+    /// Returns the name and the parameter types of the function. The type
+    /// of a rest parameter starts with `...`.
     pub fn typed_function(&self) -> crate::TypedFunction {
         crate::TypedFunction {
             name: self.name.to_owned(),
             parameter_types: self
                 .parameters
                 .iter()
-                .map(|parameter| parameter.type_text.clone())
+                .map(|parameter| {
+                    if parameter.is_rest() {
+                        format!("...{}", parameter.type_text)
+                    } else {
+                        parameter.type_text.clone()
+                    }
+                })
                 .collect(),
         }
     }

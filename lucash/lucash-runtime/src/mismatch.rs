@@ -7,21 +7,9 @@ use crate::{
     value::Value,
 };
 
-/// Names the values of a type, for error messages: `a number`, `null`,
-/// `"web1" | "db1"`, or `a number[]`.
+/// Names the values of a type, for error messages.
 pub fn noun(expected: &Type) -> String {
-    match expected {
-        Type::String => String::from("a string"),
-        Type::Number => String::from("a number"),
-        Type::Boolean => String::from("a boolean"),
-        Type::Null | Type::Literal(_) | Type::Union(_) => expected.to_string(),
-        Type::Any
-        | Type::Unknown
-        | Type::Array(_)
-        | Type::Record(..)
-        | Type::Object(_)
-        | Type::Alias(_) => format!("a {expected}"),
-    }
+    expected.noun()
 }
 
 /// Describes the part of a value from the shell that does not convert to

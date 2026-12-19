@@ -4,9 +4,9 @@
 use brush_parser::ast::{
     Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
 };
-use lucash_syntax::types::is_number;
+use lucash_syntax::types::Type;
 
-use crate::{Diagnostic, calls::Found, strict::assigned_name};
+use crate::{Diagnostic, aliases::Aliases, calls::Found, strict::assigned_name};
 
 /// A name that `__lucash_type` types, with its type and its line.
 pub struct TypedName<'program> {
@@ -51,12 +51,13 @@ pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
 /// Returns an error for each literal value of the wrong type: in a typed
 /// declaration, or in a later assignment to a typed name. The output of a
 /// typed function has its return type, so `$(f …)` counts as a value of
-/// that type. `return_types` holds the name and the return type of each
-/// typed function.
+/// that type. `return_types` holds the name and the resolved return type
+/// of each typed function.
 pub fn literal_errors(
     file: &str,
     found: &Found<'_>,
-    return_types: &[(String, String)],
+    aliases: &Aliases,
+    return_types: &[(String, Option<Type>)],
 ) -> Vec<Diagnostic> {
     let typed = typed_names(found);
     found
@@ -68,9 +69,10 @@ pub fn literal_errors(
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
+            let declared = aliases.type_of(&entry.type_text)?;
             let message = match scalar(assignment) {
-                Some(text) => literal_error(name, &entry.type_text, &text)?,
-                None => output_error(name, &entry.type_text, assignment, return_types)?,
+                Some(text) => literal_error(name, &declared, &text)?,
+                None => output_error(name, &declared, assignment, return_types)?,
             };
             Some(Diagnostic::at(file, line, column, message))
         })
@@ -110,12 +112,12 @@ fn scalar(assignment: &Assignment) -> Option<String> {
 }
 
 /// Returns an error for a value `$(f …)` whose function returns another
-/// type. Any output fits a `string`.
+/// type. Any output fits a type that takes all text.
 fn output_error(
     name: &str,
-    type_text: &str,
+    declared: &Type,
     assignment: &Assignment,
-    return_types: &[(String, String)],
+    return_types: &[(String, Option<Type>)],
 ) -> Option<String> {
     let AssignmentValue::Scalar(Word { value, .. }) = &assignment.value else {
         return None;
@@ -128,20 +130,23 @@ fn output_error(
     let (_name, returns) = return_types
         .iter()
         .find(|(known, _type)| known == function)?;
-    let differs = type_text != "string"
-        && !returns.is_empty()
-        && returns != "boolean"
-        && returns != type_text;
-    differs.then(|| format!("`{name}` must be a {type_text}, but `{function}` returns a {returns}"))
+    let returns = returns.as_ref()?;
+    let differs = !declared.accepts_all_text() && *returns != Type::Boolean && returns != declared;
+    differs.then(|| {
+        format!(
+            "`{name}` must be {}, but `{function}` returns {}",
+            declared.noun(),
+            returns.noun()
+        )
+    })
 }
 
-fn literal_error(name: &str, type_text: &str, text: &str) -> Option<String> {
-    let fits = match type_text {
-        "number" => is_number(text),
-        "boolean" => text == "true" || text == "false",
-        _ => true,
-    };
-    (!fits).then(|| format!("`{name}` must be a {type_text}, but \"{text}\" is not a {type_text}"))
+fn literal_error(name: &str, declared: &Type, text: &str) -> Option<String> {
+    let reason = crate::literals::mismatch(declared, text)?;
+    Some(format!(
+        "`{name}` must be {}, but {reason}",
+        declared.noun()
+    ))
 }
 
 /// Returns an error for each `const` or `var` value that is not an

@@ -44,3 +44,35 @@ pub fn parse(line: &str) -> Option<TypeAlias<'_>> {
         type_text,
     })
 }
+
+/// One `type Name = …` line of a source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasLine {
+    /// The name of the alias.
+    pub name: String,
+    /// The text of the type, as the line writes it.
+    pub type_text: String,
+    /// `true` for `export type`.
+    pub exported: bool,
+    /// The line number, from 1.
+    pub line: usize,
+}
+
+/// Returns each type alias line of a source, in source order.
+pub fn aliases(source: &str) -> Vec<AliasLine> {
+    source
+        .lines()
+        .zip(1..)
+        .filter_map(|(text, line)| {
+            let exported = crate::module::exported(text);
+            let form = exported.map_or(text, |(_indent, form)| form);
+            let alias = parse(form)?;
+            Some(AliasLine {
+                name: alias.name.to_owned(),
+                type_text: alias.type_text.to_owned(),
+                exported: exported.is_some(),
+                line,
+            })
+        })
+        .collect()
+}

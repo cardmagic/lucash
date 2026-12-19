@@ -22,7 +22,7 @@ mod parse_error;
 mod signature;
 mod substitution;
 mod template;
-mod type_alias;
+pub mod type_alias;
 mod type_aliases;
 mod type_display;
 mod type_parser;
@@ -94,7 +94,8 @@ pub fn translate_in_session(source: &str) -> String {
 pub struct TypedFunction {
     /// The name of the function.
     pub name: String,
-    /// The type of each parameter, in order.
+    /// The canonical text of the type of each parameter, in order. The type
+    /// of a rest parameter starts with `...`.
     pub parameter_types: Vec<String>,
 }
 

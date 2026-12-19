@@ -97,6 +97,23 @@ impl Type {
         }
     }
 
+    /// Names the values of the type, for error messages: `a number`,
+    /// `null`, `"web1" | "db1"`, or `a number[]`.
+    pub fn noun(&self) -> String {
+        match self {
+            Self::String => String::from("a string"),
+            Self::Number => String::from("a number"),
+            Self::Boolean => String::from("a boolean"),
+            Self::Null | Self::Literal(_) | Self::Union(_) => self.to_string(),
+            Self::Any
+            | Self::Unknown
+            | Self::Array(_)
+            | Self::Record(..)
+            | Self::Object(_)
+            | Self::Alias(_) => format!("a {self}"),
+        }
+    }
+
     /// Returns `true` for an array, a record, or an object type: a type
     /// whose text form is JSON.
     pub const fn is_structured(&self) -> bool {

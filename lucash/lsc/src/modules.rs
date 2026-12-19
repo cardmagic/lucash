@@ -138,3 +138,32 @@ impl Import<'_> {
             .collect()
     }
 }
+
+impl Import<'_> {
+    /// Returns each name that the import binds, as the module exports it
+    /// and as the program names it. `exported` lists the exports of the
+    /// module, which a namespace import binds as `namespace.name`.
+    pub fn names(&self, exported: &[String]) -> Vec<(String, String)> {
+        if self.kind == "namespace" {
+            let namespace = self.bindings.first().map_or("", String::as_str);
+            return exported
+                .iter()
+                .map(|name| (name.clone(), format!("{namespace}.{name}")))
+                .collect();
+        }
+        self.bindings
+            .iter()
+            .map(|binding| {
+                let (name, local) = binding.split_once(':').unwrap_or((binding, binding));
+                (name.to_owned(), local.to_owned())
+            })
+            .collect()
+    }
+
+    /// Returns the text of the module, or empty text if lsc cannot read it.
+    pub fn module_text(&self, script: &Script<'_>) -> String {
+        module_path(script, &self.specifier)
+            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
+            .unwrap_or_default()
+    }
+}
