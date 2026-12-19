@@ -146,9 +146,16 @@ impl Resolver<'_> {
                 folder: vendored,
             });
         }
+        let folder = self.cached(specifier, &resolved)?;
+        Ok(Package { resolved, folder })
+    }
+
+    /// Returns the cache folder of a locked version. A version that the
+    /// cache lost comes again from its tag, and its hash must not change.
+    pub fn cached(&self, specifier: &Specifier, resolved: &Resolved) -> Result<PathBuf, String> {
         let cache = self.cache();
         if cache.has(&resolved.hash) {
-            return Ok(self.in_cache(resolved));
+            return Ok(cache.package(&resolved.hash));
         }
         if self.settings.mode != Mode::Online {
             return Err(self.missing());
@@ -163,7 +170,7 @@ impl Resolver<'_> {
                 resolved.hash
             ));
         }
-        Ok(self.in_cache(resolved))
+        Ok(cache.package(&resolved.hash))
     }
 
     /// The origin of the packages: git, or the git mirror of the settings.

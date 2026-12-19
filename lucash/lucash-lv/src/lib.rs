@@ -7,6 +7,7 @@ pub mod git;
 pub mod lockfile;
 pub mod manifest;
 pub mod origin;
+pub mod project;
 pub mod resolve;
 pub mod resolved;
 pub mod settings;
@@ -15,6 +16,8 @@ pub mod specifier;
 pub mod tree;
 pub mod version;
 
+#[cfg(test)]
+mod add_tests;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
@@ -37,6 +40,8 @@ mod settings_tests;
 mod sha256_tests;
 #[cfg(test)]
 mod specifier_tests;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod test_mirror;
 #[cfg(test)]
