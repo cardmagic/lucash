@@ -1,6 +1,7 @@
 name: "lucash builtins"
 cases:
   - name: "The internal lucash builtins appear in no listing, and declarations still run"
+    incompatible_platforms: ["windows"]
     stdin: |
       enable | grep -c lucash
       compgen -b | grep -c lucash

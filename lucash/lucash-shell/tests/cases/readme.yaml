@@ -1,6 +1,7 @@
 name: "README examples"
 cases:
   - name: "README step 1: plain bash runs unchanged"
+    incompatible_platforms: ["windows"]
     args: ["check-hosts"]
     env:
       PATH: "bin:/usr/bin:/bin"
@@ -29,6 +30,7 @@ cases:
     expected_stderr: ""
 
   - name: "README step 2: a typed function stops the script at the call with text that is not a number"
+    incompatible_platforms: ["windows"]
     args: ["check-hosts"]
     env:
       PATH: "bin:/usr/bin:/bin"
@@ -59,6 +61,7 @@ cases:
     expected_exit_code: 2
 
   - name: "README step 3: typed data, for of, filter, and each run the whole example"
+    incompatible_platforms: ["windows"]
     args: ["check-hosts"]
     env:
       PATH: "bin:/usr/bin:/bin"

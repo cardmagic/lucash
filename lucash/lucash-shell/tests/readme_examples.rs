@@ -28,8 +28,12 @@ mod readme_examples {
     #[test]
     fn each_typed_readme_example_is_a_yaml_case_word_for_word() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let readme = std::fs::read_to_string(root.join("../../README.md")).unwrap();
-        let cases = std::fs::read_to_string(root.join("tests/cases/readme.yaml")).unwrap();
+        let readme = std::fs::read_to_string(root.join("../../README.md"))
+            .unwrap()
+            .replace("\r\n", "\n");
+        let cases = std::fs::read_to_string(root.join("tests/cases/readme.yaml"))
+            .unwrap()
+            .replace("\r\n", "\n");
 
         let examples: Vec<String> = bash_blocks(&readme)
             .into_iter()
