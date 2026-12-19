@@ -164,24 +164,38 @@ fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseEr
     brush_parser::Parser::new(BufReader::new(bash.as_bytes()), &options).parse_program()
 }
 
-/// Checks each file of the command line.
+/// Runs the command line of `lsc`.
 ///
 /// Writes each type error to `output`, and returns the exit status: 0
-/// without errors, 1 with errors, and 2 for a command line that is not
-/// valid. `environment_level` is the value of `LUCASH_LEVEL`.
+/// when there are no errors, 1 when a file has type errors or cannot be
+/// read, and 2 when the command line is not valid. `environment_level` is
+/// the value of `LUCASH_LEVEL`.
 pub fn run(
     arguments: &[String],
     environment_level: Option<&str>,
     output: &mut dyn Write,
     errors: &mut dyn Write,
 ) -> u8 {
-    let options = match options::parse(arguments, environment_level) {
-        Ok(options) => options,
+    match options::parse(arguments, environment_level) {
+        Ok(options::Action::Check(parsed)) => check_files(&parsed, output, errors),
+        Ok(options::Action::Help) => {
+            let _ = writeln!(output, "{}", options::USAGE);
+            0
+        }
+        Ok(options::Action::Version) => {
+            let _ = writeln!(output, "lsc {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
         Err(message) => {
             let _ = writeln!(errors, "{message}");
-            return 2;
+            2
         }
-    };
+    }
+}
+
+/// Checks each file of the options. Returns the exit status: 0 without
+/// errors, 1 when a file has type errors or cannot be read.
+fn check_files(options: &options::Options, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
     let mut status = 0;
     for path in &options.paths {
         match std::fs::read_to_string(path) {

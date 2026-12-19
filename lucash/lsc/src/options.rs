@@ -13,10 +13,21 @@ pub struct Options {
     pub paths: Vec<String>,
 }
 
+/// What the command line of `lsc` asks it to do.
+pub enum Action {
+    /// Check the files of the options.
+    Check(Options),
+    /// Print the usage line to standard output.
+    Help,
+    /// Print the version line to standard output.
+    Version,
+}
+
 /// Parses the arguments of `lsc` and the value of `LUCASH_LEVEL`. The
 /// highest level applies. An empty `LUCASH_LEVEL` sets no level. Returns
-/// the message for standard error if the command line is not valid.
-pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Options, String> {
+/// what the command line asks for, or the message for standard error if
+/// the command line is not valid.
+pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Action, String> {
     let mut floor = match environment_level.filter(|name| !name.is_empty()) {
         Some(name) => parse_level("LUCASH_LEVEL", name)?,
         None => Level::Off,
@@ -24,17 +35,20 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Op
     let mut paths = Vec::new();
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
-        if word != "--level" {
-            paths.push(word.clone());
-            continue;
+        match word.as_str() {
+            "--help" | "-h" => return Ok(Action::Help),
+            "--version" | "-V" => return Ok(Action::Version),
+            "--level" => {
+                let name = words.next().ok_or_else(|| String::from(USAGE))?;
+                floor = floor.max(parse_level("--level", name)?);
+            }
+            _ => paths.push(word.clone()),
         }
-        let name = words.next().ok_or_else(|| String::from(USAGE))?;
-        floor = floor.max(parse_level("--level", name)?);
     }
     if paths.is_empty() {
         return Err(String::from(USAGE));
     }
-    Ok(Options { floor, paths })
+    Ok(Action::Check(Options { floor, paths }))
 }
 
 fn parse_level(source: &str, name: &str) -> Result<Level, String> {
