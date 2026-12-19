@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash does not implement this spec yet. Section 10 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, and `lsc`. Section 10 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 

@@ -12,6 +12,26 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 - Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.
 - The language spec is `docs/lucash/language.md`. The README shows the keywords at the top.
 
+## How lucash works
+
+1. `lucash-syntax` translates lucash forms into bash before brush parses the text. Each output line comes from the input line with the same number, so line numbers stay correct.
+   - A typed signature becomes a bash function that binds its parameters with `local` and calls `__lucash_check_argument` for each `number` parameter.
+   - `const` and `var` become calls to `__lucash_declare`.
+   - `for (const x of xs) {` and `xs.each { |x|` become bash `for` loops, and their `}` becomes `done`.
+   - `.each` works only on a name that `const` or `var` declared. `translate_in_session` keeps the declared names across the parts of stdin.
+2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check types, and store bash scalars, indexed arrays, or associative arrays. A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it returns status 2.
+3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call.
+4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point.
+
+The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
+
+| Hook | File | Set by |
+|---|---|---|
+| `set_source_transform` | `brush-core/src/shell/parsing.rs` | `lucash-shell` |
+| `set_product_rc_file_name` | `brush-core/src/shell/initscripts.rs` | `lucash-shell` (`.lucashrc`) |
+| `Registration::hidden` | `brush-core/src/builtins.rs` | `lucash-runtime` |
+| `lucash::enable` | `brush-shell/src/lucash.rs` | `lucash-shell` |
+
 ## Where code goes
 
 - Put lucash logic in a crate under `lucash/`.

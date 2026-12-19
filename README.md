@@ -4,7 +4,7 @@
 
 Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
-> **Status: design stage.** The `lucash` binary runs bash today. The syntax on this page is the planned design. The draft spec is [docs/lucash/language.md](docs/lucash/language.md).
+> **Status: early.** The examples on this page run in the `lucash` binary today, and `lsc` checks them. Each one is a test. The rest of the draft spec in [docs/lucash/language.md](docs/lucash/language.md) is not built yet.
 
 ## How new keywords extend bash
 
@@ -43,7 +43,7 @@ check web1 8080 || echo "web1 is down" >&2
 check web1 http
 ```
 
-`lsc` finds the error before the script runs (planned output):
+`lsc` finds the error before the script runs:
 
 ```console
 $ lsc check-hosts
@@ -96,10 +96,11 @@ The goal is that 95% of the bash test cases pass. `just compat` prints the curre
 ## Build and test
 
 ```bash
-just setup    # git hooks and cargo tools
-just check    # the fast gate: format, lint, tests, guardrails
-just compat   # the bash compatibility score
-cargo run -p lucash-shell
+just setup                      # git hooks and cargo tools
+just check                      # the fast gate: format, lint, tests, guardrails
+just compat                     # the bash compatibility score
+cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashrc
+cargo run -p lsc -- check-hosts # the type checker
 ```
 
 Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first.
