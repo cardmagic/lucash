@@ -143,4 +143,70 @@ mod cli {
             .code(2)
             .stderr("usage: lsc [--level LEVEL] FILE...\n");
     }
+
+    const USAGE: &str = "usage: lsc [--level LEVEL] FILE...\n";
+
+    #[test]
+    fn lsc_help_prints_the_usage_and_exits_with_status_0() {
+        let directory = tempfile::tempdir().unwrap();
+
+        for word in ["--help", "-h"] {
+            lsc_in(&directory).arg(word).assert().code(0).stdout(USAGE);
+        }
+    }
+
+    #[test]
+    fn lsc_help_works_without_a_file_and_with_a_level() {
+        let directory = tempfile::tempdir().unwrap();
+
+        for arguments in [
+            vec!["--level", "strict", "--help"],
+            vec!["--help", "--level"],
+            vec!["--level", "strict", "-h"],
+        ] {
+            lsc_in(&directory)
+                .args(arguments)
+                .assert()
+                .code(0)
+                .stdout(USAGE);
+        }
+    }
+
+    #[test]
+    fn lsc_version_prints_its_version_and_exits_with_status_0() {
+        let directory = tempfile::tempdir().unwrap();
+        let version = format!("lsc {}\n", env!("CARGO_PKG_VERSION"));
+
+        for word in ["--version", "-V"] {
+            lsc_in(&directory)
+                .arg(word)
+                .assert()
+                .code(0)
+                .stdout(version.clone());
+        }
+    }
+
+    #[test]
+    fn lsc_version_works_without_a_file_and_with_a_level() {
+        let directory = tempfile::tempdir().unwrap();
+        let version = format!("lsc {}\n", env!("CARGO_PKG_VERSION"));
+
+        lsc_in(&directory)
+            .args(["--level", "strict", "--version"])
+            .assert()
+            .code(0)
+            .stdout(version);
+    }
+
+    #[test]
+    fn lsc_checks_a_file_named_like_help_through_a_folder_path() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("--help"), "echo hello\n").unwrap();
+
+        lsc_in(&directory)
+            .arg("./--help")
+            .assert()
+            .code(0)
+            .stdout("");
+    }
 }
