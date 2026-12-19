@@ -16,6 +16,11 @@ impl TypeAlias<'_> {
         self.name
     }
 
+    /// Returns the text of the type.
+    pub const fn type_text(&self) -> &str {
+        self.type_text
+    }
+
     /// Returns the bash line that calls the alias builtin.
     pub fn to_bash(&self) -> String {
         format!(

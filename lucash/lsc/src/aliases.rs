@@ -58,6 +58,13 @@ impl Aliases {
         self.resolve(text).ok()
     }
 
+    /// Returns the canonical text of the type of the text, or the text
+    /// itself if it does not resolve.
+    pub fn canonical(&self, text: &str) -> String {
+        self.type_of(text)
+            .map_or_else(|| text.to_owned(), |resolved| resolved.to_string())
+    }
+
     /// Returns `true` if the script sources other files, which can declare
     /// aliases that lsc does not see.
     pub const fn is_open(&self) -> bool {
@@ -111,7 +118,7 @@ fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
     let mut table = BTreeMap::new();
     for import in imports(found) {
         let module = import.module_text(script);
-        let (own, exported) = module_aliases(&module);
+        let (own, exported) = own_aliases(&module);
         for (name, local) in import.names(&exported) {
             let aliased = exported
                 .contains(&name)
@@ -125,8 +132,9 @@ fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
     table
 }
 
-/// Returns the aliases of a module and the names of its exports.
-fn module_aliases(source: &str) -> (Aliases, Vec<String>) {
+/// Returns the aliases of a source without its imports, and the names of
+/// its exported aliases. An alias line that does not resolve adds nothing.
+pub fn own_aliases(source: &str) -> (Aliases, Vec<String>) {
     let mut own = Aliases::default();
     let lines = aliases(source);
     for alias in &lines {

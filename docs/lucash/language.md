@@ -505,12 +505,19 @@ A declaration file gives the types of the exports of a module, the same as a `.d
 
 ```bash
 # The exports of hosts.lsh
-export function check(host: string, port: number): boolean
-export const port: number
+export type Port = number
+export function check(host: string, port: Port): boolean
+export const port: Port
 ```
 
-- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, or `export var name: type`.
-- `lsc hosts.d.lsh` checks that each line is a declaration, that `hosts.lsh` exports each declared name, and that each declared function has the same parameter types as in the module.
+- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, or `export type Name = type`.
+- A type in a declaration file can use the aliases that the file declares with `export type`. Each other alias name makes the line an error.
+- `lsc hosts.d.lsh` checks these items:
+  - Each line is a declaration.
+  - `hosts.lsh` exports each declared name.
+  - Each declared alias is an alias of the module, with the same type.
+  - Each declared function has the same parameter types as in the module.
+- `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
 - `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
 - The runtime does not read declaration files.

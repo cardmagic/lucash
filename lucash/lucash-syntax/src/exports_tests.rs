@@ -13,6 +13,7 @@ fn function(name: &str, parameter_types: &[&str]) -> Export {
                 .map(|&text| text.to_owned())
                 .collect(),
         }),
+        alias: None,
     }
 }
 
@@ -20,7 +21,51 @@ fn value(name: &str) -> Export {
     Export {
         name: name.to_owned(),
         function: None,
+        alias: None,
     }
+}
+
+fn alias(name: &str, type_text: &str) -> Export {
+    Export {
+        name: name.to_owned(),
+        function: None,
+        alias: Some(type_text.to_owned()),
+    }
+}
+
+#[test]
+fn exports_lists_an_exported_type_alias_with_its_type() {
+    let source = "type Secret = string
+export type Port = number
+";
+
+    assert_eq!(exports(source), [alias("Port", "number")]);
+}
+
+#[test]
+fn a_declaration_file_can_declare_aliases_and_use_them_in_types() {
+    let source = "export type Port = number
+export function open(port: Port, target: { host: string }): boolean
+export const ports: Port[]
+";
+
+    assert_eq!(
+        declarations(source),
+        Ok(vec![
+            (1, alias("Port", "number")),
+            (2, function("open", &["Port", "{ host: string }"])),
+            (3, value("ports"))
+        ])
+    );
+}
+
+#[test]
+fn a_declaration_file_cannot_use_an_alias_that_it_does_not_declare() {
+    let source = "export const port: Port
+export type Hosts = Host[]
+";
+
+    assert_eq!(declarations(source), Err(vec![1, 2]));
 }
 
 #[test]

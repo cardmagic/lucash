@@ -109,11 +109,19 @@ pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFu
 
 impl Import<'_> {
     fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
-        let module = module_path(script, &self.specifier)
-            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()));
-        let exported: Vec<TypedFunction> = exports(&module.unwrap_or_default())
+        let module = self.module_text(script);
+        let (aliases, _exported_aliases) = crate::aliases::own_aliases(&module);
+        let exported: Vec<TypedFunction> = exports(&module)
             .into_iter()
             .filter_map(|export| export.function)
+            .map(|function| TypedFunction {
+                parameter_types: function
+                    .parameter_types
+                    .iter()
+                    .map(|text| aliases.canonical(text))
+                    .collect(),
+                ..function
+            })
             .collect();
         if self.kind == "namespace" {
             let namespace = self.bindings.first().map_or("", String::as_str);
