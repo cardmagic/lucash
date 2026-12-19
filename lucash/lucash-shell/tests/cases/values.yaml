@@ -55,3 +55,14 @@ cases:
       echo "${hosts@J} ${ports@J} ${count@J} ${nothing@J}"
       echo "${plain@J} ${words@J} ${missing@J} ${hosts[1]@J} ${ports[web]@J}"
     expected_stdout: "[\"web1\",\"web2\"] {\"web\":[80,443]} 3 null\n\"hello\" [\"a\",\"b c\"] null \"web2\" [80,443]\n"
+
+  - name: "export gives a child process the JSON text of a lucash array or record, and bash arrays stay unexported"
+    stdin: |
+      const hosts = ["web1", "web2"]
+      const ports: Record<string, number> = { web: 80 }
+      words=(a b)
+      export hosts ports words
+      printenv hosts
+      printenv ports
+      printenv words || echo "no words"
+    expected_stdout: "[\"web1\",\"web2\"]\n{\"web\":80}\nno words\n"

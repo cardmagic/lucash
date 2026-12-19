@@ -382,7 +382,7 @@ Expressions occur:
 
 ### 5.2 Environment
 
-`export` of an array or a record exports JSON text.
+`export` of a lucash array, record, or `null` gives a child process its JSON text, as `${name@J}` gives it. A lucash value is a variable with a type tag (section 5.1), from `const`, `var`, or a typed declaration. Bash exports no array, so a bash array without a tag keeps that rule. A string, a number, or a boolean exports its text, as in bash.
 
 ### 5.3 Conversion of text to a declared type
 

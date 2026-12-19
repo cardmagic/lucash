@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 
+mod export;
 mod functions;
 mod json;
 mod source;
@@ -12,6 +13,7 @@ mod transform;
 mod type_errors;
 mod types;
 
+pub(crate) use export::exported_json;
 pub use functions::FunctionHooks;
 pub(crate) use functions::{defined_function_name, function_name};
 pub(crate) use json::json_text;
