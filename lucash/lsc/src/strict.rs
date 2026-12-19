@@ -1,0 +1,162 @@
+//! The strict rules: each function and each new name needs a type.
+
+use std::collections::BTreeSet;
+
+use brush_parser::{
+    SourceSpan,
+    ast::{Assignment, AssignmentName, CommandPrefixOrSuffixItem, SimpleCommand},
+};
+use lucash_syntax::TypedFunction;
+
+use crate::{Diagnostic, calls::Found};
+
+const DECLARATION_COMMANDS: [&str; 6] = [
+    "__lucash_declare",
+    "local",
+    "declare",
+    "typeset",
+    "readonly",
+    "export",
+];
+
+const SHELL_VARIABLES: [&str; 54] = [
+    "BASH_ENV",
+    "CDPATH",
+    "COLUMNS",
+    "COMPREPLY",
+    "EDITOR",
+    "ENV",
+    "FCEDIT",
+    "FIGNORE",
+    "FUNCNEST",
+    "GLOBIGNORE",
+    "HISTCONTROL",
+    "HISTFILE",
+    "HISTFILESIZE",
+    "HISTIGNORE",
+    "HISTSIZE",
+    "HISTTIMEFORMAT",
+    "HOME",
+    "HOSTFILE",
+    "IFS",
+    "IGNOREEOF",
+    "INPUTRC",
+    "LANG",
+    "LC_ALL",
+    "LC_COLLATE",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LINES",
+    "MAIL",
+    "MAILCHECK",
+    "MAILPATH",
+    "OLDPWD",
+    "OPTARG",
+    "OPTERR",
+    "OPTIND",
+    "PAGER",
+    "PATH",
+    "POSIXLY_CORRECT",
+    "PROMPT_COMMAND",
+    "PROMPT_DIRTRIM",
+    "PS0",
+    "PS1",
+    "PS2",
+    "PS3",
+    "PS4",
+    "PWD",
+    "REPLY",
+    "SHELL",
+    "TERM",
+    "TIMEFORMAT",
+    "TMOUT",
+    "TMPDIR",
+    "VISUAL",
+];
+
+/// Returns the errors of the strict rules in a program.
+pub fn check(file: &str, found: &Found<'_>, functions: &[TypedFunction]) -> Vec<Diagnostic> {
+    let mut diagnostics = untyped_functions(file, found, functions);
+    diagnostics.extend(new_names(file, found));
+    diagnostics
+}
+
+fn untyped_functions(
+    file: &str,
+    found: &Found<'_>,
+    functions: &[TypedFunction],
+) -> Vec<Diagnostic> {
+    found
+        .functions
+        .iter()
+        .map(|definition| &definition.fname)
+        .filter(|name| !functions.iter().any(|function| function.name == name.value))
+        .filter_map(|name| {
+            let message = format!("function `{}` has no typed signature", name.value);
+            Some(at(file, name.loc.as_ref()?, message))
+        })
+        .collect()
+}
+
+fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
+    let mut known = declared_names(found);
+    known.extend(SHELL_VARIABLES);
+    let statements = found
+        .commands
+        .iter()
+        .filter(|command| command.word_or_name.is_none());
+    let mut diagnostics = Vec::new();
+    for assignment in statements.flat_map(|command| assignments(command)) {
+        let name = assigned_name(assignment);
+        if known.insert(name) {
+            let message = format!("`{name}` has no declared type; declare it with var or const");
+            diagnostics.push(at(file, &assignment.loc, message));
+        }
+    }
+    diagnostics
+}
+
+fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
+    let declarations = found.commands.iter().filter(|command| {
+        command
+            .word_or_name
+            .as_ref()
+            .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()))
+    });
+    declarations
+        .flat_map(|command| command.suffix.iter().flat_map(|suffix| suffix.0.iter()))
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
+                Some(assigned_name(assignment))
+            }
+            CommandPrefixOrSuffixItem::Word(word) => word.value.split('=').next(),
+            CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+        .collect()
+}
+
+fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment> {
+    command.prefix.iter().flat_map(|prefix| {
+        prefix.0.iter().filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
+            CommandPrefixOrSuffixItem::Word(_)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+    })
+}
+
+const fn assigned_name(assignment: &Assignment) -> &str {
+    match &assignment.name {
+        AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _) => {
+            name.as_str()
+        }
+    }
+}
+
+fn at(file: &str, span: &SourceSpan, message: String) -> Diagnostic {
+    Diagnostic::at(file, span.start.line, span.start.column, message)
+}

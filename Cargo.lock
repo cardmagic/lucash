@@ -2781,6 +2781,7 @@ dependencies = [
  "brush-shell",
  "brush-test-harness",
  "clap",
+ "lsc",
  "lucash-syntax",
  "tokio",
 ]

@@ -3,7 +3,7 @@
 use std::fmt;
 
 /// One type error in a script.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Diagnostic {
     file: String,
     location: Option<(usize, usize)>,

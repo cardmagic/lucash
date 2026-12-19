@@ -6,10 +6,15 @@ use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 use lucash_syntax::{TypedFunction, types::is_number};
 
 pub use diagnostic::Diagnostic;
+pub use level::{Level, level};
 
 mod calls;
 mod diagnostic;
+mod level;
+mod strict;
 
+#[cfg(test)]
+mod strict_tests;
 #[cfg(test)]
 mod tests;
 
@@ -24,10 +29,17 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         Ok(program) => program,
         Err(error) => return vec![Diagnostic::in_file(file, error.to_string())],
     };
-    calls::simple_commands(&program)
-        .into_iter()
+    let found = calls::walk(&program);
+    let mut diagnostics: Vec<Diagnostic> = found
+        .commands
+        .iter()
         .flat_map(|command| check_call(file, &functions, command))
-        .collect()
+        .collect();
+    if level::level(source) == level::Level::Strict {
+        diagnostics.extend(strict::check(file, &found, &functions));
+    }
+    diagnostics.sort();
+    diagnostics
 }
 
 /// Checks each file in `paths`, writes each type error to `output`, and

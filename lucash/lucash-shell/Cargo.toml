@@ -25,6 +25,7 @@ harness = false
 [dependencies]
 brush-core = { path = "../../brush-core" }
 brush-shell = { path = "../../brush-shell" }
+lsc = { path = "../lsc" }
 lucash-syntax = { path = "../lucash-syntax" }
 
 [dev-dependencies]

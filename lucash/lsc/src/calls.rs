@@ -1,25 +1,31 @@
-//! Finds each simple command in a bash program, at any depth.
+//! Finds each simple command and each function definition in a bash
+//! program, at any depth.
 
 use brush_parser::ast::{
-    AndOr, AndOrList, Command, CompoundCommand, CompoundList, CompoundListItem, IfClauseCommand,
-    Pipeline, Program, SimpleCommand,
+    AndOr, AndOrList, Command, CompoundCommand, CompoundList, CompoundListItem, FunctionDefinition,
+    IfClauseCommand, Pipeline, Program, SimpleCommand,
 };
 
-/// Returns each simple command in the program, in source order.
-pub fn simple_commands(program: &Program) -> Vec<&SimpleCommand> {
-    let mut commands = Commands::default();
+/// Returns each simple command and each function definition in the program,
+/// in source order.
+pub fn walk(program: &Program) -> Found<'_> {
+    let mut found = Found::default();
     for list in &program.complete_commands {
-        commands.list(list);
+        found.list(list);
     }
-    commands.found
+    found
 }
 
+/// The simple commands and the function definitions of a program.
 #[derive(Default)]
-struct Commands<'program> {
-    found: Vec<&'program SimpleCommand>,
+pub struct Found<'program> {
+    /// Each simple command, in source order.
+    pub commands: Vec<&'program SimpleCommand>,
+    /// Each function definition, in source order.
+    pub functions: Vec<&'program FunctionDefinition>,
 }
 
-impl<'program> Commands<'program> {
+impl<'program> Found<'program> {
     fn list(&mut self, list: &'program CompoundList) {
         for CompoundListItem(and_or, _separator) in &list.0 {
             self.and_or(and_or);
@@ -38,9 +44,12 @@ impl<'program> Commands<'program> {
     fn pipeline(&mut self, pipeline: &'program Pipeline) {
         for command in &pipeline.seq {
             match command {
-                Command::Simple(simple) => self.found.push(simple),
+                Command::Simple(simple) => self.commands.push(simple),
                 Command::Compound(compound, _redirects) => self.compound(compound),
-                Command::Function(definition) => self.compound(&definition.body.0),
+                Command::Function(definition) => {
+                    self.functions.push(definition);
+                    self.compound(&definition.body.0);
+                }
             }
         }
     }

@@ -66,13 +66,52 @@ readonly limit: number = 10
 
 ### 2.4 Strictness levels
 
-A project sets a level in `lucash.toml`. A file can set its own level with a first-line directive, the same as `// @ts-check` in TypeScript.
+A level tells `lsc` which rules to check. At `strict` and `strong`, lucash also checks a file before the file runs. If the check finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 
-| Level | `lsc` reports |
-|---|---|
-| `off` | Nothing. The runtime checks still run. |
-| `basic` (default) | Type errors in typed code. Untyped values are `any`. |
-| `strict` | Also each `any` value that flows into a typed slot, and each declared name without a type. |
+| Level | `lsc` reports | Does lucash run a file with errors? |
+|---|---|---|
+| `off` | Nothing. The runtime checks still run. | Yes |
+| `basic` (default) | Type errors in typed code. An untyped value has the type `any`. | Yes. A runtime check still stops bad data at a typed boundary. |
+| `strict` | Also each declaration without a type (section 2.4.2). | No |
+| `strong` | Also each value of an unknown type (section 2.4.3). | No |
+
+Each level keeps all the rules of the levels below it.
+
+#### 2.4.1 How to set the level
+
+- **In the file:** the directive `# typed: strict` on line 1, or on line 2 after the shebang. The form is the same as the file directive of Sorbet for Ruby. The directive is a bash comment, so bash, shellcheck, and editors ignore it.
+- **In the project:** `level = "strict"` in the `[types]` table of `lucash.toml`. The project level is a floor. A file can set a higher level, but not a lower one.
+- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`.
+
+The highest of these levels applies. The interactive prompt has no gate. `--posix-bash` turns off the keywords and the gate.
+
+#### 2.4.2 Strict rules
+
+- A function needs a typed signature.
+- A new name needs `var`, `const`, or a type on `local` or `declare`. An assignment to a name that `var` declared is allowed.
+- A typed function uses its parameter names, not `$1` or `$@`.
+- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"`. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
+
+Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
+
+#### 2.4.3 Strong rules
+
+- No `eval`, and no `source` or `.`. Use `import` (section 9).
+- No unquoted expansion of a string or an array. A `number` cannot split, so it needs no quotes.
+- No command name from a variable, such as `"$cmd" args`.
+- No indirect names: `declare -n` and `${!name}`.
+- An import comes from a `strict` or `strong` module, or from a file that has a declaration file (open question 5).
+
+External commands such as `curl`, `grep`, and `jq` are allowed at all levels. They take text, and they give text and an exit status.
+
+#### 2.4.4 The escape hatch
+
+A comment `# lsc-expect-error: <reason>` allows the type error on the next line, the same as `// @ts-expect-error` in TypeScript. If the next line has no type error, the comment itself is an error. Thus an old escape hatch cannot stay after a fix.
+
+#### 2.4.5 Cost
+
+- lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
+- The strict rules are mostly syntax. The strong rules need the flow of types through the program.
 
 ### 2.5 Command output and exit status
 
@@ -348,7 +387,7 @@ The checksum log makes sure that each user sees the same content for each versio
 
 1. **Return values.** What does a typed function return when its type is not `boolean`? Options: its stdout, or a value from a `return expression` statement.
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
-3. **Configuration.** Is `lucash.toml` the right name? What is the form of the first-line directive?
+3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
 5. **Command declarations.** Should declaration files give types to external commands, such as `curl` or `jq`, the same as `.d.ts` files?
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?

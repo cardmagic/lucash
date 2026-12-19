@@ -1,0 +1,98 @@
+name: "strict"
+cases:
+  - name: "A strict file with type errors prints them, runs no line, and exits with status 2"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strict
+          echo "first line ran"
+          check() {
+            echo "checked $1"
+          }
+          port=8080
+          check "web1:$port"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:4:1: error: function `check` has no typed signature\ndeploy.lsh:7:1: error: `port` has no declared type; declare it with var or const\nlucash: deploy.lsh is strict and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strict file without type errors runs"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strict
+          function check(host: string) {
+            echo "checked $host"
+          }
+          const hosts: string[] = ["web1", "web2"]
+          for (const host of hosts) {
+            check "$host"
+          }
+    expected_stdout: "checked web1\nchecked web2\n"
+
+  - name: "A file without a directive runs untyped code as bash"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          check() {
+            echo "checked $1"
+          }
+          port=8080
+          check "web1:$port"
+    expected_stdout: "checked web1:8080\n"
+
+  - name: "A strict file that source loads with type errors stops the script"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strict
+          helper() {
+            echo "helper"
+          }
+      - path: "main.lsh"
+        contents: |
+          echo "before"
+          source ./lib.lsh
+          echo "not reached"
+    expected_stdout: "before\n"
+    expected_stderr: "./lib.lsh:2:1: error: function `helper` has no typed signature\nlucash: ./lib.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strict module that import loads with type errors stops the script"
+    args: ["main.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strict
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+          port=8080
+      - path: "main.lsh"
+        contents: |
+          echo "before"
+          import { greet } from "./lib.lsh"
+          echo "not reached"
+    expected_stdout: "before\n"
+    expected_exit_code: 2
+
+  - name: "An interactive shell that sources a strict file with type errors gets status 2 and stays open"
+    args: ["-i"]
+    ignore_stderr: true
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strict
+          helper() {
+            echo "helper"
+          }
+    stdin: |
+      source ./lib.lsh
+      echo "status $?"
+    expected_stdout: "status 2\n"

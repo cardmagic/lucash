@@ -4,7 +4,7 @@ const STEP_1: &str = "check() {\n  curl -sf \"http://$1:$2/health\" > /dev/null\
 
 const STEP_2: &str = "function check(host: string, port: number = 80): boolean {\n  curl -sf \"http://$host:$port/health\" > /dev/null\n}\n\ncheck web1 8080 || echo \"web1 is down\" >&2\ncheck web1 http\n";
 
-const STEP_3: &str = "#!/usr/bin/env lucash\nconst hosts: string[] = [\"web1\", \"web2\", \"db1\"]\nvar ports: Record<string, number> = { web1: 8080, web2: 8081, db1: 5432 }\n\nfunction check(host: string, port: number = 80): boolean {\n  curl -sf \"http://$host:$port/health\" > /dev/null\n}\n\nfor (const host of hosts) {\n  if ! check \"$host\" \"${ports[$host]}\"; then\n    echo \"$host is down\" >&2\n  fi\n}\n\nconst web = hosts.filter(h => h.startsWith(\"web\"))\nweb.each { |h| ./deploy.sh \"$h\" }\n";
+pub const STEP_3: &str = "#!/usr/bin/env lucash\nconst hosts: string[] = [\"web1\", \"web2\", \"db1\"]\nvar ports: Record<string, number> = { web1: 8080, web2: 8081, db1: 5432 }\n\nfunction check(host: string, port: number = 80): boolean {\n  curl -sf \"http://$host:$port/health\" > /dev/null\n}\n\nfor (const host of hosts) {\n  if ! check \"$host\" \"${ports[$host]}\"; then\n    echo \"$host is down\" >&2\n  fi\n}\n\nconst web = hosts.filter(h => h.startsWith(\"web\"))\nweb.each { |h| ./deploy.sh \"$h\" }\n";
 
 fn messages(file: &str, source: &str) -> Vec<String> {
     check(file, source)
