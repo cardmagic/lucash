@@ -23,6 +23,7 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check types, and store bash scalars, indexed arrays, or associative arrays. A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it returns status 2.
 3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call. It checks the names in each contract clause, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
 4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file.
+5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands. The runtime import, lsc, and the gate call its `Resolver`. git is its only `Origin` today, and it fetches with the `git` command. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories, so no test uses the network.
 
 The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
 

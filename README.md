@@ -114,6 +114,30 @@ A path that starts with `./` or `../` is relative to the file that imports it. `
 
 `lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`.
 
+## Use packages
+
+A package is a git repository with version tags, such as `v1.4.0`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range:
+
+```bash
+#!/usr/bin/env lucash
+import { retry } from "gh:acme/retry@^1"
+
+retry 3 ./deploy.sh web1
+```
+
+The first run fetches the highest tag that matches, with `git`, into the cache, `~/.cache/lucash`. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
+
+`lv` and `lvx` are other names of the `lucash` binary:
+
+```sh
+lv add gh:acme/retry@^1      # add the package to lucash.toml and lock it
+lv sync                      # put each locked package in the cache
+lucash --offline deploy-all  # run without the network
+lvx gh:acme/deploy@^2 web1   # run a command of a package without an install
+```
+
+Section 10 of the [spec](docs/lucash/language.md) gives the details.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:
@@ -321,7 +345,12 @@ cargo install --locked --path lucash/lucash-shell
 cargo install --locked --path lucash/lsc
 ```
 
-cargo puts both commands in `~/.cargo/bin`.
+cargo puts both commands in `~/.cargo/bin`. `lv` and `lvx`, the package commands, are other names of `lucash`. Make them with symlinks:
+
+```sh
+ln -s lucash ~/.cargo/bin/lv
+ln -s lucash ~/.cargo/bin/lvx
+```
 
 Then run `lucash`. It reads `~/.bashrc` and then `~/.lucashrc`, so it picks up your bash setup as it is. Put the settings that are only for lucash in `~/.lucashrc`.
 

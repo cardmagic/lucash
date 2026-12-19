@@ -216,3 +216,45 @@ cases:
     expected_stdout: "scaled web to 3\n"
     expected_stderr: "scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)\n"
     expected_exit_code: 2
+
+  - name: "README packages: an import of a locked package loads its vendored copy"
+    incompatible_platforms: ["windows"]
+    args: ["deploy-all"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy-all"
+        contents: |
+          #!/usr/bin/env lucash
+          import { retry } from "gh:acme/retry@^1"
+
+          retry 3 ./deploy.sh web1
+      - path: "lucash.toml"
+        contents: |
+          [dependencies]
+          retry = "gh:acme/retry@^1"
+      - path: "lucash.lock"
+        contents: |
+          version = 1
+
+          [[package]]
+          specifier = "gh:acme/retry@^1"
+          version = "1.4.0"
+          tag = "v1.4.0"
+          commit = "89abcdef0123456789abcdef0123456789abcdef"
+          hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      - path: "lucash_modules/github.com/acme/retry@1.4.0/mod.lsh"
+        contents: |
+          export function retry(times: number, ...command: string[]) {
+            local attempt
+            for ((attempt = 1; attempt <= times; attempt++)); do
+              "${command[@]}" && return 0
+            done
+            return 1
+          }
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1"
+    expected_stdout: "deployed web1\n"

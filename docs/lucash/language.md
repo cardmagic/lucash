@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, contracts with `requires` and `ensures`, `const` and `var` with arrays and records, the operators `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `!`, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, contracts with `requires` and `ensures`, `const` and `var` with arrays and records, the operators `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `!`, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, `lsc`, and the package client of section 10: `gh:` and `git:` imports, the cache, `lucash.lock`, `--offline`, `lv`, and `lvx`. The module proxy and the checksum log are not built yet. Section 11 lists the open questions.
 
 Lucash is a regular old bash shell with modern progressive typing. This spec defines:
 
@@ -396,7 +396,7 @@ const all = hosts.port
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
-- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`.
+- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2).
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
 
@@ -423,7 +423,7 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 | Bash form | Bash meaning | Lucash meaning | Risk |
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
-| `import "./name.lsh"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh` |
+| `import "./name.lsh"`, `import "gh:owner/repo@^1"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:` or `git:` specifier |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 
@@ -443,7 +443,7 @@ export const port: number
 - `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
 - The runtime does not read declaration files.
 
-## 10. Packages and lv (proposal)
+## 10. Packages and lv
 
 Bash has no package manager of its own, for three reasons: scripts are single files, operating system package managers own the tools, and sourced libraries collide in one global scope. Lucash answers each reason:
 
@@ -451,25 +451,31 @@ Bash has no package manager of its own, for three reasons: scripts are single fi
 - `lv` manages lucash libraries only. Tools stay with Homebrew, apt, or mise.
 - Each package is a module with its own namespace (section 9).
 
+Lucash implements the client of phase 1 (section 10.6): `gh:` and `git:` specifiers, the cache, `lucash.lock`, `--offline`, and the `lv` and `lvx` commands. The module proxy and the checksum log are not built yet.
+
 ### 10.1 One binary, three names
 
 | Command | Meaning |
 |---|---|
 | `lucash script.lsh`, or a `#!/usr/bin/env lucash` shebang | Resolve the imports of the script, then run it. |
 | `lv run script.lsh` | Exactly the same as `lucash script.lsh`. |
-| `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project. |
+| `lv add`, `lv remove`, `lv lock`, `lv sync`, `lv vendor` | Manage the packages of a project (section 10.7). |
 | `lv tool install name` | Install a command that a package provides. |
-| `lv lucash install version` | Install a lucash version. |
+| `lv lucash install version` | Install a lucash version. Phase 3: today it is an error. |
 | `lvx name args` | Run a command from a package without an install. |
 
-- `lv` and `lvx` are names of the `lucash` binary. The binary reads the name that started it, the same way busybox does.
+- `lv` and `lvx` are names of the `lucash` binary, for example symlinks `lv -> lucash` and `lvx -> lucash`. The binary reads the base name of the first word of its command line, the same way busybox does. Each other name runs the shell.
 - `lucash add` cannot be a package command: in bash, `bash add` runs the script file named `add`, and lucash keeps that meaning.
+- `lv --offline COMMAND` and `lvx --offline …` turn off the network for one command (section 10.3.4).
+- An error of `lv` prints `lv: ` and the message, and exits with status 1. `lvx` prints `lvx: `. A command with the wrong count of words prints its usage and exits with status 2.
 
 ### 10.2 Import specifiers
 
 ```bash
 import { retry } from "gh:acme/retry@^1"
 import * as log from "git:repo.example.com/team/log@~2.1"
+import { backoff } from "gh:acme/retry@^1/lib/backoff.lsh"
+import "gh:acme/settings@^1"
 import { parse } from "./lib/parse.lsh"
 needs jq ">=1.7"
 ```
@@ -477,20 +483,108 @@ needs jq ">=1.7"
 | Specifier | Source |
 |---|---|
 | `./path`, `../path` | A file, relative to the importing file |
-| `gh:owner/repo@range` | A git tag of `github.com/owner/repo` that matches the semver range, through the module proxy |
-| `git:host/path@range` | A git tag on any other host |
+| `gh:OWNER/REPO@RANGE` | The git repository `https://github.com/OWNER/REPO` |
+| `git:HOST/PATH@RANGE` | The git repository `https://HOST/PATH` on any other host |
 
 - Publishing is a git tag, for example `v1.4.0`. There are no accounts and no publish API.
-- `needs command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands.
+- Each part of the owner, the repository, the host, and the path has only letters, digits, `.`, `-`, and `_`. A host can also have `:` and a port. A part cannot be `.` or `..`.
+- `@RANGE` is optional. Without it, the specifier takes each version.
+- A path after the range names one file of the package, for example `@^1/lib/backoff.lsh`. Its parts follow the same rule. Without a path, the module is the file that `main` in the `[package]` table of the `lucash.toml` of the package names, else `mod.lsh`.
+- `import "gh:…"` and `import "git:…"` without names load the module and bind no names, the same as `import "./name.lsh"`.
+- An import names a package by its full specifier. A name from `[dependencies]` (section 10.7) is not a specifier.
+- Lucash runs the `git` command for each fetch. Thus the settings of git apply, for example `url.<base>.insteadOf` for SSH, and credential helpers. Lucash sets `GIT_TERMINAL_PROMPT=0`, so a fetch never waits for a password.
+- `needs command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands. `needs` is phase 2, and lucash does not implement it yet.
 - A package cannot run code when it is installed. It holds only lucash modules and type declarations.
+
+#### 10.2.1 Versions and ranges
+
+A tag `vX.Y.Z` or `X.Y.Z`, with three decimal numbers, gives a version. Lucash ignores each other tag, for example `v2.0.0-rc.1`. If two tags give the same version, the tag with `v` wins. Lucash takes the highest version that matches the range.
+
+A range is one or more comparisons. Spaces or commas join them, and a version must match each comparison. There is no `||`. An operator and its version have no space between them. A version in a comparison can have one, two, or three numbers, and a `v` in front.
+
+| Comparison | Matches | Example |
+|---|---|---|
+| `1.4.0`, `=1.4.0` | That version only | `1.4.0` |
+| `1`, `1.4` | Each version that starts with it | `1.4` is `>=1.4.0 <1.5.0` |
+| `^1.4` | No change to the first number that is not zero | `^1.4` is `>=1.4.0 <2.0.0`, `^0.2.3` is `>=0.2.3 <0.3.0` |
+| `~2.1` | Changes to the patch number. `~2` allows changes to the minor number. | `~2.1` is `>=2.1.0 <2.2.0` |
+| `>=1.7`, `>1.7`, `<2`, `<=1.9` | A comparison. `>1.7` is `>=1.8.0`, and `<=1.9` is `<1.10.0`. | `>=1.2, <1.5` |
+| `*` | Each version | `*` |
 
 ### 10.3 Cache and lockfile
 
-- The global cache keeps each fetched version once, by content hash. A cached version never needs the network again.
-- `lucash.lock` records each resolved version with its sha256 hash. When a lockfile exists, lucash uses the locked versions and stops if a hash differs.
-- `lv vendor` copies the locked packages into the project.
-- `--offline`, or `LUCASH_OFFLINE=1`, stops all network access.
-- `lsc` resolves imports from the same cache and checks types across packages.
+#### 10.3.1 The cache
+
+The global cache keeps each fetched version once, in a folder named by its hash. A cached version never needs the network again.
+
+- The cache folder is `$LUCASH_CACHE`, else `$XDG_CACHE_HOME/lucash`, else `~/.cache/lucash`.
+- `packages/sha256-<hex>/` holds the files of one version. The folder gets this name only after its files are complete and their hash is correct, through a rename. Thus a folder never holds half of a version.
+- `index/<host>/<path>/<version>.toml` records the `version`, `tag`, `commit`, and `hash` of each cached version, so lucash can find a cached version without the network.
+- A fetch makes a shallow clone of the tag in `staging/`, and copies only the regular files of the clone. It does not copy the `.git` folder, symlinks, or other special files, so a package cannot point outside its folder.
+
+#### 10.3.2 The hash
+
+The hash of a version is exact, because the checksum log (section 10.5) computes the same hash from the archive of the proxy:
+
+1. Take each regular file of the package tree. Skip the `.git` folder, the folders, and the symlinks.
+2. Write the path of each file relative to the package folder, with `/` between its parts.
+3. Sort the paths by their UTF-8 bytes.
+4. For each file, write the line `<sha256 of the file bytes, as lowercase hex><two spaces><path>\n`. This is the form of `sha256sum`.
+5. The hash is `sha256:` and the lowercase hex sha256 of all the lines together.
+
+For example, a tree with these five files, a `.git` folder, and a symlink has the hash `sha256:19bfc73b7f4c3d897bfd36cd06df4906da22d3a5d99c865d97e458d1e4987371`. The test `the_hash_of_the_shared_vector_tree_is_its_fixed_value` in `lucash/lucash-lv/src/tree_tests.rs` holds the exact bytes.
+
+```console
+$ find . -type f ! -path './.git/*' | sed 's|^\./||' | LC_ALL=C sort
+README.md
+lib/backoff.lsh
+lib/café.lsh
+lib/zeta.lsh
+mod.lsh
+```
+
+#### 10.3.3 The lockfile
+
+`lucash.lock` is TOML. It records each resolved package specifier with its version, tag, commit, and hash, sorted by the specifier:
+
+```toml
+# lucash.lock: lucash and lv write this file. Do not edit it.
+version = 1
+
+[[package]]
+specifier = "gh:acme/retry@^1"
+version = "1.4.0"
+tag = "v1.4.0"
+commit = "89abcdef0123456789abcdef0123456789abcdef"
+hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+- The key of a package is its specifier without the file after the range. Thus `gh:acme/retry@^1` and `gh:acme/retry@^1/lib/backoff.lsh` use one entry.
+- The lockfile of a project is `lucash.lock` next to its `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the real path of the file or in a parent folder, as in section 2.4.1. A command at the prompt or in `-c` text uses the project of the current folder.
+- A file outside a project has no lockfile. Lucash does not write a lockfile next to a single script, because the script can be in a shared folder such as `~/bin`.
+- A file in the cache has no project, so lucash never changes a hashed folder.
+- A module that a package import loads takes the lockfile of the file that imported it first. This is also true for each module that it imports. Thus the lockfile of the project records the packages that a package imports.
+
+#### 10.3.4 Resolution
+
+Lucash resolves a package import in this order:
+
+1. If the lockfile has the specifier, lucash uses the locked version:
+   1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored copy, so a project can patch it.
+   2. Else the copy in the cache.
+   3. Else lucash fetches the locked tag. If its hash differs from the lockfile, the import stops with both hashes.
+2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range. It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
+3. Without a lockfile, lucash takes the highest version in the cache that matches the range. Only if the cache has none does it ask the network. Thus a second run of a single script needs no network.
+
+- `--offline` before the script name, or `LUCASH_OFFLINE` with a value other than empty text or `0`, turns off the network. Only the cache can then answer, and an import that it cannot answer stops with the hint to run `lv sync` while online. After the script name, `--offline` is an argument of the script.
+- An error prints `file:line: error: cannot import "<specifier>": <reason>` and stops a script with status 2, the same as the other runtime errors. At an interactive prompt, the import returns status 2.
+- The runtime reads its settings (section 10.8) from shell variables, so a script can set them before its imports.
+
+#### 10.3.5 lsc and the gate
+
+- `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
+- `lsc` checks each call to a function of a package with the signature in the package, the same as for a relative module. The strong rule for imports (section 2.4.3) applies to a package module too.
+- The gate of `lucash` checks a strict or strong file before the file runs, so it resolves the packages of the file first. It uses the network as the runtime does, unless lucash is offline.
 
 ### 10.4 Module proxy (phase 1)
 
@@ -503,22 +597,72 @@ The proxy keeps each published version available, even after its author moves a 
 | `GET /gh/owner/repo/@v/v1.4.0.tar` | The archive of that version |
 
 - On the first request for a version, the proxy fetches the tag from the git host, stores the archive, and never changes it after that.
-- `gh:` specifiers use the proxy by default. `LUCASH_PROXY=direct` fetches from the git host, and `LUCASH_PRIVATE=host/path/*` lists private sources that never go through the proxy.
+- `gh:` specifiers will use the proxy by default. `LUCASH_PROXY=direct` will fetch from the git host, and `LUCASH_PRIVATE=host/path/*` will list private sources that never go through the proxy.
+- **Status:** the proxy will run as a Cloudflare Worker at `https://proxy.lucash.org`. Lucash does not have the proxy client yet. Today each fetch goes to the git host, and lucash does not read `LUCASH_PROXY` or `LUCASH_PRIVATE`. The fetch code has one origin interface, `Origin` in `lucash/lucash-lv/src/origin.rs`: list the versions of a source, and fetch one tag into a folder. git is the only origin now, and the proxy client will be a second origin.
+- `LUCASH_GIT_MIRROR` is a different setting: it replaces each host with the base of a git mirror (section 10.8). The tests use it with a local folder.
 
 ### 10.5 Checksum log (phase 1)
 
 The checksum log makes sure that each user sees the same content for each version.
 
-- The log is append-only. Each record holds a module, a version, and the sha256 hash of its archive.
+- The log is append-only. Each record holds a module, a version, and the hash of its files (section 10.3.2).
 - The log signs its current state, its tree head, with an Ed25519 key. `lv` verifies the signature, checks that each new tree head extends the earlier one, and checks each hash that it fetches against the log.
 - A hash that differs from the log stops the fetch, even when the proxy is off.
 - `LUCASH_SUMDB=off` turns the check off, for private sources only.
+- **Status:** the log will run as a Cloudflare Worker at `https://sum.lucash.org`. Lucash does not check the log yet. Today `lucash.lock` is the only check: a version that the lockfile records cannot change.
 
 ### 10.6 Phases
 
-1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, the module proxy, and the checksum log.
+1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, `lv`, and `lvx` (all built), and the module proxy and the checksum log (not built yet).
 2. Phase 2: `needs`, and type declarations for commands that `lsc` reads.
 3. Phase 3: search over the proxy's index, yanking, and `lv lucash install`.
+
+### 10.7 lucash.toml and the commands of lv
+
+A package and a project use the same `lucash.toml`:
+
+```toml
+[package]
+main = "lib/retry.lsh"
+
+[bin]
+retry = "bin/retry.lsh"
+
+[dependencies]
+log = "gh:acme/log@^2"
+deploy = "git:repo.example.com/team/deploy@~1.4"
+
+[types]
+level = "strict"
+```
+
+- `main` in `[package]` names the module of a package. The default is `mod.lsh`.
+- `[bin]` names the commands of a package. Each key is a plain command name, and each value is the path of a lucash script in the package.
+- `[dependencies]` maps a name to a package specifier. The name of a package is the last part of its path, without `.git`. A package lists the packages that it imports here, so that `lv lock` finds them.
+- A path in `main` or `[bin]` must stay in the package.
+
+| Command | What it does |
+|---|---|
+| `lv add SPECIFIER` | Resolves the package, then adds `name = "SPECIFIER"` to `[dependencies]` and locks it. A specifier without a range gets `^` and the newest version, for example `gh:acme/retry@^1.4.0`. Without a `lucash.toml` in the current folder or a parent folder, `lv add` makes one in the current folder. It keeps each other line of the file. |
+| `lv remove NAME` | Removes the dependency and its lockfile entry. The other entries stay, because an import can use them. |
+| `lv lock` | Locks each dependency, and each dependency in the `lucash.toml` of a locked package. A locked version stays. It prints `specifier = version` for each package. |
+| `lv sync` | Locks, then puts each package of the lockfile in the cache, and checks each hash. After `lv sync`, an offline run works. |
+| `lv vendor` | Syncs, then copies each locked package from the cache into `lucash_modules/<host>/<path>@<version>` in the project folder. Resolution takes the vendored copy first. |
+| `lv tool install SPECIFIER\|NAME` | Resolves the newest version that matches, fetches the dependencies of the package into the cache, and writes one launcher per `[bin]` command into the folder for commands (section 10.8). A launcher is a `sh` script that runs the command file with the real path of the `lucash` binary. `lv` replaces its own launchers, but never another file. |
+| `lvx SPECIFIER\|NAME [ARGUMENT...]` | Runs a command without an install: the file after the range, else the `[bin]` command with the name of the package, else the only command. It uses the lockfile of the project of the current folder, and it runs `lucash FILE ARGUMENT...`. |
+
+A NAME is the name of a dependency in the `lucash.toml` of the current folder or a parent folder.
+
+### 10.8 Settings
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `LUCASH_CACHE` | The cache folder | `$XDG_CACHE_HOME/lucash`, else `~/.cache/lucash` |
+| `LUCASH_OFFLINE` | Any value other than empty text or `0` turns off the network. `--offline` does the same. | Online |
+| `LUCASH_GIT_MIRROR` | The base of a git mirror. Lucash fetches `HOST/PATH` from `<base>/HOST/PATH` instead of `https://HOST/PATH`. A base without `://` is an absolute folder. Tests and private mirrors use it. | The host |
+| `LUCASH_BIN` | The folder for the commands of `lv tool install` | `~/.local/bin` |
+
+The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, and `lvx` read the environment of the process.
 
 ## 11. Open questions
 
@@ -529,4 +673,4 @@ The checksum log makes sure that each user sees the same content for each versio
 5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
 7. **Exit status.** Which exit status does a runtime type error use?
-8. **Proxy hosting.** Which domain serves the module proxy and the checksum log, and does their code live in this repo or in `cf-services`?
+8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5). Open: does their code live in this repo or in `cf-services`?
