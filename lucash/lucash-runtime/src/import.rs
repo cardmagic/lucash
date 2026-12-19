@@ -6,14 +6,14 @@ use std::{
 };
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, Shell, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
 use crate::{
     declare::fail,
     import_plan::{Binding, Bindings, resolve},
-    modules::{Modules, current_file, import_scopes, install_hooks},
+    modules::{Modules, Scope, current_file, import_scopes, install_hooks},
 };
 
 const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
@@ -146,6 +146,7 @@ impl Import {
         module: &str,
     ) -> Result<(), String> {
         let scopes = import_scopes(context.shell);
+        let mut bound = Vec::new();
         let modules = context.state_mut::<Modules>();
         let exports = modules.exports(module);
         let bindings = Bindings::parse(&self.kind, &self.words)?.for_exports(&exports);
@@ -161,7 +162,11 @@ impl Import {
         for Binding { exported, local } in bindings {
             if let Some(function) = modules.resolve(module, &exported).map(str::to_owned) {
                 modules.bind_all(&scopes, &local, &function);
+                bound.push((local, function));
             }
+        }
+        if scopes.contains(&Scope::Global) {
+            register_globally(context.shell, &bound);
         }
         Ok(())
     }
@@ -175,5 +180,17 @@ impl Import {
             context,
             &format!("{}:{}: error: {message}", self.file, self.line),
         )
+    }
+}
+
+/// Registers the module function of each bound name as a global function
+/// with that name, so that `type`, `declare -f`, and completion at the
+/// prompt know it. The function keeps its module file, so its calls still
+/// find the private names of the module.
+fn register_globally<SE: ShellExtensions>(shell: &mut Shell<SE>, bound: &[(String, String)]) {
+    for (name, function) in bound {
+        if let Some(registration) = shell.funcs().get(function).cloned() {
+            shell.funcs_mut().update(name.clone(), registration);
+        }
     }
 }

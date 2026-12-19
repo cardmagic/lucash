@@ -5,13 +5,11 @@ use std::collections::HashMap;
 use brush_core::{FunctionHooks, Shell, ShellExtensions};
 
 /// The modules of a shell: the prefix of each module, the function that a
-/// name calls in each file and in the global scope, and the names that each
-/// module exports.
+/// name calls in each file, and the names that each module exports.
 #[derive(Clone, Debug, Default)]
 pub struct Modules {
     prefixes: HashMap<String, String>,
     bindings: HashMap<String, HashMap<String, String>>,
-    global: HashMap<String, String>,
     exports: HashMap<String, Vec<String>>,
 }
 
@@ -20,7 +18,7 @@ pub struct Modules {
 pub enum Scope {
     /// The calls in one file.
     File(String),
-    /// The calls of each file without its own binding, and of the prompt.
+    /// The global functions of the shell, which the prompt calls.
     Global,
 }
 
@@ -41,15 +39,12 @@ impl Modules {
         bindings.insert(name.to_owned(), function.to_owned());
     }
 
-    /// Makes a call to `name` in each of the scopes call the function
-    /// `function`.
+    /// Makes a call to `name` in each file of the scopes call the function
+    /// `function`. The importer registers the global functions itself.
     pub fn bind_all(&mut self, scopes: &[Scope], name: &str, function: &str) {
         for scope in scopes {
-            match scope {
-                Scope::File(file) => self.bind(file, name, function),
-                Scope::Global => {
-                    self.global.insert(name.to_owned(), function.to_owned());
-                }
+            if let Scope::File(file) = scope {
+                self.bind(file, name, function);
             }
         }
     }
@@ -58,13 +53,6 @@ impl Modules {
     /// has a binding for `name`.
     pub fn resolve(&self, file: &str, name: &str) -> Option<&str> {
         self.bindings.get(file)?.get(name).map(String::as_str)
-    }
-
-    /// Returns the function that a call to `name` in `file` calls: the
-    /// binding of `file`, or else the global binding.
-    fn resolve_call(&self, file: &str, name: &str) -> Option<&str> {
-        self.resolve(file, name)
-            .or_else(|| self.global.get(name).map(String::as_str))
     }
 
     /// Adds `name` to the exports of the module `file`.
@@ -117,7 +105,7 @@ pub fn current_file<SE: ShellExtensions>(shell: &Shell<SE>) -> &str {
 /// Returns the scopes in which an import in the current file binds names:
 /// the file, and each file that sources it, up to a module, a function, or a
 /// script that runs. A chain that reaches the shell itself, such as the
-/// startup files of an interactive shell, also binds the names globally.
+/// startup files of an interactive shell, also makes them global functions.
 pub fn import_scopes<SE: ShellExtensions>(shell: &Shell<SE>) -> Vec<Scope> {
     let modules = shell.builtin_state::<Modules>();
     let mut scopes = Vec::new();
@@ -150,7 +138,7 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
 fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String> {
     let modules = shell.builtin_state::<Modules>()?;
     modules
-        .resolve_call(current_file(shell), name)
+        .resolve(current_file(shell), name)
         .map(str::to_owned)
 }
 

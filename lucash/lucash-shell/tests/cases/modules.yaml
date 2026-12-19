@@ -285,3 +285,32 @@ cases:
           import { deploy-web } from "./web.lsh"
           deploy-web one
     expected_stdout: "deploy one\n"
+
+  - name: "type, declare -F, and completion know a name that ~/.lucashrc imports"
+    ignore_stderr: true
+    removed_default_args: ["--norc"]
+    args: ["-i"]
+    home_dir: "home"
+    env:
+      PS1: ""
+    test_files:
+      - path: "home/.bashrc"
+        contents: ""
+      - path: "home/web.lsh"
+        contents: |
+          function helper() {
+            echo "deploy $1"
+          }
+          export function deploy-web(host: string) {
+            helper "$host"
+          }
+      - path: "home/.lucashrc"
+        contents: |
+          import { deploy-web, deploy-web as dw } from "./web.lsh"
+    stdin: |
+      type -t deploy-web
+      declare -F dw
+      compgen -A function deploy-
+      deploy-web one
+      dw two
+    expected_stdout: "function\ndw\ndeploy-web\ndeploy one\ndeploy two\n"
