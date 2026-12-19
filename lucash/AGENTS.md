@@ -20,8 +20,8 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
    - `for (const x of xs) {` and `xs.each { |x|` become bash `for` loops, and their `}` becomes `done`.
    - `.each` works only on a name that `const` or `var` declared. `translate_in_session` keeps the declared names across the parts of stdin.
 2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check types, and store bash scalars, indexed arrays, or associative arrays. A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it returns status 2.
-3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call.
-4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point.
+3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
+4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file.
 
 The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
 

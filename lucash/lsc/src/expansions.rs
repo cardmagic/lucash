@@ -1,0 +1,123 @@
+//! The expansions in a word.
+
+use std::collections::BTreeSet;
+
+use brush_parser::{
+    ParserOptions,
+    word::{Parameter, ParameterExpr, SpecialParameter, WordPiece, WordPieceWithSource},
+};
+
+/// Returns the text of each expansion in a word that is outside quotes and
+/// can split into words. The expansion of a number cannot split.
+pub fn splitting(word: &str, numbers: &BTreeSet<&str>) -> Vec<String> {
+    pieces(word)
+        .iter()
+        .filter(|piece| can_split(&piece.piece, numbers))
+        .filter_map(|piece| text(word, piece))
+        .collect()
+}
+
+/// Returns `true` if a word has a parameter expansion, a command
+/// substitution, or an arithmetic expansion, also inside double quotes.
+pub fn has_expansion(word: &str) -> bool {
+    all_pieces(&pieces(word))
+        .iter()
+        .any(|piece| is_expansion(&piece.piece))
+}
+
+/// Returns the text of each indirect expansion in a word, such as
+/// `${!name}`, also inside double quotes. A list of the keys of an array,
+/// `${!name[@]}`, and a list of names, `${!prefix*}`, are not indirect.
+pub fn indirect(word: &str) -> Vec<String> {
+    all_pieces(&pieces(word))
+        .into_iter()
+        .filter(|piece| can_be_indirect(&piece.piece))
+        .filter_map(|piece| text(word, piece))
+        .filter(|text| text.starts_with("${!"))
+        .collect()
+}
+
+fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
+    pieces
+        .iter()
+        .flat_map(|piece| {
+            let mut found = vec![piece];
+            if let WordPiece::DoubleQuotedSequence(inner)
+            | WordPiece::GettextDoubleQuotedSequence(inner) = &piece.piece
+            {
+                found.extend(all_pieces(inner));
+            }
+            found
+        })
+        .collect()
+}
+
+const fn can_be_indirect(piece: &WordPiece) -> bool {
+    let WordPiece::ParameterExpansion(expression) = piece else {
+        return false;
+    };
+    !matches!(
+        expression,
+        ParameterExpr::MemberKeys { .. } | ParameterExpr::VariableNames { .. }
+    )
+}
+
+const fn is_expansion(piece: &WordPiece) -> bool {
+    matches!(
+        piece,
+        WordPiece::ParameterExpansion(_)
+            | WordPiece::CommandSubstitution(_)
+            | WordPiece::BackquotedCommandSubstitution(_)
+            | WordPiece::ArithmeticExpression(_)
+    )
+}
+
+fn pieces(word: &str) -> Vec<WordPieceWithSource> {
+    brush_parser::word::parse(word, &ParserOptions::default()).unwrap_or_default()
+}
+
+fn text(word: &str, piece: &WordPieceWithSource) -> Option<String> {
+    word.get(piece.start_index..piece.end_index)
+        .map(str::to_owned)
+}
+
+fn can_split(piece: &WordPiece, numbers: &BTreeSet<&str>) -> bool {
+    match piece {
+        WordPiece::ParameterExpansion(expression) => !is_number(expression, numbers),
+        WordPiece::CommandSubstitution(_) | WordPiece::BackquotedCommandSubstitution(_) => true,
+        WordPiece::Text(_)
+        | WordPiece::SingleQuotedText(_)
+        | WordPiece::AnsiCQuotedText(_)
+        | WordPiece::DoubleQuotedSequence(_)
+        | WordPiece::GettextDoubleQuotedSequence(_)
+        | WordPiece::TildeExpansion(_)
+        | WordPiece::EscapeSequence(_)
+        | WordPiece::ArithmeticExpression(_) => false,
+    }
+}
+
+fn is_number(expression: &ParameterExpr, numbers: &BTreeSet<&str>) -> bool {
+    if matches!(expression, ParameterExpr::ParameterLength { .. }) {
+        return true;
+    }
+    let ParameterExpr::Parameter {
+        parameter,
+        indirect: false,
+    } = expression
+    else {
+        return false;
+    };
+    match parameter {
+        Parameter::Named(name) => numbers.contains(name.as_str()),
+        Parameter::Special(special) => matches!(
+            special,
+            SpecialParameter::PositionalParameterCount
+                | SpecialParameter::LastExitStatus
+                | SpecialParameter::ProcessId
+                | SpecialParameter::LastBackgroundProcessId
+        ),
+        Parameter::Positional(_)
+        | Parameter::NamedWithIndex { .. }
+        | Parameter::NamedWithAllIndices { .. } => false,
+    }
+}

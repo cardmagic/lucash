@@ -1,6 +1,9 @@
 //! The lucash type checker: finds type errors before a script runs.
 
-use std::io::{BufReader, Write};
+use std::{
+    io::{BufReader, Write},
+    path::Path,
+};
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 use lucash_syntax::{TypedFunction, types::is_number};
@@ -10,16 +13,48 @@ pub use level::{Level, level};
 
 mod calls;
 mod diagnostic;
+mod expansions;
+mod imports;
 mod level;
+mod numbers;
 mod strict;
+mod strong;
 
+#[cfg(test)]
+mod import_tests;
 #[cfg(test)]
 mod strict_tests;
 #[cfg(test)]
+mod strong_tests;
+#[cfg(test)]
 mod tests;
 
-/// Returns the type errors in a lucash script.
+/// A script to check.
+pub struct Script<'script> {
+    /// The name of the script in each error.
+    pub name: &'script str,
+    /// The path of the script. Its imports resolve from the directory of
+    /// this path.
+    pub path: &'script Path,
+    /// The text of the script.
+    pub source: &'script str,
+}
+
+/// Returns the type errors in a lucash script. `file` is the name in each
+/// error and the path of the script.
 pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
+    check_script(&Script {
+        name: file,
+        path: Path::new(file),
+        source,
+    })
+}
+
+/// Returns the type errors in a script.
+pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
+    let Script {
+        name: file, source, ..
+    } = *script;
     let functions = lucash_syntax::typed_functions(source);
     let bash = lucash_syntax::translate(source);
     let options = brush_parser::ParserOptions::default();
@@ -35,8 +70,13 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         .iter()
         .flat_map(|command| check_call(file, &functions, command))
         .collect();
-    if level::level(source) == level::Level::Strict {
+    let level = level::level(source);
+    if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));
+    }
+    if level >= Level::Strong {
+        diagnostics.extend(strong::check(file, &found, &functions));
+        diagnostics.extend(imports::check(script, &found));
     }
     diagnostics.sort();
     diagnostics

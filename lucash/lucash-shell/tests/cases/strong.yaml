@@ -1,0 +1,66 @@
+name: "strong"
+cases:
+  - name: "A strong file with type errors prints them, runs no line, and exits with status 2"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          echo "first line ran"
+          const host: string = "web1"
+          eval "echo $host"
+          echo $host
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:5:1: error: `eval` is not allowed in a strong file\ndeploy.lsh:6:6: error: `$host` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file without type errors runs"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          function show(host: string, port: number) {
+            echo "$host" $port
+          }
+          const hosts: string[] = ["web1", "web2"]
+          for (const host of hosts) {
+            show "$host" 8080
+          }
+    expected_stdout: "web1 8080\nweb2 8080\n"
+
+  - name: "A strong file that imports a module without a level runs no line"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          import { greet } from "./lib.lsh"
+          greet world
+    expected_stdout: ""
+    expected_stderr: "main.lsh:3:1: error: module \"./lib.lsh\" is not strict or strong; add `# typed: strict` to it\nlucash: main.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file in another directory imports a strict module from its own directory"
+    args: ["app/main.lsh"]
+    test_files:
+      - path: "app/lib.lsh"
+        contents: |
+          # typed: strict
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "app/main.lsh"
+        contents: |
+          # typed: strong
+          import { greet } from "./lib.lsh"
+          greet world
+    expected_stdout: "hello world\n"

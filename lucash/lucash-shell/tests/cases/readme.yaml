@@ -100,3 +100,72 @@ cases:
     expected_stdout: "deployed web1\ndeployed web2\n"
     expected_stderr: "web2 is down\n"
     expected_exit_code: 0
+
+  - name: "README modules: a script calls a function that it imports from a module"
+    incompatible_platforms: ["windows"]
+    args: ["check-hosts"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "hosts.lsh"
+        contents: |
+          export function check(host: string, port: number = 80): boolean {
+            curl -sf "http://$host:$port/health" > /dev/null
+          }
+      - path: "check-hosts"
+        contents: |
+          #!/usr/bin/env lucash
+          import { check } from "./hosts.lsh"
+
+          check web1 8080 || echo "web1 is down" >&2
+          check web2 8081 || echo "web2 is down" >&2
+      - path: "bin/curl"
+        executable: true
+        contents: |
+          #!/bin/sh
+          case "$2" in
+            *web2*) exit 7 ;;
+            *) exit 0 ;;
+          esac
+    expected_stdout: ""
+    expected_stderr: "web2 is down\n"
+    expected_exit_code: 0
+
+  - name: "README strict: a strict file with type errors runs no line"
+    args: ["check-hosts"]
+    test_files:
+      - path: "check-hosts"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strict
+          check() {
+            curl -sf "http://$1:$2/health" > /dev/null
+          }
+
+          port=8080
+          check web1 "$port"
+    expected_stdout: ""
+    expected_stderr: "check-hosts:3:1: error: function `check` has no typed signature\ncheck-hosts:7:1: error: `port` has no declared type; declare it with var or const\nlucash: check-hosts is strict and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "README strong: a strong file with an untyped import and an unquoted string runs no line"
+    args: ["check-hosts"]
+    test_files:
+      - path: "hosts.lsh"
+        contents: |
+          export function check(host: string, port: number = 80): boolean {
+            curl -sf "http://$host:$port/health" > /dev/null
+          }
+      - path: "check-hosts"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          import { check } from "./hosts.lsh"
+
+          const hosts: string[] = ["web1", "web2"]
+          for (const host of hosts) {
+            check $host || echo "$host is down" >&2
+          }
+    expected_stdout: ""
+    expected_stderr: "check-hosts:3:1: error: module \"./hosts.lsh\" is not strict or strong; add `# typed: strict` to it\ncheck-hosts:7:9: error: `$host` can split into words; put it in double quotes\nlucash: check-hosts is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2

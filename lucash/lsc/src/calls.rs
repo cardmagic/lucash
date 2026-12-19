@@ -1,13 +1,13 @@
-//! Finds each simple command and each function definition in a bash
-//! program, at any depth.
+//! Finds each simple command, each function definition, and each `for … in`
+//! loop in a bash program, at any depth.
 
 use brush_parser::ast::{
-    AndOr, AndOrList, Command, CompoundCommand, CompoundList, CompoundListItem, FunctionDefinition,
-    IfClauseCommand, Pipeline, Program, SimpleCommand,
+    AndOr, AndOrList, Command, CompoundCommand, CompoundList, CompoundListItem, ForClauseCommand,
+    FunctionDefinition, IfClauseCommand, Pipeline, Program, SimpleCommand,
 };
 
-/// Returns each simple command and each function definition in the program,
-/// in source order.
+/// Returns each simple command, each function definition, and each `for … in`
+/// loop in the program, in source order.
 pub fn walk(program: &Program) -> Found<'_> {
     let mut found = Found::default();
     for list in &program.complete_commands {
@@ -16,13 +16,16 @@ pub fn walk(program: &Program) -> Found<'_> {
     found
 }
 
-/// The simple commands and the function definitions of a program.
+/// The simple commands, the function definitions, and the `for … in` loops
+/// of a program.
 #[derive(Default)]
 pub struct Found<'program> {
     /// Each simple command, in source order.
     pub commands: Vec<&'program SimpleCommand>,
     /// Each function definition, in source order.
     pub functions: Vec<&'program FunctionDefinition>,
+    /// Each `for … in` loop, in source order.
+    pub loops: Vec<&'program ForClauseCommand>,
 }
 
 impl<'program> Found<'program> {
@@ -58,7 +61,10 @@ impl<'program> Found<'program> {
         match compound {
             CompoundCommand::BraceGroup(group) => self.list(&group.list),
             CompoundCommand::Subshell(subshell) => self.list(&subshell.list),
-            CompoundCommand::ForClause(clause) => self.list(&clause.body.list),
+            CompoundCommand::ForClause(clause) => {
+                self.loops.push(clause);
+                self.list(&clause.body.list);
+            }
             CompoundCommand::ArithmeticForClause(clause) => self.list(&clause.body.list),
             CompoundCommand::WhileClause(clause) | CompoundCommand::UntilClause(clause) => {
                 self.list(&clause.0);

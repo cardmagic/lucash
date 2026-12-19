@@ -2,15 +2,16 @@
 //! before it starts a shell. The `brush` binary sets none of them, so it
 //! stays pure bash.
 
-use std::sync::OnceLock;
+use std::{path::Path, sync::OnceLock};
 
 mod functions;
 
 pub use functions::FunctionHooks;
 pub(crate) use functions::{defined_function_name, function_name};
 
-/// Rewrites the text of a program before the parser reads it.
-pub type SourceTransform = fn(&str) -> String;
+/// Rewrites the text of a program before the parser reads it. The path is
+/// the absolute path of a script file, or `None` for a command string.
+pub type SourceTransform = fn(&str, Option<&Path>) -> String;
 
 static SOURCE_TRANSFORM: OnceLock<SourceTransform> = OnceLock::new();
 static PRODUCT_NAME: OnceLock<&'static str> = OnceLock::new();

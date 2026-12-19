@@ -1,6 +1,6 @@
 //! Parsing for shell instances.
 
-use std::io::Read;
+use std::{io::Read, path::Path};
 
 use crate::{Shell, extensions, trace_categories};
 
@@ -12,13 +12,28 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
         if let Some(transform) = crate::lucash::source_transform() {
-            let text = read_transformed(reader, transform)?;
+            let text = read_transformed(reader, transform, None)?;
             return parse_string_impl(&text, &self.parser_options());
         }
         let mut parser = create_parser(reader, &self.parser_options());
 
         tracing::debug!(target: trace_categories::PARSE, "Parsing reader as program...");
         parser.parse_program()
+    }
+
+    /// Parses a script file. The lucash source transform gets its absolute
+    /// path.
+    pub(crate) fn parse_script_file<R: Read>(
+        &self,
+        reader: R,
+        path: &Path,
+    ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
+        let Some(transform) = crate::lucash::source_transform() else {
+            return self.parse(reader);
+        };
+        let absolute = self.absolute_path(path);
+        let text = read_transformed(reader, transform, Some(&absolute))?;
+        parse_string_impl(&text, &self.parser_options())
     }
 
     /// Parses the given string as a shell program, returning the resulting Abstract Syntax Tree
@@ -33,7 +48,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
         let s: String = s.into();
         let s = match crate::lucash::source_transform() {
-            Some(transform) => transform(&s),
+            Some(transform) => transform(&s, None),
             None => s,
         };
         parse_string_impl(&s, &self.parser_options())
@@ -71,6 +86,7 @@ fn parse_string_impl(
 fn read_transformed<R: Read>(
     mut reader: R,
     transform: crate::lucash::SourceTransform,
+    path: Option<&Path>,
 ) -> Result<String, brush_parser::ParseError> {
     let mut bytes = Vec::new();
     reader
@@ -81,7 +97,7 @@ fn read_transformed<R: Read>(
         })?;
     Ok(String::from_utf8(bytes).map_or_else(
         |error| String::from_utf8_lossy(error.as_bytes()).into_owned(),
-        |text| transform(&text),
+        |text| transform(&text, path),
     ))
 }
 

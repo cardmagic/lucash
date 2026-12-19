@@ -134,7 +134,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         let source_info = crate::SourceInfo::from(path.to_owned());
-        let parse_result = self.parse(opened_file);
+        let parse_result = self.parse_script_file(opened_file, path);
 
         self.run_in_script_frame(call_type, &source_info, args, parse_result, params)
             .await

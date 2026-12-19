@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, and `lsc`. Section 11 lists the open questions.
+**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, `const` and `var` with arrays and records, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
 
 Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
 
@@ -97,10 +97,13 @@ Code that the file calls without types, such as a function from a sourced file, 
 #### 2.4.3 Strong rules
 
 - No `eval`, and no `source` or `.`. Use `import` (section 9).
-- No unquoted expansion of a string or an array. A `number` cannot split, so it needs no quotes.
-- No command name from a variable, such as `"$cmd" args`.
-- No indirect names: `declare -n` and `${!name}`.
-- An import comes from a `strict` or `strong` module, or from a file that has a declaration file (open question 5).
+- No unquoted expansion that can split into words. The rule applies to each argument of a command and to the word list of `for … in`. A `number` cannot split, so these expansions need no quotes:
+  - `$name` and `${name}`, if the file declares `name` only as a `number`, with `var`, `const`, or a typed parameter.
+  - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
+- An expansion in an assignment does not split, so `x=$y` and `local x=$y` need no quotes. In `echo x=$y`, the word `x=$y` is an argument, so it needs quotes.
+- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed.
+- No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
+- An import comes from a `strict` or `strong` module, or from a file that has a declaration file (open question 5). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
 
 External commands such as `curl`, `grep`, and `jq` are allowed at all levels. They take text, and they give text and an exit status.
 

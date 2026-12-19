@@ -1,18 +1,27 @@
-//! The gate: lucash runs no line of a strict file that has type errors.
+//! The gate: lucash runs no line of a strict or strong file that has type
+//! errors.
 
-use lsc::Level;
+use std::path::Path;
 
-/// Returns the bash text to run for a program. For a strict program with
-/// type errors, the text prints the errors and stops instead.
-pub fn transform(text: &str) -> String {
-    rejection(text).unwrap_or_else(|| lucash_syntax::translate_in_session(text))
+use lsc::{Level, Script};
+
+/// Returns the bash text to run for a program. For a strict or strong
+/// program with type errors, the text prints the errors and stops instead.
+/// The path of a script file finds the modules that it imports.
+pub fn transform(text: &str, path: Option<&Path>) -> String {
+    rejection(text, path).unwrap_or_else(|| lucash_syntax::translate_in_session(text))
 }
 
-fn rejection(text: &str) -> Option<String> {
-    if lsc::level(text) != Level::Strict {
+fn rejection(text: &str, path: Option<&Path>) -> Option<String> {
+    let level = lsc::level(text);
+    if level < Level::Strict {
         return None;
     }
-    let diagnostics = lsc::check("", text);
+    let diagnostics = lsc::check_script(&Script {
+        name: "",
+        path: path.unwrap_or_else(|| Path::new("")),
+        source: text,
+    });
     if diagnostics.is_empty() {
         return None;
     }
@@ -28,7 +37,8 @@ fn rejection(text: &str) -> Option<String> {
         count => format!("{count} type errors"),
     };
     lines.push(format!(
-        "printf 'lucash: %s is strict and has %s. No line ran.\\n' \"${{BASH_SOURCE[0]:-$0}}\" '{count}' >&2"
+        "printf 'lucash: %s is {} and has %s. No line ran.\\n' \"${{BASH_SOURCE[0]:-$0}}\" '{count}' >&2",
+        level.name()
     ));
     lines.push(String::from("[[ $- == *i* ]] && return 2"));
     lines.push(String::from("exit 2\n"));

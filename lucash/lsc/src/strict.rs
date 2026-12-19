@@ -10,7 +10,8 @@ use lucash_syntax::TypedFunction;
 
 use crate::{Diagnostic, calls::Found};
 
-const DECLARATION_COMMANDS: [&str; 6] = [
+/// The commands that declare names. Their assignment words do not split.
+pub const DECLARATION_COMMANDS: [&str; 6] = [
     "__lucash_declare",
     "local",
     "declare",
@@ -149,7 +150,8 @@ fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment> {
     })
 }
 
-const fn assigned_name(assignment: &Assignment) -> &str {
+/// Returns the name that an assignment sets.
+pub const fn assigned_name(assignment: &Assignment) -> &str {
     match &assignment.name {
         AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _) => {
             name.as_str()

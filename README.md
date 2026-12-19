@@ -17,6 +17,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `type` | Named types | `type Service = { host: string, port: number }` |
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }` |
+| `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
 
 Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
 
@@ -72,6 +73,83 @@ web.each { |h| ./deploy.sh "$h" }
 ```
 
 The last line is a method call only because `const` declared `web`. Without that declaration, `web.each` is an ordinary command name, as in bash.
+
+## Split a script into modules
+
+`export` marks the public names of a file. `import` loads the file once and binds only the names that it lists. Each other name in the module stays private, so two modules can each have a function named `log`.
+
+`hosts.lsh`:
+
+```bash
+export function check(host: string, port: number = 80): boolean {
+  curl -sf "http://$host:$port/health" > /dev/null
+}
+```
+
+`check-hosts`:
+
+```bash
+#!/usr/bin/env lucash
+import { check } from "./hosts.lsh"
+
+check web1 8080 || echo "web1 is down" >&2
+check web2 8081 || echo "web2 is down" >&2
+```
+
+A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
+
+## Strict and strong files
+
+A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after the shebang. Bash reads the line as a comment.
+
+| Level | What `lsc` also reports |
+|---|---|
+| `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a declaration command such as `local`. |
+| `# typed: strong` | All the strict errors. Also `eval` and `source`, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. |
+
+At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
+
+A strict file:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strict
+check() {
+  curl -sf "http://$1:$2/health" > /dev/null
+}
+
+port=8080
+check web1 "$port"
+```
+
+```console
+$ lucash check-hosts
+check-hosts:3:1: error: function `check` has no typed signature
+check-hosts:7:1: error: `port` has no declared type; declare it with var or const
+lucash: check-hosts is strict and has 2 type errors. No line ran.
+```
+
+A strong file that imports `hosts.lsh` from the section above:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+import { check } from "./hosts.lsh"
+
+const hosts: string[] = ["web1", "web2"]
+for (const host of hosts) {
+  check $host || echo "$host is down" >&2
+}
+```
+
+```console
+$ lucash check-hosts
+check-hosts:3:1: error: module "./hosts.lsh" is not strict or strong; add `# typed: strict` to it
+check-hosts:7:9: error: `$host` can split into words; put it in double quotes
+lucash: check-hosts is strong and has 2 type errors. No line ran.
+```
+
+To fix the file, add `# typed: strict` on line 1 of `hosts.lsh`, and write `"$host"`. A `number` cannot split, so an expansion of a `number` needs no quotes.
 
 ## How lucash is different
 
