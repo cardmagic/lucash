@@ -145,6 +145,69 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 - A command in a condition has the type `boolean`.
 - Section 11 asks about declaration files for external commands, the same idea as `.d.ts` files.
 
+### 2.6 Contracts
+
+A typed function can have a contract, as a function in Rattle can. A `requires` clause gives a condition that each call must meet. An `ensures` clause gives a condition that the function must meet when it returns. A contract is optional.
+
+```bash
+function deploy(host: string, replicas: number): boolean
+  requires host != ""
+  requires replicas >= 1 && replicas <= 20
+  ensures result || status == 3
+{
+  ./restart-app "$host" "$replicas"
+}
+
+deploy web1 3
+deploy web1 0
+```
+
+```console
+$ lucash deploy.lsh
+deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` (line 3)
+```
+
+#### 2.6.1 Form
+
+- Each clause is on its own line, after the signature and before the body. The `{` of the body is on its own line after the last clause.
+- Blank lines and comment lines can be between the signature and the `{`. A comment cannot follow a clause on the same line.
+- A clause is `requires expression` or `ensures expression`. The expression is a lucash expression (section 4). Its value must be a `boolean`. Lucash does not change other values into a `boolean`.
+- A function can have zero or more clauses of each kind.
+- A signature with its `{` on the next line and no clauses is also a typed function.
+
+#### 2.6.2 Names in a clause
+
+- A clause can use the parameters of the function.
+- An `ensures` clause can also use these names:
+  - `status`: the exit status of the function, a `number`.
+  - `result`: `true` if the status is 0, and `false` if not. Only a function with the return type `boolean` has `result`. Section 11 asks what other return types give.
+- An `ensures` clause sees each parameter with its value at the call, also if the body changes the parameter.
+- A clause cannot use other names, for example a name that `var` or `const` declared.
+
+#### 2.6.3 Checks
+
+- The runtime checks the `requires` clauses before the body runs, in their order. If a clause is false, the call breaks the contract:
+  - The error is at the line of the call, because the caller is at fault. The line of the clause is in parentheses. If the function is in a different file, the parentheses give the file and the line.
+  - The script stops with status 2. At an interactive prompt, the call returns status 2.
+- The runtime checks the `ensures` clauses after the body returns. If a clause is false, the function breaks the contract:
+  - The error is at the line of the clause, because the function is at fault. The error gives the status of the body.
+  - The script stops with status 2. At an interactive prompt, the call returns status 2.
+- If each `ensures` clause is true, the call returns the status of the body.
+- `lsc` reports these errors before a run, at each level except `off`:
+  - A clause that is not a valid expression.
+  - A name that the clause cannot use.
+  - `result` in a function whose return type is not `boolean`.
+  - `status` or `result` in a `requires` clause.
+  - A parameter named `status` or `result` in a function with an `ensures` clause.
+  - A signature without `{` that has no `{` line after its clauses.
+  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call.
+
+#### 2.6.4 Limits
+
+- No `ensures` clause runs if the body calls `exit`, or if `set -e` stops the script in the body.
+- In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
+- A declaration file (section 9.6) does not declare contracts. The runtime still checks the contract of an imported function.
+
 ## 3. Keywords and entry points
 
 Lucash syntax starts only at these points. All other text is bash.
@@ -155,6 +218,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Constant | `const name: type = expression` |
 | Type alias | `type Name = type` (only with `=` as the third word; `type ls` stays the bash builtin) |
 | Typed function | `function name(parameters): type { … }` |
+| Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
 | Condition | `if (expression) { … } else { … }`, `while (expression) { … }` |
@@ -190,7 +254,8 @@ Expressions occur:
 - inside the parentheses of `if`, `while`, and `for (… of …)`,
 - in arguments of method calls,
 - in arrow function bodies,
-- in declared-name statements.
+- in declared-name statements,
+- in `requires` and `ensures` clauses.
 
 | Kind | Forms |
 |---|---|
@@ -207,6 +272,9 @@ Expressions occur:
   - An array gives its first element, and a record gives empty text (section 5.1).
   - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
 - `==` and `!=` never convert types. There is no `===`.
+- `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
+- `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
+- A comparison cannot be the operand of a second comparison: `a < b < c` is an error. Use parentheses to group.
 - Built-in methods:
   - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.
   - Strings: `length`, `split`, `trim`, `startsWith`, `endsWith`, `includes`, `toUpperCase`, `toLowerCase`.
@@ -277,6 +345,7 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `var …`, `const …` as a command | Runs a command named `var` or `const` | A declaration | Low: few commands have these names |
 | `type Name = …` | The `type` builtin with three arguments | A type alias | Low: only with `=` as the third word |
 | `function f(a: string)` with `{` on the next line | A function whose body is a subshell | A typed function | Low |
+| `function f(a: string)`, then `requires …` or `ensures …` lines | A function whose body is a subshell, then commands named `requires` or `ensures` | A typed function with a contract | Low: few commands have these names |
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
 
@@ -389,7 +458,7 @@ Bash has no package manager of its own, for three reasons: scripts are single fi
 import { retry } from "gh:acme/retry@^1"
 import * as log from "git:repo.example.com/team/log@~2.1"
 import { parse } from "./lib/parse.lsh"
-requires jq ">=1.7"
+needs jq ">=1.7"
 ```
 
 | Specifier | Source |
@@ -399,7 +468,7 @@ requires jq ">=1.7"
 | `git:host/path@range` | A git tag on any other host |
 
 - Publishing is a git tag, for example `v1.4.0`. There are no accounts and no publish API.
-- `requires command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands.
+- `needs command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands.
 - A package cannot run code when it is installed. It holds only lucash modules and type declarations.
 
 ### 10.3 Cache and lockfile
@@ -435,7 +504,7 @@ The checksum log makes sure that each user sees the same content for each versio
 ### 10.6 Phases
 
 1. Phase 1: namespaces in the runtime and local imports (section 9), then `gh:` and `git:` specifiers, the cache, `lucash.lock`, the module proxy, and the checksum log.
-2. Phase 2: `requires`, and type declarations for commands that `lsc` reads.
+2. Phase 2: `needs`, and type declarations for commands that `lsc` reads.
 3. Phase 3: search over the proxy's index, yanking, and `lv lucash install`.
 
 ## 11. Open questions
