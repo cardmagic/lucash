@@ -44,6 +44,7 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         Expression::Template(parts) => expand(parts, names).map(Value::Text),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
+        Expression::Null => Ok(Value::Null),
         Expression::Not(operand) => operators::not(operand, names),
         Expression::Binary {
             operator,

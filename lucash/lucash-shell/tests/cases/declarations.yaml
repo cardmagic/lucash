@@ -16,6 +16,14 @@ cases:
       echo "${ports[web1]}"
     expected_stdout: "8081 3\n9000\n"
 
+  - name: "const with null gives empty text and no words"
+    stdin: |
+      const missing = null
+      echo "[$missing]"
+      set -- "${missing[@]}"
+      echo "$#"
+    expected_stdout: "[]\n0\n"
+
   - name: "const with true, false, and not declares a boolean"
     stdin: |
       const ready: boolean = true

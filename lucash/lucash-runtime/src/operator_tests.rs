@@ -92,3 +92,15 @@ fn an_order_of_two_kinds_is_an_error() {
         ))
     );
 }
+
+#[test]
+fn null_is_equal_only_to_null() {
+    assert_eq!(value_of("null == null"), Ok(Value::Boolean(true)));
+    assert_eq!(value_of("null != \"\""), Ok(Value::Boolean(true)));
+    assert_eq!(value_of("0 == null"), Ok(Value::Boolean(false)));
+}
+
+#[test]
+fn null_has_no_order() {
+    assert!(value_of("null < 1").is_err());
+}

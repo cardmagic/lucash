@@ -138,7 +138,10 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
             method,
             arguments,
         } => fold_call(fold(receiver, values)?, method, arguments, values),
-        Expression::Array(_) | Expression::Record(_) | Expression::Arrow { .. } => None,
+        Expression::Null
+        | Expression::Array(_)
+        | Expression::Record(_)
+        | Expression::Arrow { .. } => None,
     }
 }
 

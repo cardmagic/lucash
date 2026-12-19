@@ -54,7 +54,11 @@ fn element_mismatch<'value>(
         .find(|item| !accepts(expected, item))
         .map_or_else(String::new, |item| match item {
             Value::Text(text) => format!("the element \"{text}\" is not {}", article(expected)),
-            Value::Number(_) | Value::Boolean(_) | Value::Array(_) | Value::Record(_) => {
+            Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Null
+            | Value::Array(_)
+            | Value::Record(_) => {
                 format!("an element is {}", item.kind())
             }
         })

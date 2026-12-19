@@ -12,6 +12,7 @@ mod ensure;
 mod evaluate;
 mod import;
 mod import_plan;
+pub mod json;
 mod methods;
 mod modules;
 mod operators;
@@ -23,12 +24,14 @@ mod substitutions;
 mod type_check;
 mod type_declaration;
 pub mod typed_value;
-mod value;
+pub mod value;
 
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod json_tests;
 #[cfg(test)]
 mod method_tests;
 #[cfg(test)]

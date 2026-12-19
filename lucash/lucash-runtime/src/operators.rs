@@ -69,6 +69,7 @@ fn scalar(operator: Operator, value: &Value) -> Result<Scalar<'_>, EvaluationErr
         Value::Text(text) => Ok(Scalar::Text(text)),
         Value::Number(number) => Ok(Scalar::Number(number)),
         Value::Boolean(flag) => Ok(Scalar::Boolean(*flag)),
+        Value::Null => Ok(Scalar::Null),
         Value::Array(_) | Value::Record(_) => Err(EvaluationError::new(format!(
             "`{}` cannot compare {}",
             operator.symbol(),
@@ -82,7 +83,7 @@ fn scalar(operator: Operator, value: &Value) -> Result<Scalar<'_>, EvaluationErr
 fn boolean(value: &Value, message: &str) -> Result<bool, EvaluationError> {
     match value {
         Value::Boolean(flag) => Ok(*flag),
-        Value::Text(_) | Value::Number(_) | Value::Array(_) | Value::Record(_) => {
+        Value::Text(_) | Value::Number(_) | Value::Null | Value::Array(_) | Value::Record(_) => {
             Err(EvaluationError::new(format!("{message} {}", value.kind())))
         }
     }
