@@ -13,6 +13,7 @@ fn messages(source: &str, floor: Level) -> Vec<String> {
         path: Path::new("deploy.lsh"),
         source,
         floor,
+        packages: crate::Mode::ReadOnly,
     })
     .iter()
     .map(ToString::to_string)

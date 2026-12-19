@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use brush_core::SourceText;
-use lsc::{Level, Script};
+use lsc::{Level, Mode, Script};
+use lucash_lv::settings::Settings;
 
 use crate::flags;
 
@@ -32,6 +33,7 @@ fn rejection(source: &SourceText<'_>) -> Option<String> {
         path: source.path.unwrap_or_else(|| Path::new("")),
         source: source.text,
         floor,
+        packages: package_mode(),
     });
     if diagnostics.is_empty() {
         return None;
@@ -76,6 +78,12 @@ fn floor(source: &SourceText<'_>) -> Result<Level, String> {
         Ok(_) | Err(_) => Level::Off,
     };
     Ok(project.max(environment).max(flags::level()))
+}
+
+/// Returns how the gate gets the packages of a file: from the network, as
+/// the runtime does, unless lucash is offline.
+fn package_mode() -> Mode {
+    Settings::from_process().map_or(Mode::Online, |settings| settings.mode)
 }
 
 /// Ends the lines that stop a program: a `return` at an interactive prompt,

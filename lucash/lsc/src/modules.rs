@@ -4,9 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
+use lucash_lv::{
+    resolve::{Resolver, lock_folder},
+    settings::Settings,
+    specifier::is_package,
+};
 use lucash_syntax::{TypedFunction, exports::exports};
 
-use crate::calls::Found;
+use crate::{Script, calls::Found};
 
 /// One translated import:
 /// `__lucash_import FILE LINE SPECIFIER named|namespace NAME...`.
@@ -57,14 +62,28 @@ fn import(command: &SimpleCommand) -> Option<Import<'_>> {
     })
 }
 
-/// Returns the path of a module, from the directory of the real path of the
-/// script that imports it. A symlink to the script does not move its modules.
-pub fn module_path(script: &Path, specifier: &str) -> PathBuf {
-    let script = std::fs::canonicalize(script).unwrap_or_else(|_error| script.to_path_buf());
-    script.parent().map_or_else(
-        || PathBuf::from(specifier),
-        |directory| directory.join(specifier),
-    )
+/// Returns the path of a module. A relative path starts from the directory
+/// of the real path of the script that imports it, so a symlink to the
+/// script does not move its modules. A package comes from the lockfile of
+/// the project of the script and the cache, and from the network only if
+/// the mode of the script allows it.
+pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, String> {
+    let real =
+        std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
+    let directory = real.parent().unwrap_or_else(|| Path::new(""));
+    if !is_package(specifier) {
+        return Ok(directory.join(specifier));
+    }
+    let settings = Settings {
+        mode: script.packages,
+        ..Settings::from_process()?
+    };
+    let lock = lock_folder(directory, &settings);
+    Resolver {
+        settings: &settings,
+        lock: lock.as_deref(),
+    }
+    .module(specifier)
 }
 
 /// Returns the name of the declaration file of a module: `hosts.lsh` gives
@@ -81,7 +100,7 @@ pub fn declaration_path(module: &Path) -> PathBuf {
 /// Returns the typed functions that the imports of a program bind, each
 /// with its name in the program. A declaration file agrees with its module,
 /// so the signatures come from the module.
-pub fn imported_functions(script: &Path, found: &Found<'_>) -> Vec<TypedFunction> {
+pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFunction> {
     imports(found)
         .iter()
         .flat_map(|import| import.functions(script))
@@ -89,8 +108,9 @@ pub fn imported_functions(script: &Path, found: &Found<'_>) -> Vec<TypedFunction
 }
 
 impl Import<'_> {
-    fn functions(&self, script: &Path) -> Vec<TypedFunction> {
-        let module = std::fs::read_to_string(module_path(script, &self.specifier));
+    fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
+        let module = module_path(script, &self.specifier)
+            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()));
         let exported: Vec<TypedFunction> = exports(&module.unwrap_or_default())
             .into_iter()
             .filter_map(|export| export.function)

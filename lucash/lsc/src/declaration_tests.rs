@@ -22,6 +22,7 @@ fn messages_for(directory: &Path, name: &str) -> Vec<String> {
         path: &path,
         source: &source,
         floor: Level::Off,
+        packages: crate::Mode::ReadOnly,
     })
     .iter()
     .map(ToString::to_string)

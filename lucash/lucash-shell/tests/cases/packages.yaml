@@ -248,3 +248,42 @@ cases:
           echo "not reached"
     expected_stderr: "main.lsh:1: error: cannot import \"gh:acme/retry@^x\": \"^x\" is not a version range\n"
     expected_exit_code: 2
+
+  - name: "The gate of a strict script fetches its packages, then checks the calls"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "strict.lsh"
+        contents: |
+          # typed: strict
+          import { retry } from "gh:acme/retry@^1"
+          retry soon
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          "$BASH" strict.lsh
+    expected_stderr: |
+      strict.lsh:3:7: error: argument 1 of `retry` must be a number, but "soon" is not a number
+      lucash: strict.lsh is strict and has 1 type error. No line ran.
+    expected_exit_code: 2
+
+  - name: "Offline, the gate of a strict script stops at a package that is not in the cache"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "strict.lsh"
+        contents: |
+          # typed: strict
+          import { retry } from "gh:acme/retry@^1"
+          retry 3
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          LUCASH_OFFLINE=1 "$BASH" strict.lsh
+          "$BASH" strict.lsh
+    expected_stdout: "retry 1.2.0 3\n"
+    expected_stderr: |
+      strict.lsh:2:1: error: cannot import "gh:acme/retry@^1": the package is not in the cache, and lucash is offline; run `lv sync` while online
+      lucash: strict.lsh is strict and has 1 type error. No line ran.

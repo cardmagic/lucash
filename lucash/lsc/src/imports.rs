@@ -23,8 +23,10 @@ pub fn check(script: &Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// A package that lsc cannot find has its own error (see the packages
+/// module), so it gives no second error here.
 fn module_problem(script: &Script<'_>, specifier: &str) -> Option<String> {
-    let module = module_path(script.path, specifier);
+    let module = module_path(script, specifier).ok()?;
     match std::fs::read_to_string(&module) {
         Ok(text) if level(&text) >= Level::Strict => None,
         Ok(text) => declaration_problem(&module, &text, specifier),

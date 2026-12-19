@@ -6,6 +6,7 @@ use std::{
 };
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
+pub use lucash_lv::settings::Mode;
 use lucash_syntax::{TypedFunction, types::is_number};
 
 pub use diagnostic::Diagnostic;
@@ -26,6 +27,7 @@ mod level;
 mod modules;
 mod numbers;
 mod options;
+mod packages;
 mod project;
 mod strict;
 mod strict_reads;
@@ -71,6 +73,9 @@ pub struct Script<'script> {
     /// The lowest level of the script. A directive can set a higher level,
     /// but not a lower one. `Level::Off` sets no floor.
     pub floor: Level,
+    /// How a package import gets its package. `lsc` uses `Mode::ReadOnly`:
+    /// only the lockfile and the cache, and no writes.
+    pub packages: Mode,
 }
 
 /// Returns the type errors in a lucash script. `file` is the name in each
@@ -81,6 +86,7 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         path: Path::new(file),
         source,
         floor: Level::Off,
+        packages: Mode::ReadOnly,
     })
 }
 
@@ -109,6 +115,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     let found = calls::walk(&program);
     let mut diagnostics = basic_errors(script, &found, &functions);
     diagnostics.extend(contract_errors);
+    diagnostics.extend(packages::check(script, &found));
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));
     }
@@ -131,7 +138,7 @@ fn basic_errors(
     let (file, source) = (script.name, script.source);
     let contracts = lucash_syntax::contract::contracts(source);
     let mut callable = functions.to_vec();
-    callable.extend(modules::imported_functions(script.path, found));
+    callable.extend(modules::imported_functions(script, found));
     let mut diagnostics: Vec<Diagnostic> = found
         .commands
         .iter()
@@ -206,6 +213,7 @@ pub fn run(
                     path: Path::new(path),
                     source: &source,
                     floor: options.floor,
+                    packages: Mode::ReadOnly,
                 };
                 for diagnostic in check_script(&script) {
                     let _ = writeln!(output, "{diagnostic}");

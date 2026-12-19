@@ -22,6 +22,7 @@ bench = false
 
 [dependencies]
 brush-parser = { path = "../../brush-parser" }
+lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
 toml = "1.1.0"
 

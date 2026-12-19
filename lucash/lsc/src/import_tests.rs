@@ -11,6 +11,7 @@ fn messages_in(directory: &Path, source: &str) -> Vec<String> {
         path: &path,
         source,
         floor: Level::Off,
+        packages: crate::Mode::ReadOnly,
     };
     check_script(&script)
         .iter()
