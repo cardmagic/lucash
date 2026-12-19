@@ -168,3 +168,18 @@ cases:
           }
           deploy web1 2
     expected_stdout: "deploy web1 2\n"
+
+  - name: "A strict file with a positional parameter in a typed function and an untyped environment variable runs no line"
+    args: ["greet.lsh"]
+    test_files:
+      - path: "greet.lsh"
+        contents: |
+          # typed: strict
+          echo "first line ran"
+          function greet(name: string) {
+            echo "hello $1"
+          }
+          greet "$GREETING_NAME"
+    expected_stdout: ""
+    expected_stderr: "greet.lsh:4:8: error: a typed function uses its parameter names, not `$1`\ngreet.lsh:6:7: error: `GREETING_NAME` comes from the environment; give it a type where the file reads it first, as in `const greeting_name: string = \"$GREETING_NAME\"`\nlucash: greet.lsh is strict and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2

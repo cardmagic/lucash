@@ -111,8 +111,10 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 - A function needs a typed signature.
 - A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
 - A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
-- A typed function uses its parameter names, not `$1` or `$@`.
-- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"`. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
+- A typed function uses its parameter names, not `$1` to `$9`, `${N}`, `$@`, or `$*`. `$0` and `$#` are allowed. The code that lucash generates for a signature or a contract is allowed.
+- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
+  - An environment variable is a name in uppercase letters, digits, and `_` that the file does not declare or set. A lowercase name that the file does not declare comes from a caller or from sourced code, and it has the type `any`.
+  - `read`, `mapfile`, `readarray`, `printf -v`, and `getopts` set the names that they take, and a `for` loop sets its name.
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 

@@ -28,6 +28,7 @@ mod numbers;
 mod options;
 mod project;
 mod strict;
+mod strict_reads;
 mod strong;
 mod substitutions;
 mod typed_names;
@@ -45,6 +46,8 @@ mod import_tests;
 mod level_tests;
 #[cfg(test)]
 mod project_tests;
+#[cfg(test)]
+mod strict_reads_tests;
 #[cfg(test)]
 mod strict_tests;
 #[cfg(test)]

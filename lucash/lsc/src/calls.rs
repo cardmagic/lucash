@@ -18,6 +18,13 @@ pub fn walk(program: &Program) -> Found<'_> {
     found
 }
 
+/// Returns the parts of the body of one function, in source order.
+pub fn walk_function(definition: &FunctionDefinition) -> Found<'_> {
+    let mut found = Found::default();
+    found.compound(&definition.body.0);
+    found
+}
+
 /// The parts of a program that the checks read.
 #[derive(Default)]
 pub struct Found<'program> {

@@ -140,7 +140,7 @@ fn name_error(contract: &Contract, kind: ClauseKind, name: &str) -> Option<Strin
 
 /// Returns each name that the expression uses and does not bind, in
 /// source order.
-fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
+pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
     let free = |name: &String| (!bound.contains(&name.as_str())).then(|| name.clone());
     let all = |expressions: &[&Expression]| -> Vec<String> {
         expressions

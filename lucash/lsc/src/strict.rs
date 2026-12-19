@@ -20,7 +20,7 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
     "export",
 ];
 
-const SHELL_VARIABLES: [&str; 57] = [
+pub const SHELL_VARIABLES: [&str; 57] = [
     "BASH_ENV",
     "CDPATH",
     "COLUMNS",
@@ -85,6 +85,10 @@ pub fn check(file: &str, found: &Found<'_>, functions: &[TypedFunction]) -> Vec<
     let mut diagnostics = untyped_functions(file, found, functions);
     diagnostics.extend(new_names(file, found));
     diagnostics.extend(untyped_declarations(file, found, functions));
+    diagnostics.extend(crate::strict_reads::positional_errors(
+        file, found, functions,
+    ));
+    diagnostics.extend(crate::strict_reads::environment_errors(file, found));
     diagnostics
 }
 
@@ -203,7 +207,7 @@ fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
     diagnostics
 }
 
-fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
+pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
     let declarations = found.commands.iter().filter(|command| {
         command
             .word_or_name

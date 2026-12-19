@@ -37,6 +37,16 @@ pub fn indirect(word: &str) -> Vec<String> {
         .collect()
 }
 
+/// Returns the text of each parameter expansion in a word, also inside
+/// double quotes, such as `$1`, `${name:-x}`, or `$@`.
+pub fn parameters(word: &str) -> Vec<String> {
+    all_pieces(&pieces(word))
+        .into_iter()
+        .filter(|piece| matches!(piece.piece, WordPiece::ParameterExpansion(_)))
+        .filter_map(|piece| text(word, piece))
+        .collect()
+}
+
 /// Returns the text inside each command substitution of a word, `$( … )`
 /// or a pair of backquotes, also inside double quotes.
 pub fn substitutions(word: &str) -> Vec<String> {
