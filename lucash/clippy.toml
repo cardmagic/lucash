@@ -1,0 +1,9 @@
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-unwrap-in-tests = true
+cognitive-complexity-threshold = 10
+excessive-nesting-threshold = 4
+max-fn-params-bools = 0
+min-ident-chars-threshold = 1
+too-many-arguments-threshold = 4
+too-many-lines-threshold = 40

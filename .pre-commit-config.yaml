@@ -245,3 +245,19 @@ repos:
         pass_filenames: false
         require_serial: true
         stages: [pre-push]
+
+      - id: lucash-guardrails
+        name: just guardrails
+        entry: just guardrails
+        language: system
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lucash-check
+        name: just check
+        entry: just check
+        language: system
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-push]
