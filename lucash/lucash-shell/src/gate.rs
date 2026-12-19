@@ -11,8 +11,12 @@ use crate::flags;
 
 /// Returns the bash text to run for a program. For a strict or strong
 /// program with type errors, the text prints the errors and stops instead.
-/// The path of a script file finds the modules that it imports.
+/// The path of a script file finds the modules that it imports. With
+/// `--posix-bash`, the program stays as it is.
 pub fn transform(source: &SourceText<'_>) -> String {
+    if flags::posix_bash() {
+        return source.text.to_owned();
+    }
     rejection(source).unwrap_or_else(|| lucash_syntax::translate_in_session(source.text))
 }
 

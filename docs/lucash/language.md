@@ -16,7 +16,7 @@ Lucash is a regular old bash shell with modern progressive typing. This spec def
 1. Plain bash is valid lucash. A bash script runs with the same result, except for the forms in section 8.
 2. Types are optional. A user adds them one function or one variable at a time.
 3. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
-4. One language in each file and at the prompt. The `--posix-bash` flag turns the lucash keywords off.
+4. One language in each file and at the prompt. `lucash --posix-bash` turns the lucash keywords and the gate off, so the shell reads each program as bash.
 5. At least 95% of the bash compatibility cases pass.
 
 ## 2. Progressive typing on plain bash
@@ -107,7 +107,9 @@ Each level keeps all the rules of the levels below it.
 
 The project, the command line, and the environment each set a floor. A file can set a higher level, but not a lower one. The highest of these levels applies. An unknown level name is an error with status 2.
 
-The floors of `lucash` apply only to script files: the script, a file that `source` reads, and a module that `import` loads. They do not apply to the text of `eval` or of a command substitution. An interactive shell ignores the command line and the environment, so that `LUCASH_LEVEL=strong` cannot stop `~/.bashrc`. It uses the project level, the same as a directive, because the level belongs to the files of the project. The directive of a file applies in each shell. `--posix-bash` turns off the keywords and the gate.
+The floors of `lucash` apply only to script files: the script, a file that `source` reads, and a module that `import` loads. They do not apply to the text of `eval` or of a command substitution. An interactive shell ignores the command line and the environment, so that `LUCASH_LEVEL=strong` cannot stop `~/.bashrc`. It uses the project level, the same as a directive, because the level belongs to the files of the project. The directive of a file applies in each shell.
+
+`lucash --posix-bash` turns off the keywords and the gate for each program of the shell: the script, the prompt, `source`, `eval`, and command substitutions. Lucash then translates no text, so `const x = 1` runs a command named `const`. The flag comes before the script name or `-c`, the same as `--strict`. After the script name, it is an argument of the script.
 
 #### 2.4.2 Strict rules
 
