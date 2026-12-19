@@ -93,3 +93,13 @@ fn unknown_needs_a_check_and_any_needs_none() {
 fn a_name_that_lsc_does_not_know_has_no_check() {
     assert_eq!(messages("const port: number = PORT\n"), none());
 }
+
+#[test]
+fn a_method_result_and_a_widened_array_have_their_types() {
+    let source = "const names: string[] = [\"a\", \"b\"]\nconst joined: string = names.join(\",\")\nvar flags = [true, false]\nconst first: boolean[] = flags\nconst count: number = names.join(\",\").split(\",\")\n";
+
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:5:1: error: `count` must be a number, but the value is a string[]"]
+    );
+}

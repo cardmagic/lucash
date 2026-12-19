@@ -169,3 +169,15 @@ fn an_import_binds_the_exported_aliases_of_a_module() {
         ]
     );
 }
+
+#[test]
+fn a_literal_argument_for_an_object_parameter_is_json_with_its_fields() {
+    let source = "function connect(server: { host: string; up: boolean; note: null }) {\n  echo hi\n}\nconnect '{\"host\": \"web1\", \"up\": true, \"note\": null}'\nconnect '{\"host\": 1}'\n";
+
+    assert_eq!(
+        messages(source),
+        [
+            "deploy.lsh:5:9: error: argument 1 of `connect` must be a { host: string; up: boolean; note: null }, but \"{\"host\": 1}\" is not a { host: string; up: boolean; note: null }"
+        ]
+    );
+}

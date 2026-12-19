@@ -135,3 +135,22 @@ fn a_region_narrows_the_names_of_a_const_value_on_its_lines() {
         ["deploy.lsh:2:1: error: `p` must be a number, but the value is number | null"]
     );
 }
+
+#[test]
+fn an_else_if_branch_has_its_own_guard() {
+    let source = "if (typeof value == \"number\") {\n  echo number\n} else if (typeof value != \"string\") {\n  echo other\n}\n";
+
+    let found = regions(source);
+
+    assert_eq!(
+        found[1].guards,
+        [(
+            String::from("value"),
+            Guard::NotTypeOf(String::from("string"))
+        )]
+    );
+    assert_eq!(
+        narrowed("string | boolean | null", &found[1].guards[0].1),
+        "boolean | null"
+    );
+}
