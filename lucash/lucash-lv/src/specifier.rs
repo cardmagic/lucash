@@ -86,10 +86,10 @@ impl Specifier {
         last.strip_suffix(".git").unwrap_or(last)
     }
 
-    /// The URL that git fetches from: the host, or the base of a proxy.
-    /// A proxy base without `://` is a folder.
-    pub fn url(&self, proxy: Option<&str>) -> String {
-        let Some(base) = proxy.map(|base| base.trim_end_matches('/')) else {
+    /// The URL that git fetches from: the host, or the base of a git
+    /// mirror. A mirror base without `://` is a folder.
+    pub fn url(&self, mirror: Option<&str>) -> String {
+        let Some(base) = mirror.map(|base| base.trim_end_matches('/')) else {
             return format!("https://{}/{}", self.host, self.path);
         };
         let scheme = if base.contains("://") { "" } else { "file://" };

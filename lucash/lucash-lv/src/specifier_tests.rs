@@ -94,7 +94,7 @@ fn a_specifier_with_a_bad_range_is_an_error() {
 }
 
 #[test]
-fn the_url_is_on_the_host_without_a_proxy() {
+fn the_url_is_on_the_host_without_a_mirror() {
     assert_eq!(
         parsed("gh:acme/retry@^1").url(None),
         "https://github.com/acme/retry"
@@ -106,7 +106,7 @@ fn the_url_is_on_the_host_without_a_proxy() {
 }
 
 #[test]
-fn a_proxy_puts_the_host_and_path_after_its_base() {
+fn a_git_mirror_puts_the_host_and_path_after_its_base() {
     let specifier = parsed("gh:acme/retry@^1");
 
     assert_eq!(

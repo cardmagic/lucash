@@ -33,7 +33,7 @@ impl World {
         Settings {
             cache: self.cache.path().to_path_buf(),
             mode,
-            proxy: Some(self.mirror.base()),
+            git_mirror: Some(self.mirror.base()),
             bin: None,
         }
     }

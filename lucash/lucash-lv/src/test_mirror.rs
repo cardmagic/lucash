@@ -19,7 +19,7 @@ impl Mirror {
         }
     }
 
-    /// The base for `LUCASH_PROXY`.
+    /// The base for `LUCASH_GIT_MIRROR`.
     pub fn base(&self) -> String {
         self.root.path().to_string_lossy().into_owned()
     }

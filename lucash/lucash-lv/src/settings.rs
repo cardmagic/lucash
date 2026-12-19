@@ -1,5 +1,5 @@
-//! The settings of lucash and lv: the cache folder, the network, the
-//! proxy, and the folder for commands.
+//! The settings of lucash and lv: the cache folder, the network, a git
+//! mirror, and the folder for commands.
 
 use std::{
     path::PathBuf,
@@ -27,8 +27,9 @@ pub struct Settings {
     pub cache: PathBuf,
     /// How lucash can get a package.
     pub mode: Mode,
-    /// The base of a git mirror that replaces each host, if any.
-    pub proxy: Option<String>,
+    /// The base of a git mirror that replaces each host, if any:
+    /// `LUCASH_GIT_MIRROR`.
+    pub git_mirror: Option<String>,
     /// The folder for the commands that `lv tool install` writes, if any.
     pub bin: Option<PathBuf>,
 }
@@ -55,7 +56,7 @@ impl Settings {
         Ok(Self {
             cache,
             mode: if offline { Mode::Offline } else { Mode::Online },
-            proxy: value("LUCASH_PROXY").filter(|base| base != "direct"),
+            git_mirror: value("LUCASH_GIT_MIRROR"),
             bin: value("LUCASH_BIN")
                 .map(PathBuf::from)
                 .or_else(|| home.map(|home| home.join(".local/bin"))),

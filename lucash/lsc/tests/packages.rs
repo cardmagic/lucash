@@ -16,7 +16,7 @@ mod packages {
             .current_dir(directory)
             .env_remove("LUCASH_LEVEL")
             .env_remove("LUCASH_OFFLINE")
-            .env_remove("LUCASH_PROXY")
+            .env_remove("LUCASH_GIT_MIRROR")
             .env("LUCASH_CACHE", cache);
         command
     }

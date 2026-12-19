@@ -67,7 +67,7 @@ fn a_fetch_puts_the_files_of_the_tag_in_the_cache_and_the_index() {
     let resolved = Fetch {
         cache: &cache,
         specifier: &retry(),
-        proxy: Some(&base),
+        mirror: Some(&base),
     }
     .tag("v1.2.0")
     .unwrap();
@@ -101,7 +101,7 @@ fn a_fetch_of_a_tag_that_does_not_exist_is_an_error() {
     let error = Fetch {
         cache: &cache,
         specifier: &retry(),
-        proxy: Some(&base),
+        mirror: Some(&base),
     }
     .tag("v9.0.0")
     .unwrap_err();

@@ -3,7 +3,7 @@ common_test_files:
   - path: "publish.sh"
     contents: |
       # Publishes the files of a folder as a tag of a source in ./mirror.
-      # LUCASH_PROXY points the package imports at ./mirror, so no case
+      # LUCASH_GIT_MIRROR points the package imports at ./mirror, so no case
       # uses the network.
       publish() {
         local repository="$PWD/mirror/$1"
@@ -22,7 +22,7 @@ common_test_files:
           -c user.name=lv -c user.email=lv@example.com \
           -c commit.gpgsign=false -c tag.gpgsign=false "$@" > /dev/null
       }
-      export LUCASH_CACHE="$PWD/cache" LUCASH_PROXY="$PWD/mirror"
+      export LUCASH_CACHE="$PWD/cache" LUCASH_GIT_MIRROR="$PWD/mirror"
   - path: "retry-1.0.0/mod.lsh"
     contents: |
       export function retry(times: number) {

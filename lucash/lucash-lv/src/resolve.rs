@@ -111,8 +111,8 @@ impl Resolver<'_> {
     /// Asks the network for the highest matching tag. A version that the
     /// cache has needs no fetch.
     fn newest(&self, specifier: &Specifier) -> Result<Package, String> {
-        let proxy = self.settings.proxy.as_deref();
-        let versions = git::versions(specifier, proxy)?;
+        let mirror = self.settings.git_mirror.as_deref();
+        let versions = git::versions(specifier, mirror)?;
         let (version, tag) = versions
             .into_iter()
             .filter(|(version, _tag)| specifier.range().matches(*version))
@@ -167,11 +167,11 @@ impl Resolver<'_> {
     }
 
     fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
-        let proxy = self.settings.proxy.as_deref();
+        let mirror = self.settings.git_mirror.as_deref();
         Fetch {
             cache,
             specifier,
-            proxy,
+            mirror,
         }
         .tag(tag)
     }

@@ -73,18 +73,20 @@ fn read_only_settings_never_use_the_network_or_write() {
 }
 
 #[test]
-fn lucash_proxy_gives_a_base_unless_it_is_direct() {
+fn lucash_git_mirror_gives_the_base_of_a_git_mirror() {
     let home = ("HOME", "/home/user");
 
-    assert_eq!(settings(&[home]).unwrap().proxy, None);
-    assert_eq!(
-        settings(&[home, ("LUCASH_PROXY", "direct")]).unwrap().proxy,
-        None
-    );
+    assert_eq!(settings(&[home]).unwrap().git_mirror, None);
     assert_eq!(
         settings(&[home, ("LUCASH_PROXY", "/srv/mirror")])
             .unwrap()
-            .proxy,
+            .git_mirror,
+        None
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_GIT_MIRROR", "/srv/mirror")])
+            .unwrap()
+            .git_mirror,
         Some(String::from("/srv/mirror"))
     );
 }

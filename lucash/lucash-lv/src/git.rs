@@ -11,9 +11,9 @@ use crate::{cache::Cache, resolved::Resolved, specifier::Specifier, tree, versio
 /// tag with `v` wins.
 pub fn versions(
     specifier: &Specifier,
-    proxy: Option<&str>,
+    mirror: Option<&str>,
 ) -> Result<Vec<(Version, String)>, String> {
-    let url = specifier.url(proxy);
+    let url = specifier.url(mirror);
     let listing = git(&["ls-remote", "--tags", "--refs", &url])
         .map_err(|reason| format!("cannot list the tags of {url}: {reason}"))?;
     let mut tags: Vec<&str> = listing
@@ -36,7 +36,7 @@ pub struct Fetch<'fetch> {
     /// The source.
     pub specifier: &'fetch Specifier,
     /// The base of a git mirror, if any.
-    pub proxy: Option<&'fetch str>,
+    pub mirror: Option<&'fetch str>,
 }
 
 impl Fetch<'_> {
@@ -44,7 +44,7 @@ impl Fetch<'_> {
     pub fn tag(&self, tag: &str) -> Result<Resolved, String> {
         let version =
             Version::from_tag(tag).ok_or_else(|| format!("tag {tag} is not a version"))?;
-        let url = self.specifier.url(self.proxy);
+        let url = self.specifier.url(self.mirror);
         let staging = self.cache.staging()?;
         let clone = staging.path().join("clone");
         let commit = clone_tag(&url, tag, &clone)
