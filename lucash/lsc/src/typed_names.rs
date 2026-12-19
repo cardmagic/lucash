@@ -143,3 +143,26 @@ fn literal_error(name: &str, type_text: &str, text: &str) -> Option<String> {
     };
     (!fits).then(|| format!("`{name}` must be a {type_text}, but \"{text}\" is not a {type_text}"))
 }
+
+/// Returns an error for each `const` or `var` value that is not an
+/// expression. The runtime cannot read such a value either, so lsc reports
+/// it before the run.
+pub fn value_errors(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
+    found
+        .commands
+        .iter()
+        .filter_map(|command| {
+            let command_name = command.word_or_name.as_ref()?;
+            if command_name.value != "__lucash_declare" {
+                return None;
+            }
+            let mut words = crate::arguments(command).skip(1);
+            let name = words.next()?;
+            let value = brush_parser::unquote_str(&words.nth(1)?.value);
+            let error = lucash_syntax::expression::parse(&value).err()?;
+            let start = &command_name.loc.as_ref()?.start;
+            let message = format!("cannot read the value of `{}`: {error}", name.value);
+            Some(Diagnostic::at(file, start.line, start.column, message))
+        })
+        .collect()
+}

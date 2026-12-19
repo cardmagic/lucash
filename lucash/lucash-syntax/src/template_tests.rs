@@ -53,3 +53,41 @@ fn a_name_in_braces_without_a_closing_brace_is_an_error() {
 fn braces_without_a_name_are_an_error() {
     assert!(parse("\"${}\"").is_err());
 }
+
+fn command(value: &str) -> TemplatePart {
+    TemplatePart::Command(String::from(value))
+}
+
+#[test]
+fn a_command_substitution_with_quotes_in_it_is_one_part() {
+    assert_eq!(
+        parse("\"$(printf \"\")\""),
+        Ok(Expression::Template(vec![command("printf \"\"")]))
+    );
+    assert_eq!(
+        parse("\"a $(echo \"b c\") d\""),
+        Ok(Expression::Template(vec![
+            text("a "),
+            command("echo \"b c\""),
+            text(" d"),
+        ]))
+    );
+}
+
+#[test]
+fn a_command_substitution_ends_at_its_matching_parenthesis() {
+    assert_eq!(
+        parse("\"$(echo $(date) (x) ')' \\))\""),
+        Ok(Expression::Template(vec![command(
+            "echo $(date) (x) ')' \\)"
+        )]))
+    );
+}
+
+#[test]
+fn a_command_substitution_without_its_closing_parenthesis_is_an_error() {
+    assert_eq!(
+        parse("\"$(echo hi\"").unwrap_err().to_string(),
+        "the expression ends too early"
+    );
+}

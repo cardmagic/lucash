@@ -190,3 +190,19 @@ cases:
     expected_stdout: "0\n"
     expected_stderr: "ports.lsh:2: error: `port_of` breaks `ensures result > 0` (status 0)\n"
     expected_exit_code: 2
+
+  - name: "A command substitution in a contract clause is an error at the clause"
+    args: ["now.lsh"]
+    test_files:
+      - path: "now.lsh"
+        contents: |
+          function stamp(day: string): boolean
+            requires day != "$(date +%A)"
+          {
+            echo "$day"
+          }
+
+          stamp someday
+    expected_stdout: ""
+    expected_stderr: "now.lsh:2: error: `stamp` cannot check `requires day != \"$(date +%A)\"`: `$(date +%A)` can run only in the value of a const or var\n"
+    expected_exit_code: 2

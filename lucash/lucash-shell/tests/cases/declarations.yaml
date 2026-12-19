@@ -54,3 +54,18 @@ cases:
       const literal: string = "cost \$place"
       echo "$greeting / $literal"
     expected_stdout: "hello world and worlds / cost $place\n"
+
+  - name: "A command substitution in a const or var string runs, also with quotes and a nested substitution in it"
+    stdin: |
+      var empty: string = "$(printf "")"
+      const label = "a-$(echo "b c")-d"
+      const nested = "$(echo "$(printf x)")"
+      echo "[$empty] [$label] [$nested]"
+    expected_stdout: "[] [a-b c-d] [x]\n"
+
+  - name: "A command substitution in a const string runs in a subshell, so it does not change the shell"
+    stdin: |
+      count=1
+      const out = "$(count=2; echo "$count")"
+      echo "$out $count"
+    expected_stdout: "2 1\n"

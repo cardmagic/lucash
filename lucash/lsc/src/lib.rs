@@ -139,6 +139,7 @@ fn basic_errors(
         .collect();
     let return_types = lucash_syntax::return_types(source);
     diagnostics.extend(typed_names::literal_errors(file, found, &return_types));
+    diagnostics.extend(typed_names::value_errors(file, found));
     diagnostics
 }
 

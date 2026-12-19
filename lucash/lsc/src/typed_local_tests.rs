@@ -83,3 +83,19 @@ fn a_command_substitution_of_a_function_with_the_same_return_type_or_into_a_stri
 
     assert_eq!(messages(source), none());
 }
+
+#[test]
+fn a_const_or_var_value_that_lsc_cannot_read_is_an_error() {
+    assert_eq!(
+        messages("var label: string = \"web1\nconst ok = \"$(printf \"\")\"\n"),
+        ["deploy.lsh:1:1: error: cannot read the value of `label`: the expression ends too early"]
+    );
+}
+
+#[test]
+fn a_const_value_with_a_command_substitution_and_quotes_is_allowed() {
+    assert_eq!(
+        messages("var x: string = \"$(printf \"\")\"\nconst y = \"a-$(echo \"b c\")\"\n"),
+        none()
+    );
+}

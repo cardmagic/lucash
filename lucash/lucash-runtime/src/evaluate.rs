@@ -10,6 +10,12 @@ use crate::{methods, operators, value::Value};
 pub trait Names {
     /// Returns the value of the name, or `None` if nothing declared it.
     fn value_of(&self, name: &str) -> Option<Value>;
+
+    /// Returns the output of a command substitution, without its last
+    /// newlines, or `None` if the command did not run.
+    fn command_output(&self, _command: &str) -> Option<String> {
+        None
+    }
 }
 
 /// An error in the evaluation of an expression.
@@ -35,7 +41,7 @@ impl fmt::Display for EvaluationError {
 pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
     match expression {
         Expression::Text(text) => Ok(Value::Text(text.clone())),
-        Expression::Template(parts) => Ok(Value::Text(expand(parts, names))),
+        Expression::Template(parts) => expand(parts, names).map(Value::Text),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
         Expression::Not(operand) => operators::not(operand, names),
@@ -69,15 +75,22 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
 }
 
 /// Returns the text of a template: each name gives the text of its value, as
-/// `$name` does in bash. A name that is not set gives empty text.
-fn expand(parts: &[TemplatePart], names: &dyn Names) -> String {
+/// `$name` does in bash. A name that is not set gives empty text. A command
+/// substitution gives the output of its command, which runs only in the
+/// value of a `const` or `var`.
+fn expand(parts: &[TemplatePart], names: &dyn Names) -> Result<String, EvaluationError> {
     parts
         .iter()
         .map(|part| match part {
-            TemplatePart::Text(text) => text.clone(),
-            TemplatePart::Name(name) => names
+            TemplatePart::Text(text) => Ok(text.clone()),
+            TemplatePart::Name(name) => Ok(names
                 .value_of(name)
-                .map_or_else(String::new, |value| value.word_text()),
+                .map_or_else(String::new, |value| value.word_text())),
+            TemplatePart::Command(command) => names.command_output(command).ok_or_else(|| {
+                EvaluationError::new(format!(
+                    "`$({command})` can run only in the value of a const or var"
+                ))
+            }),
         })
         .collect()
 }
@@ -102,5 +115,9 @@ impl Names for Binding<'_> {
             return Some(self.value.clone());
         }
         self.outer.value_of(name)
+    }
+
+    fn command_output(&self, command: &str) -> Option<String> {
+        self.outer.command_output(command)
     }
 }

@@ -8,7 +8,10 @@ use brush_core::{
     env::EnvironmentScope,
 };
 
-use crate::{evaluate::evaluate, shell_names::ShellNames, type_check::accepts, value::Value};
+use crate::{
+    evaluate::evaluate, shell_names::ShellNames, substitutions::CommandNames, type_check::accepts,
+    value::Value,
+};
 
 const USAGE: &str = "usage: __lucash_declare KIND NAME TYPE EXPRESSION FILE LINE";
 
@@ -49,20 +52,44 @@ impl ParseArgs for Declare {
 impl<SE: ShellExtensions> Builtin<SE> for Declare {
     type Error = brush_core::Error;
 
-    fn execute(
+    async fn execute(
         self,
         mut context: ExecutionContext<'_, SE>,
-    ) -> impl Future<Output = Result<ExecutionResult, Self::Error>> + Send {
-        std::future::ready(self.declare(&mut context))
+    ) -> Result<ExecutionResult, Self::Error> {
+        let outputs = self.command_outputs(&mut context).await?;
+        self.declare(&mut context, outputs)
     }
 }
 
 impl Declare {
+    /// Runs each command substitution of the value in a subshell, and
+    /// returns each command with its output, without the last newlines.
+    async fn command_outputs<SE: ShellExtensions>(
+        &self,
+        context: &mut ExecutionContext<'_, SE>,
+    ) -> Result<Vec<(String, String)>, brush_core::Error> {
+        let Ok(expression) = lucash_syntax::expression::parse(&self.expression) else {
+            return Ok(Vec::new());
+        };
+        let mut outputs = Vec::new();
+        for command in crate::substitutions::commands(&expression) {
+            let output =
+                brush_core::command_output(context.shell, &context.params, command.to_owned())
+                    .await?;
+            outputs.push((command.to_owned(), output.trim_end_matches('\n').to_owned()));
+        }
+        Ok(outputs)
+    }
+
     fn declare<SE: ShellExtensions>(
         &self,
         context: &mut ExecutionContext<'_, SE>,
+        outputs: Vec<(String, String)>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let checked = self.checked_value(&ShellNames::new(context.shell));
+        let checked = {
+            let shell_names = ShellNames::new(context.shell);
+            self.checked_value(&CommandNames::new(outputs, &shell_names))
+        };
         match checked {
             Ok(value) => self.store(context, &value),
             Err(message) => {

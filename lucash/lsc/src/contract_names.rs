@@ -157,7 +157,7 @@ pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
             .iter()
             .filter_map(|part| match part {
                 TemplatePart::Name(name) => free(name),
-                TemplatePart::Text(_) => None,
+                TemplatePart::Text(_) | TemplatePart::Command(_) => None,
             })
             .collect(),
         Expression::Array(elements) => all(&elements.iter().collect::<Vec<_>>()),

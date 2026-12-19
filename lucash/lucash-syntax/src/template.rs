@@ -11,6 +11,9 @@ pub enum TemplatePart {
     Text(String),
     /// The name of a variable whose value goes in its place.
     Name(String),
+    /// The text of a command substitution, `$( … )`, whose output goes in
+    /// its place.
+    Command(String),
 }
 
 /// Reads a string after its opening `"`, up to and including its closing
@@ -38,6 +41,11 @@ struct Template {
 
 impl Template {
     fn dollar(&mut self, characters: &mut Peekable<Chars<'_>>) -> Result<(), ParseError> {
+        if characters.next_if_eq(&'(').is_some() {
+            let command = crate::substitution::command(characters)?;
+            self.push_part(TemplatePart::Command(command));
+            return Ok(());
+        }
         match variable(characters)? {
             Some(name) => self.push_name(name),
             None => self.text.push('$'),
@@ -46,11 +54,15 @@ impl Template {
     }
 
     fn push_name(&mut self, name: String) {
+        self.push_part(TemplatePart::Name(name));
+    }
+
+    fn push_part(&mut self, part: TemplatePart) {
         if !self.text.is_empty() {
             self.parts
                 .push(TemplatePart::Text(std::mem::take(&mut self.text)));
         }
-        self.parts.push(TemplatePart::Name(name));
+        self.parts.push(part);
     }
 
     fn into_expression(mut self) -> Expression {

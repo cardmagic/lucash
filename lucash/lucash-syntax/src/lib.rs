@@ -18,6 +18,7 @@ mod for_of;
 mod module;
 mod parse_error;
 mod signature;
+mod substitution;
 mod template;
 mod typed_local;
 
