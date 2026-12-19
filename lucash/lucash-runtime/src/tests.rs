@@ -48,3 +48,17 @@ fn an_invocation_without_six_arguments_is_a_usage_error() {
 
     assert!(CheckArgument::parse(invocation).is_err());
 }
+
+#[test]
+fn an_array_of_text_becomes_an_indexed_bash_array() {
+    let expression = lucash_syntax::expression::parse("[\"web1\", \"web2\"]").unwrap();
+
+    let value = crate::evaluate::evaluate(&expression);
+
+    let expected =
+        std::collections::BTreeMap::from([(0, String::from("web1")), (1, String::from("web2"))]);
+    assert!(matches!(
+        value.to_shell_value(),
+        brush_core::ShellValue::IndexedArray(elements) if elements == expected
+    ));
+}

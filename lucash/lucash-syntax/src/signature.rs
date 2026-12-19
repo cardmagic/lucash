@@ -94,7 +94,8 @@ fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
     })
 }
 
-fn identifier(text: &str) -> Option<&str> {
+/// Returns the text if it is a valid bash variable name.
+pub fn identifier(text: &str) -> Option<&str> {
     let mut characters = text.chars();
     let first = characters.next()?;
     let valid_start = first == '_' || first.is_ascii_alphabetic();

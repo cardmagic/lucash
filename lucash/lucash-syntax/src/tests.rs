@@ -44,3 +44,31 @@ fn a_number_parameter_checks_its_argument_at_the_call() {
          __lucash_check_argument wait 1 number \"$seconds\" \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }
+
+#[test]
+fn a_const_declaration_becomes_a_call_to_the_declare_builtin() {
+    let source = "const hosts: string[] = [\"web1\", \"web2\", \"db1\"]\n";
+
+    assert_eq!(
+        translate(source),
+        "__lucash_declare const hosts 'string[]' '[\"web1\", \"web2\", \"db1\"]' \
+         \"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"\n"
+    );
+}
+
+#[test]
+fn a_single_quote_in_a_declaration_is_escaped_for_bash() {
+    let source = "const greeting = \"it's\"\n";
+
+    assert_eq!(
+        translate(source),
+        "__lucash_declare const greeting '' '\"it'\\''s\"' \"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"\n"
+    );
+}
+
+#[test]
+fn a_command_named_const_without_an_assignment_stays_bash() {
+    let source = "const --help\n";
+
+    assert_eq!(translate(source), source);
+}

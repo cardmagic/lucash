@@ -1,0 +1,8 @@
+name: "declarations"
+cases:
+  - name: "const with an array of strings declares a read-only indexed array"
+    stdin: |
+      const hosts: string[] = ["web1", "web2", "db1"]
+      declare -p hosts
+      printf '<%s>\n' "${hosts[@]}"
+    expected_stdout: "declare -ar hosts=([0]=\"web1\" [1]=\"web2\" [2]=\"db1\")\n<web1>\n<web2>\n<db1>\n"

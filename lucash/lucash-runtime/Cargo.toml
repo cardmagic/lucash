@@ -17,6 +17,7 @@ bench = false
 
 [dependencies]
 brush-core = { path = "../../brush-core" }
+lucash-syntax = { path = "../lucash-syntax" }
 
 [lints.rust]
 warnings = { level = "deny" }

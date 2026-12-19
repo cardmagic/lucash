@@ -2758,6 +2758,7 @@ name = "lucash-runtime"
 version = "0.1.0"
 dependencies = [
  "brush-core",
+ "lucash-syntax",
 ]
 
 [[package]]
