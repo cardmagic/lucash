@@ -18,6 +18,7 @@ mod diagnostic;
 mod expansions;
 mod expect;
 mod forms;
+mod generated;
 mod imports;
 mod level;
 mod modules;

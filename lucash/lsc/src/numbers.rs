@@ -58,9 +58,7 @@ fn parameter_bindings<'program, 'functions>(
         .functions
         .iter()
         .filter_map(|definition| {
-            let function = functions
-                .iter()
-                .find(|function| function.name == definition.fname.value)?;
+            let function = crate::generated::typed_function(functions, &definition.fname.value)?;
             let binding = first_command(&definition.body.0)?;
             Some((binding, function.parameter_types.as_slice()))
         })

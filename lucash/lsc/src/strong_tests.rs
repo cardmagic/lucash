@@ -210,3 +210,13 @@ fn the_typed_readme_example_is_strong_without_errors() {
 
     assert_eq!(messages(&source), Vec::<String>::new());
 }
+
+#[test]
+fn a_number_parameter_of_a_function_with_an_ensures_clause_cannot_split() {
+    assert_eq!(
+        strong(
+            "function scale(replicas: number): boolean\n  ensures status == 0\n{\n  ./scale-web $replicas\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}

@@ -156,3 +156,10 @@ fn a_strict_function_with_a_rest_parameter_is_allowed() {
         none()
     );
 }
+
+#[test]
+fn the_body_function_of_a_function_with_an_ensures_clause_is_not_untyped() {
+    let source = "# typed: strict\nfunction probe(host: string): boolean\n  ensures status == 0\n{\n  echo \"probe $host\"\n}\n";
+
+    assert_eq!(messages(source), none());
+}

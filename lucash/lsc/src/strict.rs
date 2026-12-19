@@ -96,7 +96,7 @@ fn untyped_functions(
         .functions
         .iter()
         .map(|definition| &definition.fname)
-        .filter(|name| !functions.iter().any(|function| function.name == name.value))
+        .filter(|name| crate::generated::typed_function(functions, &name.value).is_none())
         .filter_map(|name| {
             let message = format!("function `{}` has no typed signature", name.value);
             Some(at(file, name.loc.as_ref()?, message))
