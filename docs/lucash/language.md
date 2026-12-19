@@ -2,7 +2,7 @@
 
 **Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, `const` and `var` with arrays and records, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, and `lsc`. Section 11 lists the open questions.
 
-Lucash is bash reimagined with TypeScript-like progressive typing. This spec defines:
+Lucash is a regular old bash shell with modern progressive typing. This spec defines:
 
 - how types attach to plain bash,
 - the new keywords,

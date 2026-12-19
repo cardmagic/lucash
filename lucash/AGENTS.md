@@ -1,12 +1,12 @@
 # Agent guide for lucash
 
-Lucash is **bash reimagined with TypeScript-like progressive typing**. Plain bash is valid lucash. A user adds type annotations step by step, the same way TypeScript adds types to JavaScript.
+Lucash is **a regular old bash shell with modern progressive typing**. Plain bash is valid lucash. A user adds type annotations step by step, the same way TypeScript adds types to JavaScript.
 
 This file adds to the root `AGENTS.md`, which comes from brush. Where the two files disagree, this file wins.
 
 ## Product rules
 
-- Describe lucash as "bash reimagined with TypeScript-like progressive typing". Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
+- Describe lucash as "a regular old bash shell with modern progressive typing". Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
 - Progressive typing comes first. The new data syntax (arrays, records, iteration) comes after it.
 - Syntax mode: lucash syntax starts only after a lucash keyword (`var`, `const`, `type`, a typed `function`, `for (… of …)`) or on a name that `var` or `const` declared. All other text is bash. The `--posix-bash` flag turns the keywords off.
 - Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.

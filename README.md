@@ -1,6 +1,6 @@
 # lucash
 
-**Bash, reimagined with TypeScript-like progressive typing.**
+**A regular old bash shell with modern progressive typing.**
 
 Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 

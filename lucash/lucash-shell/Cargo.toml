@@ -1,6 +1,6 @@
 [package]
 name = "lucash-shell"
-description = "Bash reimagined with TypeScript-like progressive typing"
+description = "A regular old bash shell with modern progressive typing"
 version = "0.1.0"
 authors = ["Lucas Carlson"]
 categories.workspace = true
