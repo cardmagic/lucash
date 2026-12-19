@@ -1,0 +1,12 @@
+name: "loops"
+cases:
+  - name: "for of runs a bash body once for each element"
+    stdin: |
+      const hosts: string[] = ["web1", "web2", "db1"]
+      for (const host of hosts) {
+        if [[ $host == web* ]]; then
+          echo "$host is a web host"
+        fi
+      }
+      echo "done"
+    expected_stdout: "web1 is a web host\nweb2 is a web host\ndone\n"
