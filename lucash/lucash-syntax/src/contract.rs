@@ -51,6 +51,8 @@ pub struct ContractParameter {
     pub type_name: String,
     /// `true` for a rest parameter, which binds the remaining arguments.
     pub rest: bool,
+    /// The text of the default value, if the parameter has one.
+    pub default: Option<String>,
 }
 
 /// Where the body of a function with a contract opens.

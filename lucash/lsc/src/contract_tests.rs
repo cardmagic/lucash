@@ -108,3 +108,106 @@ fn an_expect_error_comment_above_a_clause_allows_its_error() {
 
     assert_eq!(messages(&source), Vec::<String>::new());
 }
+
+fn with_calls(clauses: &str, calls: &str) -> String {
+    format!("{}{calls}", with_clauses(clauses))
+}
+
+#[test]
+fn a_literal_call_that_breaks_a_requires_clause_is_an_error_at_the_call() {
+    let source = with_calls(
+        "  requires replicas >= 1 && replicas <= 20\n",
+        "deploy web1 3\ndeploy web1 0\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:7:1: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` (line 2)"
+        ]
+    );
+}
+
+#[test]
+fn a_call_with_an_expansion_is_not_checked() {
+    let source = with_calls("  requires replicas >= 1\n", "deploy web1 \"$count\"\n");
+
+    assert_eq!(messages(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_missing_argument_is_empty_text_and_a_default_gives_its_value() {
+    let source = "function greet(name: string, place: string = home): boolean\n  requires name != \"\" && place == \"home\"\n{\n}\ngreet\ngreet ann\ngreet ann work\n";
+
+    assert_eq!(
+        messages(source),
+        [
+            "deploy.lsh:5:1: error: call of `greet` breaks `requires name != \"\" && place == \"home\"` (line 2)",
+            "deploy.lsh:7:1: error: call of `greet` breaks `requires name != \"\" && place == \"home\"` (line 2)",
+        ]
+    );
+}
+
+#[test]
+fn or_stops_at_a_left_side_that_is_true() {
+    let source = with_calls(
+        "  requires host == \"local\" || replicas > 0\n",
+        "deploy local 0\ndeploy web1 0\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:7:1: error: call of `deploy` breaks `requires host == \"local\" || replicas > 0` (line 2)"
+        ]
+    );
+}
+
+#[test]
+fn a_boolean_parameter_folds_true_and_false() {
+    let source = "function toggle(on: boolean): boolean\n  requires !(on == false)\n{\n}\ntoggle false\ntoggle true\n";
+
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:5:1: error: call of `toggle` breaks `requires !(on == false)` (line 2)"]
+    );
+}
+
+#[test]
+fn a_clause_that_lsc_cannot_fold_is_not_checked_at_a_call() {
+    let source = with_calls(
+        "  requires host.startsWith(\"web\")\n  requires replicas > \"x\"\n",
+        "deploy db1 3\n",
+    );
+
+    assert_eq!(messages(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_clause_with_a_rest_parameter_is_not_checked_at_a_call() {
+    let source = "function run(...names: string[]): boolean\n  requires names != \"\"\n{\n}\nrun\n";
+
+    assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_number_argument_that_is_not_a_number_gets_only_the_argument_error() {
+    let source = with_calls("  requires replicas >= 1\n", "deploy web1 many\n");
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:6:13: error: argument 2 of `deploy` must be a number, but \"many\" is not a number"
+        ]
+    );
+}
+
+#[test]
+fn an_expect_error_comment_above_a_call_allows_a_broken_requires_clause() {
+    let source = with_calls(
+        "  requires replicas >= 1\n",
+        "# lsc-expect-error: the test calls it with 0 on purpose\ndeploy web1 0\n",
+    );
+
+    assert_eq!(messages(&source), Vec::<String>::new());
+}

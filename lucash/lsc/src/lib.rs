@@ -13,6 +13,7 @@ pub use level::{Level, level};
 pub use project::project_level;
 
 mod calls;
+mod contract_calls;
 mod contract_names;
 mod declaration_file;
 mod diagnostic;
@@ -95,6 +96,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     }
     let functions = lucash_syntax::typed_functions(source);
     let contract_errors = contract_names::check(file, source);
+    let contracts = lucash_syntax::contract::contracts(source);
     let program = match parse(&lucash_syntax::translate(source)) {
         Ok(program) => program,
         Err(error) => return unparsed(file, source, &error, contract_errors),
@@ -105,7 +107,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     let mut diagnostics: Vec<Diagnostic> = found
         .commands
         .iter()
-        .flat_map(|command| check_call(file, &callable, command))
+        .flat_map(|command| check_call(file, &callable, &contracts, command))
         .chain(contract_errors)
         .collect();
     if level >= Level::Strict {
@@ -197,7 +199,26 @@ pub fn run(
     status
 }
 
-fn check_call(file: &str, functions: &[TypedFunction], command: &SimpleCommand) -> Vec<Diagnostic> {
+/// Returns the errors of a call: each literal argument that does not fit
+/// its type, and each `requires` clause that the literal arguments break.
+fn check_call(
+    file: &str,
+    functions: &[TypedFunction],
+    contracts: &[lucash_syntax::contract::Contract],
+    command: &SimpleCommand,
+) -> Vec<Diagnostic> {
+    let mut errors = argument_errors(file, functions, command);
+    if errors.is_empty() {
+        errors.extend(contract_calls::check(file, contracts, command));
+    }
+    errors
+}
+
+fn argument_errors(
+    file: &str,
+    functions: &[TypedFunction],
+    command: &SimpleCommand,
+) -> Vec<Diagnostic> {
     let Some(name) = &command.word_or_name else {
         return Vec::new();
     };

@@ -101,6 +101,10 @@ impl Signature<'_> {
                 name: parameter.name.to_owned(),
                 type_name: parameter.type_name.to_owned(),
                 rest: parameter.is_rest(),
+                default: match parameter.binding {
+                    Binding::Default(text) => Some(text.to_owned()),
+                    Binding::Required | Binding::Rest => None,
+                },
             })
             .collect()
     }

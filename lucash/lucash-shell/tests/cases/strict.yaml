@@ -135,3 +135,36 @@ cases:
           run a "b c"
           READLINE_LINE=ls
     expected_stdout: "target=web1\ncount=2\n"
+
+  - name: "A strict file with a literal call that breaks a requires clause runs no line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strict
+          echo "first line ran"
+          function deploy(host: string, replicas: number): boolean
+            requires replicas >= 1
+            ensures status == 0
+          {
+            echo "deploy $host $replicas"
+          }
+          deploy web1 0
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:9:1: error: call of `deploy` breaks `requires replicas >= 1` (line 4)\nlucash: deploy.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strict file with a contract and good calls runs"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strict
+          function deploy(host: string, replicas: number): boolean
+            requires host != "" && replicas >= 1
+            ensures result
+          {
+            echo "deploy $host $replicas"
+          }
+          deploy web1 2
+    expected_stdout: "deploy web1 2\n"
