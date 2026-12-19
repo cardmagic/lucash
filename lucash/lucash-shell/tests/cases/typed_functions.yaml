@@ -99,13 +99,13 @@ cases:
 
   - name: "An ensures clause sees each parameter with its value at the call"
     stdin: |
-      function bump(count: number): boolean
+      function adjust(count: number): boolean
         ensures count == 1
       {
         count=5
         echo "inside $count"
       }
-      bump 1; echo "status $?"
+      adjust 1; echo "status $?"
     expected_stdout: "inside 5\nstatus 0\n"
 
   - name: "A recursive function with a contract checks its clauses at each call"
