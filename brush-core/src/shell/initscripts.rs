@@ -138,7 +138,9 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
                         if let Some(home_path) = self.home_dir() {
                             self.source_if_exists(home_path.join(".bashrc").as_path(), &params)
                                 .await?;
-                            self.source_if_exists(home_path.join(".brushrc").as_path(), &params)
+                            let product_rc =
+                                PRODUCT_RC_FILE_NAME.get().copied().unwrap_or(".brushrc");
+                            self.source_if_exists(home_path.join(product_rc).as_path(), &params)
                                 .await?;
                         }
                     }
@@ -164,4 +166,13 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
         Ok(())
     }
+}
+
+static PRODUCT_RC_FILE_NAME: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Sets the name of the file in the home directory that an interactive shell in
+/// this process reads after `~/.bashrc`. The default is `.brushrc`. Returns
+/// `false` if a name was set before.
+pub fn set_product_rc_file_name(name: &'static str) -> bool {
+    PRODUCT_RC_FILE_NAME.set(name).is_ok()
 }

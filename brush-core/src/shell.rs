@@ -45,7 +45,7 @@ mod state;
 mod traps;
 
 pub use builder::{CreateOptions, ShellBuilder, ShellBuilderState};
-pub use initscripts::{ProfileLoadBehavior, RcLoadBehavior};
+pub use initscripts::{ProfileLoadBehavior, RcLoadBehavior, set_product_rc_file_name};
 pub use parsing::{SourceTransform, set_source_transform};
 pub use state::ShellState;
 

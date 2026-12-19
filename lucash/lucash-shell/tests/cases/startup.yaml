@@ -1,0 +1,22 @@
+name: "startup files"
+cases:
+  - name: "An interactive lucash reads ~/.bashrc and then ~/.lucashrc, and not ~/.brushrc"
+    ignore_stderr: true
+    removed_default_args: ["--norc"]
+    args: ["-i"]
+    home_dir: "home"
+    env:
+      PS1: ""
+    test_files:
+      - path: "home/.bashrc"
+        contents: |
+          echo "bashrc"
+      - path: "home/.lucashrc"
+        contents: |
+          echo "lucashrc"
+      - path: "home/.brushrc"
+        contents: |
+          echo "brushrc"
+    stdin: |
+      echo "script"
+    expected_stdout: "bashrc\nlucashrc\nscript\n"

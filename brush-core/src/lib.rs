@@ -66,7 +66,8 @@ pub use parser::{SourcePosition, SourcePositionOffset, SourceSpan};
 pub use results::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, ExecutionSpawnResult};
 pub use shell::{
     CreateOptions, ProfileLoadBehavior, RcLoadBehavior, SavedCommandStatus, Shell, ShellBuilder,
-    ShellBuilderState, ShellFd, ShellState, SourceTransform, set_source_transform,
+    ShellBuilderState, ShellFd, ShellState, SourceTransform, set_product_rc_file_name,
+    set_source_transform,
 };
 pub use sourceinfo::SourceInfo;
 pub use variables::{ShellValue, ShellVariable};
