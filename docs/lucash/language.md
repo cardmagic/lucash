@@ -153,7 +153,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).
 - A command in a condition has the type `boolean`.
-- Section 11 asks about declaration files for external commands, the same idea as `.d.ts` files.
+- A declaration file can give the types of the arguments and the output of an external command, the same idea as `.d.ts` files (section 9.6.1).
 
 ### 2.6 Contracts
 
@@ -432,6 +432,7 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
 | `import "./name.lsh"`, `import "gh:owner/repo@^1"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:` or `git:` specifier |
+| `import "./tools.d.lsh"` | A command named `import` with one argument | Nothing at runtime. `lsc` reads the declarations of commands (section 9.6.1). | Low: the same form as the row above |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 
@@ -445,11 +446,48 @@ export function check(host: string, port: number): boolean
 export const port: number
 ```
 
-- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, or `export var name: type`.
+- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, or `command name(parameters): type` (section 9.6.1).
 - `lsc hosts.d.lsh` checks that each line is a declaration, that `hosts.lsh` exports each declared name, and that each declared function has the same parameter types as in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
 - `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
 - The runtime does not read declaration files.
+
+#### 9.6.1 Declarations of commands
+
+A declaration file can also give the types of external commands, such as `nproc`, `sleep`, or `jq`.
+
+```bash
+# tools.d.lsh: types for external commands
+command nproc(): number
+command sleep(seconds: number): boolean
+command jq(...arguments: string[]): string
+```
+
+```bash
+import "./tools.d.lsh"
+
+local cores: number = $(nproc)
+sleep soon
+```
+
+```console
+$ lsc deploy.lsh
+deploy.lsh:4:7: error: argument 1 of `sleep` must be a number, but "soon" is not a number
+```
+
+- `command name(parameters): type` declares an external command. It has no body. The parameters have the forms of a typed function (section 2.1). The return type is optional. It is the type of the standard output, and `boolean` is the exit status, the same as for a typed function.
+- A command name has the form of a function name.
+- A declaration file with only `command` lines, blank lines, and comments belongs to no module. `lsc tools.d.lsh` checks only its lines. A declaration file with `export` lines is the declaration file of its module.
+- A file gets the commands of a declaration file in two ways:
+  1. An import of the file: `import "./tools.d.lsh"`, or a file of a package, such as `import "gh:acme/types@^1/curl.d.lsh"`. The import binds no names. The runtime loads nothing for it, and it does not look for the file.
+  2. `declarations = ["types/tools.d.lsh"]` in the `[types]` table of `lucash.toml`. Each entry is a path from the folder of `lucash.toml`, or a package specifier with a file. The commands apply to each file of the project.
+- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
+- A typed function of the file or an imported function comes before a declared command with the same name, as a function comes before a command in bash.
+- `lsc` reports these errors at each level except `off`:
+  - At an import: a declaration file that does not exist, a declaration file with a line that is not a declaration, and an import of a declaration file with names.
+  - For each file of a project: a declaration file of `declarations` that does not exist or has errors, and a `declarations` value that is not a list of text.
+- The strong rule for imports (section 2.4.3) does not apply to a declaration file, because it is not a module.
+- The declarations are types for `lsc` only. The runtime does not check the arguments or the output of an external command.
 
 ## 10. Packages and lv
 
@@ -690,12 +728,14 @@ deploy = "git:repo.example.com/team/deploy@~1.4"
 
 [types]
 level = "strict"
+declarations = ["types/tools.d.lsh"]
 ```
 
 - `main` in `[package]` names the module of a package. The default is `mod.lsh`.
 - `[bin]` names the commands of a package. Each key is a plain command name, and each value is the path of a lucash script in the package.
 - `[dependencies]` maps a name to a package specifier. The name of a package is the last part of its path, without `.git`. A package lists the packages that it imports here, so that `lv lock` finds them.
 - A path in `main` or `[bin]` must stay in the package.
+- `level` in `[types]` sets the level of the project (section 2.4.1), and `declarations` lists declaration files of commands for `lsc` (section 9.6.1).
 
 | Command | What it does |
 |---|---|
@@ -730,7 +770,7 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
 4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
-5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
+5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
 6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
 7. **Exit status.** Which exit status does a runtime type error use?
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.

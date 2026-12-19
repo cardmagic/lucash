@@ -1,0 +1,41 @@
+name: "declarations of commands"
+cases:
+  - name: "An import of a declaration file of commands loads nothing at runtime"
+    args: ["main.lsh"]
+    test_files:
+      - path: "tools.d.lsh"
+        contents: |
+          command nproc(): number
+          command sleep(seconds: number): boolean
+      - path: "main.lsh"
+        contents: |
+          import "./tools.d.lsh"
+          echo "status $?"
+          type nproc > /dev/null 2>&1 || echo "no function nproc"
+    expected_stdout: "status 0\nno function nproc\n"
+    expected_stderr: ""
+
+  - name: "An import of a declaration file that does not exist also loads nothing at runtime"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import "./missing.d.lsh"
+          echo "ran"
+    expected_stdout: "ran\n"
+    expected_stderr: ""
+
+  - name: "The gate stops a strict file with a literal argument of the wrong type for a declared command"
+    args: ["main.lsh"]
+    test_files:
+      - path: "tools.d.lsh"
+        contents: |
+          command sleep(seconds: number): boolean
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          import "./tools.d.lsh"
+          sleep soon
+    expected_stdout: ""
+    expected_stderr: "main.lsh:3:7: error: argument 1 of `sleep` must be a number, but \"soon\" is not a number\nlucash: main.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2

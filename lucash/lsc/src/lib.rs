@@ -15,6 +15,7 @@ pub use project::project_level;
 
 mod basic;
 mod calls;
+mod commands;
 mod contract_calls;
 mod contract_names;
 mod declaration_file;
@@ -38,6 +39,8 @@ mod substitutions;
 mod typed_names;
 mod words;
 
+#[cfg(test)]
+mod command_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -117,7 +120,9 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let mut diagnostics = basic::basic_errors(script, &found, &functions);
+    let commands = commands::load(script, &found);
+    let mut diagnostics = basic::basic_errors(script, &found, &functions, &commands);
+    diagnostics.extend(commands.diagnostics);
     diagnostics.extend(contract_errors);
     diagnostics.extend(needs::check(file, source));
     diagnostics.extend(packages::check(script, &found));

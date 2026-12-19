@@ -20,7 +20,8 @@ use crate::{
 const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
 const EXPORT_USAGE: &str = "usage: __lucash_export NAME";
 
-/// Loads a module once, then binds the names that the import lists.
+/// Loads a module once, then binds the names that the import lists. An
+/// import of a declaration file (`.d.lsh`) loads nothing.
 pub struct Import {
     file: String,
     line: String,
@@ -80,6 +81,9 @@ impl<SE: ShellExtensions> Builtin<SE> for Import {
         self,
         mut context: ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
+        if self.specifier.ends_with(".d.lsh") {
+            return Ok(ExecutionResult::success());
+        }
         let (path, lock) = match self.module_path(context.shell) {
             Ok(found) => found,
             Err(message) => return self.fail(&context, &message),

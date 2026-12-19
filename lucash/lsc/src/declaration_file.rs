@@ -15,13 +15,19 @@ pub fn is_declaration_file(path: &Path) -> bool {
     path.to_string_lossy().ends_with(SUFFIX)
 }
 
-/// Returns the errors in a declaration file.
+/// Returns the errors in a declaration file. A file that declares only
+/// commands needs no module.
 pub fn check(script: &Script<'_>) -> Vec<Diagnostic> {
     let module = module_name(script.name);
     let path = PathBuf::from(module_name(&script.path.to_string_lossy()));
-    let Ok(module_text) = std::fs::read_to_string(path) else {
-        let message = format!("the module {module} does not exist");
-        return vec![Diagnostic::in_file(script.name, message)];
+    let declares_exports = declarations(script.source).is_ok_and(|declared| !declared.is_empty());
+    let module_text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(_error) if !declares_exports => String::new(),
+        Err(_error) => {
+            let message = format!("the module {module} does not exist");
+            return vec![Diagnostic::in_file(script.name, message)];
+        }
     };
     problems(script.source, &module_text, &module)
         .into_iter()

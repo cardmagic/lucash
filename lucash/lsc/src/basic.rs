@@ -4,26 +4,32 @@
 use brush_parser::ast::{SimpleCommand, Word};
 use lucash_syntax::{TypedFunction, types::is_number};
 
-use crate::{Diagnostic, Script, arguments, calls, contract_calls, modules, typed_names};
+use crate::{
+    Diagnostic, Script, arguments, calls, commands::Commands, contract_calls, modules, typed_names,
+};
 
 /// Returns the errors of the basic level: each literal argument that does
 /// not fit its parameter, each literal call that breaks a `requires`
-/// clause, and each value of the wrong type for a typed name.
+/// clause, and each value of the wrong type for a typed name. A typed
+/// function of the file comes before a declared command with its name.
 pub fn basic_errors(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
+    commands: &Commands,
 ) -> Vec<Diagnostic> {
     let (file, source) = (script.name, script.source);
     let contracts = lucash_syntax::contract::contracts(source);
     let mut callable = functions.to_vec();
     callable.extend(modules::imported_functions(script, found));
+    callable.extend(commands.functions());
     let mut diagnostics: Vec<Diagnostic> = found
         .commands
         .iter()
         .flat_map(|command| check_call(file, &callable, &contracts, command))
         .collect();
-    let return_types = lucash_syntax::return_types(source);
+    let mut return_types = lucash_syntax::return_types(source);
+    return_types.extend(commands.return_types());
     diagnostics.extend(typed_names::literal_errors(file, found, &return_types));
     diagnostics.extend(typed_names::value_errors(file, found));
     diagnostics
