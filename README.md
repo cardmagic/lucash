@@ -125,7 +125,7 @@ import { retry } from "gh:acme/retry@^1"
 retry 3 ./deploy.sh web1
 ```
 
-The first run fetches the highest tag that matches, with `git`, into the cache, `~/.cache/lucash`. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
+The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
 
 `lv` and `lvx` are other names of the `lucash` binary:
 
