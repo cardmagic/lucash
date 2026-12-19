@@ -5,6 +5,7 @@ pub mod cache;
 pub mod git;
 pub mod lockfile;
 pub mod manifest;
+pub mod origin;
 pub mod resolve;
 pub mod resolved;
 pub mod settings;
@@ -23,6 +24,8 @@ mod lockfile_tests;
 mod manifest_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod origin_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]

@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     cache::Cache,
-    git::{self, Fetch},
+    git::Git,
     lockfile::Lockfile,
     manifest::{self, Manifest},
+    origin::{Origin, fetch_into_cache},
     resolved::Resolved,
     settings::{Mode, Settings},
     specifier::Specifier,
@@ -111,8 +112,7 @@ impl Resolver<'_> {
     /// Asks the network for the highest matching tag. A version that the
     /// cache has needs no fetch.
     fn newest(&self, specifier: &Specifier) -> Result<Package, String> {
-        let mirror = self.settings.git_mirror.as_deref();
-        let versions = git::versions(specifier, mirror)?;
+        let versions = self.origin().versions(specifier)?;
         let (version, tag) = versions
             .into_iter()
             .filter(|(version, _tag)| specifier.range().matches(*version))
@@ -166,14 +166,15 @@ impl Resolver<'_> {
         Ok(self.in_cache(resolved))
     }
 
-    fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
-        let mirror = self.settings.git_mirror.as_deref();
-        Fetch {
-            cache,
-            specifier,
-            mirror,
+    /// The origin of the packages: git, or the git mirror of the settings.
+    fn origin(&self) -> Git<'_> {
+        Git {
+            mirror: self.settings.git_mirror.as_deref(),
         }
-        .tag(tag)
+    }
+
+    fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
+        fetch_into_cache(&self.origin(), cache, specifier, tag)
     }
 
     fn missing(&self) -> String {

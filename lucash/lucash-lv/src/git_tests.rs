@@ -2,7 +2,8 @@ use std::fs;
 
 use crate::{
     cache::Cache,
-    git::{self, Fetch},
+    git::Git,
+    origin::{Origin, fetch_into_cache},
     specifier::Specifier,
     test_mirror::Mirror,
     tree,
@@ -30,7 +31,11 @@ fn the_versions_of_a_source_come_from_its_version_tags() {
     let mirror = retry_mirror();
     let base = mirror.base();
 
-    let versions = git::versions(&retry(), Some(&base)).unwrap();
+    let versions = Git {
+        mirror: Some(&base),
+    }
+    .versions(&retry())
+    .unwrap();
 
     assert_eq!(
         versions,
@@ -47,7 +52,11 @@ fn a_source_that_does_not_exist_is_an_error_with_its_url() {
     let mirror = Mirror::new();
     let base = mirror.base();
 
-    let error = git::versions(&retry(), Some(&base)).unwrap_err();
+    let error = Git {
+        mirror: Some(&base),
+    }
+    .versions(&retry())
+    .unwrap_err();
 
     assert!(
         error.starts_with(&format!(
@@ -64,13 +73,10 @@ fn a_fetch_puts_the_files_of_the_tag_in_the_cache_and_the_index() {
     let cache_folder = tempfile::tempdir().unwrap();
     let cache = Cache::new(cache_folder.path());
 
-    let resolved = Fetch {
-        cache: &cache,
-        specifier: &retry(),
+    let git = Git {
         mirror: Some(&base),
-    }
-    .tag("v1.2.0")
-    .unwrap();
+    };
+    let resolved = fetch_into_cache(&git, &cache, &retry(), "v1.2.0").unwrap();
 
     let package = cache.package(&resolved.hash);
     assert_eq!(
@@ -98,13 +104,10 @@ fn a_fetch_of_a_tag_that_does_not_exist_is_an_error() {
     let cache_folder = tempfile::tempdir().unwrap();
     let cache = Cache::new(cache_folder.path());
 
-    let error = Fetch {
-        cache: &cache,
-        specifier: &retry(),
+    let git = Git {
         mirror: Some(&base),
-    }
-    .tag("v9.0.0")
-    .unwrap_err();
+    };
+    let error = fetch_into_cache(&git, &cache, &retry(), "v9.0.0").unwrap_err();
 
     assert!(
         error.starts_with(&format!(
