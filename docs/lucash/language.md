@@ -232,7 +232,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
-| Condition | `if (expression) { … } else { … }`, `while (expression) { … }` |
+| Condition | `if (expression) { … } else if (expression) { … } else { … }`, `while (expression) { … }` (section 3.3) |
 | Declared-name statement | A statement that starts with `name.` or `name[`, where `var` or `const` declared `name` |
 
 ### 3.1 The declared-name rule
@@ -257,6 +257,40 @@ web.each do |h|
 done
 ```
 
+### 3.3 Conditions
+
+```bash
+var replicas: number = 3
+if (replicas > 2) {
+  echo "many"
+} else if (replicas == 2) {
+  echo "two"
+} else {
+  echo "few"
+}
+
+var left: number = 3
+while (left > 0) {
+  ./deploy.sh "web$left"
+  left=$((left - 1))
+}
+
+if (replicas > 2) { echo "big" } else { echo "small" }
+```
+
+- The forms are `if (expression) {`, `} else if (expression) {`, `} else {`, and `while (expression) {`. Each form is on its own line, and a `}` on a later line closes it. The `}` matches its `{` by the bash rules for words, the same as a block (section 3.2).
+- The text after the `{` of a form can start the body on the same line.
+- A whole `if` or `while` can be on one line. A branch then ends at the first word `}` before the word `else`, or at the word `}` at the end of the line.
+- The one-line form and the form on several lines do not mix. A line such as `} else { echo "few" }` after a block on several lines is not valid.
+- In the one-line form, each body is bash text. A lucash `if` or `while` in it is not valid.
+- The expression is a lucash expression (section 4). Its value must be a `boolean`. Lucash does not change other values into a `boolean`.
+- A condition reads names the same way as the value of a `const` or `var`. A name with a declared type gives a value of that type. Another bash variable gives text.
+- `break` and `continue` work in a `while` loop, as in bash.
+- If the expression is not valid, or its value is not a `boolean`, the runtime prints `file:line: error: …`. A script stops with status 2.
+- At an interactive prompt, the condition fails with status 2 after the error. Bash then treats the condition as false.
+- `lsc` reports a condition that is not a valid expression, at the line and the column of the expression, at each level except `off`.
+- A line without `) {` after the condition stays bash, so `if (cd /tmp && ls); then` keeps its bash meaning. `} else {` after a bash group such as `then {` also stays bash.
+
 ## 4. Expressions
 
 Expressions occur:
@@ -278,6 +312,7 @@ Expressions occur:
 | Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
 | Commands | `$(command)` gives `string` |
 
+- A name reads the shell variable with that name. A variable with a declared type, from `var`, `const`, or a typed `local`, gives a value of that type, so `var count: number = 3` gives the number 3. Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
   - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
   - An array gives its first element, and a record gives empty text (section 5.1).
@@ -368,8 +403,10 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `function f(a: string)`, then `requires …` or `ensures …` lines | A function whose body is a subshell, then commands named `requires` or `ensures` | A typed function with a contract | Low: few commands have these names |
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
+| `} else {` after a lucash `if (…) {` block | The end of a group, then `else` and a new group | The `else` branch of the lucash `if` | None: after a bash group, such as `then {`, it keeps the bash meaning |
+| `if (…) { … }` with `else` on one line | A subshell, then a syntax error | A one-line `if` | None: bash rejects it |
 
-These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
+These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `} else if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
 ## 9. Modules and namespaces (proposal)
 

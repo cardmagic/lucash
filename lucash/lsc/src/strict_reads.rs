@@ -104,10 +104,18 @@ struct Read {
 
 /// Returns an error for each environment variable whose first read is not
 /// in a typed declaration.
-pub fn environment_errors(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
+pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
+    let file = script.name;
     let declared = declared(found);
     let mut reads = bash_reads(found, &typed_names(found));
     reads.extend(lucash_reads(found));
+    let conditions = crate::conditions::reads(script.source).into_iter();
+    reads.extend(conditions.map(|(name, line, column)| Read {
+        name,
+        line,
+        column,
+        typed: false,
+    }));
     reads.sort_by_key(|read| (read.line, read.column));
     let mut seen = BTreeSet::new();
     reads

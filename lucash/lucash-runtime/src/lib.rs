@@ -6,6 +6,7 @@ use brush_core::builtins::Registration;
 
 mod capture;
 mod check_argument;
+mod condition;
 mod contract;
 mod declare;
 mod ensure;
@@ -26,6 +27,8 @@ mod type_declaration;
 pub mod typed_value;
 pub mod value;
 
+#[cfg(test)]
+mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -59,6 +62,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_require"),
             Registration::of::<require::Require>().hidden(),
+        ),
+        (
+            String::from("__lucash_condition"),
+            Registration::of::<condition::Condition>().hidden(),
         ),
         (
             String::from("__lucash_capture"),

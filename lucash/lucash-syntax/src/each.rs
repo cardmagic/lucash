@@ -88,10 +88,6 @@ pub fn parse(line: &str) -> Option<Each<'_>> {
 }
 
 /// Returns the body of a one-line block with the `done` that ends the loop.
-/// A body that ends with `;` or `&` needs no second separator.
 fn closed_body(body: &str) -> String {
-    if crate::tokens::ends_with_terminator(body) {
-        return format!("{body} done");
-    }
-    format!("{body}; done")
+    format!("{} done", crate::tokens::terminated(body))
 }

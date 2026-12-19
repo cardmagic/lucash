@@ -23,3 +23,36 @@ pub fn ends_with_terminator(text: &str) -> bool {
             matches!(token, Token::Operator(operator, _) if operator == ";" || operator == "&")
         })
 }
+
+/// Returns the body of a one-line block with the separator that ends its
+/// last command: a `;`, unless the body ends with `;` or `&` already.
+pub fn terminated(body: &str) -> String {
+    if ends_with_terminator(body) {
+        return body.to_owned();
+    }
+    format!("{body};")
+}
+
+/// Returns `true` if the last token of the text is the word `}`. A `}` in
+/// quotes is part of a longer word, so it does not count.
+pub fn ends_with_brace(text: &str) -> bool {
+    of(text)
+        .and_then(|tokens| tokens.last().cloned())
+        .is_some_and(|token| matches!(token, Token::Word(word, _) if word == "}"))
+}
+
+/// Returns the byte offset of the `}` that ends the first branch of a
+/// one-line `if`: the first word `}` before the word `else`, else the last
+/// token if it is the word `}`.
+pub fn branch_end(text: &str) -> Option<usize> {
+    let tokens = of(text)?;
+    let is_brace = |token: &Token| matches!(token, Token::Word(word, _) if word == "}");
+    let before_else = tokens.windows(2).find_map(|pair| match pair {
+        [brace, Token::Word(word, _)] if is_brace(brace) && word == "else" => Some(brace),
+        _ => None,
+    });
+    let brace = before_else.or_else(|| tokens.last().filter(|token| is_brace(token)))?;
+    match brace {
+        Token::Word(_, location) | Token::Operator(_, location) => Some(location.start.byte_offset),
+    }
+}

@@ -11,6 +11,8 @@ pub mod types;
 
 mod binary;
 mod blocks;
+mod condition;
+mod condition_chain;
 mod contract_bash;
 mod declaration;
 mod each;
@@ -21,6 +23,7 @@ mod signature;
 mod substitution;
 mod template;
 mod tokens;
+mod translated;
 mod typed_local;
 
 #[cfg(test)]
@@ -29,6 +32,8 @@ mod block_tests;
 mod brace_tests;
 #[cfg(test)]
 mod compare_tests;
+#[cfg(test)]
+mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -58,6 +63,9 @@ use std::{
     collections::BTreeSet,
     sync::{Mutex, PoisonError},
 };
+
+pub use condition::{ConditionSite, conditions};
+use translated::Translated;
 
 /// Returns the bash text for a lucash program.
 pub fn translate(source: &str) -> String {
@@ -148,33 +156,6 @@ fn signature_on<'line>(
     })
 }
 
-/// A translated line, and the byte index in it of the `{` of a block that
-/// a later `}` closes, with what happens to that `}`.
-struct Translated {
-    bash: String,
-    block: Option<(usize, blocks::Closing)>,
-}
-
-impl From<String> for Translated {
-    fn from(bash: String) -> Self {
-        Self { bash, block: None }
-    }
-}
-
-impl Translated {
-    /// Returns the opening of a loop that a later `}` closes: `do {`, then
-    /// the rest of the line.
-    fn block(opening: &str, rest: &str) -> Self {
-        let block = Some((opening.len() + 1, blocks::Closing::Done));
-        let bash = if rest.is_empty() {
-            format!("{opening} {{")
-        } else {
-            format!("{opening} {{ {rest}")
-        };
-        Self { bash, block }
-    }
-}
-
 #[derive(Default)]
 struct Translator {
     declared: BTreeSet<String>,
@@ -223,12 +204,23 @@ impl Translator {
         if let Some(signature) = signature::parse(text) {
             return Some(signature.to_bash().into());
         }
+        if let Some(translated) = condition::parse(text).and_then(|line| line.translate()) {
+            return Some(translated);
+        }
         if let Some(for_of) = for_of::parse(text) {
-            return Some(Translated::block(&for_of.to_bash(), ""));
+            return Some(Translated::block(
+                &for_of.to_bash(),
+                "",
+                blocks::Closing::Done,
+            ));
         }
         if let Some(each) = each::parse(text).filter(|each| self.declared.contains(each.values())) {
             if each.waits_for_brace() {
-                return Some(Translated::block(&each.loop_opening(), each.rest()));
+                return Some(Translated::block(
+                    &each.loop_opening(),
+                    each.rest(),
+                    blocks::Closing::Done,
+                ));
             }
             return Some(each.to_bash().into());
         }
