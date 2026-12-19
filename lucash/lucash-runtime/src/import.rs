@@ -117,7 +117,8 @@ impl<SE: ShellExtensions> Builtin<SE> for Export {
 
 impl Import {
     fn module_path(&self, working_dir: &Path) -> Result<PathBuf, String> {
-        let path = working_dir.join(resolve(&self.file, &self.specifier)?);
+        let importer = self.real_importer(working_dir);
+        let path = working_dir.join(resolve(&importer, &self.specifier)?);
         path.canonicalize().map_err(|error| {
             let reason = if error.kind() == ErrorKind::NotFound {
                 String::from("the file does not exist")
@@ -126,6 +127,17 @@ impl Import {
             };
             format!("cannot import \"{}\": {reason}", self.specifier)
         })
+    }
+
+    /// Returns the real path of the importing file, so that a symlink to the
+    /// file does not move its modules. A name that is not a file stays.
+    fn real_importer(&self, working_dir: &Path) -> String {
+        if self.file.is_empty() {
+            return String::new();
+        }
+        let path = working_dir.join(&self.file);
+        let real = path.canonicalize().unwrap_or(path);
+        real.to_string_lossy().into_owned()
     }
 
     fn bind<SE: ShellExtensions>(

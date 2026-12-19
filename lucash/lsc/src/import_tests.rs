@@ -69,3 +69,21 @@ fn a_strict_import_of_a_module_without_a_level_is_allowed() {
         Vec::<String>::new()
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_relative_import_starts_from_the_real_path_of_a_symlinked_script() {
+    let directory = tempfile::tempdir().unwrap();
+    let real = directory.path().join("real");
+    let link = directory.path().join("link");
+    fs::create_dir_all(&real).unwrap();
+    fs::create_dir_all(&link).unwrap();
+    fs::write(real.join("lib.lsh"), format!("# typed: strict\n{GREET}")).unwrap();
+    fs::write(real.join("main.lsh"), format!("# typed: strong\n{IMPORT}")).unwrap();
+    std::os::unix::fs::symlink(real.join("main.lsh"), link.join("main.lsh")).unwrap();
+
+    assert_eq!(
+        messages_in(&link, &format!("# typed: strong\n{IMPORT}")),
+        Vec::<String>::new()
+    );
+}

@@ -57,9 +57,10 @@ fn import(command: &SimpleCommand) -> Option<Import<'_>> {
     })
 }
 
-/// Returns the path of a module, from the directory of the script that
-/// imports it.
+/// Returns the path of a module, from the directory of the real path of the
+/// script that imports it. A symlink to the script does not move its modules.
 pub fn module_path(script: &Path, specifier: &str) -> PathBuf {
+    let script = std::fs::canonicalize(script).unwrap_or_else(|_error| script.to_path_buf());
     script.parent().map_or_else(
         || PathBuf::from(specifier),
         |directory| directory.join(specifier),

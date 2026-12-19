@@ -170,3 +170,21 @@ cases:
           legacy.log one
           log two
     expected_stdout: "legacy log one\nmain log two\n"
+
+  - name: "A relative import starts from the real path of a file that a symlink names"
+    incompatible_platforms: ["windows"]
+    test_files:
+      - path: "real/lib.lsh"
+        contents: |
+          export function greet(name: string) {
+            echo "hello $name"
+          }
+      - path: "real/main.lsh"
+        contents: |
+          import { greet } from "./lib.lsh"
+          greet world
+    stdin: |
+      mkdir link
+      ln -s ../real/main.lsh link/main.lsh
+      source link/main.lsh
+    expected_stdout: "hello world\n"

@@ -313,7 +313,7 @@ const all = hosts.port
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
-- A path that starts with `./` or `../` is relative to the importing file.
+- A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
 
 ### 9.3 Scope rules
