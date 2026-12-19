@@ -26,6 +26,7 @@ mod generated;
 mod imports;
 mod level;
 mod modules;
+mod needs;
 mod numbers;
 mod options;
 mod packages;
@@ -47,6 +48,8 @@ mod expect_tests;
 mod import_tests;
 #[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod needs_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
@@ -116,6 +119,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     let found = calls::walk(&program);
     let mut diagnostics = basic::basic_errors(script, &found, &functions);
     diagnostics.extend(contract_errors);
+    diagnostics.extend(needs::check(file, source));
     diagnostics.extend(packages::check(script, &found));
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));

@@ -1,0 +1,197 @@
+name: "needs"
+common_test_files:
+  - path: "bin/jq"
+    executable: true
+    contents: |
+      #!/bin/sh
+      echo "jq-1.6"
+  - path: "bin/quiet"
+    executable: true
+    contents: |
+      #!/bin/sh
+      exit 1
+
+cases:
+  - name: "A needs line with a matching version lets the script run"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line"
+          needs jq ">=1.6"
+          echo "last line"
+    expected_stdout: "first line\nlast line\n"
+    expected_stderr: ""
+
+  - name: "A needs line with another version stops the script before its first line"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          echo "first line"
+          needs jq ">=1.7"
+          echo "last line"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2: error: needs jq \">=1.7\": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise\n"
+    expected_exit_code: 2
+
+  - name: "A needs line for a command that is not on PATH stops the script with an install hint"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          echo "first line"
+          needs deploy-tool
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:3: error: needs deploy-tool: deploy-tool is not on PATH; install it with a package manager, such as brew, apt, or mise\n"
+    expected_exit_code: 2
+
+  - name: "A needs line without a range checks only that the command is on PATH"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          needs quiet
+          echo "ran"
+    expected_stdout: "ran\n"
+    expected_stderr: ""
+
+  - name: "A needs line with a range for a command that prints no version stops the script"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          needs quiet "^1"
+          echo "ran"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:1: error: needs quiet \"^1\": quiet --version gives no version; remove the range to check only that quiet is on PATH\n"
+    expected_exit_code: 2
+
+  - name: "A needs line with a range that is not valid stops the script"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          needs jq "about 1.6"
+          echo "ran"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:1: error: needs jq \"about 1.6\": \"about 1.6\" is not a version range\n"
+    expected_exit_code: 2
+
+  - name: "A sourced file checks its needs lines before its first line"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          echo "main"
+          source ./tools.lsh
+          echo "not here"
+      - path: "tools.lsh"
+        contents: |
+          echo "tools"
+          needs jq "^2"
+    expected_stdout: "main\n"
+    expected_stderr: "./tools.lsh:2: error: needs jq \"^2\": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise\n"
+    expected_exit_code: 2
+
+  - name: "A module checks its needs lines before its first line"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          PATH="$PWD/bin:$PATH" "$BASH" use.lsh 2>&1 | sed "s|.*/parse.lsh|parse.lsh|"
+      - path: "use.lsh"
+        contents: |
+          echo "main"
+          import { parse } from "./parse.lsh"
+          echo "not here"
+      - path: "parse.lsh"
+        contents: |
+          echo "parse"
+          needs jq ">=1.7"
+          export function parse(text: string) {
+            echo "$text"
+          }
+    expected_stdout: "main\nparse.lsh:2: error: needs jq \">=1.7\": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise\n"
+    expected_stderr: ""
+
+  - name: "A needs line at the prompt that fails returns status 2, and the shell keeps running"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["-i"]
+    env:
+      PS1: ""
+      PATH: "bin:/usr/bin:/bin"
+    stdin: |
+      needs jq ">=1.7"
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "error: needs jq \">=1.7\": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise\nexit\n"
+
+  - name: "A sourced file at the prompt stops at a needs line that fails"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["-i"]
+    env:
+      PS1: ""
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "tools.lsh"
+        contents: |
+          echo "tools"
+          needs jq "^2"
+    stdin: |
+      source ./tools.lsh
+      echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "./tools.lsh:2: error: needs jq \"^2\": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise\nexit\n"
+
+  - name: "A needs line keeps the status of the command before it"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          false
+          needs quiet
+          echo "status $?"
+    expected_stdout: "status 1\n"
+    expected_stderr: ""
+
+  - name: "The gate stops a strict file with a needs range that is not valid before its first line"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["deploy.lsh"]
+    env:
+      PATH: "bin:/usr/bin:/bin"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strict
+          needs jq "about 1.6"
+          echo "ran"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:2:10: error: needs jq \"about 1.6\": \"about 1.6\" is not a version range\nlucash: deploy.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2

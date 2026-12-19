@@ -11,6 +11,7 @@ pub mod json;
 pub mod lockfile;
 pub mod manifest;
 pub mod merkle;
+pub mod needs;
 pub mod origin;
 pub mod project;
 pub mod proxy;
@@ -46,6 +47,8 @@ mod manifest_tests;
 mod merkle_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod needs_tests;
 #[cfg(test)]
 mod origin_tests;
 #[cfg(test)]

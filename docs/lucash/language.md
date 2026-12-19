@@ -368,6 +368,7 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `function f(a: string)`, then `requires …` or `ensures …` lines | A function whose body is a subshell, then commands named `requires` or `ensures` | A typed function with a contract | Low: few commands have these names |
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
+| `needs name` or `needs name "range"` at the first column | Runs a command named `needs` | A check of a command before the first line of the file (section 10.2.2) | Low: few commands have this name |
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
@@ -500,7 +501,7 @@ needs jq ">=1.7"
 - `import "gh:…"` and `import "git:…"` without names load the module and bind no names, the same as `import "./name.lsh"`.
 - An import names a package by its full specifier. A name from `[dependencies]` (section 10.7) is not a specifier.
 - Lucash runs the `git` command for each fetch from a git host. Thus the settings of git apply, for example `url.<base>.insteadOf` for SSH, and credential helpers. Lucash sets `GIT_TERMINAL_PROMPT=0`, so a fetch never waits for a password.
-- `needs command range` states a command that the script needs. Before the run, lucash checks that the command exists in a matching version, and it stops with an install hint if not. Lucash does not install commands. `needs` is phase 2, and lucash does not implement it yet.
+- `needs command "range"` states a command that the file needs. Before the first line runs, lucash checks that the command is on `PATH` in a matching version, and it stops with an install hint if not (section 10.2.2). Lucash does not install commands.
 - A package cannot run code when it is installed. It holds only lucash modules and type declarations.
 
 #### 10.2.1 Versions and ranges
@@ -517,6 +518,33 @@ A range is one or more comparisons. Spaces or commas join them, and a version mu
 | `~2.1` | Changes to the patch number. `~2` allows changes to the minor number. | `~2.1` is `>=2.1.0 <2.2.0` |
 | `>=1.7`, `>1.7`, `<2`, `<=1.9` | A comparison. `>1.7` is `>=1.8.0`, and `<=1.9` is `<1.10.0`. | `>=1.2, <1.5` |
 | `*` | Each version | `*` |
+
+#### 10.2.2 needs
+
+```bash
+needs jq ">=1.7"
+needs git
+```
+
+- A `needs` line states a command that the file needs. The forms are `needs NAME` and `needs NAME "RANGE"`, with a range of section 10.2.1 in double quotes.
+- A `needs` line starts at the first column, and nothing comes after the range. Each other line with the word `needs` stays bash, for example an indented line or a range without quotes.
+- A NAME has letters, digits, `.`, `_`, `+`, and `-`. It does not start with `-`.
+- Lucash checks each `needs` line of a file before the first line of the file runs. This applies to a script, a file that `source` reads, and a module that `import` loads. Thus a `needs` line at the end of a module also stops the module before its first line.
+- The check of one line:
+  1. Lucash finds the first executable file NAME in the folders of `PATH`, in order. A relative or empty entry starts at the current folder. A function, an alias, or a builtin does not count.
+  2. Without a range, the check stops here. Lucash does not run the command.
+  3. With a range, lucash runs `NAME --version` with no input. The version is the first number with two or three parts, such as `1.7` or `1.7.1`, in the standard output, else in the standard error. A missing third part is 0. The exit status of the command does not matter.
+  4. The version must match the range.
+- If a check fails, lucash prints `file:line: error: …` with the line of the `needs` line and an install hint. A script stops with status 2. At an interactive prompt, the `needs` line returns status 2, and a file that `source` or `import` reads stops with status 2.
+- A command that gives no version fails a check with a range. Remove the range to check only that the command is on `PATH`.
+- A range that is not valid fails the check. `lsc` reports it before the run, at each level except `off`. `lsc` does not look for the command, because the command is on the machine that runs the script.
+- The runtime reads `PATH` from the shell. The checks of a script run before its first line, so they use the `PATH` of its environment. A file that the script sources later uses the `PATH` of the script at that time.
+- The `needs` line itself does nothing when it runs, and it keeps `$?`.
+
+```console
+$ lucash deploy.lsh
+deploy.lsh:2: error: needs jq ">=1.7": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise
+```
 
 ### 10.3 Cache and lockfile
 

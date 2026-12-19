@@ -6,6 +6,7 @@
 pub mod contract;
 pub mod exports;
 pub mod expression;
+pub mod needs;
 pub mod operators;
 pub mod types;
 
@@ -40,6 +41,8 @@ mod exports_tests;
 mod expression_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod needs_tests;
 #[cfg(test)]
 mod operator_tests;
 #[cfg(test)]
@@ -213,6 +216,9 @@ impl Translator {
     }
 
     fn translate_text(&mut self, text: &str) -> Option<Translated> {
+        if let Some(bash) = needs::line(text) {
+            return Some(bash.into());
+        }
         if let Some(bash) = module::import(text) {
             return Some(bash.into());
         }

@@ -15,6 +15,7 @@ mod import_plan;
 pub mod json;
 mod methods;
 mod modules;
+mod needs;
 mod operators;
 mod packages;
 mod place;
@@ -36,6 +37,8 @@ mod json_tests;
 mod method_tests;
 #[cfg(test)]
 mod module_tests;
+#[cfg(test)]
+mod needs_tests;
 #[cfg(test)]
 mod operator_tests;
 #[cfg(test)]
@@ -83,6 +86,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_import"),
             Registration::of::<import::Import>().hidden(),
+        ),
+        (
+            String::from("__lucash_needs"),
+            Registration::of::<needs::Needs>().hidden(),
         ),
     ])
 }
