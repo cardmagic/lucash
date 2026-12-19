@@ -18,7 +18,7 @@ pub fn expand(parts: &[TemplatePart], names: &dyn Names) -> Result<String, Evalu
                 .value_of(name)
                 .map_or_else(String::new, |value| value.word_text())),
             TemplatePart::Expression(expression) => {
-                evaluate(expression, names).map(|value| value.template_text())
+                evaluate(expression, names).map(|value| value.element_text())
             }
             TemplatePart::Command(command) => names.command_output(command).ok_or_else(|| {
                 EvaluationError::new(format!(

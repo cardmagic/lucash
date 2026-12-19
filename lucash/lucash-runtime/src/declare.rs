@@ -11,6 +11,7 @@ use crate::{
     place::{Place, fail},
     shell_names::ShellNames,
     substitutions::CommandNames,
+    tags::Tag,
     type_check::accepts,
     value::Value,
 };
@@ -125,19 +126,22 @@ impl Declare {
         ))
     }
 
+    /// Returns the type tag of the variable: the declared type, or else the
+    /// type of the value.
+    fn tag(&self, value: &Value) -> Option<String> {
+        if !self.type_text.is_empty() {
+            return Some(crate::typed_value::tag(&self.name, &self.type_text));
+        }
+        crate::inferred::infer(value).map(|type_text| Tag::inferred(&self.name, &type_text))
+    }
+
     fn store<SE: ShellExtensions>(
         &self,
         context: &mut ExecutionContext<'_, SE>,
         value: &Value,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let shell_value = match value.to_shell_value() {
-            Ok(shell_value) => shell_value,
-            Err(message) => return fail(context, &self.place(), &message),
-        };
-        let mut variable = ShellVariable::new(shell_value);
-        if !self.type_text.is_empty() {
-            variable.set_lucash_type(Some(crate::typed_value::tag(&self.name, &self.type_text)));
-        }
+        let mut variable = ShellVariable::new(value.to_shell_value());
+        variable.set_lucash_type(self.tag(value));
         if self.kind == "const" {
             variable.set_readonly();
         }

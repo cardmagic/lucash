@@ -125,7 +125,7 @@ fn every(elements: &[Value], call: &MethodCall<'_>) -> Result<bool, EvaluationEr
 /// between them. The separator is `,` if the call gives none.
 fn join(elements: &[Value], call: &MethodCall<'_>) -> Result<Value, EvaluationError> {
     let separator = call.optional_text()?.unwrap_or_else(|| String::from(","));
-    let texts: Vec<String> = elements.iter().map(Value::template_text).collect();
+    let texts: Vec<String> = elements.iter().map(Value::element_text).collect();
     Ok(Value::Text(texts.join(&separator)))
 }
 

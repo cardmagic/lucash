@@ -3,8 +3,6 @@
 use brush_core::ShellValue;
 use lucash_syntax::operators::{Operator, Scalar, compare};
 
-const NESTED: &str = "nested arrays and records are not supported yet";
-
 /// A runtime value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
@@ -35,26 +33,28 @@ impl Value {
         }
     }
 
-    /// Returns the bash value that holds this value. A bash array holds only
-    /// text, so an array or record inside an array or record is an error.
+    /// Returns the bash value that holds this value. An array or a record
+    /// inside an array or a record goes into its bash element as JSON text.
     /// `null` is an empty array, so `$name` gives empty text and
     /// `"${name[@]}"` gives no words.
-    pub fn to_shell_value(&self) -> Result<ShellValue, String> {
+    pub fn to_shell_value(&self) -> ShellValue {
         match self {
             Self::Text(_) | Self::Number(_) | Self::Boolean(_) => {
-                self.scalar_text().map(ShellValue::String)
+                ShellValue::String(self.element_text())
             }
-            Self::Null => Ok(ShellValue::IndexedArray(std::collections::BTreeMap::new())),
-            Self::Record(entries) => entries
-                .iter()
-                .map(|(key, value)| Ok((key.clone(), value.scalar_text()?)))
-                .collect::<Result<_, String>>()
-                .map(ShellValue::AssociativeArray),
-            Self::Array(elements) => (0..)
-                .zip(elements)
-                .map(|(index, element)| Ok((index, element.scalar_text()?)))
-                .collect::<Result<_, String>>()
-                .map(ShellValue::IndexedArray),
+            Self::Null => ShellValue::IndexedArray(std::collections::BTreeMap::new()),
+            Self::Record(entries) => ShellValue::AssociativeArray(
+                entries
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.element_text()))
+                    .collect(),
+            ),
+            Self::Array(elements) => ShellValue::IndexedArray(
+                (0..)
+                    .zip(elements)
+                    .map(|(index, element)| (index, element.element_text()))
+                    .collect(),
+            ),
         }
     }
 
@@ -69,10 +69,10 @@ impl Value {
         }
     }
 
-    /// Returns the text of `${expression}` in a string: the text of a
-    /// scalar, empty text for `null`, and the JSON text of an array or a
-    /// record.
-    pub fn template_text(&self) -> String {
+    /// Returns the text of this value in `${expression}` and in one bash
+    /// element: the text of a scalar, empty text for `null`, and the JSON
+    /// text of an array or a record.
+    pub fn element_text(&self) -> String {
         match self {
             Self::Text(text) | Self::Number(text) => text.clone(),
             Self::Boolean(flag) => flag.to_string(),
@@ -107,15 +107,6 @@ impl Value {
                     .collect(),
             )),
             ShellValue::Unset(_) | ShellValue::Dynamic { .. } => None,
-        }
-    }
-
-    fn scalar_text(&self) -> Result<String, String> {
-        match self {
-            Self::Text(text) | Self::Number(text) => Ok(text.clone()),
-            Self::Boolean(flag) => Ok(flag.to_string()),
-            Self::Null => Ok(String::new()),
-            Self::Array(_) | Self::Record(_) => Err(String::from(NESTED)),
         }
     }
 }

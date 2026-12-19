@@ -60,7 +60,7 @@ fn an_array_of_text_becomes_an_indexed_bash_array() {
     let expected =
         std::collections::BTreeMap::from([(0, String::from("web1")), (1, String::from("web2"))]);
     assert!(matches!(
-        value.to_shell_value().unwrap(),
+        value.to_shell_value(),
         brush_core::ShellValue::IndexedArray(elements) if elements == expected
     ));
 }
@@ -76,7 +76,7 @@ fn a_record_becomes_an_associative_bash_array() {
         (String::from("db1"), String::from("5432")),
     ]);
     assert!(matches!(
-        value.to_shell_value().unwrap(),
+        value.to_shell_value(),
         brush_core::ShellValue::AssociativeArray(entries) if entries == expected
     ));
 }

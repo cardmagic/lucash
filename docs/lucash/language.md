@@ -61,7 +61,7 @@ readonly limit: number = 10
 
 - The forms are `local`, `declare`, `typeset`, and `readonly`, with one name, a type, and an optional `= value`.
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
-- A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
+- A type after the name attaches to the variable for its life. A `var` with a type gets the same type. A `const` or `var` without a type keeps the type of its first value for reads only (section 5.1).
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
@@ -369,8 +369,12 @@ Expressions occur:
 | Array | Element 0, as in bash | One word per element | The element | JSON array |
 | Record | Empty text, as for a bash associative array | One word per value | The value | JSON object |
 
-- A nested array or record in a word position becomes JSON text.
+- An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
+- A `const` or `var` keeps a type in its variable, so that a read in a later expression restores numbers, booleans, `null`, and nested values from the text of bash:
+  - With a declared type, the variable keeps that type, and the runtime checks each later assignment (section 2.2).
+  - Without a declared type, the variable keeps the type of its first value, as lucash infers it: for example `number`, `number[][]`, `(number | null)[]`, `Record<string, string>`, or `{ host: string; port: number }`. Lucash infers no type for an empty array or an empty record.
+  - An inferred type does not limit later bash assignments, so `var count = 0` and then `count=many` is valid, as for an untyped variable. A read of text that does not have the type gives the text. This is different from TypeScript, where `let count = 0` keeps the type `number`. Lucash keeps the bash rule, because code without type annotations runs as plain bash.
 
 ### 5.2 Environment
 

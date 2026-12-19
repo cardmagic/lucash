@@ -116,16 +116,6 @@ fn an_arrow_function_sees_the_names_outside_its_parameter() {
 }
 
 #[test]
-fn a_nested_array_cannot_become_a_bash_value_yet() {
-    let nested = Value::Array(vec![Value::Array(vec![Value::Text(String::from("a"))])]);
-
-    assert_eq!(
-        nested.to_shell_value().unwrap_err(),
-        "nested arrays and records are not supported yet"
-    );
-}
-
-#[test]
 fn a_bash_string_becomes_text() {
     let shell_value = brush_core::ShellValue::String(String::from("web1"));
 

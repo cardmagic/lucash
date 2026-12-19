@@ -4,7 +4,8 @@ use brush_core::{Shell, ShellExtensions};
 
 use crate::{evaluate::Names, value::Value};
 
-/// Resolves each name to the shell variable with that name.
+/// Resolves each name to the shell variable with that name. The type tag
+/// of the variable gives the kind of each value.
 pub struct ShellNames<'shell, SE: ShellExtensions> {
     shell: &'shell Shell<SE>,
 }
@@ -19,6 +20,6 @@ impl<'shell, SE: ShellExtensions> ShellNames<'shell, SE> {
 impl<SE: ShellExtensions> Names for ShellNames<'_, SE> {
     fn value_of(&self, name: &str) -> Option<Value> {
         let (_scope, variable) = self.shell.env().get(name)?;
-        Value::from_shell_value(variable.value())
+        crate::tags::read(variable.lucash_type(), variable.value())
     }
 }

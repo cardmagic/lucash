@@ -37,7 +37,7 @@ fn null_gives_empty_text_and_an_empty_bash_array() {
     assert_eq!(Value::Null.kind(), "null");
     assert!(matches!(
         Value::Null.to_shell_value(),
-        Ok(brush_core::ShellValue::IndexedArray(elements)) if elements.is_empty()
+        brush_core::ShellValue::IndexedArray(elements) if elements.is_empty()
     ));
 }
 

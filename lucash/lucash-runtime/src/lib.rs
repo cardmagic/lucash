@@ -16,6 +16,7 @@ mod ensure;
 mod evaluate;
 mod import;
 mod import_plan;
+mod inferred;
 pub mod json;
 mod methods;
 mod modules;
@@ -25,6 +26,7 @@ mod place;
 mod require;
 mod shell_names;
 mod substitutions;
+pub mod tags;
 mod template;
 mod text_methods;
 mod type_check;
@@ -60,6 +62,8 @@ mod template_tests;
 mod tests;
 #[cfg(test)]
 mod typed_value_tests;
+#[cfg(test)]
+mod value_tests;
 
 /// Returns the builtins that translated lucash code calls.
 pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registration<SE>> {

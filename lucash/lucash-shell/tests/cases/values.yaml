@@ -1,0 +1,45 @@
+name: "values"
+cases:
+  - name: "A const without a type reads back as a number, a boolean, null, or a nested value"
+    stdin: |
+      const total = 2 + 3
+      const next = total + 1
+      const matrix = [[1, 2], [3]]
+      const second = matrix[0][1] * 10
+      const flags = [true, false]
+      const flipped = !flags[1]
+      const nothing = null
+      const fallback = nothing ?? "none"
+      echo "$next $second $flipped $fallback"
+    expected_stdout: "6 20 true none\n"
+
+  - name: "A const with a declared type reads back with its type"
+    stdin: |
+      const ports: number[] = [80, 443]
+      const sum = ports.reduce((total, port) => total + port)
+      const lookup: Record<string, number[]> = { web: [80, 443] }
+      const first = lookup.web[0] + 1
+      echo "$sum $first"
+    expected_stdout: "523 81\n"
+
+  - name: "A var without a type takes any later bash value, as an untyped variable does"
+    stdin: |
+      var count = 0
+      count=$((count + 1))
+      const next = count + 1
+      count=many
+      const label = count + "!"
+      echo "$next $label"
+    expected_stdout: "2 many!\n"
+
+  - name: "An access on a null const without question dot stops the script with an error"
+    args: ["access"]
+    test_files:
+      - path: "access"
+        contents: |
+          const server = null
+          const name = server.name
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
+    expected_exit_code: 2
