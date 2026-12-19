@@ -169,3 +169,23 @@ cases:
     expected_stdout: ""
     expected_stderr: "check-hosts:3:1: error: module \"./hosts.lsh\" is not strict or strong; add `# typed: strict` to it\ncheck-hosts:7:9: error: `$host` can split into words; put it in double quotes\nlucash: check-hosts is strong and has 2 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "README blocks: a do block over several lines runs a multi-line awk program"
+    args: ["check-logs"]
+    test_files:
+      - path: "check-logs"
+        contents: |
+          #!/usr/bin/env lucash
+          const hosts: string[] = ["web1", "web2"]
+          hosts.each do |h|
+            awk -v host="$h" '{
+              print host ": " $2
+            }' "$h.log"
+          done
+      - path: "web1.log"
+        contents: |
+          web1 up
+      - path: "web2.log"
+        contents: |
+          web2 down
+    expected_stdout: "web1: up\nweb2: down\n"

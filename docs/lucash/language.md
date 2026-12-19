@@ -157,10 +157,15 @@ Lucash syntax starts only at these points. All other text is bash.
 
 - `x => expression` is an arrow function. Its body is an expression.
 - `{ |x| … }` is a block. Its body is bash statements, so a block can run commands.
+- `do |x| … done` is the same block over several lines. `done` is the bash word that ends a loop, so the bash parser finds the end of the block, also after a quoted `}` or a heredoc. Use `{ |x| … }` for a block on one line.
 
 ```bash
 const web = hosts.filter(h => h.startsWith("web"))
 web.each { |h| ./deploy.sh "$h" }
+web.each do |h|
+  ./deploy.sh "$h"
+  ./check.sh "$h"
+done
 ```
 
 ## 4. Expressions

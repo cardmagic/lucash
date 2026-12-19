@@ -16,6 +16,8 @@ mod signature;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]
+mod do_block_tests;
+#[cfg(test)]
 mod error_tests;
 #[cfg(test)]
 mod exports_tests;
@@ -118,7 +120,7 @@ impl Translator {
             return Some(for_of.to_bash());
         }
         if let Some(each) = each::parse(text).filter(|each| self.declared.contains(each.values())) {
-            if !each.closes() {
+            if each.waits_for_brace() {
                 self.blocks.push(Block::Loop);
             }
             return Some(each.to_bash());

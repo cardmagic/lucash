@@ -26,3 +26,9 @@ cases:
     stdin: |
       web.each { |h| echo "x" }
     expected_stdout: "x }\n"
+
+  - name: "A one-line do block runs its body for each element"
+    stdin: |
+      const hosts: string[] = ["web1", "web2"]
+      hosts.each do |h| echo "deploy $h"; done
+    expected_stdout: "deploy web1\ndeploy web2\n"

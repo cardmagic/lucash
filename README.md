@@ -16,7 +16,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `const`, `var` | Declared values with types: strings, numbers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
 | `type` | Named types | `type Service = { host: string, port: number }` |
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
-| A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }` |
+| A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
 | `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
 
 Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
@@ -73,6 +73,18 @@ web.each { |h| ./deploy.sh "$h" }
 ```
 
 The last line is a method call only because `const` declared `web`. Without that declaration, `web.each` is an ordinary command name, as in bash.
+
+A block over several lines uses `do` and `done`, the words of a bash loop. Lucash changes only the first line, so bash finds the end of the block, also after a multi-line `awk` program or a heredoc:
+
+```bash
+#!/usr/bin/env lucash
+const hosts: string[] = ["web1", "web2"]
+hosts.each do |h|
+  awk -v host="$h" '{
+    print host ": " $2
+  }' "$h.log"
+done
+```
 
 ## Split a script into modules
 
