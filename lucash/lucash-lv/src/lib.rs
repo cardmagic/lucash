@@ -3,6 +3,8 @@
 
 pub mod cache;
 pub mod git;
+pub mod lockfile;
+pub mod manifest;
 pub mod resolved;
 pub mod settings;
 pub mod sha256;
@@ -14,6 +16,10 @@ pub mod version;
 mod cache_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod lockfile_tests;
+#[cfg(test)]
+mod manifest_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
