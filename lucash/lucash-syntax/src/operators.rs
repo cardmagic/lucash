@@ -160,9 +160,10 @@ fn order(operator: Operator, left: Scalar<'_>, right: Scalar<'_>) -> Result<Orde
     }
 }
 
-/// Compares two numbers. Two whole numbers compare without loss. Other
-/// numbers compare as fractions.
-pub(crate) fn number_order(left: &str, right: &str) -> Option<Ordering> {
+/// Compares two numbers in decimal text. Two whole numbers compare without
+/// loss. Other numbers compare as fractions. Returns `None` for text that is
+/// not a number.
+pub fn number_order(left: &str, right: &str) -> Option<Ordering> {
     if let (Ok(left), Ok(right)) = (left.parse::<i128>(), right.parse::<i128>()) {
         return Some(left.cmp(&right));
     }

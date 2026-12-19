@@ -319,10 +319,24 @@ Expressions occur:
   | 9 | `x => …` | From the right |
 
 - As in TypeScript, `??` cannot mix with `&&` or `||` without parentheses: `a ?? b || c` is an error, and `(a ?? b) || c` is valid.
-- Built-in methods:
-  - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.
-  - Strings: `length`, `split`, `trim`, `startsWith`, `endsWith`, `includes`, `toUpperCase`, `toLowerCase`.
-  - Records: `keys`, `values`, `entries`.
+- Built-in methods have the names and the meaning of the TypeScript methods (open question 4). No method changes its value. Each method gives a new value, so `sort` gives a new array, as `toSorted` does in TypeScript. A method on `null` is an error: use `?.`.
+- Arrays have the property `length` and these methods:
+
+  | Method | Value |
+  |---|---|
+  | `map(f)` | An array of the values of `f(element, index)` |
+  | `filter(f)` | The elements where `f(element, index)` is `true` |
+  | `reduce(f, first)` | `f(value, element, index)` for each element, where `value` starts at `first` and then is the last result. Without `first`, `value` starts at the first element. An empty array without `first` is an error. |
+  | `find(f)` | The first element where `f(element, index)` is `true`, or `null` |
+  | `some(f)` | `true` if `f(element, index)` is `true` for one element or more |
+  | `every(f)` | `true` if `f(element, index)` is `true` for each element. An empty array gives `true`. |
+  | `includes(value)` | `true` if an element is equal to the value by the rules of `==`. Arrays and records compare by their elements. |
+  | `join(separator)` | The text of each element, as `${…}` gives it, with the separator between them. The default separator is `,`. |
+  | `slice(start, end)` | The elements from `start` up to `end`, without the element at `end`. A negative position counts from the end. Each position is optional. |
+  | `sort(f)` | The elements in order. Without `f`, the elements must be all numbers or all strings: numbers go in numeric order, and strings go in the order of their Unicode code points. With `f`, `f(a, b)` gives a number, and a number below zero puts `a` first. The sort is stable. |
+  | `each(f)` | The same array. `f(element, index)` runs for each element, for the effects of the calls in it. A block, `.each { \|x\| … }`, runs bash statements for each element instead (section 3.2). |
+
+- The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
 
 ## 5. Values at the bash boundary
 
@@ -732,7 +746,7 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 1. **Return values.** Decided: a typed function returns its standard output, and `boolean` is the exit status (section 2.1). A `return expression` statement would break the bash meaning of `return`.
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
-4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
+4. **Method names.** Decided: TypeScript names only, such as `toUpperCase` and `startsWith`, with the meaning of TypeScript (section 4). One name for each method keeps the language small.
 5. **Command declarations.** Section 9.6 adds declaration files for modules. Should declaration files also give types to external commands, such as `curl` or `jq`?
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Which exit status does a runtime type error use?

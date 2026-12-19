@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use brush_core::builtins::Registration;
 
 mod access;
+mod array_methods;
+mod array_order;
 mod arrows;
 mod capture;
 mod check_argument;
@@ -31,6 +33,8 @@ pub mod value;
 
 #[cfg(test)]
 mod access_tests;
+#[cfg(test)]
+mod array_method_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]

@@ -144,3 +144,13 @@ cases:
       const later = hosts.filter((host, index) => index >= 1 && host != "web3")
       declare -p later
     expected_stdout: "declare -ar later=([0]=\"web2\")\n"
+
+  - name: "Array methods map, reduce, sort, slice, includes, find, and join give new values"
+    stdin: |
+      const doubled = [1, 2, 3].map(n => n * 2).join(" ")
+      const total = [1, 2, 3].reduce((sum, n) => sum + n, 0)
+      const largest = [3, 10, 2].sort().slice(-1)[0]
+      const has = ["web1", "db1"].includes("db1")
+      const first = ["web1", "db1"].find(h => h.startsWith("db"))
+      echo "$doubled $total $largest $has $first"
+    expected_stdout: "2 4 6 6 10 true db1\n"

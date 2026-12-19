@@ -1,6 +1,7 @@
 //! Runtime values of lucash expressions.
 
 use brush_core::ShellValue;
+use lucash_syntax::operators::{Operator, Scalar, compare};
 
 const NESTED: &str = "nested arrays and records are not supported yet";
 
@@ -80,6 +81,17 @@ impl Value {
         }
     }
 
+    /// Returns the scalar of a string, a number, a boolean, or `null`.
+    pub fn scalar(&self) -> Option<Scalar<'_>> {
+        match self {
+            Self::Text(text) => Some(Scalar::Text(text)),
+            Self::Number(number) => Some(Scalar::Number(number)),
+            Self::Boolean(flag) => Some(Scalar::Boolean(*flag)),
+            Self::Null => Some(Scalar::Null),
+            Self::Array(_) | Self::Record(_) => None,
+        }
+    }
+
     /// Returns the lucash value of a bash value, or `None` for a value that is
     /// not set or is computed.
     pub fn from_shell_value(value: &ShellValue) -> Option<Self> {
@@ -105,5 +117,34 @@ impl Value {
             Self::Null => Ok(String::new()),
             Self::Array(_) | Self::Record(_) => Err(String::from(NESTED)),
         }
+    }
+}
+
+/// Returns `true` if two values are equal by the rules of `==`. Two arrays
+/// are equal if their elements are equal in order. Two records are equal if
+/// they have the same keys with equal values.
+pub fn equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Array(left_elements), Value::Array(right_elements)) => {
+            left_elements.len() == right_elements.len()
+                && left_elements
+                    .iter()
+                    .zip(right_elements)
+                    .all(|(left_element, right_element)| equal(left_element, right_element))
+        }
+        (Value::Record(left_entries), Value::Record(right_entries)) => {
+            left_entries.len() == right_entries.len()
+                && left_entries.iter().all(|(key, value)| {
+                    right_entries
+                        .iter()
+                        .any(|(other_key, other)| key == other_key && equal(value, other))
+                })
+        }
+        _ => match (left.scalar(), right.scalar()) {
+            (Some(left_scalar), Some(right_scalar)) => {
+                compare(Operator::Equal, left_scalar, right_scalar) == Ok(true)
+            }
+            _ => false,
+        },
     }
 }

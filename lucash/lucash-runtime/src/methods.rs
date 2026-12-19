@@ -1,8 +1,11 @@
-//! The built-in methods of lucash values.
+//! The built-in methods of lucash values. The methods have the names and
+//! the meaning of the TypeScript methods, but no method changes its value:
+//! each gives a new value.
 
 use lucash_syntax::expression::Expression;
 
 use crate::{
+    array_methods,
     arrows::Arrow,
     evaluate::{EvaluationError, Names, evaluate},
     value::Value,
@@ -15,58 +18,109 @@ pub fn call(
     arguments: &[Expression],
     names: &dyn Names,
 ) -> Result<Value, EvaluationError> {
-    match (method, receiver) {
-        ("filter", Value::Array(elements)) => filter(elements, arguments, names),
-        ("startsWith", Value::Text(text)) => starts_with(&text, arguments, names),
-        ("length", _) => Err(EvaluationError::new(String::from(
-            "`length` is a property: use `.length` without parentheses",
-        ))),
-        (_, receiver) => Err(EvaluationError::new(format!(
-            "{} has no method `{method}`",
-            receiver.kind()
-        ))),
-    }
-}
-
-fn filter(
-    elements: Vec<Value>,
-    arguments: &[Expression],
-    names: &dyn Names,
-) -> Result<Value, EvaluationError> {
-    let [argument] = arguments else {
-        return Err(EvaluationError::new(String::from(
-            "`filter` needs one arrow function",
-        )));
+    let call = MethodCall {
+        method,
+        arguments,
+        names,
     };
-    let arrow = Arrow::of(argument, "filter")?;
-    let mut kept = Vec::new();
-    for (index, element) in elements.into_iter().enumerate() {
-        if arrow.test(
-            vec![element.clone(), Value::Number(index.to_string())],
-            names,
-        )? {
-            kept.push(element);
+    match receiver {
+        Value::Array(elements) => array_methods::call(elements, &call),
+        Value::Text(text) => string_call(&text, &call),
+        Value::Null => Err(EvaluationError::new(format!(
+            "null has no method `{method}`: use `?.`"
+        ))),
+        other @ (Value::Number(_) | Value::Boolean(_) | Value::Record(_)) => {
+            Err(call.unknown(other.kind()))
         }
     }
-    Ok(Value::Array(kept))
 }
 
-fn starts_with(
-    text: &str,
-    arguments: &[Expression],
-    names: &dyn Names,
-) -> Result<Value, EvaluationError> {
-    let [argument] = arguments else {
-        return Err(EvaluationError::new(String::from(
-            "`startsWith` needs one argument",
-        )));
-    };
-    let value = evaluate(argument, names)?;
-    if let Value::Text(prefix) = &value {
-        return Ok(Value::Boolean(text.starts_with(prefix.as_str())));
+fn string_call(text: &str, call: &MethodCall<'_>) -> Result<Value, EvaluationError> {
+    match call.method {
+        "startsWith" => Ok(Value::Boolean(text.starts_with(&call.text()?))),
+        _ => Err(call.unknown("a string")),
     }
-    Err(EvaluationError::new(format!(
-        "`startsWith` needs a string, but the argument is {}",
-        value.kind()
-    )))
+}
+
+/// A call of a built-in method: its name, its arguments, and the names
+/// that its arguments can use.
+pub struct MethodCall<'call> {
+    /// The name of the method.
+    pub method: &'call str,
+    /// The arguments, in source order.
+    pub arguments: &'call [Expression],
+    /// The names that the arguments can use.
+    pub names: &'call dyn Names,
+}
+
+impl MethodCall<'_> {
+    /// Returns the error for a method that a value of the kind does not
+    /// have.
+    pub fn unknown(&self, kind: &str) -> EvaluationError {
+        if self.method == "length" {
+            return EvaluationError::new(String::from(
+                "`length` is a property: use `.length` without parentheses",
+            ));
+        }
+        EvaluationError::new(format!("{kind} has no method `{}`", self.method))
+    }
+
+    /// Returns the error for arguments that the method does not take.
+    pub fn needs(&self, what: &str) -> EvaluationError {
+        EvaluationError::new(format!("`{}` needs {what}", self.method))
+    }
+
+    /// Returns the value of each argument. More than `most` arguments is
+    /// an error.
+    pub fn values(&self, most: usize) -> Result<Vec<Value>, EvaluationError> {
+        if self.arguments.len() > most {
+            return Err(EvaluationError::new(format!(
+                "`{}` takes at most {most} arguments, but it has {}",
+                self.method,
+                self.arguments.len()
+            )));
+        }
+        self.arguments
+            .iter()
+            .map(|argument| evaluate(argument, self.names))
+            .collect()
+    }
+
+    /// Returns the value of the only argument.
+    pub fn value(&self) -> Result<Value, EvaluationError> {
+        let [argument] = self.arguments else {
+            return Err(self.needs("one argument"));
+        };
+        evaluate(argument, self.names)
+    }
+
+    /// Returns the text of the only argument, which must be a string.
+    pub fn text(&self) -> Result<String, EvaluationError> {
+        match self.value()? {
+            Value::Text(text) => Ok(text),
+            other @ (Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Null
+            | Value::Array(_)
+            | Value::Record(_)) => {
+                Err(self.needs(&format!("a string, but the argument is {}", other.kind())))
+            }
+        }
+    }
+
+    /// Returns the text of an optional argument, which must be a string.
+    pub fn optional_text(&self) -> Result<Option<String>, EvaluationError> {
+        if self.arguments.is_empty() {
+            return Ok(None);
+        }
+        self.text().map(Some)
+    }
+
+    /// Returns the only argument, which must be an arrow function.
+    pub fn arrow(&self) -> Result<Arrow<'_>, EvaluationError> {
+        let [argument] = self.arguments else {
+            return Err(self.needs("one arrow function"));
+        };
+        Arrow::of(argument, self.method)
+    }
 }
