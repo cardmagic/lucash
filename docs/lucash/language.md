@@ -417,6 +417,7 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `function f(a: string)`, then `requires …` or `ensures …` lines | A function whose body is a subshell, then commands named `requires` or `ensures` | A typed function with a contract | Low: few commands have these names |
 | `local name: type …` | An error: not a valid identifier | A typed local | None: bash rejects it at runtime |
 | `name.method …` after `var name` or `const name` | A command named `name.method` | A method call | None for old scripts: they have no `var` or `const` |
+| `name[…].each { \|x\| …` after `var name` or `const name` | A command named `name[…].each`, after a glob match | A loop over the element | None for old scripts: they have no `var` or `const` |
 | `} else {` after a lucash `if (…) {` block | The end of a group, then `else` and a new group | The `else` branch of the lucash `if` | None: after a bash group, such as `then {`, it keeps the bash meaning |
 | `if (…) { … }` with `else` on one line | A subshell, then a syntax error | A one-line `if` | None: bash rejects it |
 
