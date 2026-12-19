@@ -55,6 +55,11 @@ impl Specifier {
         &self.package
     }
 
+    /// Returns `true` for a `gh:` specifier.
+    pub fn is_github(&self) -> bool {
+        self.package.starts_with("gh:")
+    }
+
     /// The host of the git repository.
     pub fn host(&self) -> &str {
         &self.host

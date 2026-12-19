@@ -77,6 +77,8 @@ mod lv {
             command
                 .env("LUCASH_CACHE", self.cache.path())
                 .env("LUCASH_GIT_MIRROR", self.mirror.path())
+                .env("LUCASH_PROXY", "direct")
+                .env("LUCASH_SUMDB", "off")
                 .env("LUCASH_BIN", self.bin.path());
             command
         }

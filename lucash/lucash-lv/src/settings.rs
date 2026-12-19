@@ -8,6 +8,9 @@ use std::{
 
 static OFFLINE: AtomicBool = AtomicBool::new(false);
 
+/// The module proxy that `gh:` packages use by default.
+pub const DEFAULT_PROXY: &str = "https://proxy.lucash.org";
+
 /// How lucash can get a package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -32,6 +35,11 @@ pub struct Settings {
     pub git_mirror: Option<String>,
     /// The folder for the commands that `lv tool install` writes, if any.
     pub bin: Option<PathBuf>,
+    /// The base URL of the module proxy for `gh:` packages, if any:
+    /// `LUCASH_PROXY`, and `None` for `direct`.
+    pub proxy: Option<String>,
+    /// The globs of the private sources: `LUCASH_PRIVATE`.
+    pub private: Vec<String>,
 }
 
 /// Turns off the network for the rest of the process: the `--offline`
@@ -60,12 +68,41 @@ impl Settings {
             bin: value("LUCASH_BIN")
                 .map(PathBuf::from)
                 .or_else(|| home.map(|home| home.join(".local/bin"))),
+            proxy: url_or_off(value("LUCASH_PROXY"), DEFAULT_PROXY, "direct"),
+            private: value("LUCASH_PRIVATE")
+                .map(|globs| {
+                    globs
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|glob| !glob.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
     /// Reads the settings from the environment of the process.
     pub fn from_process() -> Result<Self, String> {
         Self::from_variables(|name| std::env::var(name).ok())
+    }
+
+    /// Returns `true` if a source, such as `github.com/acme/retry`, matches
+    /// a glob of `LUCASH_PRIVATE`. A glob matches the start of the source,
+    /// one part per `/`, and `*` matches any characters in one part. Case
+    /// does not matter.
+    pub fn is_private(&self, source: &str) -> bool {
+        let source = source.to_lowercase();
+        let parts: Vec<&str> = source.split('/').collect();
+        self.private.iter().any(|glob| {
+            let glob = glob.to_lowercase();
+            let globs: Vec<&str> = glob.trim_matches('/').split('/').collect();
+            globs.len() <= parts.len()
+                && globs
+                    .iter()
+                    .zip(&parts)
+                    .all(|(pattern, part)| part_matches(pattern, part))
+        })
     }
 
     /// Returns the settings without the network and without writes.
@@ -76,4 +113,35 @@ impl Settings {
             ..self
         }
     }
+}
+
+/// Returns the URL of a setting: the default when it is not set, and
+/// `None` for the word that turns it off.
+fn url_or_off(value: Option<String>, default: &str, off: &str) -> Option<String> {
+    match value {
+        Some(word) if word == off => None,
+        Some(url) => Some(url),
+        None => Some(default.to_owned()),
+    }
+}
+
+/// Returns `true` if a glob matches one part of a path. `*` matches any
+/// characters, and each other character matches itself.
+fn part_matches(glob: &str, part: &str) -> bool {
+    let mut pieces = glob.split('*');
+    let first = pieces.next().unwrap_or_default();
+    let Some(mut rest) = part.strip_prefix(first) else {
+        return false;
+    };
+    let pieces: Vec<&str> = pieces.collect();
+    let Some((last, middle)) = pieces.split_last() else {
+        return rest.is_empty();
+    };
+    for piece in middle {
+        let Some(after) = rest.find(piece).and_then(|at| rest.get(at + piece.len()..)) else {
+            return false;
+        };
+        rest = after;
+    }
+    rest.ends_with(last)
 }

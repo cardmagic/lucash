@@ -35,6 +35,8 @@ impl World {
             mode,
             git_mirror: Some(self.mirror.base()),
             bin: None,
+            proxy: None,
+            private: Vec::new(),
         }
     }
 

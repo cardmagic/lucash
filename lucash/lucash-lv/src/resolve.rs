@@ -9,6 +9,7 @@ use crate::{
     lockfile::Lockfile,
     manifest::{self, Manifest},
     origin::{Origin, fetch_into_cache},
+    proxy::Proxy,
     resolved::Resolved,
     settings::{Mode, Settings},
     specifier::Specifier,
@@ -118,7 +119,7 @@ impl Resolver<'_> {
     /// Asks the network for the highest matching tag. A version that the
     /// cache has needs no fetch.
     fn newest(&self, specifier: &Specifier) -> Result<Package, String> {
-        let versions = self.origin().versions(specifier)?;
+        let versions = self.origin(specifier).versions(specifier)?;
         let (version, tag) = versions
             .into_iter()
             .filter(|(version, _tag)| specifier.range().matches(*version))
@@ -179,15 +180,23 @@ impl Resolver<'_> {
         Ok(cache.package(&resolved.hash))
     }
 
-    /// The origin of the packages: git, or the git mirror of the settings.
-    fn origin(&self) -> Git<'_> {
-        Git {
-            mirror: self.settings.git_mirror.as_deref(),
+    /// The origin of a package: the module proxy for a `gh:` specifier
+    /// that is not private, else git or the git mirror of the settings.
+    fn origin(&self, specifier: &Specifier) -> Box<dyn Origin + '_> {
+        match self.settings.proxy.as_deref() {
+            Some(base)
+                if specifier.is_github() && !self.settings.is_private(&specifier.source()) =>
+            {
+                Box::new(Proxy { base })
+            }
+            Some(_) | None => Box::new(Git {
+                mirror: self.settings.git_mirror.as_deref(),
+            }),
         }
     }
 
     fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
-        fetch_into_cache(&self.origin(), cache, specifier, tag)
+        fetch_into_cache(&*self.origin(specifier), cache, specifier, tag)
     }
 
     fn missing(&self) -> String {

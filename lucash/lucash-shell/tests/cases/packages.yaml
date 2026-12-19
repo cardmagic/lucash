@@ -3,8 +3,9 @@ common_test_files:
   - path: "publish.sh"
     contents: |
       # Publishes the files of a folder as a tag of a source in ./mirror.
-      # LUCASH_GIT_MIRROR points the package imports at ./mirror, so no case
-      # uses the network.
+      # LUCASH_GIT_MIRROR points the package imports at ./mirror, and
+      # LUCASH_PROXY=direct and LUCASH_SUMDB=off keep the module proxy and
+      # the checksum log out, so no case uses the network.
       publish() {
         local repository="$PWD/mirror/$1"
         mkdir -p "$repository"
@@ -23,6 +24,7 @@ common_test_files:
           -c commit.gpgsign=false -c tag.gpgsign=false "$@" > /dev/null
       }
       export LUCASH_CACHE="$PWD/cache" LUCASH_GIT_MIRROR="$PWD/mirror"
+      export LUCASH_PROXY=direct LUCASH_SUMDB=off
   - path: "retry-1.0.0/mod.lsh"
     contents: |
       export function retry(times: number) {

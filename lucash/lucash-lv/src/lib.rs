@@ -13,6 +13,7 @@ pub mod manifest;
 pub mod merkle;
 pub mod origin;
 pub mod project;
+pub mod proxy;
 pub mod resolve;
 pub mod resolved;
 pub mod settings;
@@ -47,6 +48,8 @@ mod module_tests;
 #[cfg(test)]
 mod origin_tests;
 #[cfg(test)]
+mod proxy_tests;
+#[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
 mod settings_tests;
@@ -60,6 +63,8 @@ mod sync_tests;
 mod test_log;
 #[cfg(test)]
 mod test_mirror;
+#[cfg(test)]
+mod test_proxy;
 #[cfg(test)]
 mod test_server;
 #[cfg(test)]

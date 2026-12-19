@@ -105,3 +105,58 @@ fn lucash_bin_names_the_folder_for_commands_or_the_default_is_local_bin() {
     );
     assert_eq!(settings(&[("LUCASH_CACHE", "/cache")]).unwrap().bin, None);
 }
+
+#[test]
+fn gh_packages_use_the_module_proxy_unless_lucash_proxy_is_direct() {
+    let home = ("HOME", "/home/user");
+
+    assert_eq!(
+        settings(&[home]).unwrap().proxy,
+        Some(String::from("https://proxy.lucash.org"))
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_PROXY", "direct")]).unwrap().proxy,
+        None
+    );
+    assert_eq!(
+        settings(&[home, ("LUCASH_PROXY", "http://127.0.0.1:8080")])
+            .unwrap()
+            .proxy,
+        Some(String::from("http://127.0.0.1:8080"))
+    );
+}
+
+#[test]
+fn lucash_private_lists_globs_of_sources_that_never_use_the_proxy() {
+    let found = settings(&[
+        ("HOME", "/home/user"),
+        (
+            "LUCASH_PRIVATE",
+            "github.com/acme/*, *.example.com/team,github.com/tools/re*y",
+        ),
+    ])
+    .unwrap();
+
+    for source in [
+        "github.com/acme/retry",
+        "github.com/Acme/Retry",
+        "git.example.com/team/log",
+        "github.com/tools/retry",
+        "github.com/tools/ready",
+    ] {
+        assert!(found.is_private(source), "{source}");
+    }
+    for source in [
+        "github.com/other/retry",
+        "github.com/acme",
+        "example.com/team/log",
+        "github.com/tools/retrying",
+    ] {
+        assert!(!found.is_private(source), "{source}");
+    }
+    assert!(
+        !settings(&[("HOME", "/home/user")])
+            .unwrap()
+            .is_private("github.com/acme/retry")
+    );
+}

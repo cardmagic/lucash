@@ -19,6 +19,7 @@ pub fn run_in(world: &World, directory: &Path, arguments: &[&str]) -> Run {
             world.cache.path().display().to_string(),
         ),
         (String::from("LUCASH_GIT_MIRROR"), world.mirror.base()),
+        (String::from("LUCASH_PROXY"), String::from("direct")),
         (
             String::from("LUCASH_BIN"),
             world.project.path().join("bin").display().to_string(),
