@@ -86,7 +86,7 @@ The `justfile` unexports `RUSTUP_TOOLCHAIN`, so cargo uses `rust-toolchain.toml`
 | Output | No print macros | `print_stdout`, `print_stderr`. Write to an injected `Write`. |
 | Lint suppression | `#[expect(lint, reason = "...")]` only | `allow_attributes`, `allow_attributes_without_reason` |
 
-The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clippy.toml` and the workspace lints.
+The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clippy.toml` and the workspace lints. The lucash gates (`just check`, `just ci`, and the hooks) check only lucash code. The brush workflows check the brush crates on each pull request, and `cargo xtask ci quick` checks them locally.
 
 ## Rules
 

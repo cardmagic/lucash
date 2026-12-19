@@ -52,7 +52,7 @@ jobs:
         run: just fmt-check
 
       - name: Strict lint of the lucash crates
-        run: cargo clippy -p lucash-shell --all-targets
+        run: just lint
 
       - name: Tests of the lucash crates
         run: just test

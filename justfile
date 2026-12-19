@@ -13,17 +13,16 @@ default:
 # The fast gate. Work is not done until this passes.
 check: fmt-check lint test guardrails
 
-# The full gate: the fast gate, coverage, the compat run, and the brush CI.
+# The full gate for lucash code: the fast gate, coverage, and the compat run.
 ci: check coverage compat
-    cargo xtask ci full
 
-# Check the format of all Rust code.
+# Check the format of the lucash crates.
 fmt-check:
-    cargo fmt --all --check
+    cargo fmt {{ lucash_packages }} --check
 
-# Run clippy on the whole workspace. Each crate uses its own tier of lints.
+# Run clippy with the strict lucash lints on the lucash crates.
 lint:
-    cargo clippy --workspace --all-targets --all-features
+    cargo clippy {{ lucash_packages }} --all-targets
 
 # Run the tests of the lucash crates.
 test:
@@ -65,8 +64,8 @@ mutants:
 
 # Format the code and apply the clippy fixes that are safe.
 fix:
-    cargo fmt --all
-    cargo clippy --workspace --all-targets --all-features --fix --allow-dirty
+    cargo fmt {{ lucash_packages }}
+    cargo clippy {{ lucash_packages }} --all-targets --fix --allow-dirty
 
 # Add the upstream remote, and install the git hooks and the cargo tools.
 setup:
