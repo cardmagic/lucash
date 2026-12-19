@@ -2777,6 +2777,7 @@ name = "lucash-runtime"
 version = "0.2.0"
 dependencies = [
  "brush-core",
+ "lucash-lv",
  "lucash-syntax",
 ]
 

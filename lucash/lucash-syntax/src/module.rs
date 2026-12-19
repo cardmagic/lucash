@@ -7,9 +7,10 @@ use crate::{
 
 const LOCATION: &str = "\"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"";
 
-/// Returns the bash line for an `import … from "path"` line or an
-/// `import "./path.lsh"` line, or `None` for any other line, such as a
-/// command named `import` with a file name.
+/// Returns the bash line for an `import … from "path"` line, an
+/// `import "./path.lsh"` line, or an `import "gh:owner/repo@range"` line,
+/// or `None` for any other line, such as a command named `import` with a
+/// file name.
 pub fn import(line: &str) -> Option<String> {
     let text = line.trim_start();
     let indent = line.strip_suffix(text)?;
@@ -29,8 +30,12 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Returns the path of an import without names, if it is a `./` or `../`
-/// path to a `.lsh` file. Thus `import "shot.png"` stays a command.
+/// path to a `.lsh` file, or a `gh:` or `git:` package. Thus
+/// `import "shot.png"` stays a command.
 fn module_file(path: &str) -> Option<&str> {
+    if path.starts_with("gh:") || path.starts_with("git:") {
+        return Some(path);
+    }
     let relative = path.starts_with("./") || path.starts_with("../");
     let lucash_file = std::path::Path::new(path)
         .extension()

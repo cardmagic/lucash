@@ -28,11 +28,11 @@ fn a_path_resolves_from_the_current_directory_without_an_importing_file() {
 }
 
 #[test]
-fn a_specifier_that_is_not_relative_is_an_error_for_now() {
+fn a_specifier_that_is_not_a_path_or_a_package_is_an_error() {
     assert_eq!(
-        resolve("main.lsh", "gh:acme/retry@^1"),
+        resolve("main.lsh", "retry"),
         Err(String::from(
-            "cannot import \"gh:acme/retry@^1\": only ./ and ../ paths are supported yet"
+            "cannot import \"retry\": an import path starts with ./, ../, gh:, or git:"
         ))
     );
 }

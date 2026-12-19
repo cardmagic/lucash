@@ -15,6 +15,7 @@ mod import_plan;
 mod methods;
 mod modules;
 mod operators;
+mod packages;
 mod require;
 mod shell_names;
 mod substitutions;

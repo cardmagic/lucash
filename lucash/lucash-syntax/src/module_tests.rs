@@ -79,11 +79,24 @@ fn an_import_of_a_path_alone_binds_no_names() {
 }
 
 #[test]
+fn an_import_of_a_package_alone_binds_no_names() {
+    assert_eq!(
+        translate("import \"gh:acme/settings@^1\"\n"),
+        format!("__lucash_import {LOCATION} 'gh:acme/settings@^1' named\n")
+    );
+    assert_eq!(
+        translate("import \"git:repo.example.com/team/settings@~2.1\"\n"),
+        format!("__lucash_import {LOCATION} 'git:repo.example.com/team/settings@~2.1' named\n")
+    );
+}
+
+#[test]
 fn an_import_of_a_path_that_is_not_a_relative_lsh_file_stays_bash() {
     for source in [
         "import \"shot.png\"\n",
         "import \"./shot.png\"\n",
         "import \"settings.lsh\"\n",
+        "import \"gh.png\"\n",
     ] {
         assert_eq!(translate(source), source);
     }

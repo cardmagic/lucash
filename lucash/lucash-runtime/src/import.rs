@@ -14,6 +14,7 @@ use crate::{
     declare::fail,
     import_plan::{Binding, Bindings, resolve},
     modules::{Modules, Scope, current_file, import_scopes, install_hooks},
+    packages::{self, Lock, LockFolders, inherited},
 };
 
 const IMPORT_USAGE: &str = "usage: __lucash_import FILE LINE PATH named|namespace NAME...";
@@ -79,11 +80,12 @@ impl<SE: ShellExtensions> Builtin<SE> for Import {
         self,
         mut context: ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
-        let path = match self.module_path(context.shell.working_dir()) {
-            Ok(path) => path,
+        let (path, lock) = match self.module_path(context.shell) {
+            Ok(found) => found,
             Err(message) => return self.fail(&context, &message),
         };
         let module = path.to_string_lossy().into_owned();
+        context.state_mut::<LockFolders>().inherit(&module, lock);
         install_hooks(context.shell);
         if context.state_mut::<Modules>().add_module(&module) {
             let no_arguments = std::iter::empty::<String>();
@@ -116,9 +118,24 @@ impl<SE: ShellExtensions> Builtin<SE> for Export {
 }
 
 impl Import {
-    fn module_path(&self, working_dir: &Path) -> Result<PathBuf, String> {
+    /// Returns the real path of the module, and the lockfile that the
+    /// module gets from this import, if any.
+    fn module_path<SE: ShellExtensions>(
+        &self,
+        shell: &Shell<SE>,
+    ) -> Result<(PathBuf, Option<Lock>), String> {
+        let working_dir = shell.working_dir();
         let importer = self.real_importer(working_dir);
+        if lucash_lv::specifier::is_package(&self.specifier) {
+            let located = packages::locate(shell, &importer, &self.specifier)
+                .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;
+            return Ok((self.real(&located.path)?, Some(located.lock)));
+        }
         let path = working_dir.join(resolve(&importer, &self.specifier)?);
+        Ok((self.real(&path)?, inherited(shell, &importer)))
+    }
+
+    fn real(&self, path: &Path) -> Result<PathBuf, String> {
         path.canonicalize().map_err(|error| {
             let reason = if error.kind() == ErrorKind::NotFound {
                 String::from("the file does not exist")

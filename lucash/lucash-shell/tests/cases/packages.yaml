@@ -1,0 +1,228 @@
+name: "packages"
+common_test_files:
+  - path: "publish.sh"
+    contents: |
+      # Publishes the files of a folder as a tag of a source in ./mirror.
+      # LUCASH_PROXY points the package imports at ./mirror, so no case
+      # uses the network.
+      publish() {
+        local repository="$PWD/mirror/$1"
+        mkdir -p "$repository"
+        quiet_git "$repository" init --quiet
+        find "$repository" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+        cp -R "$3/." "$repository/"
+        quiet_git "$repository" add --all
+        quiet_git "$repository" commit --quiet --allow-empty -m "$2"
+        quiet_git "$repository" tag --force "$2"
+      }
+      quiet_git() {
+        local repository="$1"
+        shift
+        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repository" \
+          -c user.name=lv -c user.email=lv@example.com \
+          -c commit.gpgsign=false -c tag.gpgsign=false "$@" > /dev/null
+      }
+      export LUCASH_CACHE="$PWD/cache" LUCASH_PROXY="$PWD/mirror"
+  - path: "retry-1.0.0/mod.lsh"
+    contents: |
+      export function retry(times: number) {
+        echo "retry 1.0.0 $times"
+      }
+  - path: "retry-1.2.0/mod.lsh"
+    contents: |
+      export function retry(times: number) {
+        echo "retry 1.2.0 $times"
+      }
+  - path: "retry-1.3.0/mod.lsh"
+    contents: |
+      export function retry(times: number) {
+        echo "retry 1.3.0 $times"
+      }
+  - path: "retry-2.0.0/mod.lsh"
+    contents: |
+      export function retry(times: number) {
+        echo "retry 2.0.0 $times"
+      }
+  - path: "use.lsh"
+    contents: |
+      import { retry } from "gh:acme/retry@^1"
+      retry 1
+
+cases:
+  - name: "An import of a gh: package loads the module of the highest matching tag"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.0.0 retry-1.0.0
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          publish github.com/acme/retry v2.0.0 retry-2.0.0
+          import { retry } from "gh:acme/retry@^1"
+          retry 3
+    expected_stdout: "retry 1.2.0 3\n"
+
+  - name: "An import of a git: package loads the module from any host"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish repo.example.com/team/retry v1.0.0 retry-1.0.0
+          import * as retrying from "git:repo.example.com/team/retry@~1.0"
+          retrying.retry 2
+    expected_stdout: "retry 1.0.0 2\n"
+
+  - name: "A second run of a script without a project uses the cache and no network"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          "$BASH" use.lsh
+          rm -rf mirror
+          "$BASH" use.lsh
+    expected_stdout: "retry 1.2.0 1\nretry 1.2.0 1\n"
+
+  - name: "lucash.lock of a project records the version, and a newer tag does not change it"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: ""
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.0.0 retry-1.0.0
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          "$BASH" use.lsh
+          publish github.com/acme/retry v1.3.0 retry-1.3.0
+          "$BASH" use.lsh
+          grep -E '^(specifier|version|tag) ' lucash.lock
+    expected_stdout: |
+      retry 1.2.0 1
+      retry 1.2.0 1
+      version = 1
+      specifier = "gh:acme/retry@^1"
+      version = "1.2.0"
+      tag = "v1.2.0"
+
+  - name: "A tag that moved to other content stops the import with both hashes"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: ""
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          "$BASH" use.lsh
+          rm -rf cache
+          publish github.com/acme/retry v1.2.0 retry-1.3.0
+          "$BASH" use.lsh 2>&1 | sed -E 's/[0-9a-f]{64}/HASH/g'
+          echo "status ${PIPESTATUS[0]}"
+    expected_stdout: |
+      retry 1.2.0 1
+      use.lsh:1: error: cannot import "gh:acme/retry@^1": tag v1.2.0 of github.com/acme/retry has sha256 HASH, but lucash.lock has HASH
+      status 2
+
+  - name: "LUCASH_OFFLINE=1 uses the cache and stops an import that the cache cannot answer"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/retry v1.2.0 retry-1.2.0
+          LUCASH_OFFLINE=1 "$BASH" use.lsh 2>&1
+          "$BASH" use.lsh
+          LUCASH_OFFLINE=1 "$BASH" use.lsh
+    expected_stdout: |
+      use.lsh:1: error: cannot import "gh:acme/retry@^1": the package is not in the cache, and lucash is offline; run `lv sync` while online
+      retry 1.2.0 1
+      retry 1.2.0 1
+
+  - name: "An import of a package without names loads its module"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "settings-1.0.0/mod.lsh"
+        contents: |
+          echo "settings loaded"
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/settings v1.0.0 settings-1.0.0
+          import "gh:acme/settings@^1"
+    expected_stdout: "settings loaded\n"
+
+  - name: "A path after the range imports that file of the package, and its relative imports"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "tools-1.0.0/mod.lsh"
+        contents: |
+          echo "not this file"
+      - path: "tools-1.0.0/lib/backoff.lsh"
+        contents: |
+          import { pause } from "./pause.lsh"
+          export function backoff(seconds: number) {
+            pause "$seconds"
+          }
+      - path: "tools-1.0.0/lib/pause.lsh"
+        contents: |
+          export function pause(seconds: number) {
+            echo "pause $seconds"
+          }
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/tools v1.0.0 tools-1.0.0
+          import { backoff } from "gh:acme/tools@^1/lib/backoff.lsh"
+          backoff 5
+    expected_stdout: "pause 5\n"
+
+  - name: "A package import in a package uses the lockfile of the project"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: ""
+      - path: "log-2.1.0/mod.lsh"
+        contents: |
+          export function log(message: string) {
+            echo "log: $message"
+          }
+      - path: "deploy-1.0.0/mod.lsh"
+        contents: |
+          import { log } from "gh:acme/log@^2"
+          export function deploy(host: string) {
+            log "deploy $host"
+          }
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          publish github.com/acme/log v2.1.0 log-2.1.0
+          publish github.com/acme/deploy v1.0.0 deploy-1.0.0
+          import { deploy } from "gh:acme/deploy@^1"
+          deploy web1
+          grep '^specifier' lucash.lock
+    expected_stdout: |
+      log: deploy web1
+      specifier = "gh:acme/deploy@^1"
+      specifier = "gh:acme/log@^2"
+
+  - name: "A package specifier with a bad range is an error at the import"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { retry } from "gh:acme/retry@^x"
+          echo "not reached"
+    expected_stderr: "main.lsh:1: error: cannot import \"gh:acme/retry@^x\": \"^x\" is not a version range\n"
+    expected_exit_code: 2
