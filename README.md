@@ -14,6 +14,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 |---|---|---|
 | `function name(…): type` | Named parameters with types, and a return type | `function check(host: string, port: number = 80): boolean { … }` |
 | `const`, `var` | Declared values with types: strings, numbers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
+| `local name: type` | A type on a bash variable. Each later assignment checks it, also from `read` | `local count: number = 0` |
 | `type` | Named types | `type Service = { host: string, port: number }` |
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
@@ -155,7 +156,7 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 
 | Level | What `lsc` also reports |
 |---|---|
-| `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a declaration command such as `local`. |
+| `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a type on `local` or `declare`. |
 | `# typed: strong` | All the strict errors. Also `eval` and `source`, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. |
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.

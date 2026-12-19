@@ -58,8 +58,14 @@ declare name: string
 readonly limit: number = 10
 ```
 
-- A type after the name attaches to the variable for its life.
-- Each later assignment to the variable gets a runtime check. This includes `read`, `mapfile`, `printf -v`, and `name=$(command)`.
+- The forms are `local`, `declare`, `typeset`, and `readonly`, with one name, a type, and an optional `= value`.
+- The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
+- A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
+- The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
+- A value of the wrong type never lands:
+  - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
+  - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
+- `lsc` checks a literal value, in the declaration and in each later assignment to the name. A value with an expansion gets only the runtime check.
 - An untyped variable has the type `any`, the same as implicit `any` in TypeScript.
 
 ### 2.3 Types that the checker infers from plain bash
@@ -103,7 +109,8 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 #### 2.4.2 Strict rules
 
 - A function needs a typed signature.
-- A new name needs `var`, `const`, or a type on `local` or `declare`. An assignment to a name that `var` declared is allowed.
+- A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
+- A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
 - A typed function uses its parameter names, not `$1` or `$@`.
 - An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"`. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
 

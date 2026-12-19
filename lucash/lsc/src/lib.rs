@@ -30,6 +30,7 @@ mod project;
 mod strict;
 mod strong;
 mod substitutions;
+mod typed_names;
 mod words;
 
 #[cfg(test)]
@@ -52,6 +53,8 @@ mod strong_forms_tests;
 mod strong_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typed_local_tests;
 
 /// A script to check.
 pub struct Script<'script> {
@@ -109,6 +112,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         .iter()
         .flat_map(|command| check_call(file, &callable, &contracts, command))
         .chain(contract_errors)
+        .chain(typed_names::literal_errors(file, &found))
         .collect();
     if level >= Level::Strict {
         diagnostics.extend(strict::check(file, &found, &functions));

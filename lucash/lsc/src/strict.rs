@@ -84,7 +84,88 @@ const SHELL_VARIABLES: [&str; 57] = [
 pub fn check(file: &str, found: &Found<'_>, functions: &[TypedFunction]) -> Vec<Diagnostic> {
     let mut diagnostics = untyped_functions(file, found, functions);
     diagnostics.extend(new_names(file, found));
+    diagnostics.extend(untyped_declarations(file, found, functions));
     diagnostics
+}
+
+/// The declaration commands that need a type in a strict file. `readonly`
+/// gives a constant, and `export` gives an environment variable.
+const TYPED_COMMANDS: [&str; 3] = ["local", "declare", "typeset"];
+
+/// The flags that give a declared name a type, or that make a name without
+/// a value of its own: `-i` a number, `-a` and `-A` arrays, `-r` a
+/// constant, `-n` an indirect name, and `-x` an environment variable.
+const TYPE_FLAGS: [char; 6] = ['i', 'a', 'A', 'r', 'n', 'x'];
+
+/// Returns an error for each name of `local`, `declare`, or `typeset`
+/// without a type. A shell variable has a type already, and the `local`
+/// that binds the parameters of a typed function has their types.
+fn untyped_declarations(
+    file: &str,
+    found: &Found<'_>,
+    functions: &[TypedFunction],
+) -> Vec<Diagnostic> {
+    let typed = crate::typed_names::typed_names(found);
+    let bindings = crate::numbers::parameter_bindings(found, functions);
+    found
+        .commands
+        .iter()
+        .filter(|command| {
+            !bindings
+                .iter()
+                .any(|(binding, _types)| std::ptr::eq(*binding, **command))
+        })
+        .filter_map(|command| {
+            let keyword = command.word_or_name.as_ref()?;
+            let needs_type = TYPED_COMMANDS.contains(&keyword.value.as_str());
+            (needs_type && !has_type_flag(command)).then_some((keyword.value.as_str(), command))
+        })
+        .flat_map(|(keyword, command)| {
+            declared_words(command)
+                .into_iter()
+                .filter(|(name, span)| {
+                    !SHELL_VARIABLES.contains(name)
+                        && !crate::typed_names::is_typed_on(&typed, name, span.start.line)
+                })
+                .map(move |(name, span)| {
+                    let message = format!(
+                        "`{name}` has no declared type; add one, as in `{keyword} {name}: string`"
+                    );
+                    at(file, span, message)
+                })
+        })
+        .collect()
+}
+
+fn has_type_flag(command: &SimpleCommand) -> bool {
+    command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .any(|item| {
+            matches!(item, CommandPrefixOrSuffixItem::Word(word)
+            if word.value.starts_with('-') && word.value.contains(TYPE_FLAGS))
+        })
+}
+
+/// Returns each name that a declaration command declares, with its place.
+fn declared_words(command: &SimpleCommand) -> Vec<(&str, &SourceSpan)> {
+    command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
+                Some((assigned_name(assignment), &assignment.loc))
+            }
+            CommandPrefixOrSuffixItem::Word(word) if !word.value.starts_with('-') => {
+                Some((word.value.as_str(), word.loc.as_ref()?))
+            }
+            CommandPrefixOrSuffixItem::Word(_)
+            | CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+        .collect()
 }
 
 fn untyped_functions(

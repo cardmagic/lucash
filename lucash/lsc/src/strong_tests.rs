@@ -128,7 +128,7 @@ fn a_strong_unquoted_expansion_after_name_equals_in_an_argument_is_an_error() {
 fn a_strong_unquoted_expansion_in_an_assignment_is_allowed() {
     assert_eq!(
         strong(
-            "var home: string = \"\"\nhome=$HOME\nfunction show(path: string) {\n  local copy=$path\n  echo \"$copy\"\n}\n"
+            "var home: string = \"\"\nhome=$HOME\nfunction show(path: string) {\n  local copy: string = $path\n  echo \"$copy\"\n}\n"
         ),
         Vec::<String>::new()
     );

@@ -34,12 +34,16 @@ fn declarations<'program>(
     functions: &[TypedFunction],
 ) -> Vec<(&'program str, bool)> {
     let bindings = parameter_bindings(found, functions);
+    let typed = crate::typed_names::typed_names(found);
     let commands = found.commands.iter().flat_map(|command| {
         let parameter_types = bindings
             .iter()
             .find(|(binding, _types)| std::ptr::eq(*binding, *command))
             .map(|(_binding, types)| *types);
+        let typed_here = typed_on_line(command, &typed);
         command_declarations(command, parameter_types)
+            .into_iter()
+            .filter(move |(name, _is_number)| !typed_here.contains(name))
     });
     let loops = found
         .loops
@@ -48,9 +52,32 @@ fn declarations<'program>(
     commands.chain(loops).collect()
 }
 
+/// Returns the names that a typed declaration types on the line of a plain
+/// declaration command, such as `local count=0` before `__lucash_type`. The
+/// type of `__lucash_type` counts, and the plain command does not.
+fn typed_on_line<'program>(
+    command: &SimpleCommand,
+    typed: &[crate::typed_names::TypedName<'program>],
+) -> Vec<&'program str> {
+    let is_plain = command
+        .word_or_name
+        .as_ref()
+        .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()));
+    let line = command
+        .word_or_name
+        .as_ref()
+        .and_then(|name| name.loc.as_ref())
+        .map(|span| span.start.line);
+    typed
+        .iter()
+        .filter(|entry| is_plain && Some(entry.line) == line)
+        .map(|entry| entry.name)
+        .collect()
+}
+
 /// Returns the `local` command that binds the parameters of each typed
 /// function, with the types of the parameters.
-fn parameter_bindings<'program, 'functions>(
+pub fn parameter_bindings<'program, 'functions>(
     found: &Found<'program>,
     functions: &'functions [TypedFunction],
 ) -> Vec<(&'program SimpleCommand, &'functions [String])> {
@@ -88,7 +115,7 @@ fn command_declarations<'program>(
     let Some(command_name) = &command.word_or_name else {
         return Vec::new();
     };
-    if command_name.value == "__lucash_declare" {
+    if command_name.value == "__lucash_declare" || command_name.value == "__lucash_type" {
         return lucash_declaration(command).into_iter().collect();
     }
     if DECLARATION_COMMANDS.contains(&command_name.value.as_str()) {
