@@ -1,0 +1,210 @@
+//! Resolution: from a package specifier to the files of one version,
+//! through `lucash.lock`, the vendor folder, the cache, and the network.
+
+use std::path::{Path, PathBuf};
+
+use crate::{
+    cache::Cache,
+    git::{self, Fetch},
+    lockfile::Lockfile,
+    manifest::{self, Manifest},
+    resolved::Resolved,
+    settings::{Mode, Settings},
+    specifier::Specifier,
+    version::Version,
+};
+
+/// The folder of the vendored copies, in the project folder.
+pub const VENDOR: &str = "lucash_modules";
+
+/// A resolver for the imports of one file.
+pub struct Resolver<'resolver> {
+    /// The settings.
+    pub settings: &'resolver Settings,
+    /// The folder of the `lucash.lock` of the import, if it has one.
+    pub lock: Option<&'resolver Path>,
+}
+
+/// One version of a package and its folder.
+#[derive(Clone, Debug)]
+pub struct Package {
+    /// The version.
+    pub resolved: Resolved,
+    /// The folder with its files.
+    pub folder: PathBuf,
+}
+
+impl Resolver<'_> {
+    /// Returns the path of the module file that a specifier names: its
+    /// file, else `main` of the package, else `mod.lsh`.
+    pub fn module(&self, text: &str) -> Result<PathBuf, String> {
+        let specifier = Specifier::parse(text)?;
+        let package = self.package(&specifier)?;
+        let (file, hint) = match specifier.file() {
+            Some(file) => (file.to_owned(), ""),
+            None => Manifest::read(&package.folder)?.main.map_or_else(
+                || {
+                    let hint = "; set `main` in [package] of its lucash.toml";
+                    (String::from("mod.lsh"), hint)
+                },
+                |main| (main, ""),
+            ),
+        };
+        let path = package.folder.join(&file);
+        if !path.is_file() {
+            let version = package.resolved.version;
+            return Err(format!(
+                "{} {version} has no file {file}{hint}",
+                specifier.source()
+            ));
+        }
+        Ok(path)
+    }
+
+    /// Returns the version and the folder of a package. A locked version
+    /// comes from the vendor folder, the cache, or its tag, in that order.
+    /// With a lockfile, a new specifier gets the newest matching tag, and
+    /// the lockfile records it. Without one, a cached match comes first.
+    pub fn package(&self, specifier: &Specifier) -> Result<Package, String> {
+        let Some(folder) = self.lock else {
+            return self.choose(specifier, Choice::Cached);
+        };
+        let mut lockfile = Lockfile::load(folder)?;
+        if let Some(resolved) = lockfile.get(specifier.package()) {
+            return self.locked(specifier, resolved.clone(), folder);
+        }
+        let package = self.choose(specifier, Choice::Newest)?;
+        if self.settings.mode != Mode::ReadOnly {
+            lockfile.insert(specifier.package(), package.resolved.clone());
+            lockfile.save()?;
+        }
+        Ok(package)
+    }
+
+    fn cache(&self) -> Cache {
+        Cache::new(&self.settings.cache)
+    }
+
+    fn in_cache(&self, resolved: Resolved) -> Package {
+        let folder = self.cache().package(&resolved.sha256);
+        Package { resolved, folder }
+    }
+
+    fn choose(&self, specifier: &Specifier, choice: Choice) -> Result<Package, String> {
+        let online = self.settings.mode == Mode::Online;
+        if online && choice == Choice::Newest {
+            return self.newest(specifier);
+        }
+        let cached = self
+            .cache()
+            .versions(&specifier.source())
+            .into_iter()
+            .filter(|resolved| specifier.range().matches(resolved.version))
+            .max_by_key(|resolved| resolved.version);
+        match cached {
+            Some(resolved) => Ok(self.in_cache(resolved)),
+            None if online => self.newest(specifier),
+            None => Err(self.missing()),
+        }
+    }
+
+    /// Asks the network for the highest matching tag. A version that the
+    /// cache has needs no fetch.
+    fn newest(&self, specifier: &Specifier) -> Result<Package, String> {
+        let proxy = self.settings.proxy.as_deref();
+        let versions = git::versions(specifier, proxy)?;
+        let (version, tag) = versions
+            .into_iter()
+            .filter(|(version, _tag)| specifier.range().matches(*version))
+            .max_by_key(|(version, _tag)| *version)
+            .ok_or_else(|| {
+                let range = specifier.range().text();
+                format!("no tag of {} matches {range}", specifier.source())
+            })?;
+        let cache = self.cache();
+        let known = cache
+            .versions(&specifier.source())
+            .into_iter()
+            .find(|resolved| resolved.version == version && resolved.tag == tag);
+        let resolved = match known {
+            Some(resolved) => resolved,
+            None => self.fetch(specifier, &cache, &tag)?,
+        };
+        Ok(self.in_cache(resolved))
+    }
+
+    fn locked(
+        &self,
+        specifier: &Specifier,
+        resolved: Resolved,
+        project: &Path,
+    ) -> Result<Package, String> {
+        let vendored = vendor_folder(project, specifier, resolved.version);
+        if vendored.is_dir() {
+            return Ok(Package {
+                resolved,
+                folder: vendored,
+            });
+        }
+        let cache = self.cache();
+        if cache.has(&resolved.sha256) {
+            return Ok(self.in_cache(resolved));
+        }
+        if self.settings.mode != Mode::Online {
+            return Err(self.missing());
+        }
+        let fetched = self.fetch(specifier, &cache, &resolved.tag)?;
+        if fetched.sha256 != resolved.sha256 {
+            return Err(format!(
+                "tag {} of {} has sha256 {}, but lucash.lock has {}",
+                resolved.tag,
+                specifier.source(),
+                fetched.sha256,
+                resolved.sha256
+            ));
+        }
+        Ok(self.in_cache(resolved))
+    }
+
+    fn fetch(&self, specifier: &Specifier, cache: &Cache, tag: &str) -> Result<Resolved, String> {
+        let proxy = self.settings.proxy.as_deref();
+        Fetch {
+            cache,
+            specifier,
+            proxy,
+        }
+        .tag(tag)
+    }
+
+    fn missing(&self) -> String {
+        let hint = match self.settings.mode {
+            Mode::ReadOnly => "; run `lv sync`",
+            Mode::Online | Mode::Offline => ", and lucash is offline; run `lv sync` while online",
+        };
+        format!("the package is not in the cache{hint}")
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Choice {
+    Newest,
+    Cached,
+}
+
+/// Returns the folder of the vendored copy of a version:
+/// `lucash_modules/<host>/<path>@<version>` in the project folder.
+pub fn vendor_folder(project: &Path, specifier: &Specifier, version: Version) -> PathBuf {
+    project
+        .join(VENDOR)
+        .join(format!("{}@{version}", specifier.source()))
+}
+
+/// Returns the folder of the lockfile for the files of a folder: the
+/// project folder, unless the project is in the cache.
+pub fn lock_folder(folder: &Path, settings: &Settings) -> Option<PathBuf> {
+    let project = manifest::project(folder)?;
+    let project = std::fs::canonicalize(&project).unwrap_or(project);
+    let cache =
+        std::fs::canonicalize(&settings.cache).unwrap_or_else(|_error| settings.cache.clone());
+    (!project.starts_with(cache)).then_some(project)
+}
