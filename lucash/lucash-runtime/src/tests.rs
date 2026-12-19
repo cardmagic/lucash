@@ -78,3 +78,60 @@ fn a_record_becomes_an_associative_bash_array() {
         brush_core::ShellValue::AssociativeArray(entries) if entries == expected
     ));
 }
+
+fn value_of(expression: &str) -> crate::value::Value {
+    crate::evaluate::evaluate(&lucash_syntax::expression::parse(expression).unwrap())
+}
+
+fn type_of(text: &str) -> lucash_syntax::types::Type {
+    lucash_syntax::types::parse(text).unwrap()
+}
+
+#[test]
+fn a_number_type_accepts_a_number_and_rejects_text() {
+    assert!(crate::type_check::accepts(
+        &type_of("number"),
+        &value_of("8080")
+    ));
+    assert!(!crate::type_check::accepts(
+        &type_of("number"),
+        &value_of("\"x\"")
+    ));
+}
+
+#[test]
+fn an_array_type_accepts_only_an_array_whose_elements_all_match() {
+    let strings = type_of("string[]");
+
+    assert!(crate::type_check::accepts(
+        &strings,
+        &value_of("[\"web1\", \"db1\"]")
+    ));
+    assert!(!crate::type_check::accepts(
+        &strings,
+        &value_of("[\"web1\", 1]")
+    ));
+    assert!(!crate::type_check::accepts(&strings, &value_of("\"web1\"")));
+}
+
+#[test]
+fn a_record_type_accepts_only_a_record_whose_values_all_match() {
+    let ports = type_of("Record<string, number>");
+
+    assert!(crate::type_check::accepts(
+        &ports,
+        &value_of("{ web1: 8080 }")
+    ));
+    assert!(!crate::type_check::accepts(
+        &ports,
+        &value_of("{ web1: \"x\" }")
+    ));
+}
+
+#[test]
+fn the_kind_of_a_value_names_it_for_error_messages() {
+    assert_eq!(value_of("\"x\"").kind(), "a string");
+    assert_eq!(value_of("1").kind(), "a number");
+    assert_eq!(value_of("[1]").kind(), "an array");
+    assert_eq!(value_of("{ a: 1 }").kind(), "a record");
+}

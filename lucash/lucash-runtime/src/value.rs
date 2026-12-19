@@ -16,6 +16,16 @@ pub enum Value {
 }
 
 impl Value {
+    /// Names the kind of the value, for error messages.
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::Text(_) => "a string",
+            Self::Number(_) => "a number",
+            Self::Array(_) => "an array",
+            Self::Record(_) => "a record",
+        }
+    }
+
     /// Returns the bash value that holds this value.
     pub fn to_shell_value(&self) -> ShellValue {
         match self {

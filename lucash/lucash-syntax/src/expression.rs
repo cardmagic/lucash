@@ -22,6 +22,11 @@ pub struct ParseError {
 }
 
 impl ParseError {
+    /// Returns an error with the message.
+    pub(crate) const fn new(message: String) -> Self {
+        Self { message }
+    }
+
     fn unexpected(character: char) -> Self {
         Self {
             message: format!("unexpected `{character}` in expression"),

@@ -7,6 +7,7 @@ use brush_core::builtins::Registration;
 mod check_argument;
 mod declare;
 mod evaluate;
+mod type_check;
 mod value;
 mod value_types;
 

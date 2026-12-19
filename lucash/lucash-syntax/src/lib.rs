@@ -4,6 +4,7 @@
 //! numbers in errors stay correct.
 
 pub mod expression;
+pub mod types;
 
 mod declaration;
 mod signature;
@@ -12,6 +13,8 @@ mod signature;
 mod expression_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod types_tests;
 
 /// Returns the bash text for a lucash program.
 pub fn translate(source: &str) -> String {

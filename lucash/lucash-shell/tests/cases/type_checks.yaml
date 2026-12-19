@@ -26,3 +26,16 @@ cases:
       wait_for abc
       echo "status=$?"
     expected_stdout: "status=2\n"
+
+  - name: "A script stops with status 2 when a declared value does not match its type"
+    args: ["declare-number"]
+    test_files:
+      - path: "declare-number"
+        contents: |
+          const count: number = 3
+          echo "count=$count"
+          const name: number = "x"
+          echo "not reached"
+    expected_stdout: "count=3\n"
+    expected_stderr: "declare-number:3: error: `name` must be a number, but the value is a string\n"
+    expected_exit_code: 2

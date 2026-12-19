@@ -8,7 +8,7 @@ use brush_core::{
     env::EnvironmentScope,
 };
 
-use crate::evaluate::evaluate;
+use crate::{evaluate::evaluate, type_check::accepts, value::Value};
 
 const USAGE: &str = "usage: __lucash_declare KIND NAME TYPE EXPRESSION FILE LINE";
 
@@ -16,6 +16,7 @@ const USAGE: &str = "usage: __lucash_declare KIND NAME TYPE EXPRESSION FILE LINE
 pub struct Declare {
     kind: String,
     name: String,
+    type_text: String,
     expression: String,
     file: String,
     line: String,
@@ -32,11 +33,12 @@ impl ParseArgs for Declare {
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
         let words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
-        let [kind, name, _type_text, expression, file, line] =
+        let [kind, name, type_text, expression, file, line] =
             <[String; 6]>::try_from(words).map_err(|_words| UsageError::new(USAGE))?;
         Ok(Self {
             kind,
             name,
+            type_text,
             expression,
             file,
             line,
@@ -60,14 +62,41 @@ impl Declare {
         &self,
         context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let expression = match lucash_syntax::expression::parse(&self.expression) {
-            Ok(expression) => expression,
-            Err(error) => {
-                let message = format!("{}:{}: error: {error}", self.file, self.line);
-                return fail(context, &message);
+        match self.checked_value() {
+            Ok(value) => self.store(context, &value),
+            Err(message) => {
+                let message = format!("{}:{}: error: {message}", self.file, self.line);
+                fail(context, &message)
             }
-        };
-        let mut variable = ShellVariable::new(evaluate(&expression).to_shell_value());
+        }
+    }
+
+    fn checked_value(&self) -> Result<Value, String> {
+        let expression = lucash_syntax::expression::parse(&self.expression)
+            .map_err(|error| error.to_string())?;
+        let value = evaluate(&expression);
+        if self.type_text.is_empty() {
+            return Ok(value);
+        }
+        let expected =
+            lucash_syntax::types::parse(&self.type_text).map_err(|error| error.to_string())?;
+        if accepts(&expected, &value) {
+            return Ok(value);
+        }
+        Err(format!(
+            "`{}` must be a {}, but the value is {}",
+            self.name,
+            self.type_text,
+            value.kind()
+        ))
+    }
+
+    fn store<SE: ShellExtensions>(
+        &self,
+        context: &mut ExecutionContext<'_, SE>,
+        value: &Value,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let mut variable = ShellVariable::new(value.to_shell_value());
         if self.kind == "const" {
             variable.set_readonly();
         }
