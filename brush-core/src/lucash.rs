@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 
+mod frames;
 mod functions;
 mod source;
 mod substitution;
@@ -11,6 +12,7 @@ mod transform;
 mod type_errors;
 mod types;
 
+pub(crate) use frames::report_in_frame;
 pub use functions::FunctionHooks;
 pub(crate) use functions::{defined_function_name, function_name};
 pub(crate) use source::source_transform;

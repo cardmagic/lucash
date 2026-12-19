@@ -816,6 +816,7 @@ pub(crate) async fn invoke_shell_function(
     // direct mutation of the caller's `ExecutionParameters` open-file table, though the function
     // may still change the shell's persistent open files via builtins (e.g. `exec`).
     let result = body.execute(&mut shell, &context.params).await;
+    let result = crate::lucash::report_in_frame(&shell, &context.params, result);
 
     // Leave the function: pop its frame and its local variables.
     drop(shell);

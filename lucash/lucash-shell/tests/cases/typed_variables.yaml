@@ -115,3 +115,38 @@ cases:
     expected_stdout: "retries 4\n"
     expected_stderr: "retries.lsh:4: error: `retries` must be a number, but \"many\" is not a number\n"
     expected_exit_code: 2
+
+  - name: "An assignment of the wrong type in a function stops the script at the line of the assignment"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          count_hosts() {
+            local total: number = 1
+            total=abc
+            echo "not reached"
+          }
+          count_hosts
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "count.lsh:3: error: `total` must be a number, but \"abc\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "An assignment of the wrong type in a nested function names the line in the inner function"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          inner() {
+            local total: number = 1
+
+            total=abc
+          }
+          outer() {
+            inner
+            echo "not reached"
+          }
+          outer
+    expected_stdout: ""
+    expected_stderr: "count.lsh:4: error: `total` must be a number, but \"abc\" is not a number\n"
+    expected_exit_code: 2
