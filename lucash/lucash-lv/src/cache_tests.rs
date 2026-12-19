@@ -2,14 +2,14 @@ use std::fs;
 
 use crate::{cache::Cache, resolved::Resolved, tree, tree_tests::write_files, version::Version};
 
-const SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const SHA: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-fn resolved(version: &str, sha256: &str) -> Resolved {
+fn resolved(version: &str, hash: &str) -> Resolved {
     Resolved {
         version: Version::parse(version).unwrap(),
         tag: format!("v{version}"),
         commit: String::from("89abcdef0123456789abcdef0123456789abcdef"),
-        sha256: sha256.to_owned(),
+        hash: hash.to_owned(),
     }
 }
 
@@ -21,17 +21,19 @@ fn a_stored_tree_moves_to_the_folder_of_its_hash() {
     write_files(staging.path(), &[("mod.lsh", "one\n")]);
     let expected = tree::hash(staging.path()).unwrap();
 
-    let sha256 = cache.store(staging.path()).unwrap();
+    let hash = cache.store(staging.path()).unwrap();
 
-    assert_eq!(sha256, expected);
-    assert!(cache.has(&sha256));
+    assert_eq!(hash, expected);
+    assert!(cache.has(&hash));
     assert_eq!(
-        fs::read_to_string(cache.package(&sha256).join("mod.lsh")).unwrap(),
+        fs::read_to_string(cache.package(&hash).join("mod.lsh")).unwrap(),
         "one\n"
     );
     assert_eq!(
-        cache.package(&sha256),
-        root.path().join("packages").join(&sha256)
+        cache.package(&hash),
+        root.path()
+            .join("packages")
+            .join(format!("sha256-{}", hash.strip_prefix("sha256:").unwrap()))
     );
 }
 
@@ -44,10 +46,10 @@ fn a_second_store_of_the_same_content_keeps_the_first_copy() {
     write_files(first.path(), &[("mod.lsh", "one\n")]);
     write_files(second.path(), &[("mod.lsh", "one\n")]);
 
-    let sha256 = cache.store(first.path()).unwrap();
+    let hash = cache.store(first.path()).unwrap();
 
-    assert_eq!(cache.store(second.path()).unwrap(), sha256);
-    assert!(cache.has(&sha256));
+    assert_eq!(cache.store(second.path()).unwrap(), hash);
+    assert!(cache.has(&hash));
 }
 
 #[test]
@@ -69,10 +71,10 @@ fn the_index_lists_each_recorded_version_that_the_cache_has() {
     let cache = Cache::new(root.path());
     let staging = cache.staging().unwrap();
     write_files(staging.path(), &[("mod.lsh", "one\n")]);
-    let sha256 = cache.store(staging.path()).unwrap();
+    let hash = cache.store(staging.path()).unwrap();
 
     cache
-        .record("github.com/acme/retry", &resolved("1.4.0", &sha256))
+        .record("github.com/acme/retry", &resolved("1.4.0", &hash))
         .unwrap();
     cache
         .record("github.com/acme/retry", &resolved("1.5.0", SHA))
@@ -80,7 +82,7 @@ fn the_index_lists_each_recorded_version_that_the_cache_has() {
 
     assert_eq!(
         cache.versions("github.com/acme/retry"),
-        [resolved("1.4.0", &sha256)]
+        [resolved("1.4.0", &hash)]
     );
     assert_eq!(cache.versions("github.com/acme/log"), []);
 }
@@ -97,7 +99,16 @@ fn a_resolved_version_round_trips_through_toml() {
 fn a_resolved_version_with_bad_fields_is_an_error() {
     let good = resolved("1.4.0", SHA).to_toml();
     for (field, bad, message) in [
-        ("sha256", "../../etc", "\"sha256\" is not a sha256 hash"),
+        (
+            "hash",
+            "../../etc",
+            "\"hash\" is not sha256: and 64 hex digits",
+        ),
+        (
+            "hash",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "\"hash\" is not sha256: and 64 hex digits",
+        ),
         ("commit", "main", "\"commit\" is not a commit hash"),
         ("tag", "v9.9.9", "\"tag\" does not give version 1.4.0"),
         ("version", "one", "\"version\" is not a version"),

@@ -34,7 +34,7 @@ mod packages {
             version: Version::parse(version).unwrap(),
             tag: format!("v{version}"),
             commit: "0".repeat(40),
-            sha256: cache.store(staging.path()).unwrap(),
+            hash: cache.store(staging.path()).unwrap(),
         };
         cache.record(RETRY, &resolved).unwrap();
         resolved

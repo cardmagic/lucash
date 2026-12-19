@@ -33,6 +33,37 @@ fn the_files_of_a_tree_are_its_regular_files_in_byte_order_without_git() {
     );
 }
 
+/// The shared vector: the checksum log computes the same hash from the
+/// archive of the proxy.
+#[test]
+fn the_hash_of_the_shared_vector_tree_is_its_fixed_value() {
+    let root = tempfile::tempdir().unwrap();
+    write_files(
+        root.path(),
+        &[
+            ("README.md", "# retry\n"),
+            ("lib/backoff.lsh", "export const base: number = 2\n"),
+            ("lib/zeta.lsh", "export const last: number = 26\n"),
+            (
+                "lib/caf\u{e9}.lsh",
+                "export const accent: string = \"\u{e9}\"\n",
+            ),
+            (
+                "mod.lsh",
+                "export function retry(times: number) {\n  echo \"retry $times\"\n}\n",
+            ),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+        ],
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("mod.lsh", root.path().join("link.lsh")).unwrap();
+
+    assert_eq!(
+        tree::hash(root.path()).unwrap(),
+        "sha256:19bfc73b7f4c3d897bfd36cd06df4906da22d3a5d99c865d97e458d1e4987371"
+    );
+}
+
 #[test]
 fn the_hash_of_a_tree_is_the_sha256_of_one_line_per_file() {
     let root = tempfile::tempdir().unwrap();
@@ -45,7 +76,7 @@ fn the_hash_of_a_tree_is_the_sha256_of_one_line_per_file() {
 
     assert_eq!(
         tree::hash(root.path()).unwrap(),
-        sha256::hex(list.as_bytes())
+        format!("sha256:{}", sha256::hex(list.as_bytes()))
     );
 }
 

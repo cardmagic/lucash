@@ -149,12 +149,7 @@ fn a_moved_tag_with_other_content_stops_the_import() {
     world
         .module(Mode::Online, lock, "gh:acme/retry@^1")
         .unwrap();
-    let old = world
-        .locked()
-        .get("gh:acme/retry@^1")
-        .unwrap()
-        .sha256
-        .clone();
+    let old = world.locked().get("gh:acme/retry@^1").unwrap().hash.clone();
     world.empty_cache();
     world
         .mirror
@@ -165,7 +160,7 @@ fn a_moved_tag_with_other_content_stops_the_import() {
         .unwrap_err();
 
     assert!(
-        error.starts_with("tag v1.2.0 of github.com/acme/retry has sha256 "),
+        error.starts_with("tag v1.2.0 of github.com/acme/retry has hash sha256:"),
         "{error}"
     );
     assert!(

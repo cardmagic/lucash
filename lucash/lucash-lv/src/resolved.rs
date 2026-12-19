@@ -12,19 +12,19 @@ pub struct Resolved {
     pub tag: String,
     /// The commit of the tag.
     pub commit: String,
-    /// The hash of the files of the version.
-    pub sha256: String,
+    /// The hash of the files of the version: `sha256:` and 64 hex digits.
+    pub hash: String,
 }
 
 impl Resolved {
     /// Returns the fields as lines of TOML.
     pub fn to_toml(&self) -> String {
         format!(
-            "version = {}\ntag = {}\ncommit = {}\nsha256 = {}\n",
+            "version = {}\ntag = {}\ncommit = {}\nhash = {}\n",
             quoted(&self.version.to_string()),
             quoted(&self.tag),
             quoted(&self.commit),
-            quoted(&self.sha256)
+            quoted(&self.hash)
         )
     }
 
@@ -41,17 +41,23 @@ impl Resolved {
         if !is_hex(commit, &[40, 64]) {
             return Err(String::from("\"commit\" is not a commit hash"));
         }
-        let sha256 = text(table, "sha256")?;
-        if !is_hex(sha256, &[64]) {
-            return Err(String::from("\"sha256\" is not a sha256 hash"));
+        let hash = text(table, "hash")?;
+        if !is_hash(hash) {
+            return Err(String::from("\"hash\" is not sha256: and 64 hex digits"));
         }
         Ok(Self {
             version,
             tag: tag.to_owned(),
             commit: commit.to_owned(),
-            sha256: sha256.to_owned(),
+            hash: hash.to_owned(),
         })
     }
+}
+
+/// Returns `true` for `sha256:` and 64 lowercase hex digits.
+pub fn is_hash(text: &str) -> bool {
+    text.strip_prefix("sha256:")
+        .is_some_and(|digits| is_hex(digits, &[64]))
 }
 
 /// Returns text as a TOML string.

@@ -86,7 +86,7 @@ impl Resolver<'_> {
     }
 
     fn in_cache(&self, resolved: Resolved) -> Package {
-        let folder = self.cache().package(&resolved.sha256);
+        let folder = self.cache().package(&resolved.hash);
         Package { resolved, folder }
     }
 
@@ -147,20 +147,20 @@ impl Resolver<'_> {
             });
         }
         let cache = self.cache();
-        if cache.has(&resolved.sha256) {
+        if cache.has(&resolved.hash) {
             return Ok(self.in_cache(resolved));
         }
         if self.settings.mode != Mode::Online {
             return Err(self.missing());
         }
         let fetched = self.fetch(specifier, &cache, &resolved.tag)?;
-        if fetched.sha256 != resolved.sha256 {
+        if fetched.hash != resolved.hash {
             return Err(format!(
-                "tag {} of {} has sha256 {}, but lucash.lock has {}",
+                "tag {} of {} has hash {}, but lucash.lock has {}",
                 resolved.tag,
                 specifier.source(),
-                fetched.sha256,
-                resolved.sha256
+                fetched.hash,
+                resolved.hash
             ));
         }
         Ok(self.in_cache(resolved))

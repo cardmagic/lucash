@@ -55,7 +55,7 @@ impl Fetch<'_> {
             version,
             tag: tag.to_owned(),
             commit,
-            sha256: self.cache.store(&files)?,
+            hash: self.cache.store(&files)?,
         };
         self.cache.record(&self.specifier.source(), &resolved)?;
         Ok(resolved)

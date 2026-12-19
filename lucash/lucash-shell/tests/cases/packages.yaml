@@ -128,7 +128,7 @@ cases:
           echo "status ${PIPESTATUS[0]}"
     expected_stdout: |
       retry 1.2.0 1
-      use.lsh:1: error: cannot import "gh:acme/retry@^1": tag v1.2.0 of github.com/acme/retry has sha256 HASH, but lucash.lock has HASH
+      use.lsh:1: error: cannot import "gh:acme/retry@^1": tag v1.2.0 of github.com/acme/retry has hash sha256:HASH, but lucash.lock has sha256:HASH
       status 2
 
   - name: "--offline stops an import that the cache cannot answer"

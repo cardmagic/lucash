@@ -2,7 +2,7 @@ use std::fs;
 
 use crate::{lockfile::Lockfile, resolved::Resolved, version::Version};
 
-const SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const SHA: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const COMMIT: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
 fn resolved(version: &str) -> Resolved {
@@ -10,7 +10,7 @@ fn resolved(version: &str) -> Resolved {
         version: Version::parse(version).unwrap(),
         tag: format!("v{version}"),
         commit: COMMIT.to_owned(),
-        sha256: SHA.to_owned(),
+        hash: SHA.to_owned(),
     }
 }
 
@@ -42,15 +42,15 @@ fn a_saved_lockfile_lists_each_package_in_order_of_its_specifier() {
              \n\
              [[package]]\n\
              specifier = \"gh:acme/deploy@1\"\n\
-             version = \"1.0.0\"\ntag = \"v1.0.0\"\ncommit = \"{COMMIT}\"\nsha256 = \"{SHA}\"\n\
+             version = \"1.0.0\"\ntag = \"v1.0.0\"\ncommit = \"{COMMIT}\"\nhash = \"{SHA}\"\n\
              \n\
              [[package]]\n\
              specifier = \"gh:acme/retry@^1\"\n\
-             version = \"1.4.0\"\ntag = \"v1.4.0\"\ncommit = \"{COMMIT}\"\nsha256 = \"{SHA}\"\n\
+             version = \"1.4.0\"\ntag = \"v1.4.0\"\ncommit = \"{COMMIT}\"\nhash = \"{SHA}\"\n\
              \n\
              [[package]]\n\
              specifier = \"git:repo.example.com/team/log@~2.1\"\n\
-             version = \"2.1.3\"\ntag = \"v2.1.3\"\ncommit = \"{COMMIT}\"\nsha256 = \"{SHA}\"\n"
+             version = \"2.1.3\"\ntag = \"v2.1.3\"\ncommit = \"{COMMIT}\"\nhash = \"{SHA}\"\n"
         )
     );
 }

@@ -33,9 +33,11 @@ pub fn files(root: &Path) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// Returns the hash of a tree: the sha256 of a list with one line per file,
-/// in the order of [`files`]. A line is the sha256 of the file, two spaces,
-/// the path, and a newline.
+/// Returns the hash of a tree, such as `sha256:19bf…`.
+///
+/// The hex digits are the sha256 of a list with one line per file, in the
+/// order of [`files`]. A line is the sha256 of the file, two spaces, the
+/// path, and a newline, as `sha256sum` prints it.
 pub fn hash(root: &Path) -> Result<String, String> {
     let mut list = Sha256::new();
     for path in files(root)? {
@@ -43,7 +45,7 @@ pub fn hash(root: &Path) -> Result<String, String> {
             .map_err(|error| cannot("read", &root.join(&path), &error))?;
         list.update(format!("{}  {path}\n", sha256::hex(&bytes)).as_bytes());
     }
-    Ok(list.finish_hex())
+    Ok(format!("sha256:{}", list.finish_hex()))
 }
 
 /// Copies the files of a tree into a new folder.

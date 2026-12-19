@@ -72,13 +72,13 @@ fn a_fetch_puts_the_files_of_the_tag_in_the_cache_and_the_index() {
     .tag("v1.2.0")
     .unwrap();
 
-    let package = cache.package(&resolved.sha256);
+    let package = cache.package(&resolved.hash);
     assert_eq!(
         fs::read_to_string(package.join("mod.lsh")).unwrap(),
         "two\n"
     );
     assert_eq!(tree::files(&package).unwrap(), ["mod.lsh"]);
-    assert_eq!(resolved.sha256, tree::hash(&package).unwrap());
+    assert_eq!(resolved.hash, tree::hash(&package).unwrap());
     assert_eq!(resolved.version, Version::parse("1.2.0").unwrap());
     assert_eq!(resolved.tag, "v1.2.0");
     assert_eq!(resolved.commit.len(), 40);

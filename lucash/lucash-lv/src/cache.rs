@@ -1,5 +1,8 @@
 //! The global cache: each fetched version once, in a folder named by its
 //! hash, and an index of the versions of each source.
+//!
+//! The folder of the hash `sha256:<hex>` is `packages/sha256-<hex>`, because
+//! a file name on Windows cannot have a colon.
 
 use std::{
     fs,
@@ -49,13 +52,13 @@ impl Cache {
     }
 
     /// The folder of the package with a hash.
-    pub fn package(&self, sha256: &str) -> PathBuf {
-        self.root.join("packages").join(sha256)
+    pub fn package(&self, hash: &str) -> PathBuf {
+        self.root.join("packages").join(hash.replace(':', "-"))
     }
 
     /// Returns `true` if the cache has the package with a hash.
-    pub fn has(&self, sha256: &str) -> bool {
-        self.package(sha256).is_dir()
+    pub fn has(&self, hash: &str) -> bool {
+        self.package(hash).is_dir()
     }
 
     /// Returns a new empty folder in the cache.
@@ -74,16 +77,16 @@ impl Cache {
     /// the hash. Only a complete copy gets the name of its hash, so a
     /// folder of the cache always holds the files of its hash.
     pub fn store(&self, files: &Path) -> Result<String, String> {
-        let sha256 = tree::hash(files)?;
-        let target = self.package(&sha256);
+        let hash = tree::hash(files)?;
+        let target = self.package(&hash);
         if target.is_dir() {
-            return Ok(sha256);
+            return Ok(hash);
         }
         let packages = self.root.join("packages");
         fs::create_dir_all(&packages).map_err(|error| cannot("write", &packages, &error))?;
         match fs::rename(files, &target) {
-            Ok(()) => Ok(sha256),
-            Err(_error) if target.is_dir() => Ok(sha256),
+            Ok(()) => Ok(hash),
+            Err(_error) if target.is_dir() => Ok(hash),
             Err(error) => Err(cannot("write", &target, &error)),
         }
     }
@@ -106,7 +109,7 @@ impl Cache {
         entries
             .filter_map(|entry| fs::read_to_string(entry.ok()?.path()).ok())
             .filter_map(|text| Resolved::from_table(&text.parse().ok()?).ok())
-            .filter(|resolved| self.has(&resolved.sha256))
+            .filter(|resolved| self.has(&resolved.hash))
             .collect()
     }
 }
