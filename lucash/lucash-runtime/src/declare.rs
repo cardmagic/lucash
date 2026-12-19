@@ -105,6 +105,9 @@ impl Declare {
             }
         };
         let mut variable = ShellVariable::new(shell_value);
+        if !self.type_text.is_empty() {
+            variable.set_lucash_type(Some(crate::typed_value::tag(&self.name, &self.type_text)));
+        }
         if self.kind == "const" {
             variable.set_readonly();
         }

@@ -7,12 +7,17 @@ use std::sync::OnceLock;
 mod functions;
 mod source;
 mod transform;
+mod type_errors;
+mod types;
 
 pub use functions::FunctionHooks;
 pub(crate) use functions::{defined_function_name, function_name};
 pub(crate) use source::source_transform;
 pub use source::{SourceText, SourceTransform, set_source_transform};
 pub(crate) use transform::{transform_reader, transform_string};
+pub(crate) use type_errors::{builtin_error, located_message};
+pub(crate) use types::checked_update;
+pub use types::{ValueCheck, check_value, set_value_check};
 
 static PRODUCT_NAME: OnceLock<&'static str> = OnceLock::new();
 

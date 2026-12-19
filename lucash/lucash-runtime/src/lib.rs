@@ -17,6 +17,8 @@ mod operators;
 mod require;
 mod shell_names;
 mod type_check;
+mod type_declaration;
+pub mod typed_value;
 mod value;
 
 #[cfg(test)]
@@ -33,6 +35,8 @@ mod operator_tests;
 mod template_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typed_value_tests;
 
 /// Returns the builtins that translated lucash code calls.
 pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registration<SE>> {
@@ -48,6 +52,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_ensure"),
             Registration::of::<ensure::Ensure>().hidden(),
+        ),
+        (
+            String::from("__lucash_type"),
+            Registration::of::<type_declaration::TypeDeclaration>().hidden(),
         ),
         (
             String::from("__lucash_declare"),

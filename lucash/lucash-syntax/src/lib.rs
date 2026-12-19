@@ -19,6 +19,7 @@ mod module;
 mod parse_error;
 mod signature;
 mod template;
+mod typed_local;
 
 #[cfg(test)]
 mod block_tests;
@@ -46,6 +47,8 @@ mod signature_tests;
 mod template_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typed_local_tests;
 #[cfg(test)]
 mod types_tests;
 
@@ -206,6 +209,9 @@ impl Translator {
                 return Some(Translated::block(&each.loop_opening(), each.rest()));
             }
             return Some(each.to_bash().into());
+        }
+        if let Some(typed) = typed_local::parse(text) {
+            return Some(typed.to_bash().into());
         }
         let declaration = declaration::parse(text)?;
         Some(self.declaration(&declaration).into())

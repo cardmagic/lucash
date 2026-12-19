@@ -82,7 +82,12 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         err: &error::Error,
     ) -> Result<(), error::Error> {
         use crate::extensions::ErrorFormatter as _;
-        let str = self.error_formatter.format_error(err, self);
+        let str = match err.kind() {
+            error::ErrorKind::LucashTypeError(message) => {
+                crate::lucash::located_message(self, message)
+            }
+            _ => self.error_formatter.format_error(err, self),
+        };
         write!(file, "{str}")?;
 
         Ok(())

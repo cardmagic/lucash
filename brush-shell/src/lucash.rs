@@ -9,9 +9,11 @@ use std::sync::{
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static ARGUMENT_FILTER: OnceLock<fn(Vec<String>) -> Vec<String>> = OnceLock::new();
 
-/// Adds the lucash builtins to each shell that [`crate::entry::run`] builds.
+/// Adds the lucash builtins to each shell that [`crate::entry::run`] builds,
+/// and checks each assignment to a variable with a lucash type.
 pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
+    brush_core::set_value_check(lucash_runtime::typed_value::check);
 }
 
 /// Sets the filter that takes the lucash options out of the command line

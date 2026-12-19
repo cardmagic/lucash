@@ -1,0 +1,117 @@
+name: "typed variables"
+cases:
+  - name: "A typed local, declare, and readonly keep a value of their type"
+    stdin: |
+      function show_hosts(file: string): boolean {
+        local count: number = 3
+        declare -a unused
+        echo "count $count"
+      }
+      show_hosts hosts.txt
+      declare name: string = "web1"
+      readonly limit: number = 10
+      echo "$name $limit"
+    expected_stdout: "count 3\nweb1 10\n"
+
+  - name: "A typed local whose first value has the wrong type stops the script at its line"
+    args: ["count.lsh"]
+    test_files:
+      - path: "count.lsh"
+        contents: |
+          echo "first"
+          declare count: number = many
+          echo "not reached"
+    expected_stdout: "first\n"
+    expected_stderr: "count.lsh:2: error: `count` must be a number, but \"many\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A later assignment of the wrong type to a typed name stops the script at its line"
+    args: ["total.lsh"]
+    test_files:
+      - path: "total.lsh"
+        contents: |
+          declare total: number = 0
+          total=5
+          echo "total $total"
+          total=lots
+          echo "not reached"
+    expected_stdout: "total 5\n"
+    expected_stderr: "total.lsh:4: error: `total` must be a number, but \"lots\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "read checks the type of a typed name"
+    args: ["port.lsh"]
+    test_files:
+      - path: "port.lsh"
+        contents: |
+          declare port: number
+          read port <<< "8080"
+          echo "port $port"
+          read port <<< "http"
+          echo "not reached"
+    expected_stdout: "port 8080\n"
+    expected_stderr: "port.lsh:4: error: `port` must be a number, but \"http\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "printf -v checks the type of a typed name"
+    args: ["ratio.lsh"]
+    test_files:
+      - path: "ratio.lsh"
+        contents: |
+          declare ratio: number
+          printf -v ratio '%s' 1.5
+          echo "ratio $ratio"
+          printf -v ratio '%s' half
+          echo "not reached"
+    expected_stdout: "ratio 1.5\n"
+    expected_stderr: "ratio.lsh:4: error: `ratio` must be a number, but \"half\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "mapfile and an element assignment check each element of a typed array"
+    args: ["ids.lsh"]
+    test_files:
+      - path: "ids.lsh"
+        contents: |
+          declare ids: number[]
+          mapfile -t ids <<< $'1\n2'
+          ids[2]=3
+          echo "ids ${ids[*]}"
+          ids[3]=x
+          echo "not reached"
+    expected_stdout: "ids 1 2 3\n"
+    expected_stderr: "ids.lsh:5: error: `ids` must be a number[], but the element \"x\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "At an interactive prompt, a wrong assignment returns status 2 and keeps the old value"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      declare total: number = 1
+      total=x
+      echo "status $? total $total"
+    expected_stdout: "status 2 total 1\n"
+
+  - name: "A typed local has its own type in its function"
+    stdin: |
+      declare count: number = 1
+      show() {
+        local count: string = abc
+        count=def
+        echo "$count"
+      }
+      show
+      echo "$count"
+    expected_stdout: "def\n1\n"
+
+  - name: "A var with a type checks each later assignment"
+    args: ["retries.lsh"]
+    test_files:
+      - path: "retries.lsh"
+        contents: |
+          var retries: number = 3
+          retries=4
+          echo "retries $retries"
+          retries=many
+    expected_stdout: "retries 4\n"
+    expected_stderr: "retries.lsh:4: error: `retries` must be a number, but \"many\" is not a number\n"
+    expected_exit_code: 2

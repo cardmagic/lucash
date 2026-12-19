@@ -148,7 +148,7 @@ async fn invoke<SE: extensions::ShellExtensions, B: Builtin<SE>>(
     builtin
         .execute(context)
         .await
-        .map_err(|e| error::ErrorKind::BuiltinError(Box::new(e), name).into())
+        .map_err(|e| crate::lucash::builtin_error(e, name))
 }
 
 /// Encapsulates a registration for a built-in command.

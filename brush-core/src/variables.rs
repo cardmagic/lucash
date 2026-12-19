@@ -28,6 +28,8 @@ pub struct ShellVariable {
     treat_as_integer: bool,
     /// Whether or not the variable should be treated as a name reference.
     treat_as_nameref: bool,
+    /// The lucash type tag of the variable, if any.
+    lucash_type: Option<String>,
 }
 
 /// Kind of transformation to apply to a variable's value when it is updated.
@@ -55,11 +57,26 @@ impl Default for ShellVariable {
             trace: false,
             treat_as_integer: false,
             treat_as_nameref: false,
+            lucash_type: None,
         }
     }
 }
 
 impl ShellVariable {
+    /// Returns the lucash type tag of the variable, if any.
+    pub fn lucash_type(&self) -> Option<&str> {
+        self.lucash_type.as_deref()
+    }
+
+    /// Sets the lucash type tag. Each later assignment checks the new value.
+    pub fn set_lucash_type(&mut self, tag: Option<String>) {
+        self.lucash_type = tag;
+    }
+
+    pub(crate) const fn take_lucash_type(&mut self) -> Option<String> {
+        self.lucash_type.take()
+    }
+
     /// Returns a new shell variable, initialized with the given value.
     ///
     /// # Arguments
@@ -244,6 +261,9 @@ impl ShellVariable {
     /// * `append` - Whether or not to append the value to the preexisting value.
     #[expect(clippy::too_many_lines)]
     pub fn assign(&mut self, value: ShellValueLiteral, append: bool) -> Result<(), error::Error> {
+        if self.lucash_type.is_some() {
+            return crate::lucash::checked_update(self, |var| var.assign(value, append));
+        }
         if self.is_readonly() {
             return Err(error::ErrorKind::ReadonlyVariable.into());
         }
@@ -393,6 +413,10 @@ impl ShellVariable {
         value: String,
         append: bool,
     ) -> Result<(), error::Error> {
+        if self.lucash_type.is_some() {
+            let update = |var: &mut Self| var.assign_at_index(array_index, value, append);
+            return crate::lucash::checked_update(self, update);
+        }
         // Readonly is enforced here and not only in `assign`, so that every path reaching an
         // element -- a subscripted assignment, a declaration builtin, arithmetic, or an
         // assignment expansion -- is blocked, not just whole-variable assignment.
