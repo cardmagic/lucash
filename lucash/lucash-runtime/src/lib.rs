@@ -26,6 +26,7 @@ mod require;
 mod shell_names;
 mod substitutions;
 mod template;
+mod text_methods;
 mod type_check;
 mod type_declaration;
 pub mod typed_value;
@@ -49,6 +50,8 @@ mod module_tests;
 mod operator_tests;
 #[cfg(test)]
 mod place_tests;
+#[cfg(test)]
+mod string_method_tests;
 #[cfg(test)]
 mod substitution_tests;
 #[cfg(test)]

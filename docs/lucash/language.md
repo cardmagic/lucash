@@ -210,7 +210,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
   - A signature without `{` that has no `{` line after its clauses.
-  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, and `startsWith`. It skips a clause with another method or with a command substitution.
+  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, `length`, and the string methods `startsWith`, `endsWith`, `includes`, `trim`, `toUpperCase`, and `toLowerCase`. It skips a clause with another method, an index, `?.`, a call, or a command substitution.
 
 #### 2.6.4 Limits
 
@@ -336,6 +336,24 @@ Expressions occur:
   | `sort(f)` | The elements in order. Without `f`, the elements must be all numbers or all strings: numbers go in numeric order, and strings go in the order of their Unicode code points. With `f`, `f(a, b)` gives a number, and a number below zero puts `a` first. The sort is stable. |
   | `each(f)` | The same array. `f(element, index)` runs for each element, for the effects of the calls in it. A block, `.each { \|x\| … }`, runs bash statements for each element instead (section 3.2). |
 
+- Strings have the property `length` and these methods:
+
+  | Method | Value |
+  |---|---|
+  | `split(separator)` | An array of the parts between the separators. Empty text as the separator gives each character. Without a separator, the array holds the whole string. |
+  | `trim()` | The string without the white space at its start and end |
+  | `startsWith(text)`, `endsWith(text)`, `includes(text)` | `true` if the string starts with, ends with, or holds the text |
+  | `toUpperCase()`, `toLowerCase()` | The string in uppercase or lowercase letters |
+
+- Records have these methods. Each array keeps the order of the record. A record from bash has its keys in sorted order.
+
+  | Method | Value |
+  |---|---|
+  | `keys()` | An array of the keys |
+  | `values()` | An array of the values |
+  | `entries()` | An array of `[key, value]` arrays |
+
+- `record.keys` without parentheses reads the key `keys` of the record. A method needs its parentheses.
 - The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
 
 ## 5. Values at the bash boundary

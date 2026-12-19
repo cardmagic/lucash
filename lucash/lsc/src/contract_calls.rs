@@ -205,21 +205,33 @@ fn fold_template(parts: &[TemplatePart], values: &[(String, Literal)]) -> Option
         .map(Literal::Text)
 }
 
-/// Folds a method call with the rules of the runtime. Only `startsWith`
-/// takes a literal string; lsc skips each other method.
+/// Folds a method call of a string with the rules of the runtime. lsc
+/// skips each other method.
 fn fold_call(
     receiver: Literal,
     method: &str,
     arguments: &[Expression],
     values: &[(String, Literal)],
 ) -> Option<Literal> {
-    let [argument] = arguments else {
+    let Literal::Text(text) = receiver else {
         return None;
     };
-    match (method, receiver, fold(argument, values)?) {
-        ("startsWith", Literal::Text(text), Literal::Text(prefix)) => {
+    let argument = match arguments {
+        [] => None,
+        [argument] => Some(fold(argument, values)?),
+        _ => return None,
+    };
+    match (method, argument) {
+        ("trim", None) => Some(Literal::Text(text.trim().to_owned())),
+        ("toUpperCase", None) => Some(Literal::Text(text.to_uppercase())),
+        ("toLowerCase", None) => Some(Literal::Text(text.to_lowercase())),
+        ("startsWith", Some(Literal::Text(prefix))) => {
             Some(Literal::Boolean(text.starts_with(&prefix)))
         }
+        ("endsWith", Some(Literal::Text(suffix))) => {
+            Some(Literal::Boolean(text.ends_with(&suffix)))
+        }
+        ("includes", Some(Literal::Text(part))) => Some(Literal::Boolean(text.contains(&part))),
         _ => None,
     }
 }

@@ -154,3 +154,11 @@ cases:
       const first = ["web1", "db1"].find(h => h.startsWith("db"))
       echo "$doubled $total $largest $has $first"
     expected_stdout: "2 4 6 6 10 true db1\n"
+
+  - name: "String and record methods give new values"
+    stdin: |
+      const parts = "web1,web2".split(",").map(h => h.toUpperCase()).join(" ")
+      const keys = { b: 1, a: 2 }.keys().join("+")
+      const clean = "  db1  ".trim().endsWith("1")
+      echo "$parts $keys $clean"
+    expected_stdout: "WEB1 WEB2 b+a true\n"

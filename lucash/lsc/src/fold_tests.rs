@@ -108,3 +108,19 @@ fn a_clause_with_an_index_or_question_dot_is_not_checked_at_a_call() {
 
     assert_eq!(messages(&source), Vec::<String>::new());
 }
+
+#[test]
+fn a_clause_with_a_string_method_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "host.endsWith(\".lan\") && host.toLowerCase().trim().includes(\"web\")",
+        "deploy web1.lan 1\ndeploy WEB2.lan 1\ndeploy db1.lan 1\ndeploy web1 1\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:8:1: error: call of `deploy` breaks `requires host.endsWith(\".lan\") && host.toLowerCase().trim().includes(\"web\")` (line 2)",
+            "deploy.lsh:9:1: error: call of `deploy` breaks `requires host.endsWith(\".lan\") && host.toLowerCase().trim().includes(\"web\")` (line 2)",
+        ]
+    );
+}

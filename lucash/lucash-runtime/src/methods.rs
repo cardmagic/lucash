@@ -8,6 +8,7 @@ use crate::{
     array_methods,
     arrows::Arrow,
     evaluate::{EvaluationError, Names, evaluate},
+    text_methods,
     value::Value,
 };
 
@@ -25,20 +26,12 @@ pub fn call(
     };
     match receiver {
         Value::Array(elements) => array_methods::call(elements, &call),
-        Value::Text(text) => string_call(&text, &call),
+        Value::Text(text) => text_methods::string_call(&text, &call),
+        Value::Record(entries) => text_methods::record_call(entries, &call),
         Value::Null => Err(EvaluationError::new(format!(
             "null has no method `{method}`: use `?.`"
         ))),
-        other @ (Value::Number(_) | Value::Boolean(_) | Value::Record(_)) => {
-            Err(call.unknown(other.kind()))
-        }
-    }
-}
-
-fn string_call(text: &str, call: &MethodCall<'_>) -> Result<Value, EvaluationError> {
-    match call.method {
-        "startsWith" => Ok(Value::Boolean(text.starts_with(&call.text()?))),
-        _ => Err(call.unknown("a string")),
+        other @ (Value::Number(_) | Value::Boolean(_)) => Err(call.unknown(other.kind())),
     }
 }
 
@@ -68,6 +61,17 @@ impl MethodCall<'_> {
     /// Returns the error for arguments that the method does not take.
     pub fn needs(&self, what: &str) -> EvaluationError {
         EvaluationError::new(format!("`{}` needs {what}", self.method))
+    }
+
+    /// Returns an error if the call has arguments.
+    pub fn no_arguments(&self) -> Result<(), EvaluationError> {
+        if self.arguments.is_empty() {
+            return Ok(());
+        }
+        Err(EvaluationError::new(format!(
+            "`{}` takes no arguments",
+            self.method
+        )))
     }
 
     /// Returns the value of each argument. More than `most` arguments is
