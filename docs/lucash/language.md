@@ -305,14 +305,16 @@ export const port: number = 80
 ```bash
 import { check } from "./hosts.lsh"
 import * as hosts from "./hosts.lsh"
+import "./settings.lsh"
 
 check web1
 hosts.check web2
 const all = hosts.port
 ```
 
-- `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`.
+- `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
+- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`.
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
 
@@ -339,6 +341,7 @@ The recommendation is the runtime option. Bash code often builds names at runtim
 | Bash form | Bash meaning | Lucash meaning | Risk |
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
+| `import "./name.lsh"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh` |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
 

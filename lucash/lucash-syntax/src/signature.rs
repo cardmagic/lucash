@@ -158,7 +158,7 @@ fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
 
 /// Returns the text if it is a valid name for a typed function: a bash
 /// variable name that can also have a hyphen after its first character.
-fn function_name(text: &str) -> Option<&str> {
+pub fn function_name(text: &str) -> Option<&str> {
     if text.starts_with('-') {
         return None;
     }

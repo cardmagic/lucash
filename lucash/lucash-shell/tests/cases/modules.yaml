@@ -253,3 +253,35 @@ cases:
           greet outside
           echo "status $?"
     expected_stdout: "hello inside\nstatus 127\n"
+
+  - name: "An import of a path alone loads the module and binds no names"
+    args: ["main.lsh"]
+    ignore_stderr: true
+    test_files:
+      - path: "settings.lsh"
+        contents: |
+          export GREETING=hello
+          helper() {
+            echo "helper"
+          }
+      - path: "main.lsh"
+        contents: |
+          import "./settings.lsh"
+          echo "$GREETING"
+          helper
+          echo "status $?"
+    expected_stdout: "hello\nstatus 127\n"
+
+  - name: "A named import can bind a function with a hyphen in its name"
+    args: ["main.lsh"]
+    test_files:
+      - path: "web.lsh"
+        contents: |
+          export function deploy-web(host: string) {
+            echo "deploy $host"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { deploy-web } from "./web.lsh"
+          deploy-web one
+    expected_stdout: "deploy one\n"

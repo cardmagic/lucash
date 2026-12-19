@@ -57,3 +57,34 @@ fn a_bash_export_stays_bash() {
 
     assert_eq!(translate(source), source);
 }
+
+#[test]
+fn a_named_import_can_name_a_function_with_a_hyphen() {
+    assert_eq!(
+        translate("import { deploy-web, check as check-host } from \"./hosts.lsh\"\n"),
+        format!("__lucash_import {LOCATION} './hosts.lsh' named deploy-web check:check-host\n")
+    );
+}
+
+#[test]
+fn an_import_of_a_path_alone_binds_no_names() {
+    assert_eq!(
+        translate("import \"./settings.lsh\"\n"),
+        format!("__lucash_import {LOCATION} './settings.lsh' named\n")
+    );
+    assert_eq!(
+        translate("import \"../shared/settings.lsh\"\n"),
+        format!("__lucash_import {LOCATION} '../shared/settings.lsh' named\n")
+    );
+}
+
+#[test]
+fn an_import_of_a_path_that_is_not_a_relative_lsh_file_stays_bash() {
+    for source in [
+        "import \"shot.png\"\n",
+        "import \"./shot.png\"\n",
+        "import \"settings.lsh\"\n",
+    ] {
+        assert_eq!(translate(source), source);
+    }
+}

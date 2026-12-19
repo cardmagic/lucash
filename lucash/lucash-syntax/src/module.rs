@@ -1,25 +1,48 @@
 //! Module lines: `import … from "…"`, and `export` in front of a lucash form.
 
-use crate::{declaration::single_quoted, signature::identifier};
+use crate::{
+    declaration::single_quoted,
+    signature::{function_name, identifier},
+};
 
 const LOCATION: &str = "\"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"";
 
-/// Returns the bash line for an `import … from "path"` line, or `None` for
-/// any other line, such as a command named `import` without `from`.
+/// Returns the bash line for an `import … from "path"` line or an
+/// `import "./path.lsh"` line, or `None` for any other line, such as a
+/// command named `import` with a file name.
 pub fn import(line: &str) -> Option<String> {
     let text = line.trim_start();
     let indent = line.strip_suffix(text)?;
-    let (bindings, path) = text.strip_prefix("import ")?.rsplit_once(" from ")?;
-    let path = path.trim().strip_prefix('"')?.strip_suffix('"')?;
-    let bindings = bindings.trim();
-    let binding_words = match bindings.strip_prefix("* as ") {
-        Some(name) => format!("namespace {}", identifier(name.trim())?),
-        None => format!("named {}", named_bindings(bindings)?),
+    let rest = text.strip_prefix("import ")?;
+    let (binding_words, path) = match rest.rsplit_once(" from ") {
+        Some((bindings, path)) => (binding_words(bindings.trim())?, quoted(path)?),
+        None => (String::from("named"), module_file(quoted(rest)?)?),
     };
     Some(format!(
         "{indent}__lucash_import {LOCATION} {} {binding_words}",
         single_quoted(path)
     ))
+}
+
+fn quoted(text: &str) -> Option<&str> {
+    text.trim().strip_prefix('"')?.strip_suffix('"')
+}
+
+/// Returns the path of an import without names, if it is a `./` or `../`
+/// path to a `.lsh` file. Thus `import "shot.png"` stays a command.
+fn module_file(path: &str) -> Option<&str> {
+    let relative = path.starts_with("./") || path.starts_with("../");
+    let lucash_file = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "lsh");
+    (relative && lucash_file).then_some(path)
+}
+
+fn binding_words(bindings: &str) -> Option<String> {
+    match bindings.strip_prefix("* as ") {
+        Some(name) => Some(format!("namespace {}", identifier(name.trim())?)),
+        None => Some(format!("named {}", named_bindings(bindings)?)),
+    }
 }
 
 /// Splits an `export …` line into its indent and the form after `export`.
@@ -43,9 +66,9 @@ fn named_binding(text: &str) -> Option<String> {
     match text.split_once(" as ") {
         Some((name, alias)) => Some(format!(
             "{}:{}",
-            identifier(name.trim())?,
-            identifier(alias.trim())?
+            function_name(name.trim())?,
+            function_name(alias.trim())?
         )),
-        None => identifier(text).map(str::to_owned),
+        None => function_name(text).map(str::to_owned),
     }
 }
