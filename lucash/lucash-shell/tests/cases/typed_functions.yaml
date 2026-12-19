@@ -16,3 +16,13 @@ cases:
       }
       check web1
     expected_stdout: "host=web1 port=80\n"
+
+  - name: "The exit status of a function with the return type boolean is the status of the call"
+    stdin: |
+      function is_web(host: string): boolean {
+        [[ $host == web* ]]
+      }
+      is_web web1; echo "web1: $?"
+      is_web db1; echo "db1: $?"
+      if is_web web2; then echo "web2 is a web host"; fi
+    expected_stdout: "web1: 0\ndb1: 1\nweb2 is a web host\n"
