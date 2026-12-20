@@ -9,6 +9,9 @@ impl brush_core::extensions::ErrorFormatter for Formatter {
         err: &brush_core::error::Error,
         _shell: &brush_core::Shell<impl brush_core::ShellExtensions>,
     ) -> String {
+        if err.is_reported() {
+            return String::new();
+        }
         let prefix = if self.use_color {
             color_print::cstr!("<red>error:</red> ")
         } else {

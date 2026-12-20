@@ -19,6 +19,9 @@ pub struct Error {
 
     /// Whether the error drops the rest of the line, also in the callers of a function.
     abandons_line: bool,
+
+    /// Whether the error was shown on the standard error of the redirections around it.
+    reported: bool,
 }
 
 /// Monolithic error type for the shell
@@ -449,6 +452,7 @@ where
             kind: Box::new(convertible_to_kind.into()),
             fatal: false,
             abandons_line: false,
+            reported: false,
         }
     }
 }
@@ -472,6 +476,23 @@ impl Error {
     pub const fn into_line_abandoning(mut self) -> Self {
         self.abandons_line = true;
         self
+    }
+
+    /// Shows this error on `stderr`, the standard error of the redirections around the command
+    /// that met it, as bash does, and marks it so that it is not shown again.
+    pub(crate) fn report_on(
+        mut self,
+        shell: &Shell<impl extensions::ShellExtensions>,
+        mut stderr: impl std::io::Write,
+    ) -> Self {
+        let _ = shell.display_error(&mut stderr, &self);
+        self.reported = true;
+        self
+    }
+
+    /// Returns whether this error was shown already, so the shell does not show it again.
+    pub const fn is_reported(&self) -> bool {
+        self.reported
     }
 
     /// Returns whether this error drops the rest of the line, also in the callers of a function.

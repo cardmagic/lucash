@@ -1,0 +1,40 @@
+name: "Compat patch error-on-redirected-stderr"
+cases:
+  - name: "A function definition's redirection applies to the function's errors"
+    stdin: |
+      f() { echo ${x?boom}; } 2>/dev/null
+      f | cat
+      echo "after f: ${PIPESTATUS[*]}"
+      readonly r=1
+      g() { r=2; } 2>/dev/null
+      g
+      echo "after g: $?"
+
+  - name: "A compound command's redirection applies to errors in it"
+    stdin: |
+      readonly r=1
+      { r=2; } 2>/dev/null
+      echo "after group: $?"
+      { echo ${y?b}; } 2>/dev/null &
+      wait
+      echo "after job"
+
+  - name: "Expansion error in a redirected group"
+    stdin: |
+      unset zz
+      { echo "${zz?unset}"; } 2>/dev/null
+      echo "not reached"
+
+  - name: "An error in a redirected compound command is shown once, on its stderr"
+    stdin: |
+      readonly r=1
+      { { r=2; } 2>&1; } 2>/dev/null | wc -l
+      { { r=3; } 2>/dev/null; } 2>&1 | wc -l
+      { if true; then r=4; fi; } 2>/dev/null
+      echo "if: $?"
+      for i in 1; do r=5; done 2>/dev/null
+      echo "for: $?"
+      h() { r=6; } 2>/dev/null
+      h
+      echo "h: $?"
+      ( { r=7; } 2>/dev/null; echo "not reached" ); echo "subshell: $?"
