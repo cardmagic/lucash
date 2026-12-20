@@ -1,7 +1,7 @@
 //! The type aliases that a script sees: its own `type` lines, and the
 //! exported aliases of the modules that it imports.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{
@@ -9,7 +9,14 @@ use lucash_syntax::{
     types::{self, BUILT_IN_NAMES, Type},
 };
 
-use crate::{Diagnostic, Script, calls::Found, modules::imports};
+use crate::{
+    Diagnostic, Level, Script,
+    calls::Found,
+    modules::{Import, imports, module_path},
+};
+
+/// How deep lsc follows imports of a module for its aliases.
+const MAX_MODULE_DEPTH: usize = 16;
 
 /// The commands that run a file in the current scope, so its aliases are
 /// unknown to lsc.
@@ -92,7 +99,7 @@ impl Aliases {
 /// does not resolve. The aliases of the imports come first.
 pub fn collect(script: &Script<'_>, found: &Found<'_>) -> (Aliases, Vec<Diagnostic>) {
     let mut collected = Aliases {
-        table: imported(script, found),
+        table: imported_at(script, found, 0),
         open: found.commands.iter().any(|command| runs_source(command)),
     };
     let errors = aliases(script.source)
@@ -113,16 +120,16 @@ fn runs_source(command: &SimpleCommand) -> bool {
 }
 
 /// Returns the exported aliases that the imports of a script bind, by the
-/// names that the script uses for them.
-fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
+/// names that the script uses for them, up to `depth` of modules.
+fn imported_at(script: &Script<'_>, found: &Found<'_>, depth: usize) -> BTreeMap<String, Type> {
     let mut table = BTreeMap::new();
     for import in imports(found) {
         let module = import.module_text(script);
-        let (own, exported) = own_aliases(&module);
+        let (resolved, exported) = resolved_import(script, &import, &module, depth);
         for (name, local) in import.names(&exported) {
             let aliased = exported
                 .contains(&name)
-                .then(|| own.table.get(&name))
+                .then(|| resolved.table.get(&name))
                 .flatten();
             if let Some(aliased) = aliased {
                 table.insert(local, aliased.clone());
@@ -130,6 +137,75 @@ fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
         }
     }
     table
+}
+
+/// Returns the aliases of a module at `path` with `source` as its text,
+/// including the aliases that it imports.
+pub fn module_aliases_at(path: &Path, source: &str, packages: crate::Mode) -> Aliases {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("module");
+    let script = Script {
+        name,
+        path,
+        source,
+        floor: Level::Off,
+        packages,
+    };
+    resolved_aliases(&script, 0).0
+}
+
+/// Returns the aliases of a module, including the aliases it imports.
+pub fn module_aliases(script: &Script<'_>, import: &Import<'_>) -> Aliases {
+    let module = import.module_text(script);
+    resolved_import(script, import, &module, 0).0
+}
+
+/// Returns the aliases of an imported module and the names it exports.
+fn resolved_import(
+    script: &Script<'_>,
+    import: &Import<'_>,
+    module: &str,
+    depth: usize,
+) -> (Aliases, Vec<String>) {
+    let Ok(path) = module_path(script, &import.specifier) else {
+        return own_aliases(module);
+    };
+    let module_script = Script {
+        name: &import.specifier,
+        path: &path,
+        source: module,
+        floor: Level::Off,
+        packages: script.packages,
+    };
+    resolved_aliases(&module_script, depth)
+}
+
+/// Returns the aliases of a module and the names it exports, after its
+/// imported aliases and then its own aliases.
+fn resolved_aliases(script: &Script<'_>, depth: usize) -> (Aliases, Vec<String>) {
+    let lines = aliases(script.source);
+    let exported = lines
+        .iter()
+        .filter(|alias| alias.exported)
+        .map(|alias| alias.name.clone())
+        .collect();
+    let table = if depth >= MAX_MODULE_DEPTH {
+        BTreeMap::new()
+    } else {
+        crate::parse(&lucash_syntax::translate(script.source))
+            .map(|program| {
+                let found = crate::calls::walk(&program);
+                imported_at(script, &found, depth + 1)
+            })
+            .unwrap_or_default()
+    };
+    let mut resolved = Aliases { table, open: false };
+    for alias in &lines {
+        let _ignored = resolved.add(alias);
+    }
+    (resolved, exported)
 }
 
 /// Returns the aliases of a source without its imports, and the names of

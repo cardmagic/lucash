@@ -84,7 +84,8 @@ pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, Stri
         std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
     let directory = real.parent().unwrap_or_else(|| Path::new(""));
     if !is_package(specifier) {
-        return Ok(directory.join(specifier));
+        let path = directory.join(specifier);
+        return Ok(std::fs::canonicalize(&path).unwrap_or(path));
     }
     let settings = Settings {
         mode: script.packages,
@@ -119,13 +120,22 @@ pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFu
         .collect()
 }
 
+/// A contract of a module that an import binds, with the file of the module.
+pub type ImportedContract = (Contract, String);
+
 /// Returns the contracts of the typed functions that the imports of a
-/// program bind, each with its name in the program and its parameter types
-/// resolved in the aliases of the module.
-pub fn imported_contracts(script: &Script<'_>, found: &Found<'_>) -> Vec<Contract> {
+/// program bind, each with its name in the program, its parameter types
+/// resolved in the aliases of the module, and the file of the module.
+pub fn imported_contracts(script: &Script<'_>, found: &Found<'_>) -> Vec<ImportedContract> {
     imports(found)
         .iter()
-        .flat_map(|import| import.contracts(script))
+        .flat_map(|import| {
+            let file = import.file(script);
+            import
+                .contracts(script)
+                .into_iter()
+                .map(move |contract| (contract, file.clone()))
+        })
         .collect()
 }
 
@@ -137,7 +147,7 @@ impl Import<'_> {
 
     fn functions(&self, script: &Script<'_>) -> Vec<TypedFunction> {
         let module = self.module_text(script);
-        let (aliases, _exported_aliases) = crate::aliases::own_aliases(&module);
+        let aliases = crate::aliases::module_aliases(script, self);
         let exported: Vec<TypedFunction> = exports(&module)
             .into_iter()
             .filter_map(|export| export.function)
@@ -175,7 +185,7 @@ impl Import<'_> {
 
     fn contracts(&self, script: &Script<'_>) -> Vec<Contract> {
         let module = self.module_text(script);
-        let (aliases, _exported_aliases) = crate::aliases::own_aliases(&module);
+        let aliases = crate::aliases::module_aliases(script, self);
         let functions: BTreeSet<String> = exports(&module)
             .into_iter()
             .filter_map(|export| export.function)
@@ -187,6 +197,14 @@ impl Import<'_> {
             .map(|contract| in_aliases(&aliases, contract))
             .collect();
         self.bind_contracts(declared)
+    }
+
+    /// Returns the file of the module, as the runtime shows it in errors.
+    fn file(&self, script: &Script<'_>) -> String {
+        module_path(script, &self.specifier).map_or_else(
+            |_error| self.specifier.clone(),
+            |path| path.to_string_lossy().into_owned(),
+        )
     }
 
     fn bind_contracts(&self, declared: Vec<Contract>) -> Vec<Contract> {

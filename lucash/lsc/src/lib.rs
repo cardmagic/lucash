@@ -35,6 +35,7 @@ mod imports;
 mod inference;
 mod level;
 mod literals;
+mod located_contract;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -75,6 +76,8 @@ mod expression_type_tests;
 mod fold_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod imported_contract_tests;
 #[cfg(test)]
 mod inference_tests;
 #[cfg(test)]

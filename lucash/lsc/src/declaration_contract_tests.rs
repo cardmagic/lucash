@@ -33,6 +33,13 @@ fn declaration_with(declaration: &str) -> tempfile::TempDir {
     directory_with(&[("deploy.lsh", DEPLOY), ("deploy.d.lsh", declaration)])
 }
 
+fn file_at(directory: &Path, name: &str) -> String {
+    fs::canonicalize(directory.join(name))
+        .unwrap()
+        .display()
+        .to_string()
+}
+
 #[test]
 fn a_declaration_file_can_hold_the_clauses_of_its_function() {
     let directory = declaration_with(DECLARATION);
@@ -106,7 +113,10 @@ fn an_imported_contract_resolves_the_aliases_of_its_module() {
 
     assert_eq!(
         messages_for(directory.path(), "main.lsh"),
-        ["main.lsh:2:1: error: call of `deploy` breaks `requires replicas >= 1` (line 3)"]
+        [format!(
+            "main.lsh:2:1: error: call of `deploy` breaks `requires replicas >= 1` ({}:3)",
+            file_at(directory.path(), "deploy.lsh")
+        )]
     );
 }
 
@@ -141,9 +151,10 @@ fn a_call_to_an_imported_function_is_checked_with_its_contract() {
 
     assert_eq!(
         messages_for(directory.path(), "main.lsh"),
-        [
-            "main.lsh:2:1: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` (line 2)"
-        ]
+        [format!(
+            "main.lsh:2:1: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` ({}:2)",
+            file_at(directory.path(), "deploy.lsh")
+        )]
     );
 }
 
@@ -157,11 +168,16 @@ fn a_renamed_or_namespace_import_is_checked_with_its_contract() {
         ),
     ]);
 
+    let deploy = file_at(directory.path(), "deploy.lsh");
     assert_eq!(
         messages_for(directory.path(), "main.lsh"),
         [
-            "main.lsh:3:1: error: call of `send` breaks `requires replicas >= 1 && replicas <= 20` (line 2)",
-            "main.lsh:4:1: error: call of `ops.deploy` breaks `requires replicas >= 1 && replicas <= 20` (line 2)",
+            format!(
+                "main.lsh:3:1: error: call of `send` breaks `requires replicas >= 1 && replicas <= 20` ({deploy}:2)"
+            ),
+            format!(
+                "main.lsh:4:1: error: call of `ops.deploy` breaks `requires replicas >= 1 && replicas <= 20` ({deploy}:2)"
+            ),
         ]
     );
 }
@@ -200,5 +216,64 @@ fn a_strong_import_checks_the_clauses_of_a_declaration_file() {
     assert_eq!(
         messages_for(directory.path(), "main.lsh"),
         ["main.lsh:2:1: error: declaration file \"./deploy.d.lsh\" has type errors; run lsc on it"]
+    );
+}
+
+#[test]
+fn a_declaration_with_the_clauses_in_another_order_is_an_error() {
+    let directory = declaration_with(
+        "export function deploy(host: string, replicas: number): boolean\n  ensures status == 0\n  requires replicas >= 1 && replicas <= 20\n",
+    );
+
+    assert_eq!(
+        messages_for(directory.path(), "deploy.d.lsh"),
+        [
+            "deploy.d.lsh:1:1: error: `deploy` has the clauses `requires replicas >= 1 && replicas <= 20`, `ensures status == 0` in deploy.lsh, but `ensures status == 0`, `requires replicas >= 1 && replicas <= 20` here"
+        ]
+    );
+}
+
+#[test]
+fn a_declaration_with_an_extra_clause_is_an_error() {
+    let directory = declaration_with(
+        "export function deploy(host: string, replicas: number): boolean\n  requires replicas >= 1 && replicas <= 20\n  ensures status == 0\n  requires host != \"\"\n",
+    );
+
+    assert_eq!(
+        messages_for(directory.path(), "deploy.d.lsh"),
+        [
+            "deploy.d.lsh:1:1: error: `deploy` has the clauses `requires replicas >= 1 && replicas <= 20`, `ensures status == 0` in deploy.lsh, but `requires replicas >= 1 && replicas <= 20`, `ensures status == 0`, `requires host != \"\"` here"
+        ]
+    );
+}
+
+#[test]
+fn a_declared_ensures_clause_is_checked_for_outcome_names() {
+    let clause = "  ensures status == 0 && limit > 0\n";
+    let directory = directory_with(&[
+        (
+            "deploy.lsh",
+            &format!("export function deploy(host: string): boolean\n{clause}{{\n}}\n"),
+        ),
+        (
+            "deploy.d.lsh",
+            &format!("export function deploy(host: string): boolean\n{clause}"),
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "deploy.d.lsh"),
+        ["deploy.d.lsh:2:11: error: `limit` is not a parameter of `deploy`"]
+    );
+}
+
+#[test]
+fn a_declaration_file_with_windows_line_endings_holds_the_clauses_of_its_function() {
+    let declaration = DECLARATION.replace('\n', "\r\n");
+    let directory = declaration_with(&declaration);
+
+    assert_eq!(
+        messages_for(directory.path(), "deploy.d.lsh"),
+        Vec::<String>::new()
     );
 }

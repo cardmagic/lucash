@@ -213,7 +213,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 
 #### 2.6.1 Form
 
-- Each clause is on its own line, after the signature and before the body. The `{` of the body is on its own line after the last clause.
+- Each clause is on its own line, after the signature and before the body. The `{` of the body is on its own line after the last clause. In a declaration file a clause comes after its function declaration (section 9.6).
 - Blank lines and comment lines can be between the signature and the `{`. A comment cannot follow a clause on the same line.
 - A clause is `requires expression` or `ensures expression`. The expression is a lucash expression (section 4). Its value must be a `boolean`. Lucash does not change other values into a `boolean`.
 - A function can have zero or more clauses of each kind.
@@ -264,7 +264,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Constant | `const name: type = expression` |
 | Type alias | `type Name = type` (only with `=` as the third word; `type ls` stays the bash builtin) |
 | Typed function | `function name(parameters): type { … }` |
-| Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
+| Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{`, or after a function declaration in a `.d.lsh` file (section 2.6, section 9.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
 | Block on a call | `name arguments do … done` or `name arguments { … }`, where `import` bound `name`, or `name` is a typed function of the file whose last parameter is a `block` (section 3.2.1) |

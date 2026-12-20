@@ -11,7 +11,7 @@ use lucash_syntax::{
     types::is_number,
 };
 
-use crate::Diagnostic;
+use crate::{Diagnostic, located_contract::LocatedContract};
 
 /// A value that lsc knows before the script runs.
 #[derive(Clone)]
@@ -60,17 +60,22 @@ impl Literal {
 }
 
 /// Returns an error for each call with literal arguments that breaks a
-/// `requires` clause of a function in the same file.
-pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec<Diagnostic> {
+/// `requires` clause of one of the contracts.
+pub fn check(
+    file: &str,
+    contracts: &[LocatedContract],
+    command: &SimpleCommand,
+) -> Vec<Diagnostic> {
     let Some(name) = &command.word_or_name else {
         return Vec::new();
     };
-    let Some(contract) = contracts
+    let Some(located) = contracts
         .iter()
-        .find(|contract| contract.name == name.value)
+        .find(|located| located.contract.name == name.value)
     else {
         return Vec::new();
     };
+    let contract = &located.contract;
     let Some(values) = argument_values(contract, command) else {
         return Vec::new();
     };
@@ -83,8 +88,10 @@ pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec
         .filter(|clause| clause.kind == ClauseKind::Requires && breaks(clause, &values))
         .map(|clause| {
             let message = format!(
-                "call of `{}` breaks `requires {}` (line {})",
-                contract.name, clause.expression, clause.line
+                "call of `{}` breaks `requires {}` ({})",
+                contract.name,
+                clause.expression,
+                located.location(clause)
             );
             Diagnostic::at(file, start.line, start.column, message)
         })
@@ -95,7 +102,7 @@ pub fn check(file: &str, contracts: &[Contract], command: &SimpleCommand) -> Vec
 /// argument is not literal text or does not fit a `number` parameter.
 fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(String, Literal)>> {
     let words: Vec<&str> = crate::arguments(command)
-        .map(|word| word.value.as_str())
+        .map(|word| word.value.trim_end_matches('\r'))
         .collect();
     if words.iter().any(|word| word.contains(['$', '`'])) {
         return None;

@@ -2,7 +2,7 @@
 //! `requires` clauses, and values of typed names.
 
 use brush_parser::ast::{SimpleCommand, Word};
-use lucash_syntax::{TypedFunction, contract::Contract, types::Type};
+use lucash_syntax::{TypedFunction, types::Type};
 
 use crate::{
     Diagnostic, Script,
@@ -11,7 +11,9 @@ use crate::{
     commands::Commands,
     contract_calls, expression_types,
     inference::{TypeContext, may_convert},
-    literals, modules, name_types, narrowing, typed_names,
+    literals,
+    located_contract::LocatedContract,
+    modules, name_types, narrowing, typed_names,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -31,13 +33,10 @@ pub fn basic_errors(
     let mut return_types = lucash_syntax::return_types(script.source);
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
-    let mut callable = functions.to_vec();
-    callable.extend(modules::imported_functions(script, found));
+    let mut callable = modules::imported_functions(script, found);
+    callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
-    let contracts: Vec<_> = lucash_syntax::contract::contracts(script.source)
-        .into_iter()
-        .chain(modules::imported_contracts(script, found))
-        .collect();
+    let contracts = source_contracts(script, found);
     let calls = Calls {
         file: script.name,
         functions: &callable,
@@ -59,6 +58,25 @@ pub fn basic_errors(
     ));
     diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics
+}
+
+/// Returns the contracts of the calls of a script: each contract of a
+/// module that the script imports comes before the contracts of the file.
+fn source_contracts(script: &Script<'_>, found: &calls::Found<'_>) -> Vec<LocatedContract> {
+    let local = lucash_syntax::contract::contracts(script.source)
+        .into_iter()
+        .map(|contract| LocatedContract {
+            contract,
+            file: None,
+        });
+    modules::imported_contracts(script, found)
+        .into_iter()
+        .map(|(contract, file)| LocatedContract {
+            contract,
+            file: Some(file),
+        })
+        .chain(local)
+        .collect()
 }
 
 /// Returns what lsc knows about the types of a script.
@@ -87,7 +105,7 @@ fn type_context(
 struct Calls<'context> {
     file: &'context str,
     functions: &'context [TypedFunction],
-    contracts: &'context [Contract],
+    contracts: &'context [LocatedContract],
     context: &'context TypeContext,
 }
 

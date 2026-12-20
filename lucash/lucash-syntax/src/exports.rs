@@ -117,7 +117,11 @@ pub fn declaration_contracts(source: &str) -> Result<Vec<DeclaredExport>, Vec<us
         .collect();
     let mut declared = Vec::new();
     let mut errors = Vec::new();
-    let mut clause_lines: Vec<usize> = Vec::new();
+    let clause_lines: Vec<usize> = clauses_at
+        .values()
+        .flatten()
+        .map(|clause| clause.line)
+        .collect();
     for (text, line) in source.lines().zip(1..) {
         let text = text.trim();
         if text.is_empty()
@@ -132,9 +136,6 @@ pub fn declaration_contracts(source: &str) -> Result<Vec<DeclaredExport>, Vec<us
         match export {
             Some((export, _names)) => {
                 let clauses = clauses_at.get(&line).cloned().unwrap_or_default();
-                if export.function.is_some() {
-                    clause_lines.extend(clauses.iter().map(|clause| clause.line));
-                }
                 declared.push((line, export, clauses));
             }
             None => errors.push(line),

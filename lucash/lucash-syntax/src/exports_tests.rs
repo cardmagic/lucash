@@ -238,3 +238,10 @@ fn a_clause_that_does_not_follow_a_function_declaration_is_not_a_declaration() {
 
     assert_eq!(declarations(source), Err(vec![2]));
 }
+
+#[test]
+fn a_clause_after_a_function_declaration_with_a_missing_alias_is_not_a_declaration() {
+    let source = "export function deploy(host: string, replicas: Missing): boolean\n  requires replicas >= 1\n";
+
+    assert_eq!(declaration_contracts(source), Err(vec![1]));
+}
