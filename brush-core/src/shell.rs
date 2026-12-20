@@ -175,6 +175,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
                 let mut traps = self.traps.clone();
                 crate::traps::uninherited_traps(&self.options)
                     .for_each(|signal| traps.deactivate(signal));
+                traps.deactivate(crate::traps::TrapSignal::Exit);
                 traps
             },
             open_files: self.open_files.clone(),

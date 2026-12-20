@@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
     shell.start_outside_loops();
     spawner.spawn_blocking(async move {
         let result = compound.execute(&mut shell, &params).await;
+        let result = shell.run_subshell_exit_trap(result, &params).await;
         Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
     })
 }
@@ -316,6 +317,9 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
     let join_handle = shell.task_spawner().spawn(async move {
         let result = cloned_ao_list
             .execute(&mut cloned_shell, &cloned_params)
+            .await;
+        let result = cloned_shell
+            .run_subshell_exit_trap(result, &cloned_params)
             .await;
         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
     });
@@ -770,6 +774,7 @@ impl Execute for ast::CompoundCommand {
                 // Handle errors within the subshell context to prevent fatal errors
                 // from propagating to the parent shell.
                 let result = list.execute(&mut subshell, params).await;
+                let result = subshell.run_subshell_exit_trap(result, params).await;
                 Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
             }
             Self::ForClause(f) => f.execute(shell, params).await,
@@ -2234,10 +2239,11 @@ fn setup_process_substitution(
     let subshell_cmd = subshell_cmd.to_owned();
     shell.task_spawner().spawn(async move {
         // Intentionally ignore the result of the subshell command.
-        let _ = subshell_cmd
+        let result = subshell_cmd
             .list
             .execute(&mut subshell, &child_params)
             .await;
+        let _ = subshell.run_subshell_exit_trap(result, &child_params).await;
     });
 
     // Starting at 63 (a.k.a. 64-1)--and decrementing--look for an

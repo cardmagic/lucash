@@ -329,7 +329,6 @@ cases:
       echo "back in parent"
 
   - name: "subshell can set its own EXIT trap"
-    known_failure: true # TODO(traps): EXIT trap in subshell
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       echo "parent"
@@ -372,7 +371,6 @@ cases:
       echo "result: $result"
 
   - name: "command substitution can have its own EXIT trap"
-    known_failure: true # TODO: EXIT trap in command substitution subshell
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       result=$(trap 'echo "[sub exit]"' EXIT; echo "inside")
@@ -426,7 +424,6 @@ cases:
       wait
 
   - name: "process substitution can set own EXIT trap"
-    known_failure: true # TODO: EXIT trap in process substitution
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       cat <(trap 'echo "[sub exit]"' EXIT; echo "inside")
@@ -936,7 +933,6 @@ cases:
       echo after
 
   - name: "EXIT trap - exit in the handler sets a subshell's status"
-    known_failure: true # TODO(trap): a subshell ignores its EXIT trap's exit status
     stdin: |
       (trap 'exit 5' EXIT; true)
       echo "rc=$?"

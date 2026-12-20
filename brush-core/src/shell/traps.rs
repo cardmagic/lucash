@@ -32,6 +32,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Ends a subshell with its body's `result`: invokes the `EXIT` trap handler that the
+    /// subshell set, if any, with `params`. An `exit` in the handler gives the subshell its
+    /// status.
+    pub(crate) async fn run_subshell_exit_trap(
+        &mut self,
+        result: Result<ExecutionResult, error::Error>,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        let Ok(result) = result else {
+            return result;
+        };
+        if !self.traps.runs_handler(TrapSignal::Exit) {
+            return Ok(result);
+        }
+
+        self.set_last_exit_status(result.exit_code.into());
+        let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
+        Ok(if trap_result.is_exit() {
+            trap_result
+        } else {
+            result
+        })
+    }
+
     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
