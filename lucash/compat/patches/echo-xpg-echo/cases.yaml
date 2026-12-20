@@ -1,0 +1,18 @@
+name: "Compat patch echo-xpg-echo"
+cases:
+  - name: "echo interprets escapes with xpg_echo"
+    stdin: |
+      shopt -s xpg_echo
+      echo 'a\tb'
+      echo -E 'c\td'
+
+  - name: "echo with xpg_echo takes -e, -E, and \\c as without it"
+    stdin: |
+      shopt -s xpg_echo
+      echo -e 'e\tf'
+      echo -eE 'g\th'
+      echo -Ee 'i\tj'
+      echo 'k\c' ; echo l
+      echo -n 'm\n'
+      shopt -u xpg_echo
+      echo 'n\to'

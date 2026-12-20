@@ -1,0 +1,27 @@
+diff --git a/brush-builtins/src/echo.rs b/brush-builtins/src/echo.rs
+index 97742132761e2b9569bd9eaae3e2a3e1dc279ff5..b1873b467e65c735611a846f17f498d8d12e37b2 100644
+--- a/brush-builtins/src/echo.rs
++++ b/brush-builtins/src/echo.rs
+@@ -39,7 +39,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EchoCommand {
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+         let mut trailing_newline = !self.no_trailing_newline;
+         let mut s;
+-        if self.interpret_backslash_escapes {
++        let options = context.shell.options();
++        let xpg_echo = options.echo_builtin_expands_escape_sequences;
++        if self.interpret_backslash_escapes || (xpg_echo && !self.no_interpret_backslash_escapes) {
+             s = String::new();
+             for (i, arg) in self.args.iter().enumerate() {
+                 if i > 0 {
+diff --git a/brush-shell/tests/cases/compat/builtins/echo.yaml b/brush-shell/tests/cases/compat/builtins/echo.yaml
+index d4d7537afc1257c7e06dd711818b26ea1da8ec5d..cfe60df7a99c85f891423cc3b40f934957c3fd9b 100644
+--- a/brush-shell/tests/cases/compat/builtins/echo.yaml
++++ b/brush-shell/tests/cases/compat/builtins/echo.yaml
+@@ -42,7 +42,6 @@ cases:
+       echo -n
+ 
+   - name: "echo interprets escapes with xpg_echo"
+-    known_failure: true # TODO(echo): xpg_echo is not implemented
+     stdin: |
+       shopt -s xpg_echo
+       echo 'a\tb'

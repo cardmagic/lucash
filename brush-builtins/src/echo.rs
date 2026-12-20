@@ -39,7 +39,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EchoCommand {
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         let mut trailing_newline = !self.no_trailing_newline;
         let mut s;
-        if self.interpret_backslash_escapes {
+        let options = context.shell.options();
+        let xpg_echo = options.echo_builtin_expands_escape_sequences;
+        if self.interpret_backslash_escapes || (xpg_echo && !self.no_interpret_backslash_escapes) {
             s = String::new();
             for (i, arg) in self.args.iter().enumerate() {
                 if i > 0 {

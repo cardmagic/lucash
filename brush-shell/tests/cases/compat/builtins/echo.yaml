@@ -42,7 +42,6 @@ cases:
       echo -n
 
   - name: "echo interprets escapes with xpg_echo"
-    known_failure: true # TODO(echo): xpg_echo is not implemented
     stdin: |
       shopt -s xpg_echo
       echo 'a\tb'
