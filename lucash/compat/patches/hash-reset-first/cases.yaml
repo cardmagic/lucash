@@ -1,0 +1,20 @@
+name: "Compat patch hash-reset-first"
+cases:
+  - name: "hash -r -p empties the table, then adds the path"
+    stdin: |
+      hash -p /bin/true seeded
+      hash -r -p /bin/sh foo
+      hash -t foo
+      hash -t seeded 2>/dev/null; echo "seeded: $?"
+
+  - name: "hash -r empties the table before it acts on the names"
+    ignore_stderr: true
+    stdin: |
+      hash -p /bin/true seeded
+      hash -r ls; echo "rc=$?"; hash -t ls; hash -t seeded; echo "seeded after -r ls: $?"
+      hash -p /bin/true seeded
+      hash -r -d seeded; echo "rc -r -d: $?"
+      hash -p /bin/true seeded; hash -p /bin/true other
+      hash -r -t other; echo "rc -r -t: $?"
+      hash -p /bin/true seeded
+      hash -r -p /bin/sh foo bar; hash -t foo bar; hash -t seeded; echo "seeded: $?"

@@ -54,7 +54,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
 
         if self.remove_all {
             context.shell.program_location_cache_mut().reset();
-        } else if self.remove {
+        }
+
+        if self.remove {
             for name in &self.names {
                 if !context.shell.program_location_cache_mut().unset(name) {
                     writeln!(context.stderr(), "{cmd}: {name}: not found")?;

@@ -227,7 +227,6 @@ cases:
       hash -t seeded; echo "rc=$?"
 
   - name: "hash -r -p empties the table, then adds the path"
-    known_failure: true # TODO(hash): the table is emptied after the path is added
     stdin: |
       hash -p /bin/true seeded
       hash -r -p /bin/sh foo

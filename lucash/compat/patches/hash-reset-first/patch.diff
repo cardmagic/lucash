@@ -1,0 +1,27 @@
+diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
+index c70c9181aebb5fb247a0c8754ae8dc1bc94176b8..8febcdb1dc36e9bbd9de3dc763ef9b2446741433 100644
+--- a/brush-builtins/src/hash.rs
++++ b/brush-builtins/src/hash.rs
+@@ -54,7 +54,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+ 
+         if self.remove_all {
+             context.shell.program_location_cache_mut().reset();
+-        } else if self.remove {
++        }
++
++        if self.remove {
+             for name in &self.names {
+                 if !context.shell.program_location_cache_mut().unset(name) {
+                     writeln!(context.stderr(), "{cmd}: {name}: not found")?;
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index a6b0538fe61a9a8f6f3b99468b983627efd7f8e6..e72b744eb2bd46a1d5c2b62502d3babf0be8d5bf 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -227,7 +227,6 @@ cases:
+       hash -t seeded; echo "rc=$?"
+ 
+   - name: "hash -r -p empties the table, then adds the path"
+-    known_failure: true # TODO(hash): the table is emptied after the path is added
+     stdin: |
+       hash -p /bin/true seeded
+       hash -r -p /bin/sh foo
