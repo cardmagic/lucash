@@ -894,10 +894,21 @@ peg::parser! {
             } /
             text:$(non_brace_expr_text(<stop_condition()>)+) { BraceExpressionOrText::Text(text.to_owned()) }
 
-        // Parses text that is not considered to contain a brace expression.
+        // Parses text that is not considered to contain a brace expression. As in bash, the
+        // braces of a parameter expansion pair up first, so none of them is the brace
+        // expression's.
         rule non_brace_expr_text<T>(stop_condition: rule<T>) -> () =
+            "${" brace_paired_text()* "}" {} /
             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
             !brace_expr() !stop_condition() "{" {}
+
+        // Text with paired braces, in which quotes and backslashes quote.
+        rule brace_paired_text() =
+            "{" brace_paired_text()* "}" /
+            "\\" [_] /
+            "'" [^'\'']* "'" /
+            "\"" ("\\" [_] / [^'"' | '\\'])* "\"" /
+            [^'{' | '}' | '\\' | '\'' | '"']
 
         // Parses a complete brace expression, with no prefix or suffix.
         // Cached: each `{` is tried both as the start of a brace expression and as plain text,
