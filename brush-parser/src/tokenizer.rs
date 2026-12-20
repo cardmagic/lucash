@@ -335,9 +335,78 @@ struct ExpansionFrame {
     /// arithmetic expansion's contents, `<<` is always a shift; see
     /// [`NestedExpansion::is_arithmetic`].)
     arithmetic_command_parens: usize,
+    /// The `case` commands open in a command substitution's contents, innermost last.
+    cases: Vec<CaseState>,
+    /// Whether the last token was a word that leaves the next one out of command position.
+    after_word: bool,
+}
+
+/// Where a `case` command in a command substitution is, as far as its parens go.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CaseState {
+    /// Before the word that the command tests.
+    Subject,
+    /// Before `in`.
+    In,
+    /// Before a pattern, or `esac`.
+    Pattern,
+    /// In a pattern, which a `)` ends.
+    InPattern,
+    /// In the commands after a pattern.
+    Body,
 }
 
 impl ExpansionFrame {
+    /// Follows the `case` commands of a command substitution's contents, token by token. As in
+    /// bash, the `)` that ends a pattern does not end the substitution, so a pattern with no
+    /// `(` before it needs one more closing char.
+    fn note_case_token(&mut self, token: &Token) {
+        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
+            return;
+        }
+        let (text, is_word) = match token {
+            Token::Word(text, _) => (text.trim_matches([' ', '\t']), true),
+            Token::Operator(text, _) => (text.trim_matches([' ', '\t']), false),
+        };
+        // Blanks are kept in the tokens of a substitution; one of only blanks is no word.
+        if text.is_empty() {
+            return;
+        }
+        let command_start = !self.after_word;
+        self.after_word = is_word
+            && !matches!(
+                text,
+                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+            );
+        let next = match (self.cases.last(), is_word, text) {
+            (Some(CaseState::Subject), true, _) => Some(CaseState::In),
+            (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
+            (Some(CaseState::Pattern), true, "esac") => {
+                self.cases.pop();
+                None
+            }
+            (Some(CaseState::Body), true, "esac") if command_start => {
+                self.cases.pop();
+                None
+            }
+            (Some(CaseState::Pattern), false, "(") => Some(CaseState::InPattern),
+            (Some(CaseState::Pattern), _, text) if text != "\n" => {
+                self.closers_needed += 1;
+                Some(CaseState::InPattern)
+            }
+            (Some(CaseState::InPattern), false, ")") => Some(CaseState::Body),
+            (Some(CaseState::Body), false, ";;" | ";&" | ";;&") => Some(CaseState::Pattern),
+            (None | Some(CaseState::Body), true, "case") if command_start => {
+                self.cases.push(CaseState::Subject);
+                None
+            }
+            _ => None,
+        };
+        if let (Some(next), Some(top)) = (next, self.cases.last_mut()) {
+            *top = next;
+        }
+    }
+
     /// Notes that `c` was read unquoted from the frame's own contents (not from anything
     /// nested in them), keeping count of the closing chars the expansion needs: an opener
     /// needs one more, and a closing char that doesn't end the expansion closes an opener.
@@ -951,6 +1020,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
 
         loop {
             let result = self.next_token()?;
+            if let Some(token) = &result.token {
+                self.cross_state.frame.note_case_token(token);
+            }
 
             match result.reason {
                 // The bodies set aside go after the rest of the line holding their tags.

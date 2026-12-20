@@ -1,0 +1,26 @@
+name: "Compat patch case-in-substitution"
+cases:
+  - name: "Case statement with unparenthesized pattern in command substitution"
+    stdin: |
+      echo "$(case x in x) echo matched;; esac)"
+
+  - name: "Case statement with unparenthesized pattern in command substitution in here doc"
+    stdin: |
+      cat <<EOF
+      $(case x in x) echo matched;; esac)
+      EOF
+
+  - name: "Case commands of every shape in a command substitution"
+    stdin: |
+      shopt -s extglob
+      v=b
+      echo $(case $v in a|b) echo ab;; *) echo other;; esac)
+      echo $(case $v in (a) echo a;; (b) echo b;; esac) $(case $v in esac)
+      echo $(case $v in @(a|b)) echo glob;; esac; echo after)
+      echo "$(case $v in
+        a) echo one ;;
+        b) case x in x) echo nested ;; esac ;&
+        c) echo fell ;;
+      esac)"
+      echo $(echo case in x) $(for w in case esac; do echo $w; done)
+      echo $(if true; then case 1 in 1) echo in-if;; esac; fi)
