@@ -112,7 +112,6 @@ cases:
       rm set-output.txt
 
   - name: "set output leaves an empty value unquoted"
-    known_failure: true # TODO(escape): brush renders this as q1='' instead of q1=
     stdin: |
       q1=""
       set > set-output.txt

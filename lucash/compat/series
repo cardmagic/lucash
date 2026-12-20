@@ -102,3 +102,4 @@ function-substitution
 here-tag-dollar-quotes
 bad-substitution
 xtrace-export-assignments
+set-empty-value

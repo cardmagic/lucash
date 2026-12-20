@@ -1,0 +1,18 @@
+name: "Compat patch set-empty-value"
+cases:
+  - name: "set output leaves an empty value unquoted"
+    stdin: |
+      q1=""
+      set > set-output.txt
+      grep -E '^q[0-9]=' set-output.txt
+
+      # Remove set-output.txt to avoid it being byte-for-byte compared.
+      rm set-output.txt
+
+  - name: "set and declare list an empty value with no quotes"
+    stdin: |
+      e1=
+      e2="a b"
+      e3=x
+      set | grep -E '^e[0-9]='
+      declare | grep -E '^e[0-9]='
