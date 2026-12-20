@@ -756,8 +756,8 @@ impl Spec {
         for action in &self.actions {
             let c = &mut candidates;
             match action {
-                // Aliases and functions are stored unordered; bash enumerates them sorted
-                // by name.
+                // Aliases, functions, variables, and options are stored unordered; bash
+                // enumerates them sorted by name.
                 CompleteAction::Alias => {
                     extend_matching(c, shell.aliases().keys().sorted(), prefix);
                 }
@@ -767,7 +767,8 @@ impl Spec {
                         .env()
                         .iter()
                         .filter(|(_, var)| var.value().is_array())
-                        .map(|(name, _)| name),
+                        .map(|(name, _)| name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::Binding => extend_matching(
@@ -809,7 +810,8 @@ impl Spec {
                         .env()
                         .iter()
                         .filter(|(_, var)| var.is_exported())
-                        .map(|(name, _)| name),
+                        .map(|(name, _)| name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::File => {
@@ -853,14 +855,16 @@ impl Spec {
                     c,
                     namedoptions::options(namedoptions::ShellOptionKind::SetO)
                         .iter()
-                        .map(|option| option.name),
+                        .map(|option| option.name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::ShOpt => extend_matching(
                     c,
                     namedoptions::options(namedoptions::ShellOptionKind::Shopt)
                         .iter()
-                        .map(|option| option.name),
+                        .map(|option| option.name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::Signal => extend_matching(
@@ -880,7 +884,7 @@ impl Spec {
                 ),
                 CompleteAction::User => extend_matching(c, users::get_all_users()?, prefix),
                 CompleteAction::Variable => {
-                    extend_matching(c, shell.env().iter().map(|(name, _)| name), prefix);
+                    extend_matching(c, shell.env().iter().map(|(name, _)| name).sorted(), prefix);
                 }
             }
         }

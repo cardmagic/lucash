@@ -39,3 +39,4 @@ path-empty-entry
 path-relative-entry
 hash-relative-path
 path-recheck-working-dir
+compgen-sorted-names

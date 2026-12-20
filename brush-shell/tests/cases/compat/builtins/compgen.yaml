@@ -572,12 +572,10 @@ cases:
       echo next
 
   - name: "compgen -A shopt lists names in order"
-    known_failure: true # TODO(compgen): shopt names come out in a different order on each run
     stdin: |
       compgen -A shopt | grep -E '^(ext|exp|exe|cdable|cdspell|checkhash|checkwinsize|cmdhist)'
 
   - name: "compgen -A setopt lists names in order"
-    known_failure: true # TODO(compgen): set -o names come out in a different order on each run
     stdin: |
       compgen -A setopt | grep -E '^(allexport|braceexpand|emacs|errexit|errtrace|functrace|hashall|histexpand|history|ignoreeof)$'
 
@@ -649,7 +647,6 @@ cases:
       compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
 
   - name: "compgen -A variable lists names sorted"
-    known_failure: true # TODO(compgen): variable names come out in a different order on each run
     stdin: |
       zv5=1 zv3=1 zv8=1 zv1=1 zv7=1 zv2=1 zv6=1 zv4=1
       compgen -v zv

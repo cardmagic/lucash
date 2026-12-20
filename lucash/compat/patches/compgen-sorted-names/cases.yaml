@@ -1,0 +1,29 @@
+name: "Compat patch compgen-sorted-names"
+cases:
+  - name: "compgen -A shopt lists names in order"
+    stdin: |
+      compgen -A shopt | grep -E '^(ext|exp|exe|cdable|cdspell|checkhash|checkwinsize|cmdhist)'
+
+  - name: "compgen -A setopt lists names in order"
+    stdin: |
+      compgen -A setopt | grep -E '^(allexport|braceexpand|emacs|errexit|errtrace|functrace|hashall|histexpand|history|ignoreeof)$'
+
+  - name: "compgen -A variable lists names sorted"
+    stdin: |
+      zv5=1 zv3=1 zv8=1 zv1=1 zv7=1 zv2=1 zv6=1 zv4=1
+      compgen -v zv
+
+  - name: "compgen -A variable sorts names by byte value"
+    stdin: |
+      zm_=1 zmB=1 zma=1 zmA=1 zm1=1 zmb=1
+      compgen -A variable zm
+
+  - name: "compgen -A export lists names sorted"
+    stdin: |
+      export ZQ5=1 ZQ3=1 ZQ8=1 ZQ1=1 ZQ7=1 ZQ2=1 ZQ6=1 ZQ4=1
+      compgen -e ZQ
+
+  - name: "compgen -A arrayvar lists names sorted"
+    stdin: |
+      za5=(1) za3=(1) za8=(1) za1=(1) za7=(1) za2=(1) za6=(1) za4=(1)
+      compgen -A arrayvar za
