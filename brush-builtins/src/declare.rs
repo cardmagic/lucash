@@ -147,7 +147,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
                         result = ExecutionResult::general_error();
                     }
                 } else {
-                    if !self.process_declaration(&mut context, declaration, verb)? {
+                    if !self
+                        .process_declaration(&mut context, declaration, verb)
+                        .await?
+                    {
                         result = ExecutionResult::general_error();
                     }
                 }
@@ -265,7 +268,7 @@ impl DeclareCommand {
     }
 
     #[expect(clippy::too_many_lines)]
-    fn process_declaration(
+    async fn process_declaration(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         declaration: &brush_core::CommandArg,
@@ -327,6 +330,11 @@ impl DeclareCommand {
             return Ok(false);
         };
 
+        let assigned_index = match assigned_index {
+            Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
+            None => None,
+        };
+
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
         // value and attributes from the nearest same-name variable in an
         // enclosing scope instead of starting unset; `+=` appends to the
@@ -343,7 +351,7 @@ impl DeclareCommand {
                 self.apply_attributes_before_update(&mut var)?;
 
                 if let Some(initial_value) = initial_value {
-                    var.assign(initial_value, append || assigned_index.is_some())?;
+                    assign(&mut var, assigned_index.as_deref(), initial_value, append)?;
                 }
 
                 if context.shell.options().export_variables_on_modification
@@ -385,9 +393,7 @@ impl DeclareCommand {
             self.apply_attributes_before_update(var)?;
 
             if let Some(initial_value) = initial_value {
-                // We append for `name+=value`, or if the declaration included
-                // an explicit index.
-                var.assign(initial_value, append || assigned_index.is_some())?;
+                assign(var, assigned_index.as_deref(), initial_value, append)?;
             }
 
             self.apply_attributes_after_update(var, verb)?;
@@ -407,7 +413,7 @@ impl DeclareCommand {
             self.apply_attributes_before_update(&mut var)?;
 
             if let Some(initial_value) = initial_value {
-                var.assign(initial_value, append)?;
+                assign(&mut var, assigned_index.as_deref(), initial_value, append)?;
             }
 
             if context.shell.options().export_variables_on_modification && !var.value().is_array() {
@@ -557,6 +563,39 @@ impl DeclareCommand {
             && change(&self.make_associative_array) != Some(true)
     }
 
+    /// Expands the subscript of an element operand, a second time for an operand that the
+    /// parser saw as an assignment, and evaluates it unless the variable is or becomes an
+    /// associative array.
+    async fn subscript(
+        &self,
+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        index: &str,
+        lookup: EnvironmentLookup,
+    ) -> Result<String, brush_core::Error> {
+        let expanded = context
+            .shell
+            .basic_expand_string(&context.params, index)
+            .await?;
+        let associative = change(&self.make_associative_array) == Some(true)
+            || context
+                .shell
+                .env()
+                .get_using_policy(name, lookup)
+                .is_some_and(|var| {
+                    matches!(
+                        var.value(),
+                        ShellValue::AssociativeArray(_)
+                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
+                    )
+                });
+        if associative {
+            return Ok(expanded);
+        }
+        let expression = brush_parser::arithmetic::parse(&expanded)?;
+        Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+    }
+
     /// `+a` and `+A` can't take away the array type that they name: reports that, and
     /// returns whether the operand is refused.
     fn refuses_array_removal(
@@ -664,15 +703,8 @@ impl DeclareCommand {
 
                 match &assignment.value {
                     ast::AssignmentValue::Scalar(s) => {
-                        if let Some(index) = &assigned_index {
-                            initial_value = Some(ShellValueLiteral::Array(ArrayLiteral::new(
-                                vec![(Some(index.to_owned()), s.value.clone())],
-                            )));
-                            name_is_array = true;
-                        } else {
-                            initial_value = Some(ShellValueLiteral::Scalar(s.value.clone()));
-                            name_is_array = false;
-                        }
+                        initial_value = Some(ShellValueLiteral::Scalar(s.value.clone()));
+                        name_is_array = assigned_index.is_some();
                     }
                     ast::AssignmentValue::Array(a) => {
                         initial_value = Some(ShellValueLiteral::Array(ArrayLiteral::new(
@@ -908,5 +940,20 @@ impl DeclareCommand {
         }
 
         Ok(())
+    }
+}
+
+/// Assigns `value` to `var`, or to its element `index` when the operand names one.
+fn assign(
+    var: &mut ShellVariable,
+    index: Option<&str>,
+    value: ShellValueLiteral,
+    append: bool,
+) -> Result<(), brush_core::Error> {
+    match (index, value) {
+        (Some(index), ShellValueLiteral::Scalar(value)) => {
+            var.assign_at_index(index.to_owned(), value, append)
+        }
+        (_, value) => var.assign(value, append),
     }
 }

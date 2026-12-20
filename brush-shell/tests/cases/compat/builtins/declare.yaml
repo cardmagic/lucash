@@ -859,55 +859,47 @@ cases:
       declare -p arr
 
   - name: "Single-quoted indexed element append assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a arr=([0]=one)
       declare 'arr[0]+=two'
       declare -p arr
 
   - name: "Single-quoted associative element append assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -A map=([key]=one)
       declare 'map[key]+=two'
       declare -p map
 
   - name: "Single-quoted arithmetic indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'arr[2+2]=value'
       declare -p arr
 
   - name: "Single-quoted variable arithmetic indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[index+1]=value'
       declare -p arr
 
   - name: "Single-quoted parameter-expanded indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[$index+1]=value'
       declare -p arr
 
   - name: "Single-quoted command-substitution indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[$(echo 2)+index]=value'
       declare -p arr
 
   - name: "Single-quoted parameter-expanded associative element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key="space key"
       declare -A 'map[$key]=value'
       declare -p map
 
   - name: "Single-quoted indexed subscript expands without re-expanding value"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=2
       value=expanded
@@ -915,7 +907,6 @@ cases:
       declare -p arr
 
   - name: "Single-quoted associative subscript expands without re-expanding value"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key="space key"
       value=expanded
@@ -1118,7 +1109,6 @@ cases:
   # deliberately expands to command-substitution syntax, so a second expansion is visible in the
   # result and the two cases cannot be collapsed without failing.
   - name: "Subscript of a parsed element assignment is expanded a second time"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key='$(echo SECOND)'
       declare -A m
@@ -1132,7 +1122,6 @@ cases:
       declare -p m
 
   - name: "Quoted element subscript is expanded exactly once"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key='$(echo SECOND)'
       declare -A m
@@ -1140,7 +1129,6 @@ cases:
       declare -p m
 
   - name: "Parsed indexed subscript is arithmetically evaluated"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare arr[index+1]=v
@@ -1384,7 +1372,6 @@ cases:
       $cmd w=$v; declare -p w
 
   - name: "A quoted declaration's subscript is expanded and evaluated"
-    known_failure: true # TODO(declare): a word operand's subscript is used as written
     stdin: |
       i=3
       declare 'a[$i]=x'

@@ -1,0 +1,116 @@
+name: "Compat patch declare-element-subscript"
+cases:
+  - name: "Single-quoted indexed element append assignment"
+    stdin: |
+      declare -a arr=([0]=one)
+      declare 'arr[0]+=two'
+      declare -p arr
+
+  - name: "Single-quoted associative element append assignment"
+    stdin: |
+      declare -A map=([key]=one)
+      declare 'map[key]+=two'
+      declare -p map
+
+  - name: "Single-quoted arithmetic indexed element assignment"
+    stdin: |
+      declare 'arr[2+2]=value'
+      declare -p arr
+
+  - name: "Single-quoted variable arithmetic indexed element assignment"
+    stdin: |
+      index=3
+      declare 'arr[index+1]=value'
+      declare -p arr
+
+  - name: "Single-quoted parameter-expanded indexed element assignment"
+    stdin: |
+      index=3
+      declare 'arr[$index+1]=value'
+      declare -p arr
+
+  - name: "Single-quoted command-substitution indexed element assignment"
+    stdin: |
+      index=3
+      declare 'arr[$(echo 2)+index]=value'
+      declare -p arr
+
+  - name: "Single-quoted parameter-expanded associative element assignment"
+    stdin: |
+      key="space key"
+      declare -A 'map[$key]=value'
+      declare -p map
+
+  - name: "Single-quoted indexed subscript expands without re-expanding value"
+    stdin: |
+      index=2
+      value=expanded
+      declare 'arr[$index]=$value'
+      declare -p arr
+
+  - name: "Single-quoted associative subscript expands without re-expanding value"
+    stdin: |
+      key="space key"
+      value=expanded
+      declare -A 'map[$key]=$value'
+      declare -p map
+
+  - name: "Subscript of a parsed element assignment is expanded a second time"
+    stdin: |
+      key='$(echo SECOND)'
+      declare -A m
+      declare m[$key]=v
+      declare -p m
+
+  - name: "Quoted element subscript is expanded exactly once"
+    stdin: |
+      key='$(echo SECOND)'
+      declare -A m
+      declare 'm[$key]=v'
+      declare -p m
+
+  - name: "Parsed indexed subscript is arithmetically evaluated"
+    stdin: |
+      index=3
+      declare arr[index+1]=v
+      declare -p arr
+
+  - name: "A quoted declaration's subscript is expanded and evaluated"
+    stdin: |
+      i=3
+      declare 'a[$i]=x'
+      declare -p a
+      k=foo
+      declare -A m
+      declare "m[\$k]=x"
+      declare -p m
+
+  - name: "The second expansion of a subscript removes quotes"
+    stdin: |
+      k='"q"'
+      declare -A m n
+      declare m[$k]=v
+      declare 'n["a b"]=w'
+      declare -p m n
+
+  - name: "A parsed element operand appends with +="
+    stdin: |
+      declare -a arr=([0]=one)
+      declare arr[0]+=two
+      declare -p arr
+      declare -ai n=(5)
+      declare n[0]+=2
+      declare -p n
+
+  - name: "A negative subscript counts from the end"
+    stdin: |
+      a=(1 2 3)
+      declare a[-1]=x
+      declare -p a
+
+  - name: "An element subscript is evaluated once"
+    stdin: |
+      i=2
+      declare 'a[i++]=$i'
+      declare -p a
+      echo "i=$i"
