@@ -211,6 +211,28 @@ index 75367bda2deb0a9240afa69c023d66b362872955..2de1f4ac563744dc0d6b2053ab7cbefe
  pub(crate) async fn caught_one_of(_signals: &[traps::TrapSignal]) -> traps::TrapSignal {
      std::future::pending().await
  }
+diff --git a/brush-core/src/sys/unix/poll.rs b/brush-core/src/sys/unix/poll.rs
+index 54506f98e2f5e4c5312dfd4a739421d44486b79c..1ad27146e5eb5802bf430eb47ced0105e490e61f 100644
+--- a/brush-core/src/sys/unix/poll.rs
++++ b/brush-core/src/sys/unix/poll.rs
+@@ -79,9 +79,14 @@ fn poll_fd_for_input(fd: BorrowedFd<'_>, deadline: Option<Instant>) -> std::io::
+                 let revents = poll_fds[0].revents().unwrap_or(PollFlags::empty());
+                 // POLLIN means data available. POLLHUP/POLLERR without POLLIN means
+                 // EOF/error - return true so caller reads and gets the proper result.
+-                return Ok(
+-                    revents.intersects(PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR)
+-                );
++                // POLLNVAL comes for a device that can't be polled, such as /dev/null on
++                // macOS: a read of it doesn't wait.
++                return Ok(revents.intersects(
++                    PollFlags::POLLIN
++                        | PollFlags::POLLHUP
++                        | PollFlags::POLLERR
++                        | PollFlags::POLLNVAL,
++                ));
+             }
+             Err(nix::errno::Errno::EINTR) => (), // Retry on signal with recalculated timeout.
+             Err(e) => return Err(std::io::Error::from_raw_os_error(e as i32)),
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
 index aff171f0561b3b6b126cfe188c0b391979aae480..5594a1aa04a6209746e60e85d0a77cb044109840 100644
 --- a/brush-core/src/sys/unix/signal.rs

@@ -27,3 +27,9 @@ cases:
       echo "read=$? y=$y"
       read -r -u 3 z
       echo "read=$? z=$z"
+
+  - name: "a read of /dev/null ends at once, also with a timeout and an EXIT trap"
+    stdin: |
+      read -t 1 x < /dev/null; echo "read -t=$?"
+      trap 'echo exit-trap' EXIT
+      read y < /dev/null; echo "read=$?"
