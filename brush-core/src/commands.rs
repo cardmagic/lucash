@@ -797,9 +797,25 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
                 }
             }
 
-            Err(if mark_errors_fatal { e.into_fatal() } else { e })
+            // Like bash, an error that is fatal where the builtin met it (e.g. an unset
+            // variable under `set -u`, in a word it expanded) is fatal for the command too.
+            let fatal = mark_errors_fatal || holds_fatal_error(&e);
+            Err(if fatal { e.into_fatal() } else { e })
         }
     }
+}
+
+/// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
+/// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
+/// count, as `command` drops it.
+fn holds_fatal_error(error: &error::Error) -> bool {
+    let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
+        return error.is_fatal();
+    };
+    let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
+    inner
+        .downcast_ref::<error::Error>()
+        .is_some_and(holds_fatal_error)
 }
 
 pub(crate) async fn invoke_shell_function(

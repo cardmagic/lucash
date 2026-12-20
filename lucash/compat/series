@@ -45,3 +45,4 @@ compgen-extra-words
 compgen-no-options
 compgen-function-warning
 compgen-file-word-as-typed
+builtin-fatal-error
