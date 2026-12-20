@@ -448,14 +448,16 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. `just compat` prints the current score. Each case runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status.
+The goal is that 95% of the bash test cases pass. `just compat-score` measures the score from real behavior. Each case runs in real bash and in the shell, and the harness compares stdout, stderr, and the exit status. The measurement runs `lucash`, `lucash --posix-bash`, patched brush, and pristine upstream brush against the same pinned bash, on a frozen corpus of cases and on the current suite.
+
+Lucash ships a fix of bash behavior as a small compat patch on top of upstream brush. When upstream gets the same behavior, the weekly upstream sync retires the patch. [lucash/compat/README.md](lucash/compat/README.md) tells how the patch queue works.
 
 ## Build and test
 
 ```bash
 just setup                      # git hooks and cargo tools
 just check                      # the fast gate: format, lint, tests, guardrails
-just compat                     # the bash compatibility score
+just compat-score               # the bash compatibility score, from real behavior
 cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashrc
 cargo run -p lsc -- check-hosts # the type checker
 ```

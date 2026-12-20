@@ -57,6 +57,7 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 - Put lucash logic in a crate under `lucash/`.
 - Put a standard module in `lucash/std/`, and its lest tests in `lucash/std/test/`. Write each lest test first. Each module is `# typed: strong`, with no `# lsc-expect-error` line, 300 lines per file, and 40 lines per function. A helper file of a module goes in a folder with the name of the module, such as `lucash/std/cli/help.lsh`, so that `std:` cannot import it. `lucash/std` vendors lest with `lv vendor`, so the tests need no network. To update lest, run `lv lock` and `lv vendor` in `lucash/std`.
 - A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
+- A fix of bash behavior in a brush crate is not glue. Make it a compat patch in `lucash/compat/patches/`, with its own regression cases. `lucash/compat/README.md` tells how.
 - `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
 - To add a lucash crate:
   1. Put it in `lucash/<name>/`.
@@ -66,17 +67,19 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 
 ## Stay current with upstream brush
 
-Lucash merges upstream brush often. Its history contains each upstream commit, so each merge is an ordinary `git merge`.
+Lucash merges upstream brush often. Its history contains each upstream commit. The brush files have three layers: upstream brush at the pin of `lucash/compat/queue.ini`, the compat patches, and the lucash glue. `lucash/compat/README.md` tells how the layers work.
 
 - The remote `upstream` points to `https://github.com/reubeno/brush.git`. `just setup` adds it.
-- `just upstream-sync` merges `upstream/main` and runs `just ci`.
-- The `upstream-sync` workflow does the same each Monday. It opens a pull request when the merge is clean and `just check` passes. Otherwise, it opens an issue.
+- `just upstream-sync` runs `scripts/lucash/compat-queue.sh sync upstream/main`, then `just ci`. The sync retires each compat patch whose cases pass on pristine upstream, replays the other patches, merges the glue, and commits a merge with upstream as the second parent.
+- The `upstream-sync` workflow does the same each Monday. It opens a pull request when the sync is clean and the gates pass. Otherwise, it opens an issue.
+- Merge a sync pull request with a merge commit. Do not merge upstream with a plain `git merge`: `compat-queue.sh check` fails when the pin is not the merge base of `HEAD` and `upstream/main`.
 - Keep the brush crates, their names, and their file layout as upstream has them. A rename or a move in a brush crate makes each later merge conflict.
-- To resolve a conflict in a brush file:
+- When the sync stops on a conflict of a patch, adapt only that patch in `target/compat/sync/replay`, then run `scripts/lucash/compat-queue.sh sync --continue`.
+- When the sync stops on a conflict of the glue:
   1. Take the upstream version of the file.
   2. Apply the lucash glue again.
   3. Do not change upstream logic.
-- After a merge, run `scripts/lucash/compat.sh check`. Upstream can add cases and markers. The check measures only lucash changes, so upstream changes always pass it.
+  4. Run `scripts/lucash/compat-queue.sh sync --continue`.
 
 ## Release
 
@@ -102,7 +105,9 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 | `just check` | Before you say that work is done. It must pass. |
 | `just ci` | Before a pull request. |
 | `just compat` | After a change to bash behavior. |
-| `just compat-score` | To print the bash compatibility score. |
+| `just compat-score` | To measure bash compatibility from real behavior, for pristine brush, patched brush, `lucash`, and `lucash --posix-bash`. It runs the compat gates. |
+| `just compat-patch ID…` | To run the regression cases of compat patches on this tree. |
+| `scripts/lucash/compat-queue.sh record ID` | To write the brush changes of the working tree as a compat patch. |
 | `just std` | After a change to the standard library. `just check` runs it too. |
 | `cargo test --test brush-compat-tests -- '<case name>'` | To run one compat case. |
 | `cargo test -p lucash-shell --test lucash-cases` | To run the lucash YAML cases. |
@@ -132,7 +137,7 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 1. Never change a threshold, a lint level, `lucash/lints.toml`, `lucash/clippy.toml`, or a script in `scripts/lucash/` to make a check pass. Fix the code.
 2. Never add a `known_failure` or `skip` marker to a compat case, and never remove a compat case. `scripts/lucash/compat.sh check` rejects both.
 3. Write the failing test first. Add a YAML case for each change to shell behavior:
-   - For bash behavior, add a case in `brush-shell/tests/cases/compat/`.
+   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it.
    - For lucash behavior, add a case in `lucash/lucash-shell/tests/cases/`.
 4. Never read bash source code. Bash is a black-box test oracle only. Before the brush merge, the `reference/` folder of this repo held bash source. Do not open it in old commits.
 5. Never use `--no-verify`.
