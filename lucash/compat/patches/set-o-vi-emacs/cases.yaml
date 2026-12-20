@@ -1,0 +1,12 @@
+name: "Compat patch set-o-vi-emacs"
+cases:
+  - name: "set -o vi and -o emacs turn each other off"
+    stdin: |
+      set -o vi -o emacs; set -o | grep -E '^(vi|emacs) '
+      set -o emacs -o vi; set -o | grep -E '^(vi|emacs) '
+
+  - name: "turning off vi or emacs leaves the other one as it is"
+    stdin: |
+      set -o vi; set +o emacs; set -o | grep -E '^(vi|emacs) '
+      set +o vi; set -o | grep -E '^(vi|emacs) '
+      set -o emacs; set +o vi; set -o | grep -E '^(vi|emacs) '
