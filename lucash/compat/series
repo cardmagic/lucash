@@ -118,3 +118,4 @@ builtin-diagnostic-wording
 logout-builtin
 exec-ends-shell
 posix-prefix-readonly
+posix-special-redirect-error

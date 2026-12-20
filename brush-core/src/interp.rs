@@ -1348,6 +1348,17 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                 CommandPrefixOrSuffixItem::IoRedirect(redirect) => {
                     if let Err(e) = setup_redirect(&mut context.shell, &mut params, redirect).await
                     {
+                        // In POSIX mode, a redirection error of a special builtin is fatal.
+                        if context.shell.options().posix_mode
+                            && let Some(CommandArg::String(name)) = args.first()
+                            && context
+                                .shell
+                                .builtins()
+                                .get(name)
+                                .is_some_and(|b| b.is_special())
+                        {
+                            return Err(e.into_fatal());
+                        }
                         writeln!(params.stderr(&context.shell), "error: {e}")?;
                         return Ok(ExecutionResult::general_error().into());
                     }

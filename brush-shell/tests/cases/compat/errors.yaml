@@ -267,7 +267,6 @@ cases:
       echo "after readonly assignment"
 
   - name: "A special builtin named by an expansion keeps its redirection error fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's failed redirection doesn't end the shell when an expansion names the command
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -587,7 +586,6 @@ cases:
       (shopt -s execfail; exec /nonexistent-command; echo "survived execfail: $?")
 
   - name: "A special builtin's redirection error is fatal in POSIX mode"
-    known_failure: true # TODO(posix): the shell reports a redirection error before it knows the command
     ignore_stderr: true
     stdin: |
       set -o posix

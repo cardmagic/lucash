@@ -1,0 +1,24 @@
+name: "Compat patch posix-special-redirect-error"
+cases:
+  - name: "A special builtin's redirection error is fatal in POSIX mode"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      exec 3</nonexistent-file
+      echo "survived: $?"
+
+  - name: "A special builtin named by an expansion keeps its redirection error fatal in POSIX mode"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      cmd=:
+      $cmd > /nonexistent-dir/file
+      echo "not reached"
+
+  - name: "A redirection error of a special builtin is fatal only in POSIX mode"
+    ignore_stderr: true
+    stdin: |
+      : > /nonexistent-dir/file; echo "outside POSIX mode: $?"
+      set -o posix
+      echo hi > /nonexistent-dir/file; echo "regular builtin: $?"
+      (eval true > /nonexistent-dir/file; echo "not reached"); echo "eval: $?"
