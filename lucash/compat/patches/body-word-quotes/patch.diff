@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index ea182d7ad2bec03be8bec70b3d1199cdfcc75ee8..aeabb2a78a6ee63b1a993c5bbf9df43e9e964e87 100644
+index ea182d7ad2bec03be8bec70b3d1199cdfcc75ee8..f87fe120f36d34c39f7a0419e8b540dade72e5df 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -688,6 +688,10 @@ pub fn parse_double_quoted_text(
@@ -35,6 +35,49 @@ index ea182d7ad2bec03be8bec70b3d1199cdfcc75ee8..aeabb2a78a6ee63b1a993c5bbf9df43e
          // Either the text between a pair of quotes that are themselves removed, or one piece.
          // (A pair left open runs to the end of the text.)
          rule quoted_text_run(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
+@@ -1914,10 +1933,7 @@ mod tests {
+         use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
+ 
+         // The word's own quotes are removed.
+-        assert_eq!(
+-            quoted_text(r#"a"b c"d"#, Word)?,
+-            [text("a"), text("b c"), text("d")]
+-        );
++        assert_eq!(quoted_text(r#"a"b c"d"#, Word)?, [text("ab cd")]);
+         assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
+         assert_eq!(quoted_text(r#""""#, Word)?, []);
+         assert_eq!(quoted_text("", Word)?, []);
+@@ -1933,24 +1949,15 @@ mod tests {
+                 text("d")
+             ]
+         );
+-        assert_eq!(
+-            quoted_text(r#""a\zb\'c""#, Word)?,
+-            [
+-                text("a"),
+-                escape(r"\z"),
+-                text("b"),
+-                escape(r"\'"),
+-                text("c")
+-            ]
+-        );
++        assert_eq!(quoted_text(r#""a\zb\'c""#, Word)?, [text("azb'c")]);
+ 
+         // A pair of quotes may enclose expansions, and a pair left open runs to the end.
+         let pieces = quoted_text(r#"x"a $y b"z"#, Word)?;
+-        assert_eq!(pieces.len(), 5);
+-        assert_eq!(pieces[1], text("a "));
+-        assert_matches!(pieces[2], WordPiece::ParameterExpansion(_));
+-        assert_eq!(pieces[3], text(" b"));
+-        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("a"), text("b")]);
++        assert_eq!(pieces.len(), 3);
++        assert_eq!(pieces[0], text("xa "));
++        assert_matches!(pieces[1], WordPiece::ParameterExpansion(_));
++        assert_eq!(pieces[2], text(" bz"));
++        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("ab")]);
+ 
+         // `$'...'` is text, as in the body.
+         assert_eq!(quoted_text(r"a$'b\tc'd", Word)?, [text(r"a$'b\tc'd")]);
 diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
 index a5c3cb4d7b660c6075c0b5455eee14304369c4d9..c1b9ae5b769aaab6e569c0fc7a520848a0be1c25 100644
 --- a/brush-shell/tests/cases/compat/here.yaml

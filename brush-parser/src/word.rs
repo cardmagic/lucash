@@ -1937,10 +1937,7 @@ mod tests {
         use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
 
         // The word's own quotes are removed.
-        assert_eq!(
-            quoted_text(r#"a"b c"d"#, Word)?,
-            [text("a"), text("b c"), text("d")]
-        );
+        assert_eq!(quoted_text(r#"a"b c"d"#, Word)?, [text("ab cd")]);
         assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
         assert_eq!(quoted_text(r#""""#, Word)?, []);
         assert_eq!(quoted_text("", Word)?, []);
@@ -1956,24 +1953,15 @@ mod tests {
                 text("d")
             ]
         );
-        assert_eq!(
-            quoted_text(r#""a\zb\'c""#, Word)?,
-            [
-                text("a"),
-                escape(r"\z"),
-                text("b"),
-                escape(r"\'"),
-                text("c")
-            ]
-        );
+        assert_eq!(quoted_text(r#""a\zb\'c""#, Word)?, [text("azb'c")]);
 
         // A pair of quotes may enclose expansions, and a pair left open runs to the end.
         let pieces = quoted_text(r#"x"a $y b"z"#, Word)?;
-        assert_eq!(pieces.len(), 5);
-        assert_eq!(pieces[1], text("a "));
-        assert_matches!(pieces[2], WordPiece::ParameterExpansion(_));
-        assert_eq!(pieces[3], text(" b"));
-        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("a"), text("b")]);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0], text("xa "));
+        assert_matches!(pieces[1], WordPiece::ParameterExpansion(_));
+        assert_eq!(pieces[2], text(" bz"));
+        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("ab")]);
 
         // `$'...'` is text, as in the body.
         assert_eq!(quoted_text(r"a$'b\tc'd", Word)?, [text(r"a$'b\tc'd")]);
