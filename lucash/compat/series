@@ -179,3 +179,4 @@ body-word-quotes
 prompt-word-dollar-quotes
 arithmetic-quoted-words
 history-count-operands
+here-doc-ends-at-eof

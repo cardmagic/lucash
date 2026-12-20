@@ -1,5 +1,6 @@
 //! Execution support for shell.
 
+use std::io::Write as _;
 use std::path::Path;
 
 use crate::{
@@ -196,7 +197,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         source_info: &crate::SourceInfo,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let parse_result = self.parse_string(command);
+        let command = command.into();
+        let mut parse_result = self.parse_string(command.as_str());
+        if let Err(brush_parser::ParseError::Tokenizing {
+            inner: brush_parser::TokenizerError::UnterminatedHereDocuments(tags, _),
+            ..
+        }) = &parse_result
+        {
+            let warning = std::format!("here-document delimited by end-of-file (wanted {tags})");
+            let _ = std::writeln!(params.stderr(self), "warning: {warning}");
+            let ends: Vec<_> = (tags.split(", ").map(|tag| tag.trim_matches('`')))
+                .map(brush_parser::unquote_str)
+                .collect();
+            let text = command.strip_suffix('\n').unwrap_or(&command);
+            parse_result = self.parse_string(std::format!("{text}\n{}\n", ends.join("\n")));
+        }
         self.run_parsed_result(parse_result, source_info, params)
             .await
     }
