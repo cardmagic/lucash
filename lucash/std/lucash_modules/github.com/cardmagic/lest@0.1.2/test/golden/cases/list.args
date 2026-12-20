@@ -1,0 +1,4 @@
+--reporter
+json
+--list
+test/golden/fixtures/pass.lsh

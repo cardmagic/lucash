@@ -1,0 +1,67 @@
+# typed: strong
+import "./options.lsh"
+import "./discover.lsh"
+import { lest-has-only } from "./discover.lsh"
+import { lest-report-event } from "./report.lsh"
+
+type TestStart = { event: string; file: string; line: number; name: string; path: string }
+
+var __lest_open_test: string = ""
+
+function lest-close-test(start: string, reason: string): boolean {
+  local event: TestStart = "$start"
+  const end = { event: "test:end", file: event.file, line: event.line, name: event.name, path: event.path, status: "fail", reason: reason, duration: 0, stdout: "", stderr: "" }
+  lest-report-event "${end@J}"
+}
+
+function lest-feed(text: string): boolean {
+  case "$text" in
+    *'"event":"test:start"'*) __lest_open_test="$text" ;;
+    *'"event":"test:end"'*) __lest_open_test="" ;;
+  esac
+  lest-report-event "$text"
+}
+
+function lest-file-process(file: string, line: string, tmp: string): boolean {
+  local only: string = ""
+  if lest-has-only "$file"; then
+    only=1
+  fi
+  LEST_EVENTS="$tmp/events.jsonl" LEST_TMP="$tmp" LEST_FILTER="$__lest_name_pattern" LEST_LINE="$line" LEST_ONLY="$only" LEST_LIST="$__lest_listing" LEST_TIMEOUT="$__lest_timeout_option" lucash "$file" > "$tmp/stdout" 2> "$tmp/stderr" < /dev/null
+}
+
+function lest-run-file(file: string, line: string): boolean {
+  local tmp: string = "$(mktemp -d "${TMPDIR:-/tmp}/lest.XXXXXX")"
+  : > "$tmp/events.jsonl"
+  local start: number = "${EPOCHREALTIME/./}"
+  lest-file-process "$file" "$line" "$tmp"
+  local status: number = "$?"
+  local finish: number = "${EPOCHREALTIME/./}"
+  local milliseconds: number = "$(((finish - start) / 1000))"
+  local text: string = ""
+  __lest_open_test=""
+  while IFS= read -r text; do
+    lest-feed "$text"
+  done < "$tmp/events.jsonl"
+  if [[ -n "$__lest_open_test" ]]; then
+    local reason: string = "the file stopped with status $status during the test"
+    if [[ -f "$tmp/stopped" ]]; then
+      reason="$(<"$tmp/stopped")"
+    fi
+    lest-close-test "$__lest_open_test" "$reason"
+  fi
+  local out: string = "$(<"$tmp/stdout")"
+  local err: string = "$(<"$tmp/stderr")"
+  const end = { event: "file:end", file: file, status: status, duration: milliseconds, stdout: out, stderr: err }
+  lest-report-event "${end@J}"
+  if [[ -z "$__lest_keep" ]]; then
+    rm -rf "$tmp"
+  fi
+}
+
+export function lest-run-files(): boolean {
+  local -i index=0
+  for ((index = 0; index < ${#__lest_files[@]}; index++)); do
+    lest-run-file "${__lest_files[index]}" "${__lest_file_lines[index]}"
+  done
+}

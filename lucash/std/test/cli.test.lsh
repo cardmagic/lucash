@@ -1,0 +1,178 @@
+# typed: strong
+import { describe, it, expect, run } from "gh:cardmagic/lest@^0"
+import { run-cli, run-commands } from "../cli.lsh"
+
+function main(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean): boolean {
+  echo "host=$host replicas=$replicas stage=$stage dry_run=$dry_run"
+}
+
+function copy(target: string, ...files: string[]): boolean {
+  echo "target=$target files=${files[*]} count=${#files[@]}"
+}
+
+function finish(code: number): boolean {
+  return $code
+}
+
+function deploy(host: string, replicas: number = 3): boolean {
+  echo "deploy $host $replicas"
+}
+
+function rollback(host: string): boolean {
+  echo "rollback $host"
+}
+
+describe "positional arguments" do
+  it "calls the function with its positional arguments" do
+    run -0 { run-cli main web1 }
+    expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run="
+  done
+
+  it "stops with the usage when a required argument is missing" do
+    run -2 { run-cli main }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be $'cli.test.lsh: HOST is missing\nusage: cli.test.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]'
+  done
+
+  it "gives the remaining arguments to a rest parameter" do
+    run -0 { run-cli copy /backup a.txt b.txt }
+    expect "$output" to-be "target=/backup files=a.txt b.txt count=2"
+  done
+
+  it "stops at an extra argument without a rest parameter" do
+    run -2 { run-cli main web1 web2 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unexpected argument "web2"'
+  done
+done
+
+describe "the status" do
+  it "is the status of the function" do
+    run -3 { run-cli finish 3 }
+  done
+done
+
+describe "options" do
+  it "gives an option to the parameter with its name" do
+    run -0 { run-cli main web1 --replicas 5 --stage build }
+    expect "$output" to-be "host=web1 replicas=5 stage=build dry_run="
+  done
+
+  it "takes the value after an equals sign" do
+    run -0 { run-cli main --replicas=7 web1 }
+    expect "$output" to-be "host=web1 replicas=7 stage=deploy dry_run="
+  done
+
+  it "gives true to a boolean flag, and false after no-" do
+    run -0 { run-cli main web1 --dry-run }
+    expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run=true"
+    run -0 { run-cli main web1 --no-dry-run }
+    expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run=false"
+  done
+
+  it "keeps the default of an option that the call does not give" do
+    run -0 { run-cli main web1 --stage build }
+    expect "$output" to-be "host=web1 replicas=3 stage=build dry_run="
+  done
+
+  it "reads each word after -- as a positional argument" do
+    run -0 { run-cli main -- --odd-host }
+    expect "$output" to-be "host=--odd-host replicas=3 stage=deploy dry_run="
+  done
+done
+
+describe "mistakes" do
+  it "checks the value of an option against its type" do
+    run -2 { run-cli main web1 --replicas three }
+    expect "$stderr" to-start-with 'cli.test.lsh: --replicas must be a number, but "three" is not a number'
+  done
+
+  it "shows the members of a literal union" do
+    run -2 { run-cli main web1 --stage test }
+    expect "$stderr" to-start-with 'cli.test.lsh: --stage must be "build" | "deploy", but "test" is not "build" | "deploy"'
+  done
+
+  it "checks a positional argument against its type" do
+    run -2 { run-cli finish three }
+    expect "$stderr" to-start-with 'cli.test.lsh: CODE must be a number, but "three" is not a number'
+  done
+
+  it "stops at an unknown option" do
+    run -2 { run-cli main web1 --replica 5 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "--replica"'
+  done
+
+  it "stops at an option without its value" do
+    run -2 { run-cli main web1 --replicas }
+    expect "$stderr" to-start-with "cli.test.lsh: --replicas needs a value"
+  done
+
+  it "stops at no- before an option that is not a flag" do
+    run -2 { run-cli main web1 --no-replicas }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "--no-replicas"'
+  done
+done
+
+describe "help" do
+  it "prints the usage and the options, and does not call the function" do
+    run -0 { run-cli main --help }
+    expect "$output" to-be $'usage: cli.test.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]\n\noptions:\n  --replicas NUMBER     default: 3\n  --stage build|deploy  default: deploy\n  --dry-run\n  -h, --help'
+  done
+
+  it "also starts with -h after other words" do
+    run -0 { run-cli main web1 -h }
+    expect "${lines[0]}" to-start-with "usage: cli.test.lsh HOST"
+  done
+done
+
+describe "run-commands" do
+  it "runs the command that the first argument names" do
+    run -0 { run-commands deploy rollback -- rollback web1 }
+    expect "$output" to-be "rollback web1"
+    run -0 { run-commands deploy rollback -- deploy web1 --replicas 2 }
+    expect "$output" to-be "deploy web1 2"
+  done
+
+  it "lists the commands with --help" do
+    run -0 { run-commands deploy rollback -- --help }
+    expect "$output" to-be $'usage: cli.test.lsh COMMAND [ARGUMENT...]\n\ncommands:\n  deploy\n  rollback'
+  done
+
+  it "shows the usage of one command with its own --help" do
+    run -0 { run-commands deploy rollback -- deploy --help }
+    expect "${lines[0]}" to-be "usage: cli.test.lsh deploy HOST [--replicas NUMBER]"
+  done
+
+  it "stops at an unknown command" do
+    run -2 { run-commands deploy rollback -- restart web1 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown command "restart"; use deploy or rollback'
+  done
+
+  it "stops without a command" do
+    run -2 { run-commands deploy rollback -- }
+    expect "$stderr" to-start-with "cli.test.lsh: COMMAND is missing"
+  done
+done
+
+describe "a script" do
+  it "maps its command line to its main function" do
+    run -0 { lucash test/fixtures/deploy.lsh web1 --replicas 5 --dry-run }
+    expect "$output" to-be "deploy web1 with 5 replicas (dry run)"
+  done
+
+  it "stops with status 2 and names the script in an error" do
+    run -2 { lucash test/fixtures/deploy.lsh web1 --replicas three }
+    expect "$stderr" to-be $'deploy.lsh: --replicas must be a number, but "three" is not a number\nusage: deploy.lsh HOST [--replicas NUMBER] [--dry-run]'
+  done
+done
+
+describe "review fixes" do
+  it "checks an empty value of a required argument" do
+    run -2 { run-cli finish "" }
+    expect "$stderr" to-start-with 'cli.test.lsh: CODE must be a number, but "" is not a number'
+  done
+
+  it "does not keep the command of run-commands for a later run-cli" do
+    run -0 { run-commands deploy rollback -- deploy --help > /dev/null; run-cli main --help }
+    expect "${lines[0]}" to-be "usage: cli.test.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]"
+  done
+done

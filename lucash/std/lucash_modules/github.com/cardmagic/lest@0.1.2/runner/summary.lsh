@@ -1,0 +1,111 @@
+# typed: strong
+import "./style.lsh"
+import { lest-format-time } from "./style.lsh"
+import { lest-render-assert, lest-render-header, lest-render-output, lest-render-tail, lest-render-test } from "./render.lsh"
+
+var __lest_passed: number = 0
+var __lest_failed: number = 0
+var __lest_skipped: number = 0
+var __lest_todos: number = 0
+var __lest_xfailed: number = 0
+var __lest_listed: number = 0
+var __lest_broken: number = 0
+var __lest_files_passed: number = 0
+var __lest_files_failed: number = 0
+var __lest_file_tests: number = 0
+var __lest_file_failed: string[] = []
+var __lest_asserts: string[] = []
+var __lest_in_test: string = ""
+var __lest_blocks: string[] = []
+
+function lest-summary-test(text: string, status: string, path: string): boolean {
+  __lest_in_test=""
+  __lest_file_tests=$((__lest_file_tests + 1))
+  case "$status" in
+    pass) __lest_passed=$((__lest_passed + 1)) ;;
+    skip) __lest_skipped=$((__lest_skipped + 1)) ;;
+    todo) __lest_todos=$((__lest_todos + 1)) ;;
+    xfail) __lest_xfailed=$((__lest_xfailed + 1)) ;;
+    *)
+      __lest_failed=$((__lest_failed + 1))
+      __lest_file_failed+=("$path")
+      local item: string = ""
+      local block: string = "$(lest-render-test "$text" "${#__lest_asserts[@]}"; for item in "${__lest_asserts[@]}"; do lest-render-assert "$item"; done; lest-render-tail "$text")"
+      __lest_blocks+=("$block")
+      ;;
+  esac
+}
+
+function lest-summary-file(file: string, status: number, err: string): boolean {
+  if ((status != 0)); then
+    __lest_broken=$((__lest_broken + 1))
+    __lest_blocks+=("$(lest-render-header "$file"; printf ' the file stopped with status %s\n\n' "$status"; lest-render-output stderr "$err")")
+  fi
+  if ((status != 0 || ${#__lest_file_failed[@]} > 0)); then
+    __lest_files_failed=$((__lest_files_failed + 1))
+  else
+    __lest_files_passed=$((__lest_files_passed + 1))
+  fi
+}
+
+function lest-summary-loose(text: string): boolean {
+  __lest_broken=$((__lest_broken + 1))
+  local event: Record<string, string | number> = "$text"
+  __lest_blocks+=("$(lest-render-header "${event[file]}"; lest-render-assert "$text")")
+}
+
+export function lest-summary-event(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  case "${event[event]}" in
+    file:start)
+      __lest_file_tests=0
+      __lest_file_failed=()
+      ;;
+    test:start)
+      __lest_in_test=1
+      __lest_asserts=()
+      ;;
+    assert:fail | error)
+      if [[ -n "$__lest_in_test" ]]; then
+        __lest_asserts+=("$text")
+      else
+        lest-summary-loose "$text"
+      fi
+      ;;
+    test:list) __lest_listed=$((__lest_listed + 1)) ;;
+    test:end) lest-summary-test "$text" "${event[status]}" "${event[path]}" ;;
+    file:end) lest-summary-file "${event[file]}" "${event[status]}" "${event[stderr]}" ;;
+  esac
+}
+
+export function lest-summary-ok(): boolean {
+  ((__lest_failed == 0 && __lest_broken == 0 && __lest_files_failed == 0))
+}
+
+function lest-count-part(count: number, label: string, color: string): boolean {
+  if ((count > 0)); then
+    printf '%s%s %s%s | ' "$color" "$count" "$label" "$__lest_plain"
+  fi
+}
+
+export function lest-summary-print(milliseconds: number): boolean {
+  local block: string = ""
+  if ((${#__lest_blocks[@]} > 0)); then
+    printf '\n%sFailed tests%s\n\n' "$__lest_red" "$__lest_plain"
+    for block in "${__lest_blocks[@]}"; do
+      printf '%s\n\n' "$block"
+    done
+  fi
+  local files: string = "$(lest-count-part "$__lest_files_failed" failed "$__lest_red"; lest-count-part "$__lest_files_passed" passed "$__lest_green")"
+  local tests: string = "$(lest-count-part "$__lest_failed" failed "$__lest_red"; lest-count-part "$__lest_passed" passed "$__lest_green"; lest-count-part "$__lest_xfailed" "expected to fail" ""; lest-count-part "$__lest_skipped" skipped "$__lest_yellow"; lest-count-part "$__lest_todos" todo "$__lest_yellow")"
+  if ((${#__lest_blocks[@]} == 0)); then
+    echo
+  fi
+  printf ' Test Files  %s (%s)\n' "${files% | }" "$((__lest_files_failed + __lest_files_passed))"
+  if [[ -z "$tests" ]]; then
+    printf '      Tests  no tests\n'
+  else
+    printf '      Tests  %s (%s)\n' "${tests% | }" "$((__lest_failed + __lest_passed + __lest_xfailed + __lest_skipped + __lest_todos))"
+  fi
+  printf '   Duration  %s\n' "$(lest-format-time "$milliseconds")"
+}

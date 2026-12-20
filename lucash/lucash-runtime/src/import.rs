@@ -141,6 +141,11 @@ impl Import {
     ) -> Result<(PathBuf, Option<Lock>), String> {
         let working_dir = shell.working_dir();
         let importer = self.real_importer(working_dir);
+        if lucash_lv::std_library::is_std(&self.specifier) {
+            let path = packages::locate_std(shell, &self.specifier)
+                .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;
+            return Ok((self.real(&path)?, None));
+        }
         if lucash_lv::specifier::is_package(&self.specifier) {
             let located = packages::locate(shell, &importer, &self.specifier)
                 .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;

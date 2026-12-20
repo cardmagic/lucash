@@ -1,0 +1,47 @@
+#!/usr/bin/env lucash
+# typed: strong
+var failures: number = 0
+
+function normalize(): boolean {
+  sed -E -e 's/"duration":[0-9]+/"duration":0/g' -e 's/[0-9]+(\.[0-9]+)?m?s$/[TIME]/' -e 's/\) [0-9]+(\.[0-9]+)?m?s/) [TIME]/'
+}
+
+function check-case(name: string, update: string): boolean {
+  local -a arguments=()
+  mapfile -t arguments < "test/golden/cases/$name.args"
+  local expected: string = "test/golden/expected/$name.jsonl"
+  if [[ -f "test/golden/expected/$name.txt" ]]; then
+    expected="test/golden/expected/$name.txt"
+  fi
+  local actual: string = "$({ lucash bin/lest.lsh "${arguments[@]}" 2>&1; echo "exit $?"; } | normalize)"
+  if [[ -n "$update" ]]; then
+    printf '%s\n' "$actual" > "$expected"
+  fi
+  if diff -u "$expected" <(printf '%s\n' "$actual"); then
+    printf 'ok %s\n' "$name"
+    return 0
+  fi
+  printf 'FAIL %s\n' "$name"
+  failures=$((failures + 1))
+}
+
+function check-all(...arguments: string[]): boolean {
+  local update: string = ""
+  if [[ "${arguments[0]-}" == --update ]]; then
+    update=1
+    arguments=("${arguments[@]:1}")
+  fi
+  local path: string = ""
+  local name: string = ""
+  for path in test/golden/cases/*.args; do
+    name="$(basename "$path" .args)"
+    if ((${#arguments[@]} > 0)) && [[ " ${arguments[*]} " != *" $name "* ]]; then
+      continue
+    fi
+    check-case "$name" "$update"
+  done
+  ((failures == 0))
+}
+
+cd "$(dirname "$0")/../.." || exit 2
+check-all "$@"

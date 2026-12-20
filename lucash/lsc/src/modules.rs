@@ -8,6 +8,7 @@ use lucash_lv::{
     resolve::{Resolver, lock_folder},
     settings::Settings,
     specifier::is_package,
+    std_library,
 };
 use lucash_syntax::{TypedFunction, exports::exports};
 
@@ -68,6 +69,10 @@ fn import(command: &SimpleCommand) -> Option<Import<'_>> {
 /// the project of the script and the cache, and from the network only if
 /// the mode of the script allows it.
 pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, String> {
+    if std_library::is_std(specifier) {
+        let name = std_library::module_name(specifier)?;
+        return Err(format!("std:{name} is in the lucash binary, not in a file"));
+    }
     let real =
         std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
     let directory = real.parent().unwrap_or_else(|| Path::new(""));
@@ -145,7 +150,7 @@ impl Import<'_> {
                 let function = exported.iter().find(|function| function.name == name)?;
                 Some(TypedFunction {
                     name: local.to_owned(),
-                    parameter_types: function.parameter_types.clone(),
+                    ..function.clone()
                 })
             })
             .collect()
@@ -174,7 +179,15 @@ impl Import<'_> {
     }
 
     /// Returns the text of the module, or empty text if lsc cannot read it.
+    /// lsc reads a standard module from the binary, and never writes it.
     pub fn module_text(&self, script: &Script<'_>) -> String {
+        if std_library::is_std(&self.specifier) {
+            return std_library::module_name(&self.specifier)
+                .ok()
+                .and_then(std_library::text)
+                .unwrap_or_default()
+                .to_owned();
+        }
         module_path(script, &self.specifier)
             .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
             .unwrap_or_default()

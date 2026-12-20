@@ -103,7 +103,7 @@ fn scalar_of(declared: &Type) -> Type {
 }
 
 /// Returns the type of an element of an array, or of a value of a record.
-fn element_of(declared: &Type) -> Option<Type> {
+pub fn element_of(declared: &Type) -> Option<Type> {
     if let Type::Array(element) | Type::Record(_, element) = declared {
         return Some((**element).clone());
     }

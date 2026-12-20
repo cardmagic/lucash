@@ -1,0 +1,140 @@
+# typed: strong
+import "./options.lsh"
+import "./style.lsh"
+import { lest-format-time } from "./style.lsh"
+import { lest-summary-event, lest-summary-print } from "./summary.lsh"
+
+var __lest_tap_count: number = 0
+
+function lest-default-file(file: string, status: number, milliseconds: number): boolean {
+  local time: string = "$(lest-format-time "$milliseconds")"
+  local failures: number = "${#__lest_file_failed[@]}"
+  if ((failures == 0 && status == 0)); then
+    printf ' %s✓%s %s %s(%s tests) %s%s\n' "$__lest_green" "$__lest_plain" "$file" "$__lest_dim" "$__lest_file_tests" "$time" "$__lest_plain"
+    return 0
+  fi
+  printf ' %s✗%s %s %s(%s tests | %s failed) %s%s\n' "$__lest_red" "$__lest_plain" "$file" "$__lest_dim" "$__lest_file_tests" "$failures" "$time" "$__lest_plain"
+  local path: string = ""
+  for path in "${__lest_file_failed[@]}"; do
+    printf '   %s✗%s %s\n' "$__lest_red" "$__lest_plain" "$path"
+  done
+}
+
+function lest-default-event(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  case "${event[event]}" in
+    test:list) printf '%s:%s  %s\n' "${event[file]}" "${event[line]}" "${event[path]}" ;;
+    file:end)
+      if [[ -z "$__lest_listing" ]]; then
+        lest-default-file "${event[file]}" "${event[status]}" "${event[duration]}"
+      fi
+      ;;
+  esac
+}
+
+function lest-dot-event(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  if [[ "${event[event]}" != test:end ]]; then
+    return 0
+  fi
+  case "${event[status]}" in
+    pass | xfail) printf '%s.%s' "$__lest_green" "$__lest_plain" ;;
+    skip) printf '%ss%s' "$__lest_yellow" "$__lest_plain" ;;
+    todo) printf '%s*%s' "$__lest_yellow" "$__lest_plain" ;;
+    *) printf '%sF%s' "$__lest_red" "$__lest_plain" ;;
+  esac
+}
+
+function lest-tap-diag(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  const at = "${event.file}:${event.line}"
+  if [[ "${event[event]}" == test:end ]]; then
+    const reason = event.reason
+    printf '  ---\n  message: %s\n  at: %s\n  ...\n' "${reason@J}" "${at@J}"
+    return 0
+  fi
+  const message = event.message
+  const expected = event.expected
+  const actual = event.actual
+  printf '  ---\n  message: %s\n  at: %s\n  expected: %s\n  actual: %s\n  ...\n' "${message@J}" "${at@J}" "${expected@J}" "${actual@J}"
+}
+
+function lest-tap-line(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  __lest_tap_count=$((__lest_tap_count + 1))
+  local path: string = "${event[path]}"
+  path="${path//#/\\#}"
+  local reason: string = "${event[reason]}"
+  case "${event[status]}" in
+    pass) printf 'ok %s - %s\n' "$__lest_tap_count" "$path" ;;
+    skip) printf 'ok %s - %s # SKIP%s\n' "$__lest_tap_count" "$path" "${reason:+ $reason}" ;;
+    todo) printf 'not ok %s - %s # TODO\n' "$__lest_tap_count" "$path" ;;
+    xfail) printf 'not ok %s - %s # TODO expected failure\n' "$__lest_tap_count" "$path" ;;
+    *)
+      printf 'not ok %s - %s\n' "$__lest_tap_count" "$path"
+      if ((${#__lest_asserts[@]} > 0)); then
+        lest-tap-diag "${__lest_asserts[0]}"
+      else
+        lest-tap-diag "$text"
+      fi
+      ;;
+  esac
+}
+
+function lest-tap-event(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  case "${event[event]}" in
+    test:end) lest-tap-line "$text" ;;
+    assert:fail | error)
+      if [[ -z "$__lest_in_test" ]]; then
+        __lest_tap_count=$((__lest_tap_count + 1))
+        printf 'not ok %s - %s:%s\n' "$__lest_tap_count" "${event[file]}" "${event[line]}"
+        lest-tap-diag "$text"
+      fi
+      ;;
+    test:list)
+      __lest_tap_count=$((__lest_tap_count + 1))
+      printf 'ok %s - %s # SKIP listed\n' "$__lest_tap_count" "${event[path]//#/\\#}"
+      ;;
+    file:end)
+      if ((event[status] != 0)); then
+        __lest_tap_count=$((__lest_tap_count + 1))
+        printf 'not ok %s - %s # the file stopped with status %s\n' "$__lest_tap_count" "${event[file]}" "${event[status]}"
+      fi
+      ;;
+  esac
+}
+
+export function lest-report-start(): boolean {
+  if [[ "$__lest_reporter" == tap ]]; then
+    echo "TAP version 14"
+  fi
+}
+
+export function lest-report-event(text: string): boolean {
+  lest-summary-event "$text"
+  case "$__lest_reporter" in
+    json) printf '%s\n' "$text" ;;
+    tap) lest-tap-event "$text" ;;
+    dot) lest-dot-event "$text" ;;
+    *) lest-default-event "$text" ;;
+  esac
+}
+
+export function lest-report-finish(milliseconds: number): boolean {
+  case "$__lest_reporter" in
+    json) return 0 ;;
+    tap) printf '1..%s\n' "$__lest_tap_count" ;;
+    dot)
+      echo
+      lest-summary-print "$milliseconds"
+      ;;
+    *)
+      if [[ -n "$__lest_listing" ]]; then
+        printf '\n%s tests\n' "$__lest_listed"
+        return 0
+      fi
+      lest-summary-print "$milliseconds"
+      ;;
+  esac
+}

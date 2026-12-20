@@ -155,6 +155,13 @@ fn a_missing_argument_is_empty_text_and_a_default_gives_its_value() {
 }
 
 #[test]
+fn an_empty_argument_takes_the_default_value() {
+    let source = "function greet(name: string, place: string = home): boolean\n  requires place == \"home\"\n{\n}\ngreet ann \"\"\ngreet ann ''\n";
+
+    assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
 fn or_stops_at_a_left_side_that_is_true() {
     let source = with_calls(
         "  requires host == \"local\" || replicas > 0\n",

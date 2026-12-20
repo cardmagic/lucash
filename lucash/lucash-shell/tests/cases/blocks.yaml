@@ -361,3 +361,94 @@ cases:
           }
           run-block greet
     expected_stdout: "hello\n"
+
+  - name: "A one-line block can hold a call with its own one-line block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { twice } from "./lib.lsh"
+          twice { twice { echo hi } }
+          twice do twice { echo in-do }; done
+          twice { twice { echo a }; echo b }
+          twice { echo "{ }" }
+          echo "line $LINENO"
+    expected_stdout: "hi\nhi\nhi\nhi\nin-do\nin-do\nin-do\nin-do\na\na\nb\na\na\nb\n{ }\n{ }\nline 6\n"
+
+  - name: "A nested block call after && or || or in a pipe runs as one command"
+    args: ["main.lsh"]
+    test_files:
+      - path: "around.lsh"
+        contents: |
+          export function around(label: string, body: block): boolean {
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./around.lsh"
+          around a { false && around b { echo "not reached" } }
+          around a { true && around b { echo "after and" } }
+          around a { false || around b { echo "after or" } }
+          around a { around b { echo "piped" } | { read -r line; echo "got $line"; } }
+          echo "status $?"
+    expected_stdout: "after and\nafter or\ngot piped\nstatus 0\n"
+    expected_stderr: ""
+
+  - name: "A function definition in a nested block keeps its braces"
+    args: ["main.lsh"]
+    test_files:
+      - path: "around.lsh"
+        contents: |
+          export function around(label: string, body: block): boolean {
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./around.lsh"
+          around a { around b { function helper { echo "hi from helper"; }; helper }; echo "after b" }
+    expected_stdout: "hi from helper\nafter b\n"
+    expected_stderr: ""
+
+  - name: "An inner do block on the first line of a brace block over several lines keeps the outer block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "around.lsh"
+        contents: |
+          export function around(label: string, body: block): boolean {
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./around.lsh"
+          around a { around b do echo "hi"; done
+            echo "next"
+          }
+    expected_stdout: "hi\nnext\n"
+    expected_stderr: ""
+
+  - name: "A block parameter takes the name of a function that the caller imported"
+    args: ["main.lsh"]
+    test_files:
+      - path: "twice.lsh"
+        contents: |
+          export function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+      - path: "greet.lsh"
+        contents: |
+          export function greet(): boolean {
+            echo "hi"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { twice } from "./twice.lsh"
+          import { greet } from "./greet.lsh"
+          twice greet
+    expected_stdout: "hi\nhi\n"

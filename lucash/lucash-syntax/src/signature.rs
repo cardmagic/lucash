@@ -2,9 +2,25 @@
 
 use crate::{
     brackets,
+    declaration::single_quoted,
     parameters::{self, Parameter},
     types,
 };
+
+/// One parameter of a typed function, as a signature lookup reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParameterRecord {
+    /// The name of the parameter.
+    pub name: String,
+    /// The canonical text of the type.
+    pub type_text: String,
+    /// How the parameter gets its argument: `required`, `default`,
+    /// `optional`, `rest`, or `block`.
+    pub kind: String,
+    /// The text of the default value as the signature writes it, or empty
+    /// text.
+    pub default: String,
+}
 
 /// A typed function signature. It opens a function body on its line, or,
 /// for the head of a contract, on a later line.
@@ -38,6 +54,11 @@ impl Signature<'_> {
                     }
                 })
                 .collect(),
+            takes_empty: self
+                .parameters
+                .iter()
+                .map(|parameter| matches!(parameter.kind(), "default" | "optional"))
+                .collect(),
         }
     }
 
@@ -53,6 +74,20 @@ impl Signature<'_> {
         self.parameters
             .iter()
             .map(|parameter| format!("{}:{}", parameter.name, parameter.type_text))
+            .collect()
+    }
+
+    /// Returns each parameter as the runtime reports it in a signature
+    /// lookup.
+    pub fn parameter_records(&self) -> Vec<ParameterRecord> {
+        self.parameters
+            .iter()
+            .map(|parameter| ParameterRecord {
+                name: parameter.name.to_owned(),
+                type_text: parameter.type_text.clone(),
+                kind: parameter.kind().to_owned(),
+                default: parameter.default().unwrap_or_default().to_owned(),
+            })
             .collect()
     }
 
@@ -95,16 +130,41 @@ impl Signature<'_> {
     /// Returns the bash line that opens the function and binds each parameter
     /// to a local variable.
     pub fn to_bash(&self) -> String {
+        let define = self.define_call();
         if self.parameters.is_empty() {
-            return format!("{}function {} {{{}", self.indent, self.name, self.body);
+            return format!(
+                "{}{define}; function {} {{{}",
+                self.indent, self.name, self.body
+            );
         }
         format!(
-            "{}function {} {{ {}{}",
+            "{}{define}; function {} {{ {}{}",
             self.indent,
             self.name,
             self.bindings(),
             self.body
         )
+    }
+
+    /// Returns the call that records the parameters of the function when its
+    /// definition runs, in the file, the `eval`, or the prompt that defines
+    /// it: the name, then the name, the type, the kind, and the default text
+    /// of each parameter.
+    fn define_call(&self) -> String {
+        let mut call = format!("__lucash_signature_define {}", self.name);
+        for record in self.parameter_records() {
+            let fields = [
+                record.name,
+                single_quoted(&record.type_text),
+                record.kind,
+                single_quoted(&record.default),
+            ];
+            for field in fields {
+                call.push(' ');
+                call.push_str(&field);
+            }
+        }
+        call
     }
 }
 

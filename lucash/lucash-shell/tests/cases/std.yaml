@@ -1,0 +1,178 @@
+name: "the standard library"
+cases:
+  - name: "An import of std:cli binds run-cli"
+    args: ["deploy.lsh", "web1", "--replicas", "5"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          function main(host: string, replicas: number = 3): boolean {
+            echo "deploy $host $replicas"
+          }
+          run-cli main "$@"
+    expected_stdout: "deploy web1 5\n"
+
+  - name: "A strong file can import a standard module"
+    args: ["deploy.lsh", "web1", "--replicas", "three"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          import { run-cli } from "std:cli"
+          function main(host: string, replicas: number = 3): boolean {
+            echo "deploy $host $replicas"
+          }
+          run-cli main "$@"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh: --replicas must be a number, but \"three\" is not a number\nusage: deploy.lsh HOST [--replicas NUMBER]\n"
+    expected_exit_code: 2
+
+  - name: "An unknown standard module stops the script with status 2"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { parse } from "std:nope"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:1: error: cannot import \"std:nope\": lucash has no standard module named nope\n"
+    expected_exit_code: 2
+
+  - name: "A strict file that imports an unknown standard module does not run"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          import { parse } from "std:nope"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: |
+      main.lsh:2:1: error: cannot import "std:nope": lucash has no standard module named nope
+      lucash: main.lsh is strict and has 1 type error. No line ran.
+    expected_exit_code: 2
+
+  - name: "A bare import of a standard module loads it"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import "std:cli"
+          echo "loaded"
+    expected_stdout: "loaded\n"
+    expected_stderr: ""
+
+  - name: "The runtime writes the standard modules into the cache folder once"
+    incompatible_platforms: ["windows"]
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          find cache/std -name cli.lsh | wc -l | tr -d ' '
+    expected_stdout: "1\n"
+
+  - name: "run-cli reads the signature of the function that it calls, also when a module has a function with the same name"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function helper(): boolean {
+            :
+          }
+          function main(port: number): boolean {
+            echo "lib main $port"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          function main(host: string): boolean {
+            echo "main $host"
+          }
+          import { helper } from "./lib.lsh"
+          run-cli main web1
+    expected_stdout: "main web1\n"
+
+  - name: "run-cli reads the signature of a script function after an import of a module with a function of the same name"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function helper(): boolean {
+            :
+          }
+          function main(port: number): boolean {
+            echo "lib main $port"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          import { helper } from "./lib.lsh"
+          function main(host: string): boolean {
+            echo "main $host"
+          }
+          run-cli main web1
+    expected_stdout: "main web1\n"
+
+  - name: "run-cli and run-commands call an imported function"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          export function deploy(host: string, replicas: number = 1): boolean {
+            echo "deploy $host $replicas"
+          }
+          export function rollback(host: string): boolean {
+            echo "rollback $host"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { run-cli, run-commands } from "std:cli"
+          import { deploy, rollback } from "./deploy.lsh"
+          run-cli deploy web1 --replicas 2
+          run-commands deploy rollback -- rollback web2
+    expected_stdout: "deploy web1 2\nrollback web2\n"
+
+  - name: "A standard import without a cache folder stops the script with a hint"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:1: error: cannot import \"std:cli\": cannot find the package cache; set LUCASH_CACHE or HOME\n"
+    expected_exit_code: 2
+
+  - name: "run-cli reads the signature of a function that the script defines after cd or in eval"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "other/keep.txt"
+        contents: ""
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          cd other
+          function main(host: string, replicas: number = 1): boolean {
+            echo "main $host $replicas"
+          }
+          run-cli main web1 --replicas 2
+          eval 'function deploy(host: string): boolean { echo "deploy $host"; }'
+          run-cli deploy web2
+    expected_stdout: "main web1 2\ndeploy web2\n"

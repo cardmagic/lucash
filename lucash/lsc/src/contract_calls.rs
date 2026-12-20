@@ -106,8 +106,13 @@ fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(
         .zip(0..)
         .filter(|(parameter, _index)| !parameter.rest)
         .map(|(parameter, index)| {
-            let text = words.get(index).copied().or(parameter.default.as_deref());
-            let text = brush_parser::unquote_str(text.unwrap_or_default());
+            let given = words
+                .get(index)
+                .map(|word| brush_parser::unquote_str(word))
+                .filter(|text| !text.is_empty());
+            let text =
+                given.or_else(|| parameter.default.as_deref().map(brush_parser::unquote_str));
+            let text = text.unwrap_or_default();
             Some((parameter.name.clone(), literal(parameter, text)?))
         })
         .collect()

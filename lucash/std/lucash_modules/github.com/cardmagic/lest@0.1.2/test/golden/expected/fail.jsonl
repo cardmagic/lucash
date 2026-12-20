@@ -1,0 +1,20 @@
+{"event":"file:start","file":"test/golden/fixtures/fail.lsh","protocol":1}
+{"event":"suite:start","file":"test/golden/fixtures/fail.lsh","line":4,"name":"failures","path":"failures"}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":5,"name":"stops at the first failed expect","path":"failures > stops at the first failed expect"}
+{"actual":"5","event":"assert:fail","expected":"6","file":"test/golden/fixtures/fail.lsh","line":7,"matcher":"to-be","message":"expected \"5\" to be \"6\"","path":"failures > stops at the first failed expect"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":5,"name":"stops at the first failed expect","path":"failures > stops at the first failed expect","reason":"","status":"fail","stderr":"","stdout":"before"}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":11,"name":"fails when the body returns a status","path":"failures > fails when the body returns a status"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":11,"name":"fails when the body returns a status","path":"failures > fails when the body returns a status","reason":"the body returned status 1","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":15,"name":"fails when the body calls exit","path":"failures > fails when the body calls exit"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":15,"name":"fails when the body calls exit","path":"failures > fails when the body calls exit","reason":"the test stopped with status 0 before its end","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":19,"name":"checks with not","path":"failures > checks with not"}
+{"actual":"abc","event":"assert:fail","expected":"b","file":"test/golden/fixtures/fail.lsh","line":19,"matcher":"not to-contain","message":"expected \"abc\" not to contain \"b\"","path":"failures > checks with not"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":19,"name":"checks with not","path":"failures > checks with not","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":21,"name":"passes when the body fails","path":"failures > passes when the body fails"}
+{"actual":"1","event":"assert:fail","expected":"2","file":"test/golden/fixtures/fail.lsh","line":21,"matcher":"to-be","message":"expected \"1\" to be \"2\"","path":"failures > passes when the body fails"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":21,"name":"passes when the body fails","path":"failures > passes when the body fails","reason":"","status":"xfail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/fail.lsh","line":23,"name":"fails when the body passes","path":"failures > fails when the body passes"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/fail.lsh","line":23,"name":"fails when the body passes","path":"failures > fails when the body passes","reason":"the test passed, but it-fails expects a failure","status":"fail","stderr":"","stdout":""}
+{"event":"suite:end","file":"test/golden/fixtures/fail.lsh","line":4,"name":"failures","path":"failures"}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/fail.lsh","status":0,"stderr":"","stdout":""}
+exit 1

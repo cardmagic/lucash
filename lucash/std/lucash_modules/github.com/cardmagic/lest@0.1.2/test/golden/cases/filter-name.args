@@ -1,0 +1,5 @@
+--reporter
+json
+-t
+math > adds
+test/golden/fixtures/pass.lsh

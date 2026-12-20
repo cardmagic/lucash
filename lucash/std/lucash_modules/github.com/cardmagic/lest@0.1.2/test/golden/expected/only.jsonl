@@ -1,0 +1,11 @@
+{"event":"file:start","file":"test/golden/fixtures/only.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/only.lsh","line":6,"name":"runs","path":"runs"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/only.lsh","line":6,"name":"runs","path":"runs","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"suite:start","file":"test/golden/fixtures/only.lsh","line":8,"name":"a focused suite","path":"a focused suite"}
+{"event":"test:start","file":"test/golden/fixtures/only.lsh","line":9,"name":"runs too","path":"a focused suite > runs too"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/only.lsh","line":9,"name":"runs too","path":"a focused suite > runs too","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"suite:end","file":"test/golden/fixtures/only.lsh","line":8,"name":"a focused suite","path":"a focused suite"}
+{"event":"suite:start","file":"test/golden/fixtures/only.lsh","line":12,"name":"another suite","path":"another suite"}
+{"event":"suite:end","file":"test/golden/fixtures/only.lsh","line":12,"name":"another suite","path":"another suite"}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/only.lsh","status":0,"stderr":"","stdout":""}
+exit 0

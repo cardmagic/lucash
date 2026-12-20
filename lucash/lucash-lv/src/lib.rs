@@ -24,6 +24,7 @@ pub mod search;
 pub mod settings;
 pub mod sha256;
 pub mod specifier;
+pub mod std_library;
 pub mod sumdb;
 pub mod temporary;
 pub mod tool;
@@ -74,6 +75,8 @@ mod settings_tests;
 mod sha256_tests;
 #[cfg(test)]
 mod specifier_tests;
+#[cfg(test)]
+mod std_library_tests;
 #[cfg(test)]
 mod sumdb_error_tests;
 #[cfg(test)]

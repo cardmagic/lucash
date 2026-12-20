@@ -1,0 +1,66 @@
+# typed: strong
+var __lest_reporter: string = "default"
+var __lest_name_pattern: string = ""
+var __lest_listing: string = ""
+var __lest_timeout_option: string = ""
+var __lest_keep: string = ""
+var __lest_targets: string[] = []
+
+const __lest_usage: string = "usage: lest [-t REGEX] [--reporter default|dot|tap|json] [--timeout DURATION] [--list] [--keep-tmp] [PATH[:LINE]...]"
+
+function lest-usage-error(message: string): boolean {
+  printf 'lest: %s\n' "$message" >&2
+  return 2
+}
+
+function lest-set-option(name: string, value: string): boolean {
+  case "$name" in
+    reporter)
+      case "$value" in
+        default | dot | tap | json) __lest_reporter="$value" ;;
+        *) lest-usage-error "unknown reporter \"$value\"; use default, dot, tap, or json" || return ;;
+      esac
+      ;;
+    pattern) __lest_name_pattern="$value" ;;
+    timeout)
+      if [[ ! "$value" =~ ^[0-9]+(ms|s)?$ ]]; then
+        lest-usage-error "\"$value\" is not a duration; use 300ms, 2s, or 2000" || return
+      fi
+      __lest_timeout_option="$value"
+      ;;
+  esac
+}
+
+function lest-option-name(flag: string): string {
+  case "$flag" in
+    -t | --test-name-pattern) echo pattern ;;
+    --reporter) echo reporter ;;
+    --timeout) echo timeout ;;
+  esac
+}
+
+export function lest-parse(...arguments: string[]): boolean {
+  local flag: string = ""
+  local name: string = ""
+  while ((${#arguments[@]} > 0)); do
+    flag="${arguments[0]}"
+    arguments=("${arguments[@]:1}")
+    name="$(lest-option-name "$flag")"
+    if [[ -n "$name" ]]; then
+      if ((${#arguments[@]} == 0)); then
+        lest-usage-error "$flag needs a value" || return
+      fi
+      lest-set-option "$name" "${arguments[0]}" || return
+      arguments=("${arguments[@]:1}")
+      continue
+    fi
+    case "$flag" in
+      --list) __lest_listing=1 ;;
+      --keep-tmp) __lest_keep=1 ;;
+      -h | --help) echo "$__lest_usage"; return 3 ;;
+      --) __lest_targets+=("${arguments[@]}"); arguments=() ;;
+      -*) lest-usage-error "unknown option \"$flag\"; $__lest_usage" || return ;;
+      *) __lest_targets+=("$flag") ;;
+    esac
+  done
+}

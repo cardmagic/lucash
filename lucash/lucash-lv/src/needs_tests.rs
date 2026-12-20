@@ -182,3 +182,39 @@ fn a_range_that_is_not_valid_is_an_error() {
         ))
     );
 }
+
+#[test]
+fn a_run_that_finds_its_file_busy_runs_again() {
+    let mut calls = 0;
+    let result = crate::needs::retry_busy(|| {
+        calls += 1;
+        if calls < 3 {
+            return Err(std::io::Error::from(std::io::ErrorKind::ExecutableFileBusy));
+        }
+        Ok(calls)
+    });
+
+    assert_eq!(result.unwrap(), 3);
+}
+
+#[test]
+fn a_run_stops_after_a_few_busy_tries_and_at_another_error() {
+    let mut busy_calls = 0;
+    let busy: std::io::Result<()> = crate::needs::retry_busy(|| {
+        busy_calls += 1;
+        Err(std::io::Error::from(std::io::ErrorKind::ExecutableFileBusy))
+    });
+    let mut other_calls = 0;
+    let other: std::io::Result<()> = crate::needs::retry_busy(|| {
+        other_calls += 1;
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+    });
+
+    assert_eq!(
+        busy.unwrap_err().kind(),
+        std::io::ErrorKind::ExecutableFileBusy
+    );
+    assert_eq!(busy_calls, 6);
+    assert_eq!(other.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(other_calls, 1);
+}

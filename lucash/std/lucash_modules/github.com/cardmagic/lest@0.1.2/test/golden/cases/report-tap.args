@@ -1,0 +1,6 @@
+--reporter
+tap
+test/golden/fixtures/pass.lsh
+test/golden/fixtures/fail.lsh
+test/golden/fixtures/modifiers.lsh
+test/golden/fixtures/hang.lsh

@@ -1,8 +1,9 @@
 //! Typed declaration commands in the translated bash. `local count: number
-//! = 0` becomes `local count=0; __lucash_type local count 'number' …`.
+//! = 0` becomes `__lucash_value_count=0 __lucash_type local count 'number' …
+//! value`, so the value is an assignment of `count` for each rule.
 
 use brush_parser::ast::{
-    Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
+    Assignment, AssignmentName, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
 };
 use lucash_syntax::types::Type;
 
@@ -93,7 +94,7 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
-            let declared = context.aliases.type_of(&entry.type_text)?;
+            let declared = assigned_type(assignment, context.aliases.type_of(&entry.type_text)?)?;
             let message = output_error(name, &declared, assignment, &context.return_types)
                 .or_else(|| value_error(name, &declared, assignment, context))?;
             Some(Diagnostic::at(file, line, column, message))
@@ -101,27 +102,54 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
         .collect()
 }
 
-/// Returns each assignment of a command with the place of its error: the
-/// command name of a declaration command, or the assignment itself.
+/// Returns the type that an assignment must have: the declared type, or
+/// for an element assignment such as `ports[web]=8080`, the type of an
+/// element of the array or of a value of the record. An element of another
+/// type gets no check.
+fn assigned_type(assignment: &Assignment, declared: Type) -> Option<Type> {
+    match &assignment.name {
+        AssignmentName::VariableName(_name) => Some(declared),
+        AssignmentName::ArrayElementName(_name, _index) => crate::inference::element_of(&declared),
+    }
+}
+
+/// Returns each assignment of a command with the place of its error. An
+/// argument of a declaration command has the place of the command name. A
+/// prefix assignment, such as the value of a typed declaration, has its own
+/// place, which is the place of the declaration in the source.
 fn assignments_of(command: &SimpleCommand) -> Vec<(&Assignment, usize, usize)> {
     let declaration = command
         .word_or_name
         .as_ref()
         .and_then(|name| name.loc.as_ref());
-    let prefix = command.prefix.iter().flat_map(|list| list.0.iter());
-    let items = prefix.chain(command.suffix.iter().flat_map(|list| list.0.iter()));
-    items
-        .filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
-            CommandPrefixOrSuffixItem::Word(_)
-            | CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        })
+    let prefix = command
+        .prefix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
+        .map(|assignment| (assignment, &assignment.loc.start));
+    let suffix = command
+        .suffix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
         .map(|assignment| {
             let start = declaration.map_or(&assignment.loc.start, |span| &span.start);
-            (assignment, start.line, start.column)
-        })
+            (assignment, start)
+        });
+    prefix
+        .chain(suffix)
+        .map(|(assignment, start)| (assignment, start.line, start.column))
         .collect()
+}
+
+const fn assignment_of(item: &CommandPrefixOrSuffixItem) -> Option<&Assignment> {
+    match item {
+        CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
+        CommandPrefixOrSuffixItem::Word(_)
+        | CommandPrefixOrSuffixItem::IoRedirect(_)
+        | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+    }
 }
 
 /// Returns an error for a scalar value that cannot convert to the declared

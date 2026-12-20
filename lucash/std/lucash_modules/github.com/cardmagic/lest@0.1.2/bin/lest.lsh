@@ -1,0 +1,7 @@
+#!/usr/bin/env lucash
+# typed: strong
+needs lucash ">=0.4"
+needs pkill
+import { lest-main } from "../runner/main.lsh"
+
+lest-main "$@"

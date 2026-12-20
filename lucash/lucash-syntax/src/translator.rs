@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use crate::{
     BLOCK_PREFIX, block_call, blocks, condition, contract_bash, declaration, do_blocks, each,
-    for_of, functions, module, needs, quoted_lines, signature, translated::Translated, type_alias,
+    for_of, functions, module, needs, nested_calls::Nested, quoted_lines, signature,
+    translated::Translated, type_alias,
 };
 
 /// The names that the translator knows across the parts of a session, and
@@ -199,11 +200,21 @@ impl Translator {
     }
 
     /// Returns the opening line of a block on a call. The block function
-    /// gets the next number of the session.
+    /// gets the next number of the session, and each block call after the
+    /// opener on the line gets the numbers after it.
     fn block_call(&mut self, call: &block_call::BlockCall<'_>) -> Translated {
-        self.session.blocks += 1;
-        let name = format!("{BLOCK_PREFIX}{}", self.session.blocks);
-        let opening = call.to_bash(&name);
+        let mut blocks = self.session.blocks + 1;
+        let name = format!("{BLOCK_PREFIX}{blocks}");
+        let takes_block = |candidate: &str| {
+            self.session.binds(candidate) || self.block_takers.contains(candidate)
+        };
+        let rest = Nested {
+            takes_block: &takes_block,
+            blocks: &mut blocks,
+        }
+        .translate(call.rest());
+        self.session.blocks = blocks;
+        let opening = call.to_bash(&name, &rest);
         Translated {
             bash: opening.bash,
             block: opening.brace.map(|brace| {

@@ -1,0 +1,5 @@
+--reporter
+dot
+test/golden/fixtures/pass.lsh
+test/golden/fixtures/modifiers.lsh
+test/golden/fixtures/run.lsh

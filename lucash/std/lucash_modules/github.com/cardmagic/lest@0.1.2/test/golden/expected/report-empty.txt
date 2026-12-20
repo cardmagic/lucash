@@ -1,0 +1,6 @@
+ ✓ test/golden/fixtures/empty.lsh (0 tests) [TIME]
+
+ Test Files  1 passed (1)
+      Tests  no tests
+   Duration  [TIME]
+exit 0

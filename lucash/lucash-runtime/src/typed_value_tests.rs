@@ -67,3 +67,13 @@ fn the_type_builtin_needs_five_words() {
 
     assert!(TypeDeclaration::parse(invocation).is_err());
 }
+
+#[test]
+fn the_type_builtin_takes_the_word_value_as_a_sixth_word() {
+    let words = ["local", "count", "number", "deploy.lsh", "3"];
+    let with_marker = Invocation::new("__lucash_type", words.iter().copied().chain(["value"]));
+    let with_other = Invocation::new("__lucash_type", words.iter().copied().chain(["other"]));
+
+    assert!(TypeDeclaration::parse(with_marker).is_ok());
+    assert!(TypeDeclaration::parse(with_other).is_err());
+}

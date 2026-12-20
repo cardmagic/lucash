@@ -1,0 +1,31 @@
+# typed: strong
+import "./state.lsh"
+
+function lest-tick(): boolean {
+  local current: string = ""
+  current="$(cat "$__lest_tmp_dir/current" 2> /dev/null)" || return 0
+  local dir: string = ""
+  local deadline: string = ""
+  local limit: string = ""
+  read -r dir deadline limit <<< "$current" || return 0
+  local now: number = "${EPOCHREALTIME/./}"
+  if ((now < deadline)); then
+    return 0
+  fi
+  if [[ ! -e "$dir/timeout" ]]; then
+    { : > "$dir/timeout"; } 2> /dev/null
+    pkill -TERM -P "$$" 2> /dev/null
+    return 0
+  fi
+  if ((now > deadline + 2000000)); then
+    printf 'the test timed out after %s ms, and lest stopped the file' "$limit" > "$__lest_tmp_dir/stopped"
+    kill -KILL "$$"
+  fi
+}
+
+export function lest-watch(): boolean {
+  while [[ -d "$__lest_tmp_dir" ]]; do
+    sleep 0.2
+    lest-tick
+  done
+}

@@ -1,0 +1,10 @@
+{"event":"file:start","file":"test/golden/fixtures/modifiers.lsh","protocol":1}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/modifiers.lsh","line":4,"name":"is skipped","path":"is skipped","reason":"","status":"skip","stderr":"","stdout":""}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/modifiers.lsh","line":6,"name":"is a todo","path":"is a todo","reason":"","status":"todo","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/modifiers.lsh","line":8,"name":"skips from the body","path":"skips from the body"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/modifiers.lsh","line":8,"name":"skips from the body","path":"skips from the body","reason":"not on this system","status":"skip","stderr":"","stdout":""}
+{"event":"suite:start","file":"test/golden/fixtures/modifiers.lsh","line":13,"name":"a skipped suite","path":"a skipped suite"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/modifiers.lsh","line":14,"name":"is skipped too","path":"a skipped suite > is skipped too","reason":"","status":"skip","stderr":"","stdout":""}
+{"event":"suite:end","file":"test/golden/fixtures/modifiers.lsh","line":13,"name":"a skipped suite","path":"a skipped suite"}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/modifiers.lsh","status":0,"stderr":"","stdout":""}
+exit 0

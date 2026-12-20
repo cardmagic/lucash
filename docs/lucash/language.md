@@ -48,15 +48,16 @@ function run-tests(...arguments: string[]) {
   - A type that takes each text, such as `string`, `any`, `unknown`, or a union with `string`, gets no check.
   - The parameter holds the converted value. Thus `hosts: string[]` with the argument `'["web1", "db1"]'` binds an indexed array with two elements.
   - In a function with an `ensures` clause, the body function converts the parameters again, so the body sees the same values.
-- `?` marks an optional parameter: `verbose?: boolean`. Without its argument, the parameter is empty text and gets no check. With its argument, the argument gets the check. An optional parameter cannot also have a default value.
-- `= value` gives a default value. The default value is bash text, and it gets the check when a call omits the argument.
+- `?` marks an optional parameter: `verbose?: boolean`. Without its argument, or with empty text as its argument, the parameter is empty text and gets no check. Each other argument gets the check. An optional parameter cannot also have a default value.
+- `= value` gives a default value. The parameter gets the default value when the call omits the argument or gives empty text, the same as `${N:-value}` in bash. The default value is bash text, and it gets the check.
+- Thus a caller can give empty text for an argument and keep the default value or the optional state, for example to give a later argument.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
 - Another return type is the type of the standard output of the function, the value that `$(name args)` gives. The exit status keeps its bash meaning. `lsc` checks a typed declaration whose value is `$(name …)`, for example `local port: number = $(port_of https)`.
 - A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
 - A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter, or the parameter before a last `block` parameter. Its type is `string[]`, because each argument is text.
 - A function name can have a hyphen after its first character, as in bash: `function deploy-web(host: string) {`. A parameter name is a bash variable name.
 - A function without types is a bash function, and its parameters have the type `any`.
-- A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`".
+- A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`". A name that an import of the calling file binds becomes the name of the function that it calls, so the callee can run a function that its caller imported.
 - A `block` parameter can come after a rest parameter: `function it(name: string, ...options: string[], body: block)`. The block parameter gets the last argument, and the rest parameter gets each argument before it.
 
 ### 2.2 Typed variables
@@ -74,6 +75,7 @@ readonly limit: number = 10
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type. A `const` or `var` without a type keeps the type of its first value for reads only (section 5.1).
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
 - The first value takes its converted form. For example, `local hosts: string[] = "$(jq -c .hosts deploy.json)"` makes `hosts` an indexed array.
+- A declaration with a value can run again, for example in a loop. Each time, the variable gets the converted value, the same as the first time. The value can read the old value of the variable, and `$?` in the value is the status of the command before the declaration.
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
   - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
@@ -140,7 +142,7 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 - A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
 - A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
 - A typed function uses its parameter names, not `$1` to `$9`, `${N}`, `$@`, or `$*`. `$0` and `$#` are allowed. The code that lucash generates for a signature or a contract is allowed.
-- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
+- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables have types already: the variables that bash sets, such as `LINENO`, `BASH_SOURCE`, `FUNCNAME`, `RANDOM`, and `EPOCHREALTIME`, and the settings that bash reads, such as `HOME`, `PATH`, and `IFS`.
   - An environment variable is a name in uppercase letters, digits, and `_` that the file does not declare or set. A lowercase name that the file does not declare comes from a caller or from sourced code, and it has the type `any`.
   - `read`, `mapfile`, `readarray`, `printf -v`, and `getopts` set the names that they take, and a `for` loop sets its name.
 
@@ -323,6 +325,7 @@ export function retry(times: number, body: block): boolean {
 - A block on a call starts only after a name that `import` bound in the file (a named import, its `as` name, or `ns.name` after `import * as ns`), or after a typed function of the file whose last parameter is a `block`. A file without such a name does not change.
 - The head is a simple command on one line: the name and its arguments, with no assignment before the name and no operator before the block.
 - A `do` block ends at the `done` that matches it by the bash rules for words. A `done` in quotes, in a comment, or in a heredoc does not end it. A `{` block ends at its `}`. Each form can also be on one line: `retry 2 { ./deploy.sh web1 }` or `retry 2 do ./deploy.sh web1; done`.
+- A block on one line can hold a call with its own block, at the start of a command: `retry 2 { retry 3 { curl -sf "http://web1/health" } }`. Lucash makes the functions of the inner call on the same line, so line numbers stay correct, and it puts them in one `{ …; }` group with the call. Thus `&&`, `||`, `!`, or a pipe around the inner call applies to the whole call. An inner `{` block ends at the first `}` word that no bash group, no function body, and no other inner block opened.
 - Lucash makes two functions on the line of the head. The first holds the body of the block. The second holds the call, with the name of the first function as the last argument. The `}` or `done` of the block runs the second function. Thus the call is on the line of the head, and line numbers stay correct:
   - The callee gets the file and the line of the head from `${BASH_SOURCE[1]}` and `${BASH_LINENO[0]}`.
   - `$LINENO` in the body is the line in the file.
@@ -704,7 +707,7 @@ const all = hosts.port
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).
   - `import { port as web_port }` binds a value under its new name in the same way, so `web_port` reads the value of `port`.
-- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2).
+- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2), or a `std:` module (section 12).
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
 
@@ -731,7 +734,7 @@ Lucash uses the runtime option. Bash code often builds names at runtime, and a n
 | Bash form | Bash meaning | Lucash meaning | Risk |
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
-| `import "./name.lsh"`, `import "gh:owner/repo@^1"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:` or `git:` specifier |
+| `import "./name.lsh"`, `import "gh:owner/repo@^1"`, `import "std:cli"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:`, `git:`, or `std:` specifier |
 | `import "./tools.d.lsh"` | A command named `import` with one argument | Nothing at runtime. `lsc` reads the declarations of commands (section 9.6.1). | Low: the same form as the row above |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
@@ -839,6 +842,7 @@ needs jq ">=1.7"
 | `./path`, `../path` | A file, relative to the importing file |
 | `gh:OWNER/REPO@RANGE` | The git repository `https://github.com/OWNER/REPO`, through the module proxy (section 10.4) |
 | `git:HOST/PATH@RANGE` | The git repository `https://HOST/PATH` on any other host |
+| `std:NAME` | A module of the standard library, inside the `lucash` and `lsc` binaries (section 12) |
 
 - Publishing is a git tag, for example `v1.4.0`. There are no accounts and no publish API.
 - Each part of the owner, the repository, the host, and the path has only letters, digits, `.`, `-`, and `_`. A host can also have `:` and a port. A part cannot be `.` or `..`.
@@ -904,7 +908,8 @@ The global cache keeps each fetched version once, in a folder named by its hash.
 - `index/<host>/<path>/<version>.toml` records the `version`, `tag`, `commit`, and `hash` of each cached version, so lucash can find a cached version without the network.
 - A fetch puts the files of the tag in `staging/`: a shallow clone from git, or the tar archive of the proxy without its top folder. Lucash then copies only the regular files. It does not copy the `.git` folder, symlinks, or other special files, so a package cannot point outside its folder.
 - `sum/<host of the log>/latest` keeps the newest head of the checksum log that lucash verified (section 10.5).
-- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5).
+- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5). The key also has the hash of the standard library, so a change to a standard module checks each file again.
+- `std/sha256-<hex>/` holds the files of the standard library that the runtime wrote (section 12). The name is the hash of their text.
 
 #### 10.3.2 The hash
 
@@ -967,7 +972,7 @@ Lucash resolves a package import in this order:
 
 #### 10.3.5 lsc and the gate
 
-- `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
+- `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. It reads a `std:` module from its own binary. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
 - `lsc` checks each call to a function of a package with the signature in the package, the same as for a relative module. The strong rule for imports (section 2.4.3) applies to a package module too.
 - The gate of `lucash` checks a strict or strong file before the file runs, so it resolves the packages of the file first. It uses the network as the runtime does, unless lucash is offline.
 
@@ -1123,3 +1128,53 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Decided: a runtime type error, a broken contract, and a failed import or `needs` check use status 2, the status of a usage error in bash (section 7).
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.
+9. **Standard library.** Decided: the standard library is part of the lucash repository and ships inside the `lucash` and `lsc` binaries, so it always matches the runtime and the checker, and it needs no network (section 12). A script imports a module with `std:NAME`. Its first module, `std:cli`, takes the options of a command line from the typed signature of a function, so the types exist only once.
+
+## 12. Standard library
+
+The standard library is a set of lucash modules that ships inside lucash. A script imports a module by its name:
+
+```bash
+import { run-cli } from "std:cli"
+```
+
+- A name has lowercase letters, digits, and `-`. It takes no version range and no path. The version of a module is the version of lucash.
+- An unknown name stops the script with status 2: `cannot import "std:nope": lucash has no standard module named nope`. `lsc` reports it at the import.
+- The runtime runs a module from a file, so that `BASH_SOURCE`, the place of an error, and the imports between the modules work. It writes the modules once into the cache, into `std/sha256-<hex>` (section 10.3.1). Without a cache folder, a standard import stops the script with status 2, the same as a package import: `cannot find the package cache; set LUCASH_CACHE or HOME`.
+- `lsc` reads a module from its binary and never writes it. Each module is `# typed: strong`, so a strong file can import it (section 2.4.3).
+- The modules are in `lucash/std` of the repository. Their tests use lest, the test framework for lucash.
+
+### 12.1 std:cli
+
+`std:cli` turns a command line into a call of a typed function. The signature of the function is the command-line interface:
+
+```bash
+# typed: strong
+import { run-cli } from "std:cli"
+
+function main(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean): boolean {
+  ./deploy.sh "$host" "$replicas" "$stage"
+}
+
+run-cli main "$@"
+```
+
+```console
+$ deploy.lsh web1 --replicas 5 --dry-run
+$ deploy.lsh web1 --replicas three
+deploy.lsh: --replicas must be a number, but "three" is not a number
+usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
+```
+
+- `run-cli FUNCTION ARGUMENTS...` calls FUNCTION with one argument for each parameter:
+  - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
+  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
+  - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
+  - `--` ends the options.
+- Each value gets the check of its parameter type before the call. A missing argument, an unexpected argument, an unknown option, and a value of the wrong type print `PROGRAM: message` and the usage line, and stop with status 2.
+- `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
+- The status of `run-cli` is the status of the function.
+- `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
+- Not in this version: short options such as `-r 5`, descriptions in the help, and completions.
+- `run-cli` and `run-commands` also take a function that the calling file imported.
+- `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.

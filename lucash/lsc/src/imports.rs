@@ -27,8 +27,9 @@ pub fn check(script: &Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
 /// A package that lsc cannot find has its own error (see the packages
 /// module), so it gives no second error here.
 /// A declaration file is not a module, and the commands module checks it.
+/// A standard module is strong, and lucash checks it before a release.
 fn module_problem(script: &Script<'_>, specifier: &str) -> Option<String> {
-    if is_declaration_file(specifier) {
+    if is_declaration_file(specifier) || lucash_lv::std_library::is_std(specifier) {
         return None;
     }
     let module = module_path(script, specifier).ok()?;

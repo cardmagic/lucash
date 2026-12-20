@@ -29,7 +29,8 @@ enum Binding<'source> {
     Required,
     /// The argument at the position, or empty text without it: `name?: T`.
     Optional,
-    /// The argument at the position, or this text if the argument is missing.
+    /// The argument at the position, or this text if the argument is missing
+    /// or empty.
     Default(&'source str),
     /// Each argument from the position to the end, as an array.
     Rest,
@@ -59,13 +60,26 @@ impl<'source> Parameter<'source> {
         }
     }
 
+    /// Returns how the parameter gets its argument: `required`, `default`,
+    /// `optional`, `rest`, or `block`.
+    pub fn kind(&self) -> &'static str {
+        match self.binding {
+            Binding::Required if self.type_text == BLOCK_TYPE => "block",
+            Binding::Required => "required",
+            Binding::Optional => "optional",
+            Binding::Default(_) => "default",
+            Binding::Rest | Binding::RestBeforeLast => "rest",
+            Binding::Last => "block",
+        }
+    }
+
     /// Returns the assignment that binds the parameter in a `local` command.
     pub fn to_binding(&self, position: usize) -> String {
         match self.binding {
             Binding::Required => format!("{}=\"${position}\"", self.name),
             Binding::Optional => format!("{}=\"${{{position}-}}\"", self.name),
             Binding::Default(default) => {
-                format!("{}=\"${{{position}-{default}}}\"", self.name)
+                format!("{}=\"${{{position}:-{default}}}\"", self.name)
             }
             Binding::Rest => format!("{}=(\"${{@:{position}}}\")", self.name),
             Binding::RestBeforeLast => format!(
@@ -78,14 +92,14 @@ impl<'source> Parameter<'source> {
 
     /// Returns the check of the argument, or `None` for a type that takes
     /// each text. An optional parameter gets the check only if the call
-    /// gives its argument.
+    /// gives its argument as text that is not empty.
     pub fn to_check(&self, function: &str, position: usize) -> Option<String> {
         let takes_all = types::parse(&self.type_text).is_ok_and(|parsed| parsed.accepts_all_text());
         if takes_all || self.is_rest() {
             return None;
         }
         let guard = if matches!(self.binding, Binding::Optional) {
-            format!(" (( $# < {position} )) ||")
+            format!(" [[ -z \"${}\" ]] ||", self.name)
         } else {
             String::new()
         };

@@ -1,0 +1,10 @@
+{"event":"file:start","file":"test/golden/fixtures/run.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/run.lsh","line":4,"name":"keeps the status and the output","path":"keeps the status and the output"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/run.lsh","line":4,"name":"keeps the status and the output","path":"keeps the status and the output","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/run.lsh","line":13,"name":"checks the status with -N","path":"checks the status with -N"}
+{"actual":"0","event":"assert:fail","expected":"1","file":"test/golden/fixtures/run.lsh","line":14,"matcher":"run -1","message":"expected the status 1, but the status is 0","path":"checks the status with -N"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/run.lsh","line":13,"name":"checks the status with -N","path":"checks the status with -N","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/run.lsh","line":17,"name":"checks a failure with !","path":"checks a failure with !"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/run.lsh","line":17,"name":"checks a failure with !","path":"checks a failure with !","reason":"","status":"pass","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/run.lsh","status":0,"stderr":"","stdout":""}
+exit 1

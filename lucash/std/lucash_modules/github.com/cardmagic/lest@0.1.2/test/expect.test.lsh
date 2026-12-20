@@ -1,0 +1,48 @@
+# typed: strong
+import { describe, it, it-fails, expect } from "../mod.lsh"
+
+describe "to-be" do
+  it "passes for the same text" { expect "web1" to-be "web1" }
+  it-fails "fails for other text" { expect "web1" to-be "web2" }
+  it-fails "compares text, not numbers" { expect "1.0" to-be "1" }
+done
+
+describe "to-equal" do
+  it "compares numbers as numbers" { expect "1.0" to-equal 1 }
+  it "compares negative numbers" { expect "-7" to-equal "-7.00" }
+  it "compares other text as text" { expect "web1" to-equal "web1" }
+  it-fails "fails for other numbers" { expect 2 to-equal 3 }
+done
+
+describe "text matchers" do
+  it "finds a part with to-contain" { expect "hello world" to-contain "lo wo" }
+  it "matches a regular expression" { expect "web12" to-match '^web[0-9]+$' }
+  it "checks the start" { expect "deploy.sh" to-start-with "deploy" }
+  it "checks the end" { expect "deploy.sh" to-end-with ".sh" }
+  it "checks empty text" { expect "" to-be-empty }
+  it "counts characters" { expect "abc" to-have-length 3 }
+  it-fails "fails on a bad regular expression" { expect "x" to-match '[' }
+  it-fails "fails for text that is not empty" { expect " " to-be-empty }
+done
+
+describe "number order" do
+  it "compares fractions" { expect 2.5 to-be-greater-than 2 }
+  it "compares negative numbers" { expect -3 to-be-less-than -2 }
+  it-fails "fails for text" { expect "abc" to-be-greater-than 1 }
+  it-fails "fails for equal numbers" { expect 2 to-be-greater-than 2 }
+done
+
+describe "not" do
+  it "turns a failure into a pass" { expect "abc" not to-contain "x" }
+  it-fails "turns a pass into a failure" { expect "abc" not to-contain "b" }
+done
+
+describe "mistakes" do
+  it-fails "fails for an unknown matcher" { expect 1 to-bee 1 }
+  it-fails "fails for a missing value" { expect 1 to-be }
+  it-fails "fails for an extra value" { expect "" to-be-empty extra }
+  it-fails "fails from an expect in a command substitution" do
+    local text: string = "$(expect 1 to-be 2)"
+    echo "$text"
+  done
+done

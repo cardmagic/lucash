@@ -117,12 +117,24 @@ impl Calls<'_> {
         arguments(command)
             .zip(&function.parameter_types)
             .zip(1..)
+            .filter(|((word, _type_name), position)| !takes_empty_text(function, *position, word))
             .filter_map(|((word, type_name), position)| {
                 let call = Call { function, position };
                 call.check(self, type_name, word)
             })
             .collect()
     }
+}
+
+/// Returns `true` if the word is empty text for a parameter that takes it:
+/// the parameter then gets its default value, or stays empty.
+fn takes_empty_text(function: &TypedFunction, position: usize, word: &Word) -> bool {
+    let takes_empty = position
+        .checked_sub(1)
+        .and_then(|index| function.takes_empty.get(index))
+        .copied()
+        .unwrap_or_default();
+    takes_empty && brush_parser::unquote_str(&word.value).is_empty()
 }
 
 struct Call<'function> {

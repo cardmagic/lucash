@@ -61,6 +61,33 @@ mod packages {
     }
 
     #[test]
+    fn lsc_reads_a_standard_module_from_the_binary_and_writes_no_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        fs::write(
+            directory.path().join("deploy"),
+            "# typed: strong\nimport { run-cli } from \"std:cli\"\nfunction main(host: string): boolean {\n  echo \"$host\"\n}\nrun-cli main \"$@\"\n",
+        )
+        .unwrap();
+        fs::write(
+            directory.path().join("unknown"),
+            "import { parse } from \"std:nope\"\n",
+        )
+        .unwrap();
+
+        lsc_in(directory.path(), cache.path())
+            .arg("deploy")
+            .assert()
+            .success();
+        lsc_in(directory.path(), cache.path())
+            .arg("unknown")
+            .assert()
+            .code(1)
+            .stdout("unknown:1:1: error: cannot import \"std:nope\": lucash has no standard module named nope\n");
+        assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 0);
+    }
+
+    #[test]
     fn lsc_reports_a_package_that_is_not_in_the_cache_with_a_hint() {
         let directory = tempfile::tempdir().unwrap();
         let cache = tempfile::tempdir().unwrap();
