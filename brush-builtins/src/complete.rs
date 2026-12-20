@@ -208,6 +208,23 @@ impl CommonCompleteCommandArgs {
         }
     }
 
+    /// Returns whether no option was given: no action, generator, filter, or `-o` option.
+    fn is_empty(&self) -> bool {
+        self.options.is_empty()
+            && self.resolve_actions().is_empty()
+            && [
+                &self.glob_pattern,
+                &self.word_list,
+                &self.function_name,
+                &self.command,
+                &self.filter_pattern,
+                &self.prefix,
+                &self.suffix,
+            ]
+            .iter()
+            .all(|arg| arg.is_none())
+    }
+
     /// Returns the actions selected, like bash, each once, in the fixed order bash runs them
     /// in (that of [`CompleteAction`]'s variants), however they were given.
     fn resolve_actions(&self) -> Vec<CompleteAction> {
@@ -473,6 +490,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+        // Like bash, with no option given, there's nothing to generate, and that succeeds.
+        if self.common_args.is_empty() {
+            return Ok(ExecutionResult::success());
+        }
+
         let spec = self.common_args.create_spec();
         let word = self.words.first().map_or("", String::as_str);
         let candidates = spec.generate(context.shell, word).await?;

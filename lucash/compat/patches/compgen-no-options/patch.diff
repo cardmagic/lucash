@@ -1,0 +1,52 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index c4d38764739c871214b1f02cb3ba7edde556a668..80f1adc3996e1816094dcbd9368ed1170fc5b412 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -208,6 +208,23 @@ impl CommonCompleteCommandArgs {
+         }
+     }
+ 
++    /// Returns whether no option was given: no action, generator, filter, or `-o` option.
++    fn is_empty(&self) -> bool {
++        self.options.is_empty()
++            && self.resolve_actions().is_empty()
++            && [
++                &self.glob_pattern,
++                &self.word_list,
++                &self.function_name,
++                &self.command,
++                &self.filter_pattern,
++                &self.prefix,
++                &self.suffix,
++            ]
++            .iter()
++            .all(|arg| arg.is_none())
++    }
++
+     /// Returns the actions selected, like bash, each once, in the fixed order bash runs them
+     /// in (that of [`CompleteAction`]'s variants), however they were given.
+     fn resolve_actions(&self) -> Vec<CompleteAction> {
+@@ -473,6 +490,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        // Like bash, with no option given, there's nothing to generate, and that succeeds.
++        if self.common_args.is_empty() {
++            return Ok(ExecutionResult::success());
++        }
++
+         let spec = self.common_args.create_spec();
+         let word = self.words.first().map_or("", String::as_str);
+         let candidates = spec.generate(context.shell, word).await?;
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 0610e9cff4b5d2f89d8b214b5b989f0ea25ce244..a9a2ef03a5497eed306dc62df4a871e8601f68cf 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -625,7 +625,6 @@ cases:
+       compgen -W 'ab ac' -- a zz; echo "rc=$?"
+ 
+   - name: "compgen with no options succeeds"
+-    known_failure: true # TODO(compgen): brush returns 1
+     stdin: |
+       compgen; echo "rc=$?"
+       compgen x; echo "rc=$?"
