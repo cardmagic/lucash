@@ -5,9 +5,9 @@
 use std::{borrow::Cow, io::Write as _};
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions, ShellValue, ShellVariable,
+    ExecutionContext, ExecutionResult, Shell, ShellExtensions, ShellValue, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
-    env::EnvironmentScope,
+    env::{EnvironmentLookup, EnvironmentScope},
 };
 use lucash_syntax::VALUE_PREFIX;
 
@@ -114,7 +114,9 @@ impl TypeDeclaration {
 impl TypeDeclaration {
     /// Checks the value of a declaration from its prefix assignment, and
     /// then assigns the converted value with its type. A value of the wrong
-    /// type does not land, so the variable keeps its old value and type.
+    /// type does not land, so the variable keeps its old value and type. A
+    /// variable of the same scope keeps its export, and a readonly one stays
+    /// as it is, as with `declare`.
     fn assign_text<SE: ShellExtensions>(
         &self,
         context: &mut ExecutionContext<'_, SE>,
@@ -126,29 +128,61 @@ impl TypeDeclaration {
             writeln!(context.stderr(), "can only be used in a function")?;
             return Ok(ExecutionResult::general_error());
         }
-        let source = format!("{VALUE_PREFIX}{}", self.name);
-        let text = context
-            .shell
-            .env_str(&source)
-            .map(Cow::into_owned)
-            .unwrap_or_default();
-        let value = ShellValue::String(text);
+        let (scope, existing) = self.existing(context.shell);
+        if existing.as_ref().is_some_and(ShellVariable::is_readonly) {
+            writeln!(
+                context.stderr(),
+                "error: {}: cannot mutate readonly variable",
+                self.kind
+            )?;
+            return Ok(ExecutionResult::general_error());
+        }
+        let value = self.prefix_value(context.shell);
         if let Err(message) = typed_value::check(&tag, &value) {
             return fail(context, place, &message);
         }
         let form = typed_value::converted_form(type_text, &value).unwrap_or(value);
-        let mut variable = ShellVariable::new(form);
-        variable.set_lucash_type(Some(tag));
-        let scope = if context.shell.in_function() {
-            EnvironmentScope::Local
-        } else {
-            EnvironmentScope::Global
+        let mut variable = match existing {
+            Some(old) => converted_variable(&old, form),
+            None => ShellVariable::new(form),
         };
+        variable.set_lucash_type(Some(tag));
         context
             .shell
             .env_mut()
             .add(self.name.clone(), variable, scope)?;
         Ok(ExecutionResult::new(0))
+    }
+}
+
+impl TypeDeclaration {
+    /// Returns the scope of the declaration, and the variable with the name
+    /// that this scope holds already.
+    fn existing<SE: ShellExtensions>(
+        &self,
+        shell: &Shell<SE>,
+    ) -> (EnvironmentScope, Option<ShellVariable>) {
+        let (scope, lookup) = if shell.in_function() {
+            (
+                EnvironmentScope::Local,
+                EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local),
+            )
+        } else {
+            (EnvironmentScope::Global, EnvironmentLookup::OnlyInGlobal)
+        };
+        let existing = shell.env().get_using_policy(&self.name, lookup).cloned();
+        (scope, existing)
+    }
+
+    /// Returns the value that the prefix assignment of the declaration gives.
+    fn prefix_value<SE: ShellExtensions>(&self, shell: &Shell<SE>) -> ShellValue {
+        let source = format!("{VALUE_PREFIX}{}", self.name);
+        ShellValue::String(
+            shell
+                .env_str(&source)
+                .map(Cow::into_owned)
+                .unwrap_or_default(),
+        )
     }
 }
 

@@ -395,9 +395,9 @@ cases:
           around a { false && around b { echo "not reached" } }
           around a { true && around b { echo "after and" } }
           around a { false || around b { echo "after or" } }
-          around a { around b { echo "piped" } | tr a-z A-Z }
+          around a { around b { echo "piped" } | { read -r line; echo "got $line"; } }
           echo "status $?"
-    expected_stdout: "after and\nafter or\nPIPED\nstatus 0\n"
+    expected_stdout: "after and\nafter or\ngot piped\nstatus 0\n"
     expected_stderr: ""
 
   - name: "A function definition in a nested block keeps its braces"
@@ -413,4 +413,21 @@ cases:
           import { around } from "./around.lsh"
           around a { around b { function helper { echo "hi from helper"; }; helper }; echo "after b" }
     expected_stdout: "hi from helper\nafter b\n"
+    expected_stderr: ""
+
+  - name: "An inner do block on the first line of a brace block over several lines keeps the outer block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "around.lsh"
+        contents: |
+          export function around(label: string, body: block): boolean {
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./around.lsh"
+          around a { around b do echo "hi"; done
+            echo "next"
+          }
+    expected_stdout: "hi\nnext\n"
     expected_stderr: ""

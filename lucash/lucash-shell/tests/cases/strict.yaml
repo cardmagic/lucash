@@ -237,3 +237,17 @@ cases:
           where
           [[ "$BASHPID $BASH_SUBSHELL $EPOCHREALTIME $SECONDS $RANDOM" =~ ^[0-9]+\ 0\ [0-9.]+\ [0-9]+\ [0-9]+$ ]] && echo "numbers"
     expected_stdout: "where main.lsh 5 3\nnumbers\n"
+
+  - name: "A strict file assigns to a name that a typed declaration declared"
+    args: ["main.lsh"]
+    env:
+      REGION: "eu"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          declare count: number = 1
+          count=2
+          declare region: string = "$REGION"
+          echo "$count $REGION $region"
+    expected_stdout: "2 eu eu\n"

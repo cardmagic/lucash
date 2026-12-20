@@ -30,7 +30,7 @@ pub fn check(
     let mut diagnostics = untyped_functions(file, found, functions);
     diagnostics.extend(new_names(file, found));
     diagnostics.extend(untyped_declarations(file, found, functions));
-    diagnostics.extend(crate::strict_reads::positional_errors(
+    diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
     ));
     diagnostics.extend(crate::strict_reads::environment_errors(script, found));
@@ -160,6 +160,12 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
             .as_ref()
             .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()))
     });
+    let typed = found
+        .commands
+        .iter()
+        .filter(|command| crate::strict_positionals::is_type_call(command))
+        .filter_map(|command| crate::arguments(command).nth(1))
+        .map(|word| word.value.as_str());
     declarations
         .flat_map(|command| command.suffix.iter().flat_map(|suffix| suffix.0.iter()))
         .filter_map(|item| match item {
@@ -170,6 +176,7 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
         })
+        .chain(typed)
         .collect()
 }
 

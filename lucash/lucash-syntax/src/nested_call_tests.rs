@@ -112,3 +112,14 @@ fn a_bash_group_in_an_inner_block_does_not_end_it() {
         format!("{OUTER} {INNER} {{ echo hi; }}; {INNER_CALL}; {OUTER_CALL}")
     );
 }
+
+#[test]
+fn an_inner_do_block_call_on_the_first_line_of_a_brace_block_over_several_lines_keeps_the_outer_close()
+ {
+    assert_eq!(
+        body_of("around a { around b do echo hi; done\n  echo next\n}\n"),
+        format!(
+            "{OUTER} {{ function __lucash_block_2_group_call {{ around b __lucash_block_2_group; }}; function __lucash_block_2_group {{ echo hi; }}; __lucash_block_2_group_call \"$@\"; }}\n  echo next\n{OUTER_CALL}"
+        )
+    );
+}

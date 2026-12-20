@@ -103,3 +103,11 @@ fn variables_that_the_shell_sets_are_not_from_the_environment() {
 
     assert_eq!(strict(source), none());
 }
+
+#[test]
+fn a_positional_parameter_in_the_value_of_a_typed_local_is_an_error() {
+    assert_eq!(
+        strict("function greet(name: string): boolean {\n  local first: string = \"$1\"\n}\n"),
+        ["deploy.lsh:3:3: error: a typed function uses its parameter names, not `$1`"]
+    );
+}

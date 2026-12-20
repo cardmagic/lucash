@@ -74,7 +74,7 @@ fn pairs<'blocks>(tokens: &[Token], blocks: &'blocks [Block]) -> Vec<Pair<'block
             continue;
         };
         let offset = location.start.byte_offset;
-        if word == "{" && opens_group(tokens, index) {
+        if word == "{" && opens_group(tokens, index) && !opens_do_group(tokens, index) {
             open.push(lucash_block(tokens, index, blocks, &pairs));
         } else if word == "}"
             && starts_command(before(tokens, index, 1))

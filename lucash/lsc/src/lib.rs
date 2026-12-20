@@ -46,6 +46,7 @@ mod packages;
 mod project;
 mod shell_variables;
 mod strict;
+mod strict_positionals;
 mod strict_reads;
 mod strong;
 mod substitutions;

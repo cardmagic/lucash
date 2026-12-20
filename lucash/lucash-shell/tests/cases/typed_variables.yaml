@@ -309,3 +309,17 @@ cases:
           declare status: number = $?
           echo "status $status"
     expected_stdout: "status 1\n"
+
+  - name: "A typed declaration keeps the export of a variable and does not change a readonly variable"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          export region=eu
+          declare region: string = us
+          declare -p region
+          readonly limit=1
+          declare limit: number = 2
+          echo "status $? limit=$limit"
+    expected_stdout: "declare -x region=\"us\"\nstatus 1 limit=1\n"
+    expected_stderr: "error: declare: cannot mutate readonly variable\n"

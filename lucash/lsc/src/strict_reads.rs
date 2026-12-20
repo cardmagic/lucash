@@ -1,99 +1,25 @@
-//! Two strict rules about reads:
-//!
-//! - A typed function uses its parameter names, not `$1` or `$@`.
-//! - An environment variable gets a type where the file reads it first.
+//! The strict rule about environment variables: an environment variable
+//! gets a type where the file reads it first.
 
 use std::collections::BTreeSet;
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
-use lucash_syntax::{TypedFunction, expression};
+use lucash_syntax::expression;
 
 use crate::{
     Diagnostic,
-    calls::{Found, walk_function},
+    calls::Found,
     contract_names::free_names,
-    expansions, generated, numbers,
+    expansions,
     shell_variables::SHELL_VARIABLES,
     strict::{assigned_name, declared_names},
-    strong::at_word,
+    strict_positionals::{is_generated, is_type_call, prefix_items},
     typed_names::{TypedName, is_typed_on, typed_names},
     words::all_words,
 };
 
 /// The commands that set the names of their arguments.
 const READ_COMMANDS: [&str; 5] = ["read", "mapfile", "readarray", "printf", "getopts"];
-
-/// Returns an error for each positional parameter in the body of a typed
-/// function. The generated code of a signature or a contract is allowed.
-pub fn positional_errors(
-    file: &str,
-    found: &Found<'_>,
-    functions: &[TypedFunction],
-) -> Vec<Diagnostic> {
-    let bindings: Vec<&SimpleCommand> = numbers::parameter_bindings(found, functions)
-        .into_iter()
-        .map(|(binding, _types)| binding)
-        .collect();
-    let errors: BTreeSet<Diagnostic> = found
-        .functions
-        .iter()
-        .filter(|definition| {
-            generated::typed_function(functions, &definition.fname.value).is_some()
-        })
-        .flat_map(|definition| user_words(&walk_function(definition), &bindings))
-        .flat_map(|word| {
-            expansions::parameters(&word.value)
-                .into_iter()
-                .filter(|text| is_positional(text))
-                .filter_map(move |text| {
-                    let message =
-                        format!("a typed function uses its parameter names, not `{text}`");
-                    at_word(file, word, message)
-                })
-        })
-        .collect();
-    errors.into_iter().collect()
-}
-
-/// Returns the words of a function body without the generated commands.
-fn user_words<'program>(
-    body: &Found<'program>,
-    bindings: &[&SimpleCommand],
-) -> Vec<&'program Word> {
-    let user = Found {
-        commands: body
-            .commands
-            .iter()
-            .copied()
-            .filter(|command| !is_generated(command, bindings))
-            .collect(),
-        functions: Vec::new(),
-        loops: body.loops.clone(),
-        tests: body.tests.clone(),
-        cases: body.cases.clone(),
-        redirects: body.redirects.clone(),
-    };
-    all_words(&user)
-}
-
-fn is_generated(command: &SimpleCommand, bindings: &[&SimpleCommand]) -> bool {
-    let generated_name = command
-        .word_or_name
-        .as_ref()
-        .is_some_and(|name| name.value.starts_with("__lucash_"));
-    generated_name
-        || bindings
-            .iter()
-            .any(|binding| std::ptr::eq(*binding, command))
-}
-
-/// Returns `true` for `$1` to `$9`, `${N…}`, `$@`, and `$*`. `$0` and `$#`
-/// are not positional parameters.
-fn is_positional(text: &str) -> bool {
-    let rest = text.strip_prefix('$').unwrap_or(text);
-    let rest = rest.strip_prefix('{').unwrap_or(rest);
-    rest.starts_with(|character: char| matches!(character, '1'..='9' | '@' | '*'))
-}
 
 /// One read of a name, and whether a typed declaration holds it.
 struct Read {
@@ -191,6 +117,13 @@ fn bash_reads(found: &Found<'_>, typed: &[TypedName<'_>]) -> Vec<Read> {
         .filter(|command| !is_generated(command, &[]))
         .flat_map(|command| command_reads(command, typed))
         .collect();
+    reads.extend(
+        found
+            .commands
+            .iter()
+            .filter(|command| is_type_call(command))
+            .flat_map(|command| item_reads(prefix_items(command), typed)),
+    );
     let others = Found {
         loops: found.loops.clone(),
         tests: found.tests.clone(),
@@ -203,10 +136,15 @@ fn bash_reads(found: &Found<'_>, typed: &[TypedName<'_>]) -> Vec<Read> {
 }
 
 fn command_reads(command: &SimpleCommand, typed: &[TypedName<'_>]) -> Vec<Read> {
-    let prefix = command.prefix.iter().flat_map(|list| list.0.iter());
     let suffix = command.suffix.iter().flat_map(|list| list.0.iter());
-    prefix
-        .chain(suffix)
+    item_reads(prefix_items(command).chain(suffix), typed)
+}
+
+fn item_reads<'item>(
+    items: impl Iterator<Item = &'item CommandPrefixOrSuffixItem>,
+    typed: &[TypedName<'_>],
+) -> Vec<Read> {
+    items
         .flat_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, word) => {
                 let line = word.loc.as_ref().map_or(0, |span| span.start.line);
