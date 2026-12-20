@@ -75,3 +75,4 @@ globignore
 globstar
 braced-last-background-pid
 patsub-replacement
+case-toggle

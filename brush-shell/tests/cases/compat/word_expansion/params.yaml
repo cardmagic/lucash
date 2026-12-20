@@ -964,7 +964,6 @@ cases:
       echo "${!b}"
 
   - name: "Case-toggling parameter expansion"
-    known_failure: true # TODO(expansion): ${x~} and ${x~~} (undocumented in bash) are not implemented
     stdin: |
       x=aBc
       echo "${x~}" "${x~~}"

@@ -1,0 +1,17 @@
+name: "Compat patch case-toggle"
+cases:
+  - name: "Case-toggling parameter expansion"
+    stdin: |
+      x=aBc
+      echo "${x~}" "${x~~}"
+
+  - name: "Case toggling with a pattern, on arrays, and on parameters"
+    stdin: |
+      x=aBc
+      echo "${x~~[aB]}" "${x~b}" "${x~a}" "${x~[A-Z]}" "${x~~?}" "${x~~B}"
+      arr=(aB Cd)
+      echo "${arr[@]~}" "${arr[@]~~}" "${arr~~}"
+      set -- xY Zw
+      echo "${@~~}" "${1~}"
+      x=a1
+      echo "[${u~~}]" ${x~~}

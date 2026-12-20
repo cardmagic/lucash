@@ -1925,6 +1925,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 })
                 .await
             }
+            brush_parser::word::ParameterExpr::ToggleCaseFirstChar {
+                parameter,
+                indirect,
+                pattern,
+            } => {
+                let expanded_parameter =
+                    self.expand_parameter(&parameter, indirect, context).await?;
+                let expanded_pattern = self
+                    .basic_expand_opt_pattern(pattern.as_deref(), context)
+                    .await?;
+
+                transform_expansion(expanded_parameter, async |s| {
+                    Self::pattern_to_first_char(s, expanded_pattern.as_ref(), |c| {
+                        toggle_case(c).into_iter()
+                    })
+                })
+                .await
+            }
+            brush_parser::word::ParameterExpr::ToggleCasePattern {
+                parameter,
+                indirect,
+                pattern,
+            } => {
+                let expanded_parameter =
+                    self.expand_parameter(&parameter, indirect, context).await?;
+                let expanded_pattern = self
+                    .basic_expand_opt_pattern(pattern.as_deref(), context)
+                    .await?;
+
+                transform_expansion(expanded_parameter, async |s| {
+                    Self::pattern_to_string(s.as_str(), expanded_pattern.as_ref(), |str| {
+                        str.chars().flat_map(toggle_case).collect()
+                    })
+                })
+                .await
+            }
             brush_parser::word::ParameterExpr::ReplaceSubstring {
                 parameter,
                 indirect,
@@ -2640,6 +2676,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
 
             acc
         })
+}
+
+/// Returns a lowercase character in uppercase, and any other character in lowercase.
+fn toggle_case(c: char) -> Vec<char> {
+    if c.is_lowercase() {
+        c.to_uppercase().collect()
+    } else {
+        c.to_lowercase().collect()
+    }
 }
 
 fn to_initial_capitals(s: &str) -> String {

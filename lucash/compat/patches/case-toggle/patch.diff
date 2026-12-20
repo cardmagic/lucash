@@ -1,0 +1,121 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index df38a1392bd55a0fd900ddf800bfa7d27a4923d2..8cbf15fc1a0af612dd670b05b5401d5b46d99dc6 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1910,6 +1910,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 })
+                 .await
+             }
++            brush_parser::word::ParameterExpr::ToggleCaseFirstChar {
++                parameter,
++                indirect,
++                pattern,
++            } => {
++                let expanded_parameter =
++                    self.expand_parameter(&parameter, indirect, context).await?;
++                let expanded_pattern = self
++                    .basic_expand_opt_pattern(pattern.as_deref(), context)
++                    .await?;
++
++                transform_expansion(expanded_parameter, async |s| {
++                    Self::pattern_to_first_char(s, expanded_pattern.as_ref(), |c| {
++                        toggle_case(c).into_iter()
++                    })
++                })
++                .await
++            }
++            brush_parser::word::ParameterExpr::ToggleCasePattern {
++                parameter,
++                indirect,
++                pattern,
++            } => {
++                let expanded_parameter =
++                    self.expand_parameter(&parameter, indirect, context).await?;
++                let expanded_pattern = self
++                    .basic_expand_opt_pattern(pattern.as_deref(), context)
++                    .await?;
++
++                transform_expansion(expanded_parameter, async |s| {
++                    Self::pattern_to_string(s.as_str(), expanded_pattern.as_ref(), |str| {
++                        str.chars().flat_map(toggle_case).collect()
++                    })
++                })
++                .await
++            }
+             brush_parser::word::ParameterExpr::ReplaceSubstring {
+                 parameter,
+                 indirect,
+@@ -2626,6 +2662,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
+         })
+ }
+ 
++/// Returns a lowercase character in uppercase, and any other character in lowercase.
++fn toggle_case(c: char) -> Vec<char> {
++    if c.is_lowercase() {
++        c.to_uppercase().collect()
++    } else {
++        c.to_lowercase().collect()
++    }
++}
++
+ fn to_initial_capitals(s: &str) -> String {
+     let mut result = String::new();
+     let mut capitalize_next = true;
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index d240278103abf86d5d76814edd03b8db1d4a4791..256c63bccd3fa7409af55fc64ab7dc553b838594 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -395,6 +395,28 @@ pub enum ParameterExpr {
+         /// Optionally provides a pattern to match.
+         pattern: Option<String>,
+     },
++    /// Toggle the case of the first character of the given parameter.
++    ToggleCaseFirstChar {
++        /// The parameter.
++        parameter: Parameter,
++        /// Whether to treat the expanded parameter as an indirect
++        /// reference, which should be subsequently dereferenced
++        /// for the expansion.
++        indirect: bool,
++        /// Optionally provides a pattern to match.
++        pattern: Option<String>,
++    },
++    /// Toggle the case of the portion of the given parameter matching the given pattern.
++    ToggleCasePattern {
++        /// The parameter.
++        parameter: Parameter,
++        /// Whether to treat the expanded parameter as an indirect
++        /// reference, which should be subsequently dereferenced
++        /// for the expansion.
++        indirect: bool,
++        /// Optionally provides a pattern to match.
++        pattern: Option<String>,
++    },
+     /// Replace occurrences of the given pattern in the given parameter.
+     ReplaceSubstring {
+         /// The parameter.
+@@ -1285,6 +1307,12 @@ peg::parser! {
+             } /
+             indirect:parameter_indirection() parameter:parameter() "," pattern:parameter_expression_word()? {
+                 ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }
++            } /
++            indirect:parameter_indirection() parameter:parameter() "~~" pattern:parameter_expression_word()? {
++                ParameterExpr::ToggleCasePattern { parameter, indirect, pattern }
++            } /
++            indirect:parameter_indirection() parameter:parameter() "~" pattern:parameter_expression_word()? {
++                ParameterExpr::ToggleCaseFirstChar { parameter, indirect, pattern }
+             }
+ 
+         // A `!` not followed by a parameter (or followed by `-`) is the `$!` parameter.
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 88bde5e78b2090d0cd1405781586b9f205a1d73f..03faab12f40fee6243140a40f386d6d4fec4758e 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -964,7 +964,6 @@ cases:
+       echo "${!b}"
+ 
+   - name: "Case-toggling parameter expansion"
+-    known_failure: true # TODO(expansion): ${x~} and ${x~~} (undocumented in bash) are not implemented
+     stdin: |
+       x=aBc
+       echo "${x~}" "${x~~}"
