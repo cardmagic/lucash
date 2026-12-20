@@ -111,3 +111,4 @@ exit-return-operands
 command-string-expansion-status
 errexit-compound-status
 local-readonly-global
+xtrace-trap-depth

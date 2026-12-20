@@ -93,7 +93,6 @@ cases:
           for n in x y z; do echo $n; done
 
   - name: "trap"
-    known_failure: true # TODO(traps): review this
     stdin: |
       set -x
 

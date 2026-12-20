@@ -44,6 +44,16 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
 
         // Add additional depth-based prefixes using the first character of PS4.
         let additional_depth = self.call_stack.script_source_depth() + self.depth;
+        // Like bash, a trap handler other than that of EXIT adds a level.
+        let additional_depth = additional_depth
+            + self
+                .call_stack
+                .iter()
+                .filter(|f| {
+                    matches!(f.frame_type, crate::callstack::FrameType::TrapHandler(s)
+                        if s != crate::traps::TrapSignal::Exit)
+                })
+                .count();
         if let Some(c) = prefix.chars().next() {
             for _ in 0..additional_depth {
                 prefix.insert(0, c);
