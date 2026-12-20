@@ -124,7 +124,8 @@ pub struct FolderRequest {
 
 /// Reads the words of `mkdir`. A `-p` before `--` is the option, and each
 /// word after `--` is a path, so `mkdir -- -p` makes a folder named `-p`.
-pub fn parse_folder_words(words: &[String]) -> FolderRequest {
+/// Another option before `--` is an error.
+pub fn parse_folder_words(words: &[String]) -> Result<FolderRequest, String> {
     let mut request = FolderRequest {
         parents: false,
         paths: Vec::new(),
@@ -134,10 +135,13 @@ pub fn parse_folder_words(words: &[String]) -> FolderRequest {
         match (options, word.as_str()) {
             (true, "--") => options = false,
             (true, "-p") => request.parents = true,
+            (true, option) if option.starts_with('-') && option != "-" => {
+                return Err(format!("unknown option \"{option}\""));
+            }
             _ => request.paths.push(word.clone()),
         }
     }
-    request
+    Ok(request)
 }
 
 struct MakeFolder;
@@ -147,7 +151,10 @@ impl FileCommand for MakeFolder {
     const SUMMARY: &'static str = "makes folders; -p makes each missing parent";
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        let request = parse_folder_words(words);
+        let request = match parse_folder_words(words) {
+            Ok(request) => request,
+            Err(message) => return report(context, &format!("mkdir: {message}")),
+        };
         if request.parents {
             return each_path(
                 context,

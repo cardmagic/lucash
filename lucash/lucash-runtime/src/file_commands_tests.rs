@@ -102,11 +102,11 @@ fn mktemp_puts_its_template_in_the_folder_of_p_or_t_or_tmpdir() {
 
 #[test]
 fn mkdir_reads_p_before_double_dash_and_each_word_after_it_as_a_path() {
-    let only_paths = parse_folder_words(&words("-- -p"));
+    let only_paths = parse_folder_words(&words("-- -p")).unwrap();
     assert!(!only_paths.parents);
     assert_eq!(only_paths.paths, ["-p"]);
 
-    let with_parents = parse_folder_words(&words("-p a -- -p b"));
+    let with_parents = parse_folder_words(&words("-p a -- -p b")).unwrap();
     assert!(with_parents.parents);
     assert_eq!(with_parents.paths, ["a", "-p", "b"]);
 }
@@ -139,4 +139,31 @@ fn mktemp_reads_the_word_after_double_dash_as_the_template() {
         temporary_template(&request, Path::new("/tmp"), absolute),
         PathBuf::from("/home/ann/-run.XXX")
     );
+}
+
+#[test]
+fn mkdir_reports_an_unknown_option_before_double_dash() {
+    assert_eq!(
+        parse_folder_words(&words("-m 755 out")).err(),
+        Some(String::from("unknown option \"-m\""))
+    );
+    assert_eq!(
+        parse_folder_words(&words("- out")).unwrap().paths,
+        ["-", "out"]
+    );
+}
+
+#[test]
+fn mktemp_reports_a_template_with_a_slash_after_p_or_t() {
+    let tmpdir = Path::new("/tmp");
+    let message = Some(String::from("a template after -p or -t cannot hold a /"));
+    assert_eq!(
+        parse_temporary(&words("-p /data sub/run.XXX"), tmpdir).err(),
+        message
+    );
+    assert_eq!(
+        parse_temporary(&words("-t /etc/run.XXX"), tmpdir).err(),
+        message
+    );
+    assert!(parse_temporary(&words("sub/run.XXX"), tmpdir).is_ok());
 }

@@ -27,8 +27,9 @@ pub struct TemporaryRequest {
 }
 
 /// Reads the words of `mktemp`. `-t` puts the template in `tmpdir`, and
-/// the word after `--` is the template. An unknown option and a second
-/// template are errors.
+/// the word after `--` is the template. An unknown option, a second
+/// template, and a template with a `/` after `-p` or `-t` are errors, so
+/// the file stays in the folder of the option.
 pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryRequest, String> {
     let mut request = TemporaryRequest {
         kind: Temporary::File,
@@ -58,6 +59,13 @@ pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryReque
             }
             _ => request.set_template(word)?,
         }
+    }
+    let template_with_slash = request
+        .template
+        .as_deref()
+        .is_some_and(|text| text.contains('/'));
+    if request.folder.is_some() && template_with_slash {
+        return Err(String::from("a template after -p or -t cannot hold a /"));
     }
     Ok(request)
 }
