@@ -231,7 +231,6 @@ cases:
       declare -p RANDOM
 
   - name: "Export -a reparses a quoted compound assignment"
-    known_failure: true # TODO(export): stores the quoted value as element zero, as declare does with quoted compound assignments
     stdin: |
       export -a 'q=(1 2)'
       declare -p q

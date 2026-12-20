@@ -1,0 +1,29 @@
+name: "Compat patch export-compound-reparse"
+cases:
+  - name: "Export -a reparses a quoted compound assignment"
+    stdin: |
+      export -a 'q=(1 2)'
+      declare -p q
+
+  - name: "export -a expands the elements of a reparsed compound value"
+    stdin: |
+      X="a b"
+      export -a q='(${X} [5]=z)'
+      declare -p q
+      Y="c,d"
+      IFS=, export -a "r=(\${Y})"
+      declare -p r
+
+  - name: "export -a appends a reparsed compound value with +="
+    stdin: |
+      q=(x)
+      export -a 'q+=(1 2)'
+      declare -p q
+
+  - name: "export without -a keeps a value in parentheses as text"
+    stdin: |
+      q=(x)
+      export 'q=(1 2)'
+      declare -p q
+      export -a 'r=(1 2'
+      declare -p r

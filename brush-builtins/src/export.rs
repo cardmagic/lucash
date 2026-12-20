@@ -55,7 +55,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
 
         let mut result = ExecutionResult::success();
         for decl in &self.declarations {
-            let current_result = self.process_decl(&mut context, decl)?;
+            let current_result = self.process_decl(&mut context, decl).await?;
             if !current_result.is_success() {
                 result = current_result;
             }
@@ -66,7 +66,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
 }
 
 impl ExportCommand {
-    fn process_decl(
+    async fn process_decl(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         decl: &brush_core::CommandArg,
@@ -115,7 +115,7 @@ impl ExportCommand {
                     }
 
                     let value = variables::ShellValueLiteral::Scalar(value.to_owned());
-                    return self.assign_and_mark(context, name, value, append);
+                    return self.assign_and_mark(context, name, value, append).await;
                 } else if !env::valid_variable_name(s) {
                     return Self::invalid_identifier(context, s);
                 }
@@ -161,7 +161,9 @@ impl ExportCommand {
                     }
                 };
 
-                return self.assign_and_mark(context, name, value, assignment.append);
+                return self
+                    .assign_and_mark(context, name, value, assignment.append)
+                    .await;
             }
         }
 
@@ -184,7 +186,7 @@ impl ExportCommand {
     /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
     /// the variable exported (or not, for `-n`). With `-a`, the variable is first
     /// converted to an indexed array, as `declare -a` does.
-    fn assign_and_mark(
+    async fn assign_and_mark(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: &str,
@@ -201,6 +203,27 @@ impl ExportCommand {
             return Self::invalid_identifier(context, name);
         }
 
+        // With `-a`, a value in parentheses is a compound value.
+        let value = match value {
+            variables::ShellValueLiteral::Scalar(text)
+                if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
+            {
+                let Some(literal) = context
+                    .shell
+                    .expand_compound_assignment_value(&context.params, &text)
+                    .await?
+                else {
+                    writeln!(
+                        context.stderr(),
+                        "{}: {name}: syntax error in compound assignment `{text}'",
+                        context.command_name
+                    )?;
+                    return Ok(ExecutionResult::general_error());
+                };
+                variables::ShellValueLiteral::Array(literal)
+            }
+            value => value,
+        };
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
             variables::ShellValueUnsetType::Untyped,
         ));
