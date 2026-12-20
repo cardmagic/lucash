@@ -305,6 +305,38 @@ lv lucash install VERSION    # install that release as lucash-VERSION
 
 Section 10 of the [spec](docs/lucash/language.md) gives the details.
 
+## The standard library
+
+The standard library ships inside lucash. Its version is the version of lucash, and it needs no network. A script imports a module with `std:`. The first module, `std:cli`, turns a command line into a call of a typed function, so the signature is the command-line interface:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+import { run-cli } from "std:cli"
+
+function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
+  ./deploy.sh "$host" "$replicas"
+}
+
+run-cli main "$@"
+```
+
+```console
+$ deploy web1 --replicas 5 --dry-run
+$ deploy web1 --replicas three
+deploy: --replicas must be a number, but "three" is not a number
+usage: deploy HOST [--replicas NUMBER] [--dry-run]
+$ deploy --help
+usage: deploy HOST [--replicas NUMBER] [--dry-run]
+
+options:
+  --replicas NUMBER  default: 3
+  --dry-run
+  -h, --help
+```
+
+Section 12 of the [spec](docs/lucash/language.md) gives the details.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:

@@ -34,6 +34,7 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 3. `lsc` translates a script, parses the bash with brush-parser, and checks it. It checks each literal argument of a typed call or a declared command, the literal values of typed names, the types of `const` and `var` values with narrowing in `if` branches, and the types that it infers for bash words. It reports a call that has too few arguments to hold the block of its function. It checks the names in each contract clause and condition, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
 4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file. It keeps each check that passed in `<cache>/gate/`, keyed by the sha256 of each checked file, the version, and the level. With `--posix-bash`, the gate returns the text as it is, so no lucash form translates.
 5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, retracted versions, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands, with `lv search` and `lv lucash install`. The runtime import, lsc, and the gate call its `Resolver`. Its two origins are the module proxy for `gh:` packages and the `git` command. It checks each new `gh:` version against the checksum log, with Ed25519 from `ed25519-dalek` and its own SHA-256 and JSON reader, and it gets URLs with `curl`. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories and run a local proxy, log, and release server on `std::net::TcpListener`, so no test uses the network.
+6. `lucash/std` holds the standard library: lucash modules that a script imports with `std:NAME`, such as `std:cli`. `lucash-lv/src/std_library.rs` embeds each file with `include_str!`, so a new file of `lucash/std` needs a line in its `FILES` list (a unit test checks it). The runtime writes the modules once into `std/sha256-<hex>` of the cache. `lsc` reads them from the binary and never writes. Only the standard library calls `__lucash_signature` and `__lucash_check`.
 
 The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
 
@@ -54,6 +55,7 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 ## Where code goes
 
 - Put lucash logic in a crate under `lucash/`.
+- Put a standard module in `lucash/std/`, and its lest tests in `lucash/std/test/`. Write each lest test first. Each module is `# typed: strong`, with no `# lsc-expect-error` line, 300 lines per file, and 40 lines per function. A helper file of a module goes in a folder with the name of the module, such as `lucash/std/cli/help.lsh`, so that `std:` cannot import it. `lucash/std` vendors lest with `lv vendor`, so the tests need no network. To update lest, run `lv lock` and `lv vendor` in `lucash/std`.
 - A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
 - `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
 - To add a lucash crate:
@@ -101,6 +103,7 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 | `just ci` | Before a pull request. |
 | `just compat` | After a change to bash behavior. |
 | `just compat-score` | To print the bash compatibility score. |
+| `just std` | After a change to the standard library. `just check` runs it too. |
 | `cargo test --test brush-compat-tests -- '<case name>'` | To run one compat case. |
 | `cargo test -p lucash-shell --test lucash-cases` | To run the lucash YAML cases. |
 

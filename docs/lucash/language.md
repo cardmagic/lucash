@@ -707,7 +707,7 @@ const all = hosts.port
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).
   - `import { port as web_port }` binds a value under its new name in the same way, so `web_port` reads the value of `port`.
-- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2).
+- `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2), or a `std:` module (section 12).
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
 
@@ -734,7 +734,7 @@ Lucash uses the runtime option. Bash code often builds names at runtime, and a n
 | Bash form | Bash meaning | Lucash meaning | Risk |
 |---|---|---|---|
 | `import … from "…"` | A command named `import` with `from` as an argument | A module import | Low: only lines with `from`. ImageMagick's `import screenshot.png` stays a command. |
-| `import "./name.lsh"`, `import "gh:owner/repo@^1"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:` or `git:` specifier |
+| `import "./name.lsh"`, `import "gh:owner/repo@^1"`, `import "std:cli"` | A command named `import` with one argument | A module import with no names | Low: only a quoted `./` or `../` path that ends with `.lsh`, or a quoted `gh:`, `git:`, or `std:` specifier |
 | `import "./tools.d.lsh"` | A command named `import` with one argument | Nothing at runtime. `lsc` reads the declarations of commands (section 9.6.1). | Low: the same form as the row above |
 | `export function f(…) {` | A syntax error | An exported function | None |
 | `export const name = value` | An error: `=` is not a valid identifier | An exported constant | None |
@@ -842,6 +842,7 @@ needs jq ">=1.7"
 | `./path`, `../path` | A file, relative to the importing file |
 | `gh:OWNER/REPO@RANGE` | The git repository `https://github.com/OWNER/REPO`, through the module proxy (section 10.4) |
 | `git:HOST/PATH@RANGE` | The git repository `https://HOST/PATH` on any other host |
+| `std:NAME` | A module of the standard library, inside the `lucash` and `lsc` binaries (section 12) |
 
 - Publishing is a git tag, for example `v1.4.0`. There are no accounts and no publish API.
 - Each part of the owner, the repository, the host, and the path has only letters, digits, `.`, `-`, and `_`. A host can also have `:` and a port. A part cannot be `.` or `..`.
@@ -907,7 +908,8 @@ The global cache keeps each fetched version once, in a folder named by its hash.
 - `index/<host>/<path>/<version>.toml` records the `version`, `tag`, `commit`, and `hash` of each cached version, so lucash can find a cached version without the network.
 - A fetch puts the files of the tag in `staging/`: a shallow clone from git, or the tar archive of the proxy without its top folder. Lucash then copies only the regular files. It does not copy the `.git` folder, symlinks, or other special files, so a package cannot point outside its folder.
 - `sum/<host of the log>/latest` keeps the newest head of the checksum log that lucash verified (section 10.5).
-- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5).
+- `gate/<sha256>` keeps one entry for each gate check that passed (section 2.4.5). The key also has the hash of the standard library, so a change to a standard module checks each file again.
+- `std/sha256-<hex>/` holds the files of the standard library that the runtime wrote (section 12). The name is the hash of their text.
 
 #### 10.3.2 The hash
 
@@ -970,7 +972,7 @@ Lucash resolves a package import in this order:
 
 #### 10.3.5 lsc and the gate
 
-- `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
+- `lsc` resolves the same specifiers from the lockfile and the cache only. It never uses the network, and it never writes a file. It reads a `std:` module from its own binary. A package that is not in the cache is an error at the import, at each level except `off`. The error says to run `lv sync`.
 - `lsc` checks each call to a function of a package with the signature in the package, the same as for a relative module. The strong rule for imports (section 2.4.3) applies to a package module too.
 - The gate of `lucash` checks a strict or strong file before the file runs, so it resolves the packages of the file first. It uses the network as the runtime does, unless lucash is offline.
 
@@ -1126,3 +1128,52 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Decided: a runtime type error, a broken contract, and a failed import or `needs` check use status 2, the status of a usage error in bash (section 7).
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.
+9. **Standard library.** Decided: the standard library is part of the lucash repository and ships inside the `lucash` and `lsc` binaries, so it always matches the runtime and the checker, and it needs no network (section 12). A script imports a module with `std:NAME`. Its first module, `std:cli`, takes the options of a command line from the typed signature of a function, so the types exist only once.
+
+## 12. Standard library
+
+The standard library is a set of lucash modules that ships inside lucash. A script imports a module by its name:
+
+```bash
+import { run-cli } from "std:cli"
+```
+
+- A name has lowercase letters, digits, and `-`. It takes no version range and no path. The version of a module is the version of lucash.
+- An unknown name stops the script with status 2: `cannot import "std:nope": lucash has no standard module named nope`. `lsc` reports it at the import.
+- The runtime runs a module from a file, so that `BASH_SOURCE`, the place of an error, and the imports between the modules work. It writes the modules once into the cache, into `std/sha256-<hex>` (section 10.3.1). Without a cache folder, it writes them into a new private folder of the process, because a folder with a known name in a shared temporary folder is not safe.
+- `lsc` reads a module from its binary and never writes it. Each module is `# typed: strong`, so a strong file can import it (section 2.4.3).
+- The modules are in `lucash/std` of the repository. Their tests use lest, the test framework for lucash.
+
+### 12.1 std:cli
+
+`std:cli` turns a command line into a call of a typed function. The signature of the function is the command-line interface:
+
+```bash
+# typed: strong
+import { run-cli } from "std:cli"
+
+function main(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean): boolean {
+  ./deploy.sh "$host" "$replicas" "$stage"
+}
+
+run-cli main "$@"
+```
+
+```console
+$ deploy.lsh web1 --replicas 5 --dry-run
+$ deploy.lsh web1 --replicas three
+deploy.lsh: --replicas must be a number, but "three" is not a number
+usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
+```
+
+- `run-cli FUNCTION ARGUMENTS...` calls FUNCTION with one argument for each parameter:
+  - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
+  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
+  - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
+  - `--` ends the options.
+- Each value gets the check of its parameter type before the call. A missing argument, an unexpected argument, an unknown option, and a value of the wrong type print `PROGRAM: message` and the usage line, and stop with status 2.
+- `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
+- The status of `run-cli` is the status of the function.
+- `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
+- Not in this version: short options such as `-r 5`, descriptions in the help, and completions.
+- `std:cli` reads the signature with the hidden builtin `__lucash_signature`, and checks a value with `__lucash_check`. Only the standard library uses these builtins. They are not a public API.

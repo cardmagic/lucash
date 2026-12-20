@@ -258,3 +258,49 @@ cases:
           #!/bin/sh
           echo "deployed $1"
     expected_stdout: "deployed web1\n"
+
+  - name: "README standard library: std:cli maps the command line to the typed signature"
+    incompatible_platforms: ["windows"]
+    args: ["deploy", "web1", "--replicas", "5", "--dry-run"]
+    test_files:
+      - path: "deploy"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          import { run-cli } from "std:cli"
+
+          function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
+            ./deploy.sh "$host" "$replicas"
+          }
+
+          run-cli main "$@"
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1 with $2 replicas"
+    expected_stdout: "deployed web1 with 5 replicas\n"
+
+  - name: "README standard library: std:cli stops with the usage at a value of the wrong type"
+    incompatible_platforms: ["windows"]
+    args: ["deploy", "web1", "--replicas", "three"]
+    test_files:
+      - path: "deploy"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          import { run-cli } from "std:cli"
+
+          function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
+            ./deploy.sh "$host" "$replicas"
+          }
+
+          run-cli main "$@"
+      - path: "deploy.sh"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "deployed $1 with $2 replicas"
+    expected_stdout: ""
+    expected_stderr: "deploy: --replicas must be a number, but \"three\" is not a number\nusage: deploy HOST [--replicas NUMBER] [--dry-run]\n"
+    expected_exit_code: 2
