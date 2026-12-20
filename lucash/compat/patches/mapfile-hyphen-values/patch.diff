@@ -1,0 +1,39 @@
+diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
+index 91e3efe9880002ffab9d05eb3996734ded040393..7e9ebab7c71486c6bbc8e427c404661c8c9c4774 100644
+--- a/brush-builtins/src/mapfile.rs
++++ b/brush-builtins/src/mapfile.rs
+@@ -7,11 +7,11 @@ use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, e
+ #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct MapFileCommand {
+     /// Delimiter to use (defaults to newline).
+-    #[arg(short = 'd')]
++    #[arg(short = 'd', allow_hyphen_values)]
+     delimiter: Option<String>,
+ 
+     /// Maximum number of entries to read (0 means no limit).
+-    #[arg(short = 'n', default = "0", parse_with = |s: &str| at_least(s, 0))]
++    #[arg(short = 'n', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
+     max_count: i64,
+ 
+     /// Index into array at which to start assignment.
+@@ -19,7 +19,7 @@ pub(crate) struct MapFileCommand {
+     origin: Vec<i64>,
+ 
+     /// Number of initial entries to skip.
+-    #[arg(short = 's', default = "0", parse_with = |s: &str| at_least(s, 0))]
++    #[arg(short = 's', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
+     skip_count: i64,
+ 
+     /// Whether or not to remove the delimiter from each read line.
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index 3e5aac16d1ff40ac2a3ccce60158f43b25933849..611ac4f147d88322b60351a9a278e3065514a5a1 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -301,7 +301,6 @@ cases:
+       mapfile -t -- -x <<< a; echo "rc=$?"
+ 
+   - name: "mapfile option values may begin with a hyphen"
+-    known_failure: true # TODO(mapfile): such a value is taken for an option
+     stdin: |
+       mapfile -t -d -- arr <<< 'a--b'; declare -p arr
+       mapfile -t -s -0 arr <<< $'a\nb'; declare -p arr

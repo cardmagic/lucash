@@ -301,7 +301,6 @@ cases:
       mapfile -t -- -x <<< a; echo "rc=$?"
 
   - name: "mapfile option values may begin with a hyphen"
-    known_failure: true # TODO(mapfile): such a value is taken for an option
     stdin: |
       mapfile -t -d -- arr <<< 'a--b'; declare -p arr
       mapfile -t -s -0 arr <<< $'a\nb'; declare -p arr

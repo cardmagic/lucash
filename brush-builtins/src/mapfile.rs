@@ -7,11 +7,11 @@ use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, e
 #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct MapFileCommand {
     /// Delimiter to use (defaults to newline).
-    #[arg(short = 'd')]
+    #[arg(short = 'd', allow_hyphen_values)]
     delimiter: Option<String>,
 
     /// Maximum number of entries to read (0 means no limit).
-    #[arg(short = 'n', default = "0", parse_with = |s: &str| at_least(s, 0))]
+    #[arg(short = 'n', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
     max_count: i64,
 
     /// Index into array at which to start assignment.
@@ -19,7 +19,7 @@ pub(crate) struct MapFileCommand {
     origin: Vec<i64>,
 
     /// Number of initial entries to skip.
-    #[arg(short = 's', default = "0", parse_with = |s: &str| at_least(s, 0))]
+    #[arg(short = 's', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
     skip_count: i64,
 
     /// Whether or not to remove the delimiter from each read line.

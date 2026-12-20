@@ -144,3 +144,4 @@ read-timeout-forms
 read-count-zero
 read-hyphen-values
 read-variable-names
+mapfile-hyphen-values

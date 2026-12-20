@@ -1,0 +1,11 @@
+name: "Compat patch mapfile-hyphen-values"
+cases:
+  - name: "mapfile option values may begin with a hyphen"
+    stdin: |
+      mapfile -t -d -- arr <<< 'a--b'; declare -p arr
+      mapfile -t -s -0 arr <<< $'a\nb'; declare -p arr
+
+  - name: "mapfile takes a count of -0 and a delimiter that looks like an option"
+    stdin: |
+      mapfile -t -n -0 arr <<< $'a\nb'; declare -p arr
+      mapfile -d -t arr <<< 'a-b'; declare -p arr
