@@ -2,7 +2,7 @@
 
 **Status:** Lucash implements each section of this spec. One goal is not met yet: goal 5 of section 1, 95% of the bash compatibility cases. `just compat` prints the current score. Section 11 records the decisions on the questions of the draft.
 
-Lucash is a regular old bash shell with modern progressive typing. This spec defines:
+Lucash is a regular old bash shell with modern gradual typing. This spec defines:
 
 - how types attach to plain bash,
 - the new keywords,
@@ -19,7 +19,7 @@ Lucash is a regular old bash shell with modern progressive typing. This spec def
 4. One language in each file and at the prompt. `lucash --posix-bash` turns the lucash keywords and the gate off, so the shell reads each program as bash.
 5. At least 95% of the bash compatibility cases pass.
 
-## 2. Progressive typing on plain bash
+## 2. Gradual typing on plain bash
 
 ### 2.1 Typed function signatures
 
