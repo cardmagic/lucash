@@ -15,15 +15,23 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 ## How lucash works
 
 1. `lucash-syntax` translates lucash forms into bash before brush parses the text. Each output line comes from the input line with the same number, so line numbers stay correct.
-   - A typed signature becomes a bash function that binds its parameters with `local` and calls `__lucash_check_argument` for each `number` parameter.
+   - A first pass with the brush tokenizer finds each line that starts inside a word: in a quoted string over several lines, or in a heredoc body. Such a line gets no translation, so an awk program in single quotes keeps its `if (…) {` lines.
+   - A typed signature becomes a bash function that binds its parameters with `local`. Each parameter whose type does not take all text gets `__lucash_check_argument`, which converts the argument, writes it back, and attaches the type. An optional parameter (`name?: type`) gets the check only when the call gives the argument.
    - A typed signature without its `{` starts a contract. A scan finds its `requires` and `ensures` lines and the `{` line before the line pass. A `requires` line calls `__lucash_require`. If the function has an `ensures` clause, the `{` line defines `__lucash_body_NAME` for the body, and the `}` of the body gets a call of that function and of `__lucash_ensure`. lsc and the module exports treat that function as part of NAME.
-   - `const` and `var` become calls to `__lucash_declare`.
-   - `for (const x of xs) {` and `xs.each { |x|` become bash `for` loops, and their `}` becomes `done`. A second pass finds that `}` with the brush tokenizer, so a `}` in quotes, a comment, or a heredoc does not count. `xs.each do |x|` changes only its first line, and its bash `done` stays.
-   - `.each` works only on a name that `const` or `var` declared. `translate_in_session` keeps the declared names across the parts of stdin.
-2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check types, and store bash scalars, indexed arrays, or associative arrays. A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it prints `error: …` with no file and line, and returns status 2.
-3. `lsc` translates a script, parses the bash with brush-parser, and checks each literal argument of a typed call. It checks the names in each contract clause, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
-4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file.
-5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands. The runtime import, lsc, and the gate call its `Resolver`. Its two origins are the module proxy for `gh:` packages and the `git` command. It checks each new `gh:` version against the checksum log, with Ed25519 from `ed25519-dalek` and its own SHA-256 and JSON reader, and it gets URLs with `curl`. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories and run a local proxy and log on `std::net::TcpListener`, so no test uses the network.
+   - `const` and `var` become calls to `__lucash_declare`. `type Name = T` becomes a call to `__lucash_type_alias`.
+   - A typed `local`, `declare`, `typeset`, or `readonly` becomes the bash command and a call to `__lucash_type`. A tokenizer pass also finds these commands after `{`, `;`, `then`, or `do` on a line.
+   - `if (…) {`, `} else if (…) {`, `} else {`, and `while (…) {` call `__lucash_condition`, and their `}` becomes `fi` or `done`.
+   - `for (const x of xs) {` and `xs.each { |x|` become bash `for` loops, and their `}` becomes `done`. A chain such as `xs.filter(…).each {` or `xs[i].each {` first stores the receiver in `__lucash_values`. A second pass finds each `}` with the brush tokenizer, so a `}` in quotes, a comment, or a heredoc does not count. `xs.each do |x|` changes only its first line, and its bash `done` stays.
+   - `.each` works only on a name that `const` or `var` declared. `translate_in_session` keeps the declared names and the return types of typed functions across the parts of stdin.
+   - A `needs NAME "RANGE"` line becomes a call with no words. The gate puts one `__lucash_needs` call in front of line 1, so each `needs` check runs before the first line.
+2. `lucash-runtime` holds the builtins that the translated bash calls. They parse and evaluate expressions, check and convert types, and store bash scalars, indexed arrays, or associative arrays.
+   - A nested array or record goes into its bash element as JSON text. A variable keeps its type in its type tag: `name:type` for a declared type, which each later assignment must meet, and `name=type` for the inferred type of a `const` or `var` without a type, which only the reads use.
+   - An expression that calls a function or runs `$(…)` stops at the call. The builtin runs the call, keeps its value, and evaluates again (`shell_run.rs`), so each call runs once, from left to right.
+   - A type error prints `file:line: error: …` and stops a script with status 2. At an interactive prompt, it prints `error: …` with no file and line, and returns status 2.
+   - An import of a `.d.lsh` file loads nothing.
+3. `lsc` translates a script, parses the bash with brush-parser, and checks it. It checks each literal argument of a typed call or a declared command, the literal values of typed names, the types of `const` and `var` values with narrowing in `if` branches, and the types that it infers for bash words. It checks the names in each contract clause and condition, and it folds each `requires` clause at a call whose arguments are literal text. A `# typed: strict` or `# typed: strong` line adds the rules of that level.
+4. `lucash-shell` is the `lucash` binary. It sets the brush glue and runs the brush entry point. Its gate checks a strict or strong file before the file runs. The gate gets the absolute path of a script file, so that it can find the modules of the file. It keeps each check that passed in `<cache>/gate/`, keyed by the sha256 of each checked file, the version, and the level. With `--posix-bash`, the gate returns the text as it is, so no lucash form translates.
+5. `lucash-lv` holds the package manager: `gh:` and `git:` specifiers, semver ranges, retracted versions, the hashed cache, `lucash.lock`, `lucash.toml`, and the `lv` and `lvx` commands, with `lv search` and `lv lucash install`. The runtime import, lsc, and the gate call its `Resolver`. Its two origins are the module proxy for `gh:` packages and the `git` command. It checks each new `gh:` version against the checksum log, with Ed25519 from `ed25519-dalek` and its own SHA-256 and JSON reader, and it gets URLs with `curl`. `lucash-shell` calls its `dispatch` first: the names `lv` and `lvx` run a command or give the shell its words, and each other name runs the shell. Tests point `LUCASH_GIT_MIRROR` at local git repositories and run a local proxy, log, and release server on `std::net::TcpListener`, so no test uses the network.
 
 The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bash:
 
@@ -31,9 +39,15 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 |---|---|---|
 | `set_source_transform`: the text, the absolute path of a script file, and the interactive flag | `brush-core/src/lucash/source.rs` | `lucash-shell` |
 | `set_product_name` (`~/.lucashrc`, `~/.lucash_history`, `~/.config/lucash/config.toml`) | `brush-core/src/lucash.rs` | `lucash-shell` |
+| `set_product_version`: the text of `--version` | `brush-shell/src/lucash/version.rs` | `lucash-shell` |
 | `Registration::hidden` | `brush-core/src/builtins.rs` | `lucash-runtime` |
-| `lucash::enable` | `brush-shell/src/lucash.rs` | `lucash-shell` |
-| `lucash::set_argument_filter`: removes `--strict`, `--strong`, and `--offline` | `brush-shell/src/lucash.rs` | `lucash-shell` |
+| `set_value_check`: the check of each assignment to a variable with a type tag | `brush-core/src/lucash/types.rs` | `lucash-runtime` (`set_hooks`) |
+| `set_json_text`: the text of `${name@J}` | `brush-core/src/lucash/json.rs` | `lucash-runtime` (`set_hooks`) |
+| `exported_json`: an exported variable with a lucash array or record gives its JSON text to a child process | `brush-core/src/lucash/export.rs` | built in, only for a variable with a type tag |
+| `report_in_frame`: a type error in a function prints with the line of the function | `brush-core/src/lucash/frames.rs` | built in, only for a lucash type error |
+| `enable_json_transform`: the parser reads `${name@J}` | `brush-parser/src/lucash.rs` | `set_json_text`, and `lsc` |
+| `lucash::enable`: the builtins, and `lucash_runtime::set_hooks` | `brush-shell/src/lucash.rs` | `lucash-shell` |
+| `lucash::set_argument_filter`: removes `--strict`, `--strong`, `--offline`, and `--posix-bash` | `brush-shell/src/lucash.rs` | `lucash-shell` |
 
 ## Where code goes
 

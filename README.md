@@ -4,7 +4,7 @@
 
 Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
-> **Status: early.** The examples on this page run in the `lucash` binary today, and `lsc` checks them. Each one is a test. The rest of the draft spec in [docs/lucash/language.md](docs/lucash/language.md) is not built yet.
+> **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them. Each one is a test.
 
 ## How new keywords extend bash
 
@@ -17,9 +17,11 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `local name: type` | A type on a bash variable. Each later assignment checks it, also from `read` | `local count: number = 0` |
 | `type` | Named types | `type Service = { host: string, port: number }` |
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
+| `if (…)`, `while (…)` | Conditions with lucash expressions | `if (replicas > 2) { … } else { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
 | `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
 | `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
+| `needs` | A command that the script needs, in a range of versions. Lucash checks it before the first line runs | `needs jq ">=1.7"` |
 
 Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
 

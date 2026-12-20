@@ -1,6 +1,6 @@
 # Lucash language spec (draft)
 
-**Status:** draft for review. Lucash implements the part of this spec that the README examples use: typed function parameters with the `number` check, rest parameters, typed functions without parameters, contracts with `requires` and `ensures`, `const` and `var` with arrays and records, the operators `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `!`, `$name` in double quotes, the types `string`, `number`, `boolean`, `T[]`, and `Record<K, V>`, `for (const … of name)`, `filter`, `startsWith`, `.each` blocks, modules with `import` and `export`, the `# typed: strict` and `# typed: strong` levels, `lsc`, and the package client of section 10: `gh:` and `git:` imports, the module proxy and the checksum log, the cache, `lucash.lock`, `--offline`, `lv`, and `lvx`. Section 11 lists the open questions.
+**Status:** Lucash implements each section of this spec. One goal is not met yet: goal 5 of section 1, 95% of the bash compatibility cases. `just compat` prints the current score. Section 11 records the decisions on the questions of the draft.
 
 Lucash is a regular old bash shell with modern progressive typing. This spec defines:
 
@@ -368,7 +368,7 @@ Expressions occur:
 - `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.
 - `-` before a value gives the number with the other sign.
 - `typeof value` gives the kind of the value as a string: `"string"`, `"number"`, `"boolean"`, `"null"`, or `"object"` for an array or a record. It binds before a comparison, as in TypeScript, so `typeof port == "number"` compares the kind (section 6).
-- Numbers (open question 6):
+- Numbers (section 11, item 6):
   - A whole number stays exact, up to 128 bits. A result that is too large is an error.
   - A number with a fraction is a 64-bit float. It prints as its shortest decimal text, as in TypeScript: `0.1 + 0.2` is `0.30000000000000004`.
   - `/` of two whole numbers gives a whole number only when the division is exact: `8 / 2` is `4`, and `7 / 2` is `3.5`.
@@ -401,7 +401,7 @@ Expressions occur:
   | 9 | `x => …` | From the right |
 
 - As in TypeScript, `??` cannot mix with `&&` or `||` without parentheses: `a ?? b || c` is an error, and `(a ?? b) || c` is valid.
-- Built-in methods have the names and the meaning of the TypeScript methods (open question 4). No method changes its value. Each method gives a new value, so `sort` gives a new array, as `toSorted` does in TypeScript. A method on `null` is an error: use `?.`.
+- Built-in methods have the names and the meaning of the TypeScript methods (section 11, item 4). No method changes its value. Each method gives a new value, so `sort` gives a new array, as `toSorted` does in TypeScript. A method on `null` is an error: use `?.`.
 - Arrays have the property `length` and these methods:
 
   | Method | Value |
@@ -587,7 +587,7 @@ $ lsc check-hosts
 check-hosts:6:12: error: argument 2 of `check` must be a number, but "http" is not a number
 ```
 
-A runtime boundary error prints the same format to stderr and stops the script. The exit status is an open question (section 11).
+A runtime boundary error prints the same format to stderr and stops the script. The exit status is 2 (section 11).
 
 At an interactive prompt, a command has no file and no line, so its runtime error starts with `error:`:
 
@@ -614,7 +614,7 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `} else if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 
-## 9. Modules and namespaces (proposal)
+## 9. Modules and namespaces
 
 Bash has one global scope. `source` adds each function and variable of a file to that scope, so two libraries that both define `log` collide, and the error shows up far from its cause. Lucash keeps `source` as bash has it, and it adds modules through new keywords.
 
@@ -663,14 +663,14 @@ const all = hosts.port
 - An import in a startup file of an interactive shell, such as `~/.lucashrc`, binds its names for the prompt. Each name becomes a global function, so `type`, `declare -f`, and completion know it.
 - A file that never uses `import` sees no change.
 
-### 9.4 Implementation options
+### 9.4 Implementation
 
 | Option | How | Cost |
 |---|---|---|
 | Rename names in the translator | Private names become `__lucash_<module>__<name>`, and the translator rewrites each reference. | No brush change. It fails for names that are built at runtime: `"$command"`, `eval`, `${!name}`, `declare -f name`. |
-| Namespaces in the runtime (recommended) | Each function records its module. Function and variable lookup checks that module first. | It works with names that are built at runtime. It needs glue in the function lookup and the variable environment of brush-core. |
+| Namespaces in the runtime (built) | Each function records its module. Function and variable lookup checks that module first. | It works with names that are built at runtime. It needs glue in the function lookup and the variable environment of brush-core. |
 
-The recommendation is the runtime option. Bash code often builds names at runtime, and a namespace that breaks under `eval` would cause the same hard-to-debug side effects that modules must remove.
+Lucash uses the runtime option. Bash code often builds names at runtime, and a namespace that breaks under `eval` would cause the same hard-to-debug side effects that modules must remove.
 
 ### 9.5 Compatibility cost
 
@@ -1059,13 +1059,13 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 
 The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, and `lvx` read the environment of the process.
 
-## 11. Open questions
+## 11. Decisions
 
 1. **Return values.** Decided: a typed function returns its standard output, and `boolean` is the exit status (section 2.1). A `return expression` statement would break the bash meaning of `return`.
-2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
-3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
+2. **Modules.** Decided: `import` and `export` with namespaces in the runtime (section 9). A namespace in the runtime works with names that bash builds at runtime.
+3. **Configuration.** Decided: a project has `lucash.toml`, with the tables `[types]`, `[package]`, `[bin]`, and `[dependencies]` (sections 2.4.1 and 10.7). A file sets its level with `# typed: <level>`.
 4. **Method names.** Decided: TypeScript names only, such as `toUpperCase` and `startsWith`, with the meaning of TypeScript (section 4). One name for each method keeps the language small.
 5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
-7. **Exit status.** Which exit status does a runtime type error use?
+7. **Exit status.** Decided: a runtime type error, a broken contract, and a failed import or `needs` check use status 2, the status of a usage error in bash (section 7).
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.
