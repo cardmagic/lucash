@@ -1,6 +1,6 @@
 [package]
 name = "lucash-shell"
-description = "A regular old bash shell with modern progressive typing"
+description = "A regular old bash shell with modern gradual typing"
 version = "0.4.0"
 authors = ["Lucas Carlson"]
 categories.workspace = true
