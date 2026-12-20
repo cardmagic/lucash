@@ -1,0 +1,167 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index 4b7a163861dd7cb0c554e66b5aabba97e7bd8300..e0763b929a51633187451c4af2168cb66003f3ed 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -54,6 +54,7 @@ pub(crate) struct HistoryCommand {
+ struct HistoryConfig {
+     default_history_file_path: Option<PathBuf>,
+     time_format: Option<String>,
++    time_zone: Option<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
+@@ -69,6 +70,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
+         let config = HistoryConfig {
+             default_history_file_path: context.shell.history_file_path(),
+             time_format: context.shell.history_time_format(),
++            time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
+         };
+ 
+         let stdout = context.stdout();
+@@ -264,7 +266,8 @@ fn display_history(
+ 
+         if let Some(timestamp) = item.timestamp {
+             if let Some(time_format) = &config.time_format {
+-                formatted_timestamp = timestamp.format_local(time_format);
++                formatted_timestamp =
++                    timestamp.format_local(time_format, config.time_zone.as_deref());
+             }
+         }
+ 
+@@ -301,6 +304,7 @@ mod tests {
+         let config = HistoryConfig {
+             default_history_file_path: Some(PathBuf::from("default")),
+             time_format: None,
++            time_zone: None,
+         };
+ 
+         let cmd = parse(&["5"])?;
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index 37220e17ee3698fde7d85ae7da77304673c0558b..d83829465c9e803a62b704fe4947bd5e07e9963a 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -381,15 +381,15 @@ impl ItemTimestamp {
+         }
+     }
+ 
+-    /// Formats the timestamp in local time (the system time zone), using a `strftime`-style
+-    /// format string, as the C library does in the POSIX locale. A directive that can't be
+-    /// rendered is left as written.
++    /// Formats the timestamp in local time, using a `strftime`-style format string, as the C
++    /// library does in the POSIX locale. A directive that can't be rendered is left as written.
+     ///
+     /// # Arguments
+     ///
+     /// * `format` - The `strftime`-style format string.
+-    pub fn format_local(self, format: &str) -> String {
+-        crate::timing::strftime(&crate::timing::to_local(self.0), format)
++    /// * `tz` - The value of the shell's `TZ`, which names the local time zone.
++    pub fn format_local(self, format: &str, tz: Option<&str>) -> String {
++        crate::timing::strftime(&crate::timing::to_local(self.0, tz), format)
+     }
+ 
+     /// Converts from whole seconds since the Unix epoch (as history files record them),
+@@ -1181,7 +1181,7 @@ mod tests {
+     fn format_local_renders_the_format() {
+         let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
+         assert_eq!(
+-            timestamp.map(|ts| ts.format_local("at %s.")),
++            timestamp.map(|ts| ts.format_local("at %s.", None)),
+             Some("at 1700000000.".to_owned())
+         );
+     }
+diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
+index b36190831180a3c75c947e043d0e2b4209b5c6ff..0c419973266b827b5a168132d6f6c9beb0ea0d24 100644
+--- a/brush-core/src/prompt.rs
++++ b/brush-core/src/prompt.rs
+@@ -94,9 +94,7 @@ fn format_prompt_piece(
+             tilde_replaced,
+             basename,
+         } => format_current_working_directory(shell, tilde_replaced, basename),
+-        brush_parser::prompt::PromptPiece::Date(format) => {
+-            format_date(&crate::timing::to_local(jiff::Timestamp::now()), &format)
+-        }
++        brush_parser::prompt::PromptPiece::Date(format) => format_date(&now(shell), &format),
+         brush_parser::prompt::PromptPiece::DollarOrPound => {
+             if users::is_root() {
+                 "#".to_owned()
+@@ -162,14 +160,17 @@ fn format_prompt_piece(
+                 .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
+                 .unwrap_or_default()
+         }
+-        brush_parser::prompt::PromptPiece::Time(time_fmt) => {
+-            format_time(&crate::timing::to_local(jiff::Timestamp::now()), &time_fmt)
+-        }
++        brush_parser::prompt::PromptPiece::Time(time_fmt) => format_time(&now(shell), &time_fmt),
+     };
+ 
+     Ok(formatted)
+ }
+ 
++/// Returns the time now, in the zone of the shell's `TZ`.
++fn now(shell: &Shell<impl extensions::ShellExtensions>) -> jiff::ZonedDateTime {
++    crate::timing::to_local(jiff::Timestamp::now(), shell.env_str("TZ").as_deref())
++}
++
+ fn format_current_working_directory(
+     shell: &Shell<impl extensions::ShellExtensions>,
+     tilde_replaced: bool,
+diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
+index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..c3fa72d01e2325de038a021da154c1a1dce73a30 100644
+--- a/brush-core/src/timing.rs
++++ b/brush-core/src/timing.rs
+@@ -86,12 +86,16 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
+ }
+ 
+ /// Converts an instant to local time: the one place that decides what "local" means. That's
+-/// currently the system time zone, from brush's own `TZ` environment variable or else the
+-/// platform's configuration; it doesn't (yet) follow `TZ` set in the shell. A `TZ` that
+-/// can't be resolved means UTC; that includes the `posix/` and `right/` prefixed names and
+-/// POSIX strings that name a DST zone without giving its rules (e.g. `CET-1CEST`).
+-pub(crate) fn to_local(timestamp: jiff::Timestamp) -> jiff::ZonedDateTime {
+-    timestamp.to_zoned_datetime(jiff::tz::TimeZone::system())
++/// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
++/// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
++/// takes the default rules of the C library, `M3.2.0,M11.1.0`. A `TZ` that can't be resolved
++/// means UTC; that includes the `posix/` and `right/` prefixed names.
++pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
++    let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
++    let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
++        .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
++        .unwrap_or(jiff::tz::TimeZone::UTC);
++    timestamp.to_zoned_datetime(zone)
+ }
+ 
+ /// Formats a date/time with a `strftime`-style format string, as the C library does in
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 8dfe16527c71825d6f912cd4fadcf8cba30ef2c7..84acd1c8164b4edfa63197cd453a5e6d8a572970 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -195,7 +195,6 @@ cases:
+       history
+ 
+   - name: "HISTTIMEFORMAT with TZ set in the shell"
+-    known_failure: true # TODO(history): brush uses the time zone it started with, not the shell's TZ
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index a738c2834da039daf89eabf7c814e28cf6f72f6b..b87d71275d976aa473d0dcf4a85583ac6f1e1097 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -590,7 +590,6 @@ cases:
+       echo "Widths and padding: '${prompt@P}'"
+ 
+   - name: "Date format: POSIX TZ string without DST rules"
+-    known_failure: true # TODO(prompt): jiff can't resolve a DST zone with no rules, so brush uses UTC
+     env:
+       TZ: "CET-1CEST"
+     stdin: |
+@@ -598,7 +597,6 @@ cases:
+       echo "Offset and zone: '${prompt@P}'"
+ 
+   - name: "Date format: TZ set in the shell"
+-    known_failure: true # TODO(prompt): brush uses the time zone it started with, not the shell's TZ
+     env:
+       TZ: "UTC"
+     stdin: |

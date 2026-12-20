@@ -54,6 +54,7 @@ pub(crate) struct HistoryCommand {
 struct HistoryConfig {
     default_history_file_path: Option<PathBuf>,
     time_format: Option<String>,
+    time_zone: Option<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
@@ -69,6 +70,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
         let config = HistoryConfig {
             default_history_file_path: context.shell.history_file_path(),
             time_format: context.shell.history_time_format(),
+            time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
         };
 
         let stdout = context.stdout();
@@ -264,7 +266,8 @@ fn display_history(
 
         if let Some(timestamp) = item.timestamp {
             if let Some(time_format) = &config.time_format {
-                formatted_timestamp = timestamp.format_local(time_format);
+                formatted_timestamp =
+                    timestamp.format_local(time_format, config.time_zone.as_deref());
             }
         }
 
@@ -301,6 +304,7 @@ mod tests {
         let config = HistoryConfig {
             default_history_file_path: Some(PathBuf::from("default")),
             time_format: None,
+            time_zone: None,
         };
 
         let cmd = parse(&["5"])?;

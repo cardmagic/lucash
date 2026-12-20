@@ -94,9 +94,7 @@ fn format_prompt_piece(
             tilde_replaced,
             basename,
         } => format_current_working_directory(shell, tilde_replaced, basename),
-        brush_parser::prompt::PromptPiece::Date(format) => {
-            format_date(&crate::timing::to_local(jiff::Timestamp::now()), &format)
-        }
+        brush_parser::prompt::PromptPiece::Date(format) => format_date(&now(shell), &format),
         brush_parser::prompt::PromptPiece::DollarOrPound => {
             if users::is_root() {
                 "#".to_owned()
@@ -162,12 +160,15 @@ fn format_prompt_piece(
                 .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
                 .unwrap_or_default()
         }
-        brush_parser::prompt::PromptPiece::Time(time_fmt) => {
-            format_time(&crate::timing::to_local(jiff::Timestamp::now()), &time_fmt)
-        }
+        brush_parser::prompt::PromptPiece::Time(time_fmt) => format_time(&now(shell), &time_fmt),
     };
 
     Ok(formatted)
+}
+
+/// Returns the time now, in the zone of the shell's `TZ`.
+fn now(shell: &Shell<impl extensions::ShellExtensions>) -> jiff::ZonedDateTime {
+    crate::timing::to_local(jiff::Timestamp::now(), shell.env_str("TZ").as_deref())
 }
 
 fn format_current_working_directory(

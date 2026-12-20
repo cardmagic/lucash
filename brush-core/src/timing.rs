@@ -86,12 +86,16 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
 }
 
 /// Converts an instant to local time: the one place that decides what "local" means. That's
-/// currently the system time zone, from brush's own `TZ` environment variable or else the
-/// platform's configuration; it doesn't (yet) follow `TZ` set in the shell. A `TZ` that
-/// can't be resolved means UTC; that includes the `posix/` and `right/` prefixed names and
-/// POSIX strings that name a DST zone without giving its rules (e.g. `CET-1CEST`).
-pub(crate) fn to_local(timestamp: jiff::Timestamp) -> jiff::ZonedDateTime {
-    timestamp.to_zoned_datetime(jiff::tz::TimeZone::system())
+/// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
+/// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
+/// takes the default rules of the C library, `M3.2.0,M11.1.0`. A `TZ` that can't be resolved
+/// means UTC; that includes the `posix/` and `right/` prefixed names.
+pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
+    let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
+    let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
+        .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
+        .unwrap_or(jiff::tz::TimeZone::UTC);
+    timestamp.to_zoned_datetime(zone)
 }
 
 /// Formats a date/time with a `strftime`-style format string, as the C library does in

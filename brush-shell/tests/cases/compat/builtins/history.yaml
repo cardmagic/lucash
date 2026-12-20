@@ -195,7 +195,6 @@ cases:
       history
 
   - name: "HISTTIMEFORMAT with TZ set in the shell"
-    known_failure: true # TODO(history): brush uses the time zone it started with, not the shell's TZ
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"

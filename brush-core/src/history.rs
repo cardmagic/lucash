@@ -381,15 +381,15 @@ impl ItemTimestamp {
         }
     }
 
-    /// Formats the timestamp in local time (the system time zone), using a `strftime`-style
-    /// format string, as the C library does in the POSIX locale. A directive that can't be
-    /// rendered is left as written.
+    /// Formats the timestamp in local time, using a `strftime`-style format string, as the C
+    /// library does in the POSIX locale. A directive that can't be rendered is left as written.
     ///
     /// # Arguments
     ///
     /// * `format` - The `strftime`-style format string.
-    pub fn format_local(self, format: &str) -> String {
-        crate::timing::strftime(&crate::timing::to_local(self.0), format)
+    /// * `tz` - The value of the shell's `TZ`, which names the local time zone.
+    pub fn format_local(self, format: &str, tz: Option<&str>) -> String {
+        crate::timing::strftime(&crate::timing::to_local(self.0, tz), format)
     }
 
     /// Converts from whole seconds since the Unix epoch (as history files record them),
@@ -1181,7 +1181,7 @@ mod tests {
     fn format_local_renders_the_format() {
         let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
         assert_eq!(
-            timestamp.map(|ts| ts.format_local("at %s.")),
+            timestamp.map(|ts| ts.format_local("at %s.", None)),
             Some("at 1700000000.".to_owned())
         );
     }
