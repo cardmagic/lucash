@@ -32,21 +32,6 @@ pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
         .collect()
 }
 
-/// Returns the name and the parameters of each typed function, in source
-/// order.
-pub fn signatures(source: &str) -> Vec<(String, Vec<crate::session::ParameterRecord>)> {
-    let heads = contract_heads(source);
-    source
-        .lines()
-        .zip(1..)
-        .filter_map(|(line, number)| {
-            let form = module::exported(line).map_or(line, |(_indent, form)| form);
-            signature_on(form, number, &heads)
-        })
-        .map(|signature| (signature.name().to_owned(), signature.parameter_records()))
-        .collect()
-}
-
 /// Returns the name and the return type of each typed function, in source
 /// order. The return type is empty text for a function without one.
 pub fn return_types(source: &str) -> Vec<(String, String)> {

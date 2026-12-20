@@ -36,6 +36,7 @@ mod quiet_check;
 mod require;
 mod shell_names;
 mod shell_run;
+mod signature_define;
 mod signature_lookup;
 pub mod tags;
 mod template;
@@ -117,6 +118,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             "__lucash_signature",
             hidden::<SE, signature_lookup::SignatureLookup>(),
+        ),
+        (
+            "__lucash_signature_define",
+            hidden::<SE, signature_define::SignatureDefine>(),
         ),
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
         ("__lucash_export", hidden::<SE, import::Export>()),

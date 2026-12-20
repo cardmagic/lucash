@@ -13,7 +13,7 @@ fn a_typed_signature_becomes_a_bash_function_that_binds_each_parameter() {
 
     assert_eq!(
         translate(source),
-        "function greet { local name=\"$1\" place=\"$2\";\n  echo \"$name\"\n}\n"
+        "__lucash_signature_define greet name 'string' required '' place 'string' required ''; function greet { local name=\"$1\" place=\"$2\";\n  echo \"$name\"\n}\n"
     );
 }
 
@@ -34,7 +34,7 @@ fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing_or_
 
     assert_eq!(
         translate(source),
-        "function greet { local name=\"$1\" place=\"${2:-home}\";\n"
+        "__lucash_signature_define greet name 'string' required '' place 'string' default 'home'; function greet { local name=\"$1\" place=\"${2:-home}\";\n"
     );
 }
 
@@ -44,7 +44,7 @@ fn a_number_parameter_checks_its_argument_at_the_call() {
 
     assert_eq!(
         translate(source),
-        "function wait { local seconds=\"$1\"; \
+        "__lucash_signature_define wait seconds 'number' required ''; function wait { local seconds=\"$1\"; \
          __lucash_check_argument wait 1 seconds 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }

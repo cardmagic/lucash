@@ -217,3 +217,16 @@ cases:
           __lucash_signature missing; echo "status $?"
     expected_stdout: "status 1\nstatus 1\n"
     expected_stderr: "`plain` has no typed signature\n`missing` has no typed signature\n"
+
+  - name: "The signature lookup fails for a bash function that replaces a typed function"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function deploy(host: string): boolean {
+            echo "$host"
+          }
+          deploy() { :; }
+          __lucash_signature deploy; echo "status $?"
+    expected_stdout: "status 1\n"
+    expected_stderr: "`deploy` has no typed signature\n"

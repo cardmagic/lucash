@@ -53,7 +53,7 @@ fn a_block_parameter_gets_a_check_with_its_type() {
     assert_eq!(
         translate(source),
         format!(
-            "function twice {{ local body=\"$1\"; __lucash_check_argument twice 1 body 'block' {CALLER} || return 2;\n"
+            "__lucash_signature_define twice body 'block' block ''; function twice {{ local body=\"$1\"; __lucash_check_argument twice 1 body 'block' {CALLER} || return 2;\n"
         )
     );
 }
@@ -66,7 +66,7 @@ fn a_block_parameter_after_a_rest_parameter_gets_the_last_argument() {
     assert_eq!(
         translate(source),
         format!(
-            "function with-options {{ local label=\"$1\" options=(\"${{@:2:$(( $# > 2 ? $# - 2 : 0 ))}}\") body=\"${{@: -1}}\"; __lucash_check_argument with-options 3 body 'block' {CALLER} || return 2;\n"
+            "__lucash_signature_define with-options label 'string' required '' options 'string[]' rest '' body 'block' block ''; function with-options {{ local label=\"$1\" options=(\"${{@:2:$(( $# > 2 ? $# - 2 : 0 ))}}\") body=\"${{@: -1}}\"; __lucash_check_argument with-options 3 body 'block' {CALLER} || return 2;\n"
         )
     );
 }

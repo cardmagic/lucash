@@ -157,3 +157,22 @@ cases:
     expected_stdout: ""
     expected_stderr: "main.lsh:1: error: cannot import \"std:cli\": cannot find the package cache; set LUCASH_CACHE or HOME\n"
     expected_exit_code: 2
+
+  - name: "run-cli reads the signature of a function that the script defines after cd or in eval"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "other/keep.txt"
+        contents: ""
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          cd other
+          function main(host: string, replicas: number = 1): boolean {
+            echo "main $host $replicas"
+          }
+          run-cli main web1 --replicas 2
+          eval 'function deploy(host: string): boolean { echo "deploy $host"; }'
+          run-cli deploy web2
+    expected_stdout: "main web1 2\ndeploy web2\n"

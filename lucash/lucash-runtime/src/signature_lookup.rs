@@ -9,7 +9,7 @@ use brush_core::{
     ExecutionContext, ExecutionResult, Shell, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
-use lucash_syntax::session::{self, ParameterRecord};
+use lucash_syntax::ParameterRecord;
 
 use crate::{json, value::Value};
 
@@ -21,15 +21,16 @@ const USAGE: &str = "usage: __lucash_signature NAME";
 #[derive(Clone, Default)]
 pub struct Signatures(BTreeMap<String, Vec<ParameterRecord>>);
 
-/// Records the parameters of a function at its definition. The translator
-/// keeps the parameters of the file that it translated last, which is the
-/// file that defines the function now.
+/// Records the parameters of a function at its definition, under the name
+/// that the function gets. A definition without parameters forgets the
+/// signature of an earlier function with that name.
 pub fn record<SE: ShellExtensions>(
     shell: &mut Shell<SE>,
     function: &str,
     parameters: Option<Vec<ParameterRecord>>,
 ) {
     let Some(parameters) = parameters else {
+        forget(shell, function);
         return;
     };
     let mut signatures = shell
@@ -40,40 +41,16 @@ pub fn record<SE: ShellExtensions>(
     shell.set_builtin_state(signatures);
 }
 
-/// Records each typed function that the shell defined before the hook of
-/// definitions existed.
-pub fn record_defined<SE: ShellExtensions>(shell: &mut Shell<SE>) {
-    let functions: Vec<(String, String)> = shell
-        .funcs()
-        .iter()
-        .map(|(name, registration)| (name.clone(), registration.source().source.clone()))
-        .collect();
-    for (name, file) in functions {
-        let parameters = parameters_in(shell, &file, &name);
-        record(shell, &name, parameters);
-    }
-}
-
-/// Returns the parameters that the translator recorded for a typed function
-/// `name` of `file`, the source of a definition. A file has the canonical
-/// path that the gate gave to the translator, and a program without a file
-/// has the empty key.
-pub fn parameters_in<SE: ShellExtensions>(
-    shell: &Shell<SE>,
-    file: &str,
-    name: &str,
-) -> Option<Vec<ParameterRecord>> {
-    let key = if file.is_empty() {
-        String::new()
-    } else {
-        shell
-            .working_dir()
-            .join(file)
-            .canonicalize()
-            .map(|path| session::source_key(Some(&path)))
-            .unwrap_or_default()
+fn forget<SE: ShellExtensions>(shell: &mut Shell<SE>, function: &str) {
+    let Some(signatures) = shell.builtin_state::<Signatures>() else {
+        return;
     };
-    session::signature_in(&key, name)
+    if !signatures.0.contains_key(function) {
+        return;
+    }
+    let mut signatures = signatures.clone();
+    signatures.0.remove(function);
+    shell.set_builtin_state(signatures);
 }
 
 /// Prints `{"file": …, "parameters": […]}` for the typed function that a
@@ -120,22 +97,12 @@ impl SignatureLookup {
     ) -> Result<ExecutionResult, brush_core::Error> {
         let function =
             crate::modules::resolve(context.shell, &self.name).unwrap_or_else(|| self.name.clone());
-        let defined = function.rsplit("::").next().unwrap_or(&function);
         let recorded = context
             .shell
             .builtin_state::<Signatures>()
             .and_then(|signatures| signatures.0.get(&function))
             .cloned();
-        let found = context
-            .shell
-            .funcs()
-            .get(&function)
-            .and_then(|registration| {
-                let file = &registration.source().source;
-                let parameters =
-                    recorded.or_else(|| parameters_in(context.shell, file, defined))?;
-                Some((registration, parameters))
-            });
+        let found = context.shell.funcs().get(&function).zip(recorded);
         let Some((registration, parameters)) = found else {
             writeln!(context.stderr(), "`{}` has no typed signature", self.name)?;
             return Ok(ExecutionResult::new(1));
@@ -164,7 +131,7 @@ fn parameter_value(parameter: &ParameterRecord) -> Value {
             String::from("default"),
             Value::Text(parameter.default.clone()),
         ),
-        (String::from("kind"), Value::Text(parameter.kind.to_owned())),
+        (String::from("kind"), Value::Text(parameter.kind.clone())),
         (String::from("name"), Value::Text(parameter.name.clone())),
         (
             String::from("type"),

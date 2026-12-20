@@ -185,7 +185,6 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
             resolve: resolve::<SE>,
             define: define::<SE>,
         });
-        crate::signature_lookup::record_defined(shell);
     }
 }
 
@@ -221,7 +220,7 @@ pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<Str
 /// The definition also records the parameters of a typed function under
 /// its new name.
 fn define<SE: ShellExtensions>(shell: &mut Shell<SE>, name: String, file: &str) -> String {
-    let parameters = crate::signature_lookup::parameters_in(shell, file, &name);
+    let parameters = crate::signature_define::take(shell, &name);
     let function = defined_name(shell, name, file);
     crate::signature_lookup::record(shell, &function, parameters);
     function

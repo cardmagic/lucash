@@ -2,6 +2,7 @@
 import { cli-choices, cli-commands-fail, cli-commands-usage, cli-fail, cli-help, cli-option-name, cli-upper-name } from "./cli/help.lsh"
 
 type CliParameter = { name: string; type: string; kind: string; default: string }
+type CliSignature = { file: string; parameters: CliParameter[] }
 
 var __cli_file: string = ""
 var __cli_names: string[] = []
@@ -21,7 +22,7 @@ function cli-add-parameter(text: string): boolean {
 }
 
 function cli-load(signature: string): boolean {
-  local loaded: Record<string, any> = "$signature"
+  local loaded: CliSignature = "$signature"
   local parameters: CliParameter[] = "${loaded[parameters]}"
   __cli_file="${loaded[file]}"
   __cli_names=()
