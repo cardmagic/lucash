@@ -270,7 +270,6 @@ cases:
       echo "after"
 
   - name: "trap ERR - has access to BASH_COMMAND"
-    known_failure: true # TODO(traps): ERR trap basic execution not implemented
     stdin: |
       trap 'echo "ERR for: $BASH_COMMAND"' ERR
       nonexistent_command_xyz 2>/dev/null
@@ -723,7 +722,6 @@ cases:
   # DEBUG trap - basic behavior
   #
   - name: "DEBUG trap - sees BASH_COMMAND"
-    known_failure: true # TODO(BASH_COMMAND): not showing assignment, quotes differ
     stdin: |
       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
       x=1
@@ -741,7 +739,6 @@ cases:
       greet there
 
   - name: "DEBUG trap - output is not captured by the command's own redirection"
-    known_failure: true # TODO(traps): the DEBUG trap runs after the command's redirections are applied
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       echo hidden >/dev/null
@@ -755,7 +752,6 @@ cases:
       echo second
 
   - name: "DEBUG trap - fires before each simple command"
-    known_failure: true # TODO(traps): DEBUG trap not firing for trap command itself
     stdin: |
       count=0
       trap '((count++))' DEBUG
@@ -875,7 +871,6 @@ cases:
       echo "done"
 
   - name: "DEBUG trap - BASH_COMMAND reports commands before expansion"
-    known_failure: true # TODO: BASH_COMMAND improvements required
     stdin: |
       value=world
       trap 'case $BASH_COMMAND in echo*|declare*|printf*) echo "cmd: <$BASH_COMMAND>";; esac' DEBUG

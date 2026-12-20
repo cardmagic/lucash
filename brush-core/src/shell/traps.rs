@@ -32,6 +32,36 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Runs the steps before a simple command: sets `BASH_COMMAND` to the command's
+    /// `text`, then invokes the `DEBUG` trap handler, if any. A trap handler, and each
+    /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
+    pub(crate) async fn before_simple_command(
+        &mut self,
+        text: String,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        let in_trap_handler = self
+            .call_stack()
+            .iter()
+            .any(|frame| frame.frame_type.is_trap_handler());
+
+        if !in_trap_handler {
+            self.env_mut().update_or_add(
+                "BASH_COMMAND",
+                crate::variables::ShellValueLiteral::Scalar(text),
+                |_| Ok(()),
+                crate::env::EnvironmentLookup::Anywhere,
+                crate::env::EnvironmentScope::Global,
+            )?;
+        }
+
+        if !self.traps.handles(TrapSignal::Debug) {
+            return Ok(ExecutionResult::success());
+        }
+
+        self.invoke_trap_handler(TrapSignal::Debug, params).await
+    }
+
     /// Invokes the handler registered for `signal`, if any.
     ///
     /// Behavior varies by signal type:

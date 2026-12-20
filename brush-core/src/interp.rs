@@ -1212,6 +1212,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         mut context: PipelineExecutionContext<'_, SE>,
         mut params: ExecutionParameters,
     ) -> Result<ExecutionSpawnResult, error::Error> {
+        // The DEBUG trap runs before the words expand and before the redirections apply.
+        let text = simple_command_text(&context.shell, self);
+        let _ = context.shell.before_simple_command(text, &params).await;
+
         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
         let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
         let cmd_name_items = self
@@ -1463,12 +1467,25 @@ async fn execute_command(
     let mut cmd = commands::SimpleCommand::new(shell, params, cmd_name, args);
     cmd.process_group_id = context.process_group_id;
 
-    // Run through any pre-execution hooks as best effort.
-    let _ = commands::on_preexecute(&mut cmd).await;
-
     // Execute
     // TODO(jobs): do we need to move self back to foreground on error here?
     cmd.execute().await
+}
+
+/// Returns the text of `command` for `BASH_COMMAND`. An alias of the command word shows as the
+/// words of its body.
+fn simple_command_text(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    command: &ast::SimpleCommand,
+) -> String {
+    let alias_words = command
+        .word_or_name
+        .as_ref()
+        .filter(|_| shell.options().expand_aliases)
+        .and_then(|word| shell.aliases().get(word.value.as_str()))
+        .map(|alias_value| tokenize_alias_body(shell, alias_value).join(" "));
+
+    commands::simple_command_text(command, alias_words)
 }
 
 /// Tokenizes the body of an alias into the unexpanded words that should replace the aliased command

@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    fmt::{Display, Write as _},
+    fmt::Display,
     path::{Path, PathBuf},
 };
 
@@ -10,15 +10,19 @@ use brush_parser::ast;
 
 use crate::{
     ErrorKind, ExecutionControlFlow, ExecutionExitCode, ExecutionParameters, ExecutionResult,
-    Shell, ShellFd, builtins, commands, env, error, escape,
+    Shell, ShellFd, builtins, error, escape,
     extensions::{self, ProcessLauncher as _, ShellExtensions, TaskSpawner as _},
     functions,
     interp::{self, Execute, ProcessGroupPolicy},
     openfiles::{self, OpenFiles},
     pathsearch, processes,
     results::ExecutionSpawnResult,
-    sys, trace_categories, traps, variables,
+    sys, trace_categories, variables,
 };
+
+mod text;
+
+pub(crate) use text::simple_command_text;
 
 /// Encapsulates the result of waiting for a command to complete.
 pub enum CommandWaitResult {
@@ -156,13 +160,6 @@ impl From<CommandArg> for String {
 }
 
 impl CommandArg {
-    const fn to_string_len_hint(&self) -> usize {
-        match self {
-            Self::String(s) => s.len(),
-            Self::Assignment(_) => 0,
-        }
-    }
-
     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
         match self {
             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
@@ -305,49 +302,6 @@ fn compose_env(
     }
 
     env
-}
-
-pub(crate) async fn on_preexecute(
-    cmd: &mut commands::SimpleCommand<'_, impl extensions::ShellExtensions>,
-) -> Result<(), error::Error> {
-    // Set BASH_COMMAND before invoking the DEBUG trap (and generally before
-    // executing commands).
-    let full_cmd = format_command_args(&cmd.args);
-    cmd.shell.env_mut().update_or_add(
-        "BASH_COMMAND",
-        variables::ShellValueLiteral::Scalar(full_cmd),
-        |_| Ok(()),
-        env::EnvironmentLookup::Anywhere,
-        env::EnvironmentScope::Global,
-    )?;
-
-    // Fire the DEBUG trap if one is registered.
-    if cmd.shell.traps().handles(traps::TrapSignal::Debug) {
-        let _ = cmd
-            .shell
-            .invoke_trap_handler(traps::TrapSignal::Debug, &cmd.params)
-            .await?;
-    }
-
-    Ok(())
-}
-
-fn format_command_args(args: &[CommandArg]) -> String {
-    let capacity = args
-        .iter()
-        .map(CommandArg::to_string_len_hint)
-        .sum::<usize>()
-        + args.len().saturating_sub(1);
-    let mut result = String::with_capacity(capacity);
-
-    for (i, arg) in args.iter().enumerate() {
-        if i > 0 {
-            result.push(' ');
-        }
-        let _ = write!(result, "{arg}");
-    }
-
-    result
 }
 
 /// Represents a simple command to be executed.

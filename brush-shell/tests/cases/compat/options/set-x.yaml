@@ -204,7 +204,6 @@ cases:
   - name: "DEBUG trap fires for a bare assignment statement"
     # brush only fires the DEBUG trap for commands that reach command execution, so a standalone
     # assignment statement is skipped.
-    known_failure: true
     stdin: |
       trap 'echo "<$BASH_COMMAND>"' DEBUG
       x=1
