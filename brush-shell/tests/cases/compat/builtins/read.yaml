@@ -558,7 +558,6 @@ cases:
       read -n; echo "rc=$?"
 
   - name: "read with an invalid count or descriptor fails with status 1"
-    known_failure: true # TODO(read): fails with status 2
     ignore_stderr: true
     stdin: |
       read -n abc x <<< 'a'; echo "rc=$?"

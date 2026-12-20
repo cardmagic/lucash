@@ -1,0 +1,19 @@
+name: "Compat patch read-invalid-count-status"
+cases:
+  - name: "read with an invalid count or descriptor fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      read -n abc x <<< 'a'; echo "rc=$?"
+      read -n -1 x <<< 'a'; echo "rc=$?"
+      read -N 1r x <<< 'a'; echo "rc=$?"
+      read -u abc x <<< 'a'; echo "rc=$?"
+      read -u -1 x <<< 'a'; echo "rc=$?"
+
+  - name: "read takes a count and a descriptor of 31 bits"
+    ignore_stderr: true
+    stdin: |
+      read -n 2147483648 x <<< a; echo "2^31: $?"
+      read -n -0 x <<< ab; echo "-0: $? [$x]"
+      read -N +1 x <<< ab; echo "+1: $? [$x]"
+      exec 300<<< data
+      read -u 300 x; echo "fd 300: $? [$x]"

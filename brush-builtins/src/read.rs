@@ -53,12 +53,12 @@ pub(crate) struct ReadCommand {
 
     /// Read only the first N characters or until a specified
     /// delimiter is reached, whichever happens first.
-    #[arg(short = 'n', value_name = "COUNT")]
-    return_after_n_chars: Option<usize>,
+    #[arg(short = 'n', value_name = "COUNT", allow_hyphen_values)]
+    return_after_n_chars: Option<String>,
 
     /// Read exactly N characters, ignoring any specified delimiter.
-    #[arg(short = 'N', value_name = "COUNT")]
-    return_after_n_chars_no_delimiter: Option<usize>,
+    #[arg(short = 'N', value_name = "COUNT", allow_hyphen_values)]
+    return_after_n_chars_no_delimiter: Option<String>,
 
     /// Prompt to display before reading.
     #[arg(short = 'p', allow_hyphen_values)]
@@ -70,8 +70,8 @@ pub(crate) struct ReadCommand {
     timeout_in_seconds: Vec<String>,
 
     /// File descriptor to read from instead of stdin.
-    #[arg(short = 'u', value_name = "FD")]
-    fd_num_to_read: Vec<u8>,
+    #[arg(short = 'u', value_name = "FD", allow_hyphen_values)]
+    fd_num_to_read: Vec<String>,
 
     /// Optionally, names of variables to receive read input.
     #[arg(positional, stop_flags)]
@@ -108,9 +108,30 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             timeout = Some(parsed);
         }
 
+        // Like bash, a count or a descriptor that is not a number of 31 bits fails with status 1.
+        let counts = [
+            &self.return_after_n_chars,
+            &self.return_after_n_chars_no_delimiter,
+        ];
+        let counts = counts.into_iter().flatten().map(|text| (text, "number"));
+        let fds = self
+            .fd_num_to_read
+            .iter()
+            .map(|text| (text, "file descriptor specification"));
+        if let Some((text, what)) = counts.chain(fds).find(|(t, _)| count(t).is_none()) {
+            writeln!(
+                context.stderr(),
+                "{}: {text}: invalid {what}",
+                context.command_name
+            )?;
+            return Ok(brush_core::ExecutionResult::general_error());
+        }
+
         let mut fd_num = brush_core::openfiles::OpenFiles::STDIN_FD;
         for fd in &self.fd_num_to_read {
-            fd_num = brush_core::ShellFd::from(*fd);
+            fd_num = count(fd)
+                .and_then(|fd| fd.try_into().ok())
+                .unwrap_or_default();
             context
                 .try_fd(fd_num)
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
@@ -617,7 +638,9 @@ impl ReadCommand {
 
         let char_limit = self
             .return_after_n_chars_no_delimiter
-            .or(self.return_after_n_chars);
+            .as_deref()
+            .or(self.return_after_n_chars.as_deref())
+            .and_then(count);
         if char_limit == Some(0) {
             return Ok(ReadResult::Line(String::new()));
         }
@@ -767,6 +790,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
     }
 
     fields
+}
+
+/// A count or a descriptor of read: a number from 0 to 2^31 - 1.
+fn count(text: &str) -> Option<usize> {
+    let n = i32::try_from(text.parse::<i64>().ok()?).ok()?;
+    usize::try_from(n).ok()
 }
 
 #[cfg(test)]

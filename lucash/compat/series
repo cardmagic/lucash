@@ -197,3 +197,4 @@ declare-attribute-filter-union
 mapfile-option-values
 mapfile-origin-wrap
 mapfile-callback
+read-invalid-count-status
