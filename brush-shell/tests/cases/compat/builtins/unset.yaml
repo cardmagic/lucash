@@ -286,7 +286,6 @@ cases:
       declare -p zz_m
 
   - name: "unset -v rejects a name that isn't a variable's"
-    known_failure: true # TODO(unset): an invalid name is accepted silently
     stdin: |
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       a=(1 2)

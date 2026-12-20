@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::io::Write;
 
 use brush_core::{ExecutionResult, Shell, builtins};
+use brush_parser::word::Parameter;
 
 /// Unset a variable.
 #[derive(winnow_args::Args)]
@@ -57,6 +58,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
 
         let unspecified = self.name_interpretation.unspecified();
         let mut failure = None;
+        let mut result = ExecutionResult::success();
 
         #[expect(clippy::needless_continue)]
         for name in &self.names {
@@ -66,9 +68,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
             {
                 // Try to parse the name as a parameter. If we can't, don't bail; it may not be a
                 // valid variable name/parameter but could still be a function name.
-                if let Ok(parameter) =
-                    brush_parser::word::parse_parameter(name, &context.shell.parser_options())
+                let parsed =
+                    brush_parser::word::parse_parameter(name, &context.shell.parser_options());
+                // Like bash, `unset -v` reports a name that is not a variable's.
+                if self.name_interpretation.shell_variables
+                    && matches!(
+                        parsed,
+                        Err(_) | Ok(Parameter::Positional(_) | Parameter::Special(_))
+                    )
                 {
+                    if context.shell.options().posix_mode {
+                        return Err(brush_core::ErrorKind::NotValidIdentifier(name.clone()).into());
+                    }
+                    writeln!(
+                        context.stderr(),
+                        "{}: `{name}': not a valid identifier",
+                        context.command_name
+                    )?;
+                    result = ExecutionResult::general_error();
+                    continue;
+                }
+                if let Ok(parameter) = parsed {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
@@ -116,7 +136,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
             }
         }
 
-        failure.map_or(Ok(ExecutionResult::success()), Err)
+        failure.map_or(Ok(result), Err)
     }
 }
 

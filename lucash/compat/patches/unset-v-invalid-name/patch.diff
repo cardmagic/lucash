@@ -1,0 +1,83 @@
+diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
+index 647df8812b6601edf3c90452b3ef4867db44f23c..298ec1fde543a21604d8a8b26bd8234bd04981db 100644
+--- a/brush-builtins/src/unset.rs
++++ b/brush-builtins/src/unset.rs
+@@ -2,6 +2,7 @@ use std::borrow::Cow;
+ use std::io::Write;
+ 
+ use brush_core::{ExecutionResult, Shell, builtins};
++use brush_parser::word::Parameter;
+ 
+ /// Unset a variable.
+ #[derive(winnow_args::Args)]
+@@ -57,6 +58,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+ 
+         let unspecified = self.name_interpretation.unspecified();
+         let mut failure = None;
++        let mut result = ExecutionResult::success();
+ 
+         #[expect(clippy::needless_continue)]
+         for name in &self.names {
+@@ -66,9 +68,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+             {
+                 // Try to parse the name as a parameter. If we can't, don't bail; it may not be a
+                 // valid variable name/parameter but could still be a function name.
+-                if let Ok(parameter) =
+-                    brush_parser::word::parse_parameter(name, &context.shell.parser_options())
++                let parsed =
++                    brush_parser::word::parse_parameter(name, &context.shell.parser_options());
++                // Like bash, `unset -v` reports a name that is not a variable's.
++                if self.name_interpretation.shell_variables
++                    && matches!(
++                        parsed,
++                        Err(_) | Ok(Parameter::Positional(_) | Parameter::Special(_))
++                    )
+                 {
++                    if context.shell.options().posix_mode {
++                        return Err(brush_core::ErrorKind::NotValidIdentifier(name.clone()).into());
++                    }
++                    writeln!(
++                        context.stderr(),
++                        "{}: `{name}': not a valid identifier",
++                        context.command_name
++                    )?;
++                    result = ExecutionResult::general_error();
++                    continue;
++                }
++                if let Ok(parameter) = parsed {
+                     let result = match parameter {
+                         brush_parser::word::Parameter::Positional(_) => continue,
+                         brush_parser::word::Parameter::Special(_) => continue,
+@@ -116,7 +136,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+             }
+         }
+ 
+-        failure.map_or(Ok(ExecutionResult::success()), Err)
++        failure.map_or(Ok(result), Err)
+     }
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/unset.yaml b/brush-shell/tests/cases/compat/builtins/unset.yaml
+index 97451c58d13f440a1feaf897babf260b59c846e3..5c87cf731be3435c579e636219b03330384197f5 100644
+--- a/brush-shell/tests/cases/compat/builtins/unset.yaml
++++ b/brush-shell/tests/cases/compat/builtins/unset.yaml
+@@ -286,7 +286,6 @@ cases:
+       declare -p zz_m
+ 
+   - name: "unset -v rejects a name that isn't a variable's"
+-    known_failure: true # TODO(unset): an invalid name is accepted silently
+     stdin: |
+       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+       a=(1 2)
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 799181f65f728dc4c93b9d7215473b51f8fc94aa..8514f54bf441c0b93c8318884c8c29224b9d73fd 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -507,7 +507,6 @@ cases:
+       echo "outside POSIX mode: $?"
+ 
+   - name: "unset -v's invalid name is fatal in POSIX mode, and plain unset's isn't"
+-    known_failure: true # TODO(unset): an invalid name is accepted silently, so it can't end the shell
+     ignore_stderr: true
+     stdin: |
+       set -o posix
