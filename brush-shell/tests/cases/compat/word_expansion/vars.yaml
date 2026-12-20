@@ -24,7 +24,6 @@ cases:
       echo "Param: ${99}"
 
   - name: "Nameref indirect expansion returns target name"
-    known_failure: true
     stdin: |
       target="the_value"
       declare -n ref=target

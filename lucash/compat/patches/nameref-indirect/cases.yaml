@@ -1,0 +1,46 @@
+name: "Compat patch nameref-indirect"
+cases:
+  - name: "Indirect expansion of a nameref with an operator uses the target name"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "default: ${!ref:-x}"
+      echo "replace: ${!ref/t/T}"
+      echo "length of value: ${#ref}"
+
+  - name: "Indirect expansion of a nameref to an array is the array name"
+    stdin: |
+      arr=(a b c)
+      declare -n ref=arr
+      echo "name: ${!ref}"
+      echo "keys: ${!ref[@]}"
+
+  - name: "Nameref indirection on chain"
+    stdin: |
+      ultimate="deep_value"
+      declare -n middle=ultimate
+      declare -n top=middle
+      echo "!top: ${!top}"
+      echo "!middle: ${!middle}"
+      echo "top: $top"
+
+  - name: "Nameref indirection - ${!ref} on non-nameref"
+    stdin: |
+      target="value"
+      ref=target
+      echo "!ref (not nameref): ${!ref}"
+      declare -n nref=target
+      echo "!nref (nameref): ${!nref}"
+
+  - name: "Nameref indirection on nameref to array element"
+    stdin: |
+      arr=(x y z)
+      declare -n ref='arr[1]'
+      echo "!ref: ${!ref}"
+
+  - name: "Nameref indirect expansion returns target name"
+    stdin: |
+      target="the_value"
+      declare -n ref=target
+      echo "indirect: ${!ref}"
+      echo "direct: $ref"

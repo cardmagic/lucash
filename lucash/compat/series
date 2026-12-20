@@ -2,3 +2,4 @@ compound-assignment-suffix
 nameref-basic
 nameref-unset
 nameref-element
+nameref-indirect
