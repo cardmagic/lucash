@@ -342,6 +342,10 @@ impl ShellEnvironment {
         let name = self
             .resolved_name(name, EnvironmentLookup::Anywhere)
             .unwrap_or(Cow::Borrowed(name));
+        if let Some((array, index)) = split_subscript(&name) {
+            self.unset_index(array, index)?;
+            return Ok(None);
+        }
         self.unset_unresolved(&name)
     }
 
@@ -499,6 +503,21 @@ impl ShellEnvironment {
     ) -> Result<(), error::Error> {
         let name = name.into();
         let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
+
+        // A name reference to an array element updates the element.
+        if let Some((array, index)) = split_subscript(&name) {
+            let variables::ShellValueLiteral::Scalar(value) = value else {
+                return Err(error::ErrorKind::AssigningListToArrayMember.into());
+            };
+            return self.update_or_add_array_element(
+                array,
+                index.to_owned(),
+                value,
+                updater,
+                lookup_policy,
+                scope_if_creating,
+            );
+        }
 
         let auto_export = self.export_variables_on_modification;
         if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
@@ -676,6 +695,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// Splits the name of an array element, such as `arr[1]`, into the array name and the
+/// subscript.
+fn split_subscript(name: &str) -> Option<(&str, &str)> {
+    let (array, rest) = name.split_once('[')?;
+    let index = rest.strip_suffix(']')?;
+    valid_variable_name(array).then_some((array, index))
 }
 
 /// Checks if the given name is a valid variable name.

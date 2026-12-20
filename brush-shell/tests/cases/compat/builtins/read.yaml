@@ -409,7 +409,6 @@ cases:
       echo "ref[1]: ${ref[1]}"
 
   - name: "read into subscripted nameref"
-    known_failure: true
     stdin: |
       arr=(a b c)
       declare -n ref='arr[1]'

@@ -378,6 +378,17 @@ fn assign(
 ) -> Result<i64, EvalError> {
     match lvalue {
         ast::ArithmeticTarget::Variable(name) => {
+            // A name reference to an array element assigns to the element.
+            if let Ok(Some(target)) = shell
+                .env()
+                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+                && let Ok(ast::ArithmeticExpr::Reference(element)) =
+                    brush_parser::arithmetic::parse(&target)
+                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
+            {
+                return assign(shell, &element, value, depth);
+            }
+
             shell
                 .env_mut()
                 .update_or_add(

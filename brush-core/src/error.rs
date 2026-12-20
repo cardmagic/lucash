@@ -66,6 +66,14 @@ pub enum ErrorKind {
     #[error("warning: {0}: maximum nameref depth (8) exceeded")]
     NamerefDepthExceeded(String),
 
+    /// A name is not a valid variable name for the operation.
+    #[error("`{0}': not a valid identifier")]
+    NotValidIdentifier(String),
+
+    /// An array subscript is not valid for the operation.
+    #[error("{0}: bad array subscript")]
+    BadArraySubscript(String),
+
     /// Checked expansion error.
     #[error("expansion error: {0}")]
     CheckedExpansionError(String),

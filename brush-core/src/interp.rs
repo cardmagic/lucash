@@ -1640,11 +1640,23 @@ async fn apply_assignment(
             .await;
     }
 
-    // An assignment to a name reference goes to the variable it refers to.
+    // An assignment to a name reference goes to the variable it refers to, which can be
+    // an array element.
     let resolved_name = shell
         .env()
         .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
-    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
+    let element = match &resolved_name {
+        Some(target) => nameref_element(shell, target, assignment)?,
+        None => None,
+    };
+    if let Some((_, index)) = &element {
+        array_index = Some(expansion::basic_expand_word(shell, params, index).await?);
+    }
+    let variable_name = element
+        .as_ref()
+        .map(|(array, _)| array)
+        .or(resolved_name.as_ref())
+        .unwrap_or(variable_name);
 
     // See if we need to eval an array index.
     if let Some(idx) = &array_index {
@@ -1766,6 +1778,32 @@ async fn apply_assignment(
     }
 
     shell.env_mut().add(variable_name, new_var, creation_scope)
+}
+
+/// Returns the array name and the subscript of the array element that a name reference
+/// refers to, if its target is an array element. A list or a subscripted assignment can't
+/// go to an array element.
+fn nameref_element(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    target: &str,
+    assignment: &ast::Assignment,
+) -> Result<Option<(String, String)>, error::Error> {
+    if crate::env::valid_variable_name(target) {
+        return Ok(None);
+    }
+
+    let parameter = brush_parser::word::parse_parameter(target, &shell.parser_options());
+    let to_element = matches!(assignment.name, ast::AssignmentName::VariableName(_))
+        && matches!(assignment.value, ast::AssignmentValue::Scalar(_));
+    match parameter {
+        Ok(brush_parser::word::Parameter::NamedWithIndex { name, index }) if to_element => {
+            Ok(Some((name, index)))
+        }
+        Ok(brush_parser::word::Parameter::NamedWithAllIndices { .. }) if to_element => {
+            Err(error::ErrorKind::BadArraySubscript(target.to_owned()).into())
+        }
+        _ => Err(error::ErrorKind::NotValidIdentifier(target.to_owned()).into()),
+    }
 }
 
 #[expect(clippy::too_many_lines)]

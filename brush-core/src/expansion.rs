@@ -2021,6 +2021,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         value: T,
         context: WordContext,
     ) -> Result<(), error::Error> {
+        let element = self.nameref_element(parameter);
+        let parameter = element.as_ref().unwrap_or(parameter);
         let (variable_name, index) = match parameter {
             brush_parser::word::Parameter::Named(name) => (name, None),
             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
@@ -2174,6 +2176,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         allow_unset_vars: bool,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
+        let element = self.nameref_element(parameter);
+        let parameter = element.as_ref().unwrap_or(parameter);
         match parameter {
             brush_parser::word::Parameter::Positional(p) => {
                 if *p == 0 {
@@ -2276,6 +2280,34 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 }
             }
         }
+    }
+
+    /// Returns the array element parameter that a name reference refers to, such as
+    /// `arr[1]` for a name reference with the value `arr[1]`.
+    fn nameref_element(
+        &self,
+        parameter: &brush_parser::word::Parameter,
+    ) -> Option<brush_parser::word::Parameter> {
+        let brush_parser::word::Parameter::Named(name) = parameter else {
+            return None;
+        };
+        let target = self
+            .shell
+            .env()
+            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+            .ok()??;
+        if env::valid_variable_name(&target) {
+            return None;
+        }
+        brush_parser::word::parse_parameter(&target, &self.parser_options)
+            .ok()
+            .filter(|element| {
+                matches!(
+                    element,
+                    brush_parser::word::Parameter::NamedWithIndex { .. }
+                        | brush_parser::word::Parameter::NamedWithAllIndices { .. }
+                )
+            })
     }
 
     async fn expand_array_index(
