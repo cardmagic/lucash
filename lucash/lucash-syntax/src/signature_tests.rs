@@ -152,13 +152,13 @@ fn a_literal_type_with_a_quote_is_quoted_for_bash() {
 }
 
 #[test]
-fn an_optional_parameter_is_empty_without_its_argument_and_gets_a_check_only_with_it() {
+fn an_optional_parameter_gets_a_check_only_with_an_argument_that_is_not_empty() {
     let source = "function check(host: string, verbose?: boolean) {\n";
 
     assert_eq!(
         translate(source),
         format!(
-            "function check {{ local host=\"$1\" verbose=\"${{2-}}\"; (( $# < 2 )) ||{}\n",
+            "function check {{ local host=\"$1\" verbose=\"${{2-}}\"; [[ -z \"$verbose\" ]] ||{}\n",
             check("check", 2, "verbose", "boolean")
         )
     );

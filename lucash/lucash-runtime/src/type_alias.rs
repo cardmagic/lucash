@@ -54,8 +54,17 @@ impl TypeAliases {
 /// Returns the type of the text in the current file, with each alias name
 /// replaced by its type.
 pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, text: &str) -> Result<Type, String> {
+    resolve_in(shell, text, current_file(shell))
+}
+
+/// Resolves the text of a type with the aliases of `file`, and the global
+/// aliases.
+pub fn resolve_in<SE: ShellExtensions>(
+    shell: &Shell<SE>,
+    text: &str,
+    file: &str,
+) -> Result<Type, String> {
     let parsed = types::parse(text).map_err(|error| error.to_string())?;
-    let file = current_file(shell);
     let aliases = shell.builtin_state::<TypeAliases>();
     types::resolve(&parsed, &|name| {
         aliases.and_then(|table| table.lookup(file, name)).cloned()

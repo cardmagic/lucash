@@ -294,3 +294,33 @@ cases:
           port_of web1
           port_of db1
     expected_stdout: "8080\nnull\n"
+
+  - name: "The quiet check returns 0 for text of the type"
+    args: ["check.lsh"]
+    test_files:
+      - path: "check.lsh"
+        contents: |
+          __lucash_check number 42 "${BASH_SOURCE[0]}"; echo "status $?"
+          __lucash_check '"build" | "deploy"' build "${BASH_SOURCE[0]}"; echo "status $?"
+    expected_stdout: "status 0\nstatus 0\n"
+
+  - name: "The quiet check prints the reason and returns 1"
+    args: ["check.lsh"]
+    test_files:
+      - path: "check.lsh"
+        contents: |
+          __lucash_check number three "${BASH_SOURCE[0]}"; echo "status $?"
+          echo "still running"
+    expected_stdout: "must be a number, but \"three\" is not a number\nstatus 1\nstill running\n"
+
+  - name: "The quiet check resolves an alias of the file"
+    args: ["check.lsh"]
+    test_files:
+      - path: "check.lsh"
+        contents: |
+          type Stage = "build" | "deploy"
+          __lucash_check Stage deploy "${BASH_SOURCE[0]}"; echo "status $?"
+          __lucash_check Stage test "${BASH_SOURCE[0]}"; echo "status $?"
+          __lucash_check Stag test "${BASH_SOURCE[0]}"; echo "status $?"
+    expected_stdout: "status 0\nmust be \"build\" | \"deploy\", but \"test\" is not \"build\" | \"deploy\"\nstatus 1\nstatus 2\n"
+    expected_stderr: "unknown type `Stag`\n"

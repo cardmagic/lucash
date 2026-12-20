@@ -25,12 +25,16 @@ fn an_untyped_bash_function_with_the_function_keyword_stays_the_same() {
 }
 
 #[test]
-fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing() {
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the text is bash, where `${2:-home}` is a positional parameter"
+)]
+fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing_or_empty() {
     let source = "function greet(name: string, place: string = home) {\n";
 
     assert_eq!(
         translate(source),
-        "function greet { local name=\"$1\" place=\"${2-home}\";\n"
+        "function greet { local name=\"$1\" place=\"${2:-home}\";\n"
     );
 }
 

@@ -56,6 +56,20 @@ impl Signature<'_> {
             .collect()
     }
 
+    /// Returns each parameter as the runtime reports it in a signature
+    /// lookup.
+    pub fn parameter_records(&self) -> Vec<crate::session::ParameterRecord> {
+        self.parameters
+            .iter()
+            .map(|parameter| crate::session::ParameterRecord {
+                name: parameter.name.to_owned(),
+                type_text: parameter.type_text.clone(),
+                kind: parameter.kind(),
+                default: parameter.default().unwrap_or_default().to_owned(),
+            })
+            .collect()
+    }
+
     /// Returns each parameter as a parameter of a contract.
     pub fn contract_parameters(&self) -> Vec<crate::contract::ContractParameter> {
         self.parameters

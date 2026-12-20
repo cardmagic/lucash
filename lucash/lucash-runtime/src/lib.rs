@@ -31,9 +31,11 @@ mod needs;
 mod operators;
 mod packages;
 mod place;
+mod quiet_check;
 mod require;
 mod shell_names;
 mod shell_run;
+mod signature_lookup;
 pub mod tags;
 mod template;
 mod text_methods;
@@ -106,6 +108,11 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
             hidden::<SE, type_declaration::TypeDeclaration>(),
         ),
         ("__lucash_type_alias", hidden::<SE, type_alias::TypeAlias>()),
+        ("__lucash_check", hidden::<SE, quiet_check::QuietCheck>()),
+        (
+            "__lucash_signature",
+            hidden::<SE, signature_lookup::SignatureLookup>(),
+        ),
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),

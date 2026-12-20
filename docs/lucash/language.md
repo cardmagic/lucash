@@ -48,8 +48,9 @@ function run-tests(...arguments: string[]) {
   - A type that takes each text, such as `string`, `any`, `unknown`, or a union with `string`, gets no check.
   - The parameter holds the converted value. Thus `hosts: string[]` with the argument `'["web1", "db1"]'` binds an indexed array with two elements.
   - In a function with an `ensures` clause, the body function converts the parameters again, so the body sees the same values.
-- `?` marks an optional parameter: `verbose?: boolean`. Without its argument, the parameter is empty text and gets no check. With its argument, the argument gets the check. An optional parameter cannot also have a default value.
-- `= value` gives a default value. The default value is bash text, and it gets the check when a call omits the argument.
+- `?` marks an optional parameter: `verbose?: boolean`. Without its argument, or with empty text as its argument, the parameter is empty text and gets no check. Each other argument gets the check. An optional parameter cannot also have a default value.
+- `= value` gives a default value. The parameter gets the default value when the call omits the argument or gives empty text, the same as `${N:-value}` in bash. The default value is bash text, and it gets the check.
+- Thus a caller can give empty text for an argument and keep the default value or the optional state, for example to give a later argument.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
 - Another return type is the type of the standard output of the function, the value that `$(name args)` gives. The exit status keeps its bash meaning. `lsc` checks a typed declaration whose value is `$(name …)`, for example `local port: number = $(port_of https)`.
 - A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
