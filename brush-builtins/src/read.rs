@@ -40,15 +40,15 @@ pub(crate) struct ReadCommand {
 
     /// Optionally, name of an array variable to receive read words
     /// of input.
-    #[arg(short = 'a', value_name = "VAR_NAME")]
+    #[arg(short = 'a', value_name = "VAR_NAME", allow_hyphen_values)]
     array_variable: Option<String>,
 
     /// Optionally, a delimiter to use other than a newline character.
-    #[arg(short = 'd')]
+    #[arg(short = 'd', allow_hyphen_values)]
     delimiter: Option<String>,
 
     /// Provide text to use as initial input for readline.
-    #[arg(short = 'i', value_name = "STR")]
+    #[arg(short = 'i', value_name = "STR", allow_hyphen_values)]
     initial_text: Option<String>,
 
     /// Read only the first N characters or until a specified
@@ -61,7 +61,7 @@ pub(crate) struct ReadCommand {
     return_after_n_chars_no_delimiter: Option<usize>,
 
     /// Prompt to display before reading.
-    #[arg(short = 'p')]
+    #[arg(short = 'p', allow_hyphen_values)]
     prompt: Option<String>,
 
     /// Specify timeout in seconds; fail if the timeout elapses before

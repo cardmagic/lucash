@@ -588,7 +588,6 @@ cases:
       read -N 0 x <<< 'abc'; echo "x=[$x] rc=$?"
 
   - name: "read option values may begin with a hyphen"
-    known_failure: true # TODO(read): such a value is taken for an option
     stdin: |
       read -d -x x <<< 'a-xb'; echo "x=[$x] rc=$?"
       read -d -- x <<< 'a-b'; echo "x=[$x] rc=$?"
