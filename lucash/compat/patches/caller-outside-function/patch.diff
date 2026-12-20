@@ -1,0 +1,90 @@
+diff --git a/brush-builtins/src/caller.rs b/brush-builtins/src/caller.rs
+index 2d73fe7b7433558000320f61def6dde77d62f70d..df9904959b560e13e3c667c471ad7cc2d58d7185 100644
+--- a/brush-builtins/src/caller.rs
++++ b/brush-builtins/src/caller.rs
+@@ -1,4 +1,4 @@
+-use brush_core::{ExecutionResult, builtins, callstack};
++use brush_core::{ExecutionExitCode, ExecutionResult, builtins, callstack};
+ use std::io::Write;
+ 
+ /// Return the context of the current subroutine call.
+@@ -7,8 +7,8 @@ use std::io::Write;
+ pub(crate) struct CallerCommand {
+     /// The number of call frames to go back.
+     // Signed as in bash: a number too large for i64 is invalid, not just a missing frame.
+-    #[arg(positional)]
+-    expr: Option<i64>,
++    #[arg(positional, allow_negative_numbers)]
++    expr: Option<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(CallerCommand);
+@@ -22,15 +22,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+     ) -> Result<ExecutionResult, Self::Error> {
+         let stack = context.shell.call_stack();
+ 
++        // Get all frames into a vector we can easily index into.
++        let is_call =
++            |f: &&callstack::Frame| f.frame_type.is_function() || f.frame_type.is_script();
++        let frames: Vec<_> = stack.iter().filter(is_call).collect();
++        if frames.is_empty() {
++            return Ok(ExecutionResult::general_error());
++        }
++
+         // See how far back we need to look. Frame N represents the Nth caller
+         // (e.g., 0 = immediate caller, 1 = caller's caller, etc.).
+-        let expr = self.expr.unwrap_or(0);
+-
+-        // Get all frames into a vector we can easily index into.
+-        let frames: Vec<_> = stack
+-            .iter()
+-            .filter(|frame| frame.frame_type.is_function() || frame.frame_type.is_script())
+-            .collect();
++        let expr = match self.expr.as_deref().map(|text| (text, text.parse::<i64>())) {
++            None => 0,
++            Some((_, Ok(n))) => n,
++            Some((text, _)) => {
++                writeln!(
++                    context.stderr(),
++                    "{}: {text}: invalid number",
++                    context.command_name
++                )?;
++                return Ok(ExecutionExitCode::InvalidUsage.into());
++            }
++        };
+ 
+         // Look for the last-known location in the parent of frame N.
+         let Some(calling_frame) = usize::try_from(expr)
+@@ -38,6 +51,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+             .and_then(|n| n.checked_add(1))
+             .and_then(|n| frames.get(n))
+         else {
++            let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
++            if let (None, [_], Some(top)) = (&self.expr, frames.as_slice(), top) {
++                let line = top.current_line().unwrap_or(1);
++                writeln!(context.stdout(), "{line} NULL")?;
++                return Ok(ExecutionResult::success());
++            }
+             return Ok(ExecutionResult::general_error());
+         };
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/caller.yaml b/brush-shell/tests/cases/compat/builtins/caller.yaml
+index 7ed1015fb735178ac688b71fcabb655a450d5db8..bce0c67ade9bb22539c6fb405bd412dec5f5c95f 100644
+--- a/brush-shell/tests/cases/compat/builtins/caller.yaml
++++ b/brush-shell/tests/cases/compat/builtins/caller.yaml
+@@ -23,7 +23,6 @@ cases:
+       outer
+ 
+   - name: "caller no args"
+-    known_failure: true # TODO(caller): needs investigation
+     test_files:
+       - path: script.sh
+         contents: |
+@@ -78,7 +77,6 @@ cases:
+       caller
+ 
+   - name: "caller outside a function fails with status 1 whatever its operand"
+-    known_failure: true # TODO(caller): brush checks the operand first and fails a bad one with status 2
+     ignore_stderr: true
+     stdin: |
+       caller notanumber; echo "caller notanumber: $?"

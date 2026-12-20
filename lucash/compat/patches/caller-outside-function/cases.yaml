@@ -1,0 +1,32 @@
+name: "Compat patch caller-outside-function"
+cases:
+  - name: "caller no args"
+    test_files:
+      - path: script.sh
+        contents: |
+          function myfunc() {
+              echo "In myfunc"
+              caller
+          }
+    stdin: |
+      source script.sh
+      myfunc
+
+  - name: "caller outside a function fails with status 1 whatever its operand"
+    ignore_stderr: true
+    stdin: |
+      caller notanumber; echo "caller notanumber: $?"
+      caller 18446744073709551615; echo "caller 2^64-1: $?"
+      caller -1; echo "caller -1: $?"
+
+  - name: "caller in a function checks its operand"
+    ignore_stderr: true
+    stdin: |
+      f() {
+        caller x; echo "x: $?"
+        caller -- -1; echo "-1: $?"
+        caller 18446744073709551615; echo "2^64-1: $?"
+        caller; echo "none: $?"
+      }
+
+      f

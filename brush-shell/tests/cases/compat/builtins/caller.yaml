@@ -23,7 +23,6 @@ cases:
       outer
 
   - name: "caller no args"
-    known_failure: true # TODO(caller): needs investigation
     test_files:
       - path: script.sh
         contents: |
@@ -78,7 +77,6 @@ cases:
       caller
 
   - name: "caller outside a function fails with status 1 whatever its operand"
-    known_failure: true # TODO(caller): brush checks the operand first and fails a bad one with status 2
     ignore_stderr: true
     stdin: |
       caller notanumber; echo "caller notanumber: $?"

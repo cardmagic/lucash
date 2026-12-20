@@ -1,4 +1,4 @@
-use brush_core::{ExecutionResult, builtins, callstack};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins, callstack};
 use std::io::Write;
 
 /// Return the context of the current subroutine call.
@@ -7,8 +7,8 @@ use std::io::Write;
 pub(crate) struct CallerCommand {
     /// The number of call frames to go back.
     // Signed as in bash: a number too large for i64 is invalid, not just a missing frame.
-    #[arg(positional)]
-    expr: Option<i64>,
+    #[arg(positional, allow_negative_numbers)]
+    expr: Option<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(CallerCommand);
@@ -22,15 +22,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
     ) -> Result<ExecutionResult, Self::Error> {
         let stack = context.shell.call_stack();
 
+        // Get all frames into a vector we can easily index into.
+        let is_call =
+            |f: &&callstack::Frame| f.frame_type.is_function() || f.frame_type.is_script();
+        let frames: Vec<_> = stack.iter().filter(is_call).collect();
+        if frames.is_empty() {
+            return Ok(ExecutionResult::general_error());
+        }
+
         // See how far back we need to look. Frame N represents the Nth caller
         // (e.g., 0 = immediate caller, 1 = caller's caller, etc.).
-        let expr = self.expr.unwrap_or(0);
-
-        // Get all frames into a vector we can easily index into.
-        let frames: Vec<_> = stack
-            .iter()
-            .filter(|frame| frame.frame_type.is_function() || frame.frame_type.is_script())
-            .collect();
+        let expr = match self.expr.as_deref().map(|text| (text, text.parse::<i64>())) {
+            None => 0,
+            Some((_, Ok(n))) => n,
+            Some((text, _)) => {
+                writeln!(
+                    context.stderr(),
+                    "{}: {text}: invalid number",
+                    context.command_name
+                )?;
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            }
+        };
 
         // Look for the last-known location in the parent of frame N.
         let Some(calling_frame) = usize::try_from(expr)
@@ -38,6 +51,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
             .and_then(|n| n.checked_add(1))
             .and_then(|n| frames.get(n))
         else {
+            let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
+            if let (None, [_], Some(top)) = (&self.expr, frames.as_slice(), top) {
+                let line = top.current_line().unwrap_or(1);
+                writeln!(context.stdout(), "{line} NULL")?;
+                return Ok(ExecutionResult::success());
+            }
             return Ok(ExecutionResult::general_error());
         };
 
