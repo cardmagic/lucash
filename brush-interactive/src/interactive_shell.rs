@@ -378,6 +378,7 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
 
         // Update history (if applicable).
         shell.add_to_history(command_line.trim_end_matches('\n'))?;
+        shell.advance_command_number(command_line);
 
         // preexec hooks get the line as entered; they are the last thing before it runs, so
         // their break is this function's.

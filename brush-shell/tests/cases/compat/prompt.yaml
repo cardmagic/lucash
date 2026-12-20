@@ -645,7 +645,6 @@ cases:
       [[ ${expanded} == ${roundtripped} ]] && echo "History number matches"
 
   - name: "Current command number"
-    known_failure: true # bash advances the number before a command runs, brush after
     stdin: |
       prompt='\#'
       expanded=${prompt@P}
@@ -667,7 +666,6 @@ cases:
       env true
 
   - name: "Current command number skips blank and comment-only lines"
-    known_failure: true # brush counts every line its interactive loop runs
     args: ["-i"]
     ignore_stderr: true
     env:

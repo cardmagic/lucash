@@ -292,18 +292,25 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
 impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// Increments the interactive line offset in the shell by the indicated number
-    /// of lines. The interactive loop calls this once after each command it runs, so
-    /// it also advances the command number that the `\#` prompt escape shows.
+    /// of lines. The interactive loop calls this once after each command it runs.
     ///
     /// # Arguments
     ///
     /// * `delta` - The number of lines to increment the current line offset by.
     pub fn increment_interactive_line_offset(&mut self, delta: usize) {
         self.call_stack.increment_current_line_offset(delta);
-        // shortcut: counts every line the loop runs, which bash doesn't for blank, comment-only
-        // or unparsable ones or for a bound key; count where the reader loop parses, once it's
-        // in core.
-        self.command_number += 1;
+    }
+
+    /// Advances the command number that the `\#` prompt escape shows, as a line of input
+    /// starts to run. A line that is blank or only a comment holds no command.
+    pub fn advance_command_number(&mut self, command_line: &str) {
+        if command_line
+            .lines()
+            .map(str::trim_start)
+            .any(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            self.command_number += 1;
+        }
     }
 
     /// Updates the currently executing command in the shell.
