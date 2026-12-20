@@ -733,7 +733,6 @@ cases:
       body
 
   - name: "Here doc in command substitution closed on its tag line"
-    known_failure: true # TODO(tokenizer): bash ends the body at a line holding the tag followed by the substitution's ')'
     ignore_stderr: true
     stdin: |
       x=$(cat <<EOF

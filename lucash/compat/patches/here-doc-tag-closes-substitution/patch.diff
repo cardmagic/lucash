@@ -1,0 +1,35 @@
+diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
+index f765202a12185183f26679135e958c4f0bfc1a5c..9e8dd840bcdfbfbf064a15e0183c9ffe330af393 100644
+--- a/brush-parser/src/tokenizer.rs
++++ b/brush-parser/src/tokenizer.rs
+@@ -1273,6 +1273,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+             // Handle being in a here document.
+             //
+             } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
++                // In a command substitution, as in bash, a body line that starts with the tag
++                // ends the body there, and the rest of the line is read as commands.
++                if c != '\n'
++                    && matches!(
++                        self.cross_state.frame.expansion,
++                        Some(NestedExpansion::CommandSubstitution)
++                    )
++                    && self.remove_here_end_tag(&mut state, &mut result, false)?
++                {
++                    continue;
++                }
++
+                 //
+                 // For now, just include the character in the current token. We also check
+                 // if there are leading tabs to be removed.
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index 6a830a563304f323a3fde8be37ece06e1cc7ab6f..6fc7230827d5b8f2afdb2f18621da7038c8b2a0f 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -733,7 +733,6 @@ cases:
+       body
+ 
+   - name: "Here doc in command substitution closed on its tag line"
+-    known_failure: true # TODO(tokenizer): bash ends the body at a line holding the tag followed by the substitution's ')'
+     ignore_stderr: true
+     stdin: |
+       x=$(cat <<EOF

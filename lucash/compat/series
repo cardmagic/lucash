@@ -79,3 +79,4 @@ case-toggle
 transform-key-value
 arithmetic-command-error
 arithmetic-subscript-blanks
+here-doc-tag-closes-substitution
