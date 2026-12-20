@@ -171,7 +171,6 @@ cases:
       env | grep -o "^OLDPWD="
 
   - name: "cd .. from a deleted directory"
-    known_failure: true # TODO(cd): `cd ..` fails from a working directory that's been deleted
     stdin: |
       start=$PWD
       mkdir gone

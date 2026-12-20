@@ -1,0 +1,47 @@
+name: "Compat patch cd-logical-parent"
+cases:
+  - name: "cd .. from a deleted directory"
+    stdin: |
+      start=$PWD
+      mkdir gone
+      cd gone
+      rmdir "${start}/gone"
+      cd ..; echo "status: $?"
+      [[ $PWD == "${start}" ]] && echo "back at the start" || echo "somewhere else"
+
+  - name: "cd ../.. from two deleted directories"
+    ignore_stderr: true
+    stdin: |
+      start=$PWD
+      mkdir -p outer/inner
+      cd outer/inner
+      rmdir "${start}/outer/inner" "${start}/outer"
+      cd ../..; echo "status: $? ${PWD#"$start"}"
+
+  - name: "cd takes .. lexically and checks the directory before it"
+    ignore_stderr: true
+    stdin: |
+      start=$PWD
+      mkdir -p real/sub real/other; ln -s real/sub link; touch file
+      cd link/..; echo "status: $? ${PWD#"$start"}"; cd "$start"
+      cd file/..; echo "status: $? ${PWD#"$start"}"; cd "$start"
+      cd missing/..; echo "status: $? ${PWD#"$start"}"; cd "$start"
+
+  - name: "cd falls back to the physical path when the lexical path is not a directory"
+    stdin: |
+      start=$PWD
+      mkdir -p real/sub real/other; ln -s real/sub link
+      cd link/../other; echo "status: $? ${PWD#"$start"}"
+
+  - name: "cd from a deleted directory reaches its parent only through a relative .."
+    ignore_stderr: true
+    stdin: |
+      start=$PWD
+      mkdir -p x o/i
+      cd o/i; rmdir "$start/o/i"; cd ../..; echo "a: $? ${PWD#"$start"}"; cd "$start"
+      mkdir -p o/i; cd o/i; rmdir "$start/o/i" "$start/o"; cd ..; echo "b: $? ${PWD#"$start"}"; cd "$start"
+      mkdir g; cd g; rmdir "$start/g"; cd ../x; echo "c: $? ${PWD#"$start"}"; cd "$start"
+      mkdir g; cd g; rmdir "$start/g"; cd ./..; echo "d: $? ${PWD#"$start"}"; cd "$start"
+      mkdir g; cd g; rmdir "$start/g"; cd "$start/g/.."; echo "e: $? ${PWD#"$start"}"; cd "$start"
+      mkdir g; cd g; rmdir "$start/g"; cd ../missing/..; echo "f: $? ${PWD#"$start"}"; cd "$start"
+      mkdir g; cd g; rmdir "$start/g"; pushd .. >/dev/null; echo "g: $? ${PWD#"$start"}"

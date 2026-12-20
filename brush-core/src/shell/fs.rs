@@ -1,6 +1,6 @@
 //! Filesystem interaction in the shell.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use normalize_path::NormalizePath as _;
 
@@ -21,7 +21,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     ///
     /// * `target_dir` - The path to set as the working directory.
     pub fn set_working_dir(&mut self, target_dir: impl AsRef<Path>) -> Result<(), error::Error> {
-        let abs_path = self.absolute_path(target_dir.as_ref());
+        let abs_path = self.logical_dir(target_dir.as_ref());
 
         match std::fs::metadata(&abs_path) {
             Ok(m) => {
@@ -57,6 +57,31 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         )?;
 
         Ok(())
+    }
+
+    /// Resolves `target` as `cd -L` does: each `..` drops the component before it, which must
+    /// name a directory. When that fails, `target` resolves physically, and a deleted working
+    /// directory still has its parent.
+    fn logical_dir(&self, target: &Path) -> PathBuf {
+        let abs_path = self.absolute_path(target);
+        if let Some(lexical) = lexical_dir(&abs_path) {
+            return lexical;
+        }
+        let cwd = self.working_dir();
+        let after_parent = target
+            .strip_prefix(".")
+            .unwrap_or(target)
+            .strip_prefix("..");
+        let physical = match (cwd.parent(), after_parent) {
+            (Some(parent), Ok(rest)) if !cwd.exists() => parent.join(rest),
+            _ => abs_path,
+        };
+        if physical.is_dir()
+            && let Ok(canonical) = physical.canonicalize()
+        {
+            return canonical;
+        }
+        physical
     }
 
     /// Tilde-shortens the given string, replacing the user's home directory with a tilde.
@@ -384,6 +409,22 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
     } else {
         None
     }
+}
+
+/// Drops each `..` of `path` with the component before it, which must name a directory.
+/// Returns the result if it names a directory.
+fn lexical_dir(path: &Path) -> Option<PathBuf> {
+    let mut lexical = PathBuf::new();
+    for component in path.components() {
+        if component != Component::ParentDir {
+            lexical.push(component);
+        } else if lexical.is_dir() {
+            lexical.pop();
+        } else {
+            return None;
+        }
+    }
+    lexical.is_dir().then_some(lexical)
 }
 
 /// The directories of PATH as the shell searches them, and as it reports what it finds in

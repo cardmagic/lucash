@@ -122,3 +122,4 @@ posix-special-redirect-error
 dirstack-working-dir
 pushd-rotate
 popd-index
+cd-logical-parent
