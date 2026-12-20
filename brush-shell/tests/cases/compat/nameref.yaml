@@ -1978,7 +1978,6 @@ cases:
       echo "done"
 
   - name: "Declare -x through subscripted nameref applies to base"
-    known_failure: true
     stdin: |
       arr=(a b c)
       declare -n ref='arr[2]'

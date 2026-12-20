@@ -6,3 +6,4 @@ nameref-indirect
 nameref-declare-target
 nameref-export
 nameref-assignment-form
+nameref-declare-element

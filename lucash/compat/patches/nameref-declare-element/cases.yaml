@@ -1,0 +1,38 @@
+name: "Compat patch nameref-declare-element"
+cases:
+  - name: "declare with a value through an element nameref assigns the element"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      declare ref=q
+      echo "exit: $?"
+      declare -p arr
+      declare -i ref
+      declare -p arr
+
+  - name: "declare with a list through an element nameref fails"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      declare ref=(x y)
+      echo "exit: $?"
+      declare -p ref
+
+  - name: "Declare -x through subscripted nameref applies to base"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[2]'
+      declare -x ref 2>/dev/null
+      declare -p arr 2>/dev/null | grep -c 'x' || echo "no export"
+
+  - name: "readonly through an element nameref leaves the array writable"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      readonly ref
+      declare -p arr
+      arr[0]=new
+      echo "exit: $?"
+      declare -p arr

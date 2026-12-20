@@ -285,6 +285,17 @@ impl DeclareCommand {
             return self.try_display_declaration(context, declaration, verb);
         }
 
+        // Figure out where we should look.
+        let lookup = if create_var_local {
+            EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
+        } else {
+            EnvironmentLookup::Anywhere
+        };
+
+        // A declaration through a name reference to an array element declares the element.
+        let element = self.element_declaration(context, declaration, lookup, verb)?;
+        let declaration = element.as_ref().unwrap_or(declaration);
+
         // Extract the variable name and the initial value being assigned (if any).
         let (name, assigned_index, initial_value, name_is_array, append) =
             Self::declaration_to_name_and_value(declaration)?;
@@ -296,13 +307,6 @@ impl DeclareCommand {
             tracing::warn!("not yet implemented: local -");
             return Ok(true);
         }
-
-        // Figure out where we should look.
-        let lookup = if create_var_local {
-            EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
-        } else {
-            EnvironmentLookup::Anywhere
-        };
 
         // Make sure it's a valid name, and find the variable it names.
         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
@@ -472,7 +476,59 @@ impl DeclareCommand {
         }
 
         let resolved = context.shell.env().resolve_nameref(&name, lookup)?;
-        Ok(Some(resolved.unwrap_or(name)))
+        let name = resolved.unwrap_or(name);
+        if !env::valid_variable_name(name.as_str()) {
+            writeln!(
+                context.stderr(),
+                "{}: `{name}': not a valid identifier",
+                context.command_name
+            )?;
+            return Ok(None);
+        }
+        Ok(Some(name))
+    }
+
+    /// Returns the declaration of an array element, such as `arr[1]`, for a declaration
+    /// through a name reference to that element. The `readonly` builtin does not act on
+    /// an element.
+    fn element_declaration(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        declaration: &brush_core::CommandArg,
+        lookup: EnvironmentLookup,
+        verb: DeclareVerb,
+    ) -> Result<Option<brush_core::CommandArg>, brush_core::Error> {
+        let name = match declaration {
+            brush_core::CommandArg::String(name) => name,
+            brush_core::CommandArg::Assignment(ast::Assignment {
+                name: ast::AssignmentName::VariableName(name),
+                value: ast::AssignmentValue::Scalar(_),
+                ..
+            }) => name,
+            brush_core::CommandArg::Assignment(_) => return Ok(None),
+        };
+        if change(&self.make_nameref).is_some() || matches!(verb, DeclareVerb::Readonly) {
+            return Ok(None);
+        }
+        let Some(target) = context.shell.env().resolve_nameref(name, lookup)? else {
+            return Ok(None);
+        };
+        let Some((array, index)) = target
+            .strip_suffix(']')
+            .and_then(|element| element.split_once('['))
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(match declaration {
+            brush_core::CommandArg::String(_) => brush_core::CommandArg::String(target.clone()),
+            brush_core::CommandArg::Assignment(assignment) => {
+                brush_core::CommandArg::Assignment(ast::Assignment {
+                    name: ast::AssignmentName::ArrayElementName(array.to_owned(), index.to_owned()),
+                    ..assignment.clone()
+                })
+            }
+        }))
     }
 
     /// Checks if the declaration makes a name reference. An array can't be one, so `-a`
