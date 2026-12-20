@@ -46,7 +46,7 @@ jobs:
   rebuild-site:
     name: rebuild lucash.org
 
-    needs: upload-binaries
+    needs: [upload-binaries, upload-wasm]
     permissions: {}
 
     if: github.event_name == 'release' || inputs.tag != ''
@@ -140,7 +140,9 @@ jobs:
     name: wasm32-wasip2
 
     permissions:
+      attestations: write # Stores the build provenance of the WASI archive.
       contents: write # Uploads the archive to the release.
+      id-token: write # Signs the build provenance with the OIDC token of the run.
 
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-22.04
@@ -175,6 +177,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" lucash-wasm32-wasip2.tar.gz lucash-wasm32-wasip2.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: "Attest the build provenance of the WASI archive"
+        if: github.event_name == 'release' || inputs.tag != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: lucash-wasm32-wasip2.tar.gz
 
       - name: "Keep the archive (dry run)"
         if: github.event_name != 'release' && inputs.tag == ''
