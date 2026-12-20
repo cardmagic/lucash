@@ -58,8 +58,8 @@ pub enum JobTask {
 pub enum JobTaskWaitResult {
     /// The task has completed.
     Completed(ExecutionResult),
-    /// The task was stopped.
-    Stopped,
+    /// The task was stopped, with the given status.
+    Stopped(ExecutionResult),
 }
 
 impl JobTask {
@@ -77,7 +77,9 @@ impl JobTask {
                     processes::ProcessWaitResult::Completed(result) => {
                         Ok(JobTaskWaitResult::Completed(result))
                     }
-                    processes::ProcessWaitResult::Stopped => Ok(JobTaskWaitResult::Stopped),
+                    processes::ProcessWaitResult::Stopped => {
+                        Ok(JobTaskWaitResult::Stopped(process.stopped_result()))
+                    }
                 }
             }
             Self::Internal(handle) => Ok(JobTaskWaitResult::Completed(handle.await??)),
@@ -557,9 +559,9 @@ impl Job {
                     result = execution_result;
                     self.tasks.pop_back();
                 }
-                JobTaskWaitResult::Stopped => {
+                JobTaskWaitResult::Stopped(result) => {
                     self.state = JobState::Stopped;
-                    return Ok(ExecutionResult::stopped());
+                    return Ok(result);
                 }
             }
         }

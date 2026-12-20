@@ -928,7 +928,7 @@ async fn wait_for_pipeline_processes_and_update_status(
                 }
             }
             ExecutionWaitResult::Stopped(child) => {
-                result = ExecutionResult::stopped();
+                result = child.stopped_result();
                 shell.set_last_exit_status(result.exit_code.into());
                 shell
                     .last_pipeline_statuses_mut()
@@ -1127,7 +1127,7 @@ impl Execute for ast::CoprocessCommand {
                 .await?;
             match spawn_result.wait().await? {
                 ExecutionWaitResult::Completed(result) => Ok(result),
-                ExecutionWaitResult::Stopped(_) => Ok(ExecutionResult::stopped()),
+                ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
             }
         });
 

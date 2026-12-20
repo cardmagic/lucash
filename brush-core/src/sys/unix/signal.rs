@@ -295,7 +295,7 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }
 
-/// Returns whether the given child process has stopped, consuming its stop status, and leaving
+/// Returns the signal that stopped the given child, if any, consuming its stop status, and leaving
 /// other children's stops to whoever waits on them. On NetBSD and OpenBSD, where one child
 /// can't be looked at (see `waitid_one`), any child's stop counts, as before.
 ///
@@ -304,8 +304,8 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
 /// * `pid` - The child's process ID.
 pub(crate) fn poll_for_stopped_children(
     pid: sys::process::ProcessId,
-) -> Result<bool, error::Error> {
-    let mut found_stopped = false;
+) -> Result<Option<i32>, error::Error> {
+    let mut found_stopped = None;
 
     loop {
         let wait_status = waitid_for(
@@ -313,8 +313,8 @@ pub(crate) fn poll_for_stopped_children(
             nix::sys::wait::WaitPidFlag::WUNTRACED | nix::sys::wait::WaitPidFlag::WNOHANG,
         );
         match wait_status {
-            Ok(nix::sys::wait::WaitStatus::Stopped(_stopped_pid, _signal)) => {
-                found_stopped = true;
+            Ok(nix::sys::wait::WaitStatus::Stopped(_stopped_pid, signal)) => {
+                found_stopped = Some(signal as i32);
             }
             Ok(_) => break,
             Err(nix::errno::Errno::ECHILD) => break,
@@ -325,17 +325,19 @@ pub(crate) fn poll_for_stopped_children(
     Ok(found_stopped)
 }
 
-/// Returns whether the given child process has stopped since that was last
-/// reported. Doesn't reap the child if it has exited.
+/// Returns the signal that stopped the given child process, if it has stopped since that was
+/// last reported. Doesn't reap the child if it has exited.
 ///
 /// # Arguments
 ///
 /// * `pid` - The child's process ID.
-pub(crate) fn poll_for_stopped_child(pid: sys::process::ProcessId) -> Result<bool, error::Error> {
+pub(crate) fn poll_for_stopped_child(
+    pid: sys::process::ProcessId,
+) -> Result<Option<i32>, error::Error> {
     let flags = nix::sys::wait::WaitPidFlag::WUNTRACED | nix::sys::wait::WaitPidFlag::WNOHANG;
     match waitid_one(pid, flags) {
-        Ok(nix::sys::wait::WaitStatus::Stopped(..)) => Ok(true),
-        Ok(_) | Err(nix::errno::Errno::ECHILD) => Ok(false),
+        Ok(nix::sys::wait::WaitStatus::Stopped(_, signal)) => Ok(Some(signal as i32)),
+        Ok(_) | Err(nix::errno::Errno::ECHILD) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }

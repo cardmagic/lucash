@@ -24,6 +24,8 @@ pub struct ChildProcess {
     pgid: Option<sys::process::ProcessId>,
     /// The running programs of the job in the background that the process belongs to.
     job_processes: Option<crate::jobs::JobProcesses>,
+    /// The signal that last stopped the process.
+    stop_signal: i32,
 }
 
 impl Drop for ChildProcess {
@@ -57,6 +59,7 @@ impl ChildProcess {
             pid: None,
             pgid: None,
             job_processes: None,
+            stop_signal: 0,
         }
     }
 
@@ -102,6 +105,11 @@ impl ChildProcess {
         self.pgid
     }
 
+    /// Returns the status of the process once it stopped: 128 plus the signal that stopped it.
+    pub fn stopped_result(&self) -> ExecutionResult {
+        ExecutionResult::new(u8::try_from(128 + self.stop_signal).unwrap_or(u8::MAX))
+    }
+
     /// Waits for the process to exit.
     pub async fn wait(&mut self) -> Result<ProcessWaitResult, error::Error> {
         self.wait_with_signal().await.map(|(result, _)| result)
@@ -118,8 +126,9 @@ impl ChildProcess {
         // The child may have stopped before there were listeners to hear about it
         // (e.g., straight after `fg` resumed it).
         if let Some(pid) = self.pid
-            && sys::signal::poll_for_stopped_child(pid)?
+            && let Some(signal) = sys::signal::poll_for_stopped_child(pid)?
         {
+            self.stop_signal = signal;
             return Ok((ProcessWaitResult::Stopped, None));
         }
 
@@ -153,11 +162,13 @@ impl ChildProcess {
     }
 
     /// Returns whether the process has stopped, consuming its stop status.
-    fn poll_for_stop(&self) -> Result<bool, error::Error> {
-        match self.pid {
-            Some(pid) => sys::signal::poll_for_stopped_children(pid),
-            None => Ok(false),
-        }
+    fn poll_for_stop(&mut self) -> Result<bool, error::Error> {
+        let signal = match self.pid {
+            Some(pid) => sys::signal::poll_for_stopped_children(pid)?,
+            None => None,
+        };
+        self.stop_signal = signal.unwrap_or(self.stop_signal);
+        Ok(signal.is_some())
     }
 
     pub(crate) fn poll(&mut self) -> Option<Result<ExecutionResult, error::Error>> {

@@ -82,7 +82,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
                 }
             };
             let ProcessWaitResult::Completed(mut result) = child.wait().await? else {
-                return Ok(ExecutionResult::stopped());
+                return Ok(child.stopped_result());
             };
             result.next_control_flow = ExecutionControlFlow::ExitShell;
             return Ok(result);

@@ -110,7 +110,7 @@ impl From<ExecutionWaitResult> for ExecutionResult {
         match wait_result {
             ExecutionWaitResult::Completed(result) => result,
             // TODO(jobs): We need to job-manage the stopped process.
-            ExecutionWaitResult::Stopped(..) => Self::stopped(),
+            ExecutionWaitResult::Stopped(child) => child.stopped_result(),
         }
     }
 }

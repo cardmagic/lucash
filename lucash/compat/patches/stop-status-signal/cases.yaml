@@ -1,0 +1,13 @@
+name: "Compat patch stop-status-signal"
+cases:
+  - name: "A program that stops returns 128 plus its stop signal"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$'
+      echo "stop: $?"
+      sh -c 'kill -TSTP $$; kill -TTIN $$'
+      echo "tstp: $?"
+      fg >/dev/null
+      echo "fg: $?"
+      kill -9 %1 %2

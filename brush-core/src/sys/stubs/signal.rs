@@ -174,12 +174,14 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
 
 pub(crate) fn poll_for_stopped_children(
     _pid: sys::process::ProcessId,
-) -> Result<bool, error::Error> {
-    Ok(false)
+) -> Result<Option<i32>, error::Error> {
+    Ok(None)
 }
 
-pub(crate) fn poll_for_stopped_child(_pid: sys::process::ProcessId) -> Result<bool, error::Error> {
-    Ok(false)
+pub(crate) fn poll_for_stopped_child(
+    _pid: sys::process::ProcessId,
+) -> Result<Option<i32>, error::Error> {
+    Ok(None)
 }
 
 pub(crate) struct ScopedSignal;

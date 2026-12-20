@@ -235,3 +235,4 @@ startup-debug-flag
 startup-inherit-fds
 verbose-prints-input
 startup-editing-options
+stop-status-signal
