@@ -1622,7 +1622,6 @@ cases:
       rm "$tmp"
 
   - name: "Nameref to integer variable - arithmetic coercion"
-    known_failure: true
     stdin: |
       declare -i num=10
       declare -n ref=num
@@ -1734,7 +1733,6 @@ cases:
       echo "x: $x"
 
   - name: "Integer variable through nameref evaluates arithmetic"
-    known_failure: true
     stdin: |
       declare -i num=10
       declare -n ref=num
