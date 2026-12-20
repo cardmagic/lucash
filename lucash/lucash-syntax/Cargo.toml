@@ -8,7 +8,7 @@ edition.workspace = true
 keywords.workspace = true
 license.workspace = true
 readme.workspace = true
-repository = "https://github.com/cardmagic/lucash"
+repository = "https://github.com/lucash-org/lucash"
 rust-version.workspace = true
 publish = false
 
