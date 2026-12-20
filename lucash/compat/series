@@ -161,3 +161,4 @@ int-trap-foreground
 wait-interrupted-by-trap
 negation-keeps-control-flow
 job-control-follows-set-m
+foreground-sigint-monitor

@@ -250,6 +250,18 @@ impl Execute for ast::Program {
             // errors.
             match command.execute(shell, params).await {
                 Ok(exec_result) => result = exec_result,
+                Err(err) if err.is_input_aborted_by_interrupt() => {
+                    // An executed script resumes at its next command. A sourced
+                    // script or eval must unwind to the caller's input boundary.
+                    if !shell
+                        .call_stack()
+                        .current_frame()
+                        .is_some_and(|frame| frame.frame_type.is_run_script())
+                    {
+                        return Err(err);
+                    }
+                    result = ExecutionExitCode::Interrupted.into();
+                }
                 Err(err) => {
                     // Display the error and convert to an execution result.
                     let _ = shell.display_error(&mut params.stderr(shell), &err);
@@ -467,7 +479,7 @@ impl Execute for ast::Pipeline {
         let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
 
         // Wait for the processes. This also has a side effect of updating pipeline status.
-        let mut result =
+        let (mut result, foreground_interrupted) =
             wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
                 .await?;
 
@@ -509,6 +521,12 @@ impl Execute for ast::Pipeline {
                 return Ok(trap);
             }
             shell.set_last_exit_status(result.exit_code.into());
+        } else if foreground_interrupted
+            && !shell.is_subshell()
+            && shell.options().enable_job_control
+            && let Some(exit) = foreground_interrupt_exit(shell, &params)?
+        {
+            return Ok(exit);
         }
 
         if result.is_normal_flow()
@@ -754,13 +772,50 @@ async fn spawn_pipeline_processes(
     Ok(spawn_results)
 }
 
+/// Applies a SIGINT that reached the foreground job alone.
+fn foreground_interrupt_exit(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+) -> Result<Option<ExecutionResult>, error::Error> {
+    let Ok(signal) = crate::traps::TrapSignal::try_from("INT") else {
+        return Ok(None);
+    };
+    let trapped = shell.traps().handles(signal);
+    if shell.options().interactive {
+        writeln!(params.stderr(shell))?;
+        return if trapped {
+            Ok(None)
+        } else {
+            Err(error::ErrorKind::InputAbortedByInterrupt.into())
+        };
+    }
+
+    let command_string = shell.options().command_string_mode
+        || shell
+            .call_stack()
+            .iter()
+            .any(|frame| frame.frame_type.is_command_string());
+    // With an INT trap, a file or stdin can resume at its next input unit.
+    // An invocation with -c instead exits with status 1.
+    let status = match (trapped, command_string) {
+        (true, false) => return Err(error::ErrorKind::InputAbortedByInterrupt.into()),
+        (true, true) => ExecutionExitCode::GeneralError,
+        (false, _) => ExecutionExitCode::Interrupted,
+    };
+    Ok(Some(ExecutionResult {
+        next_control_flow: crate::ExecutionControlFlow::ExitShell,
+        exit_code: status,
+    }))
+}
+
 async fn wait_for_pipeline_processes_and_update_status(
     pipeline: &ast::Pipeline,
     mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
-) -> Result<ExecutionResult, error::Error> {
+) -> Result<(ExecutionResult, bool), error::Error> {
     let mut result = ExecutionResult::success();
+    let mut foreground_interrupted = false;
     let mut stopped_children = vec![];
     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
 
@@ -768,11 +823,19 @@ async fn wait_for_pipeline_processes_and_update_status(
     shell.last_pipeline_statuses_mut().clear();
 
     while let Some(child) = process_spawn_results.pop_front() {
-        let wait_result = if !stopped_children.is_empty() {
-            child.poll().await?
+        let separate_group = matches!(&child,
+            ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
+        let (wait_result, signal) = if stopped_children.is_empty() {
+            child.wait_with_signal().await?
         } else {
-            child.wait().await?
+            (child.poll().await?, None)
         };
+        // An ordinary `exit 130` is not a signal delivered by the kernel.
+        foreground_interrupted |= separate_group
+            && signal.is_some_and(|number| {
+                crate::traps::TrapSignal::try_from(number)
+                    .is_ok_and(|signal| signal.as_str() == "SIGINT")
+            });
 
         match wait_result {
             ExecutionWaitResult::Completed(current_result) => {
@@ -813,6 +876,7 @@ async fn wait_for_pipeline_processes_and_update_status(
     // If there were stopped jobs, then encapsulate the pipeline as a managed job and hand it
     // off to the job manager.
     if !stopped_children.is_empty() {
+        foreground_interrupted = false;
         let job = shell.jobs_mut().add_as_current(jobs::Job::new(
             stopped_children,
             pipeline.to_string(),
@@ -825,7 +889,7 @@ async fn wait_for_pipeline_processes_and_update_status(
         writeln!(params.stderr(shell), "\r{formatted}")?;
     }
 
-    Ok(result)
+    Ok((result, foreground_interrupted))
 }
 
 #[async_trait::async_trait]
