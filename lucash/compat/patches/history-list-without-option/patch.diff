@@ -1,0 +1,39 @@
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index 60724fc76969d8c7a46833c87a3e8071ccaff613..2167f0c85105eba5a33ef5542e9173af23533c09 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -284,9 +284,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+ 
+         // Set up history, if relevant. The history file itself is loaded later, once startup
+         // files have run, since they may change HISTFILE.
+-        if shell.options.enable_command_history {
+-            shell.history = Some(crate::history::History::default());
+-        }
++        shell.history = Some(crate::history::History::default());
+ 
+         Ok(shell)
+     }
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index 70af7411d41fc3f5634e028ad91128d4f585b531..e69003159b8c32c6c99ac928b8de10931e1a508f 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -55,6 +55,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     /// Saves history back to any backing storage.
+     pub fn save_history(&mut self) -> Result<(), error::Error> {
+         if let Some(history_file_path) = self.history_file_path()
++            && self.options.enable_command_history
+             && let Some(history) = &mut self.history
+         {
+             // See if there's *any* time format configured. That triggers writing out
+diff --git a/brush-core/src/wellknownvars.rs b/brush-core/src/wellknownvars.rs
+index f90b389bfdb23e693ba8742b3e5348b42527fef5..69e730231ef04d4e39526ff7399883c1598f4b9d 100644
+--- a/brush-core/src/wellknownvars.rs
++++ b/brush-core/src/wellknownvars.rs
+@@ -309,6 +309,7 @@ pub(crate) fn init_well_known_vars(
+         getter: |shell| {
+             shell
+                 .history()
++                .filter(|_| shell.options().enable_command_history)
+                 .map_or_else(|| "0".into(), |h| h.count().to_string().into())
+         },
+         setter: |_| (),

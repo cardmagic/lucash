@@ -1,0 +1,33 @@
+name: "Compat patch history-list-without-option"
+cases:
+  - name: "history works on its list while the history option is off"
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history; echo "history: $?"
+      history -s a b; echo "history -s: $?"
+      history -s c
+      history
+      fc -l; echo "fc -l: $?"
+      echo "HISTCMD=$HISTCMD"
+      history -c; echo "history -c: $?"
+      history
+
+  - name: "set -o history starts to record and save in a shell that is not interactive"
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      set -o history
+      : b
+      history
+      echo "HISTCMD=$HISTCMD"
+
+  - name: "the history is not saved when the history option is off at exit"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      set +o history
+      : b

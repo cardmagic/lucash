@@ -309,6 +309,7 @@ pub(crate) fn init_well_known_vars(
         getter: |shell| {
             shell
                 .history()
+                .filter(|_| shell.options().enable_command_history)
                 .map_or_else(|| "0".into(), |h| h.count().to_string().into())
         },
         setter: |_| (),

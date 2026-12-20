@@ -55,6 +55,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// Saves history back to any backing storage.
     pub fn save_history(&mut self) -> Result<(), error::Error> {
         if let Some(history_file_path) = self.history_file_path()
+            && self.options.enable_command_history
             && let Some(history) = &mut self.history
         {
             // See if there's *any* time format configured. That triggers writing out

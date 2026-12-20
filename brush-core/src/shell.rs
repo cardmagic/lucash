@@ -284,9 +284,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
         // Set up history, if relevant. The history file itself is loaded later, once startup
         // files have run, since they may change HISTFILE.
-        if shell.options.enable_command_history {
-            shell.history = Some(crate::history::History::default());
-        }
+        shell.history = Some(crate::history::History::default());
 
         Ok(shell)
     }
