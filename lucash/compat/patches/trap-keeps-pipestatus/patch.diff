@@ -1,0 +1,32 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 942fdc46864fe333897a33c5850eddebcdb84e89..f1c33a5e7b9230b1aa27e6e5c24a5550eb4bcee3 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -335,8 +335,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+ 
+         // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
+-        self.enter_trap_handler(signal, Some(&handler))
++        // The handler leaves the pipeline statuses as it found them too.
++        let stages = self.last_pipeline_statuses().to_vec();
++        let result = self
++            .enter_trap_handler(signal, Some(&handler))
+             .run_string(&handler.command, &handler.source_info, &params)
+-            .await
++            .await;
++        *self.last_pipeline_statuses_mut() = stages;
++        result
+     }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 54184e5510eaeb30fd158b7594b3e301bd14d465..938a7a6b550aae92e6b78db65bfd6a946c50753f 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -155,7 +155,6 @@ cases:
+       echo "total: $count"
+ 
+   - name: "A trap leaves PIPESTATUS as it found it"
+-    known_failure: true # TODO(signals): PIPESTATUS isn't kept across a trap
+     stdin: |
+       trap 'true | false | true' USR1
+       true | false | false; kill -USR1 $$; echo "signal: ${PIPESTATUS[*]}"

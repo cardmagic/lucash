@@ -155,7 +155,6 @@ cases:
       echo "total: $count"
 
   - name: "A trap leaves PIPESTATUS as it found it"
-    known_failure: true # TODO(signals): PIPESTATUS isn't kept across a trap
     stdin: |
       trap 'true | false | true' USR1
       true | false | false; kill -USR1 $$; echo "signal: ${PIPESTATUS[*]}"

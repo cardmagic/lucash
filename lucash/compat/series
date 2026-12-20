@@ -215,3 +215,4 @@ trap-ignore-signal
 signal-ignored-at-start
 signal-ends-after-exit-trap
 read-interrupted-by-signal
+trap-keeps-pipestatus

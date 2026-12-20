@@ -337,8 +337,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
 
         // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
-        self.enter_trap_handler(signal, Some(&handler))
+        // The handler leaves the pipeline statuses as it found them too.
+        let stages = self.last_pipeline_statuses().to_vec();
+        let result = self
+            .enter_trap_handler(signal, Some(&handler))
             .run_string(&handler.command, &handler.source_info, &params)
-            .await
+            .await;
+        *self.last_pipeline_statuses_mut() = stages;
+        result
     }
 }
