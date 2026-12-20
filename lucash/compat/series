@@ -191,3 +191,4 @@ unset-v-invalid-name
 local-g-global
 exit-trap-after-error
 export-associative-flag
+function-display-redirects

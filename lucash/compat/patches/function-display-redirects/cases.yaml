@@ -1,0 +1,13 @@
+name: "Compat patch function-display-redirects"
+cases:
+  - name: "Displaying a function whose compound commands have redirections"
+    stdin: |
+      f() { if true; then :; fi 2>&1; while false; do :; done 3>/dev/null; { :; } 2>/dev/null; }
+      declare -f f
+      g() { [[ -n x ]] |& cat; }
+      declare -f g
+
+  - name: "A function's display separates pipeline stages and redirections"
+    stdin: |
+      f() { cat 2>&- 3<>y &>z; { :; } 2>&1 3>&-; a | b | c; ls >| q; echo x &>> w; }
+      declare -f f

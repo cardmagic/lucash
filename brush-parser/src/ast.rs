@@ -350,7 +350,7 @@ impl Display for Pipeline {
         }
         for (i, command) in self.seq.iter().enumerate() {
             if i > 0 {
-                write!(f, " |")?;
+                write!(f, " | ")?;
             }
             write!(f, "{command}")?;
         }
@@ -399,8 +399,8 @@ impl Display for Command {
             Self::Simple(simple_command) => write!(f, "{simple_command}"),
             Self::Compound(compound_command, redirect_list) => {
                 write!(f, "{compound_command}")?;
-                if let Some(redirect_list) = redirect_list {
-                    write!(f, "{redirect_list}")?;
+                for redirect in redirect_list.iter().flat_map(|list| &list.0) {
+                    write!(f, " {redirect}")?;
                 }
                 Ok(())
             }
@@ -1564,7 +1564,12 @@ impl Display for IoRedirect {
                     write!(f, "{fd_num}")?;
                 }
 
-                write!(f, "{kind} {target}")?;
+                // Like bash, a duplicated descriptor follows its operator with no space.
+                let space = match kind {
+                    IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => "",
+                    _ => " ",
+                };
+                write!(f, "{kind}{space}{target}")?;
             }
             Self::OutputAndError(target, append) => {
                 write!(f, "&>")?;

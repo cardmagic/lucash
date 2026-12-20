@@ -1,0 +1,52 @@
+diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
+index 7048f600f9db981ecbea9c01b57077190101ab7a..363a2aa67f000d349706f5dd3759f379f886dc14 100644
+--- a/brush-parser/src/ast.rs
++++ b/brush-parser/src/ast.rs
+@@ -350,7 +350,7 @@ impl Display for Pipeline {
+         }
+         for (i, command) in self.seq.iter().enumerate() {
+             if i > 0 {
+-                write!(f, " |")?;
++                write!(f, " | ")?;
+             }
+             write!(f, "{command}")?;
+         }
+@@ -399,8 +399,8 @@ impl Display for Command {
+             Self::Simple(simple_command) => write!(f, "{simple_command}"),
+             Self::Compound(compound_command, redirect_list) => {
+                 write!(f, "{compound_command}")?;
+-                if let Some(redirect_list) = redirect_list {
+-                    write!(f, "{redirect_list}")?;
++                for redirect in redirect_list.iter().flat_map(|list| &list.0) {
++                    write!(f, " {redirect}")?;
+                 }
+                 Ok(())
+             }
+@@ -1564,7 +1564,12 @@ impl Display for IoRedirect {
+                     write!(f, "{fd_num}")?;
+                 }
+ 
+-                write!(f, "{kind} {target}")?;
++                // Like bash, a duplicated descriptor follows its operator with no space.
++                let space = match kind {
++                    IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => "",
++                    _ => " ",
++                };
++                write!(f, "{kind}{space}{target}")?;
+             }
+             Self::OutputAndError(target, append) => {
+                 write!(f, "&>")?;
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index dd064817d955814bba92ed80687024365b1f12b9..142f88b91b1594769da7817d48e657814e349ae3 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -398,9 +398,6 @@ cases:
+       declare -f i
+ 
+   - name: "Displaying a function whose compound commands have redirections"
+-    known_failure: true # brush-parser's Display puts no space between a compound command and its
+-                        # redirections (`fi2>& 1`, which doesn't parse again; `}2> /dev/null`), and
+-                        # prints `2>& 1` and `|cat` where bash prints `2>&1` and `| cat`
+     stdin: |
+       f() { if true; then :; fi 2>&1; while false; do :; done 3>/dev/null; { :; } 2>/dev/null; }
+       declare -f f
