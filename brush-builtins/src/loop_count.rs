@@ -60,7 +60,12 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
             context.stderr(),
             "{name}: {text}: numeric argument required"
         )?;
-        return Ok(ExecutionExitCode::InvalidUsage.into());
+        let abort = if context.shell.options().interactive {
+            leave_all
+        } else {
+            ExecutionControlFlow::ExitShell
+        };
+        return Ok(with_flow(ExecutionExitCode::InvalidUsage, abort));
     };
     if operands.len() > 1 {
         writeln!(context.stderr(), "{name}: too many arguments")?;

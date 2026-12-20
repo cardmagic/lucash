@@ -194,7 +194,6 @@ cases:
       echo "final: target=$target"
 
   - name: "continue with a non-numeric argument aborts the script"
-    known_failure: true # TODO(builtins): a usage error skips continue, so the loop body keeps running
     ignore_stderr: true
     stdin: |
       for i in 1 2; do continue abc; echo "body $i"; done
