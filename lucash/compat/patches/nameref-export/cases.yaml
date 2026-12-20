@@ -1,0 +1,31 @@
+name: "Compat patch nameref-export"
+cases:
+  - name: "export of a nameref to an unset variable exports the target"
+    stdin: |
+      declare -n ref=NEW_EXPORT_VAR
+      export ref
+      declare -p ref NEW_EXPORT_VAR
+      ref=later
+      env | grep '^NEW_EXPORT_VAR='
+
+  - name: "export of a nameref with an array value assigns the target"
+    stdin: |
+      declare -n ref=exported_array
+      export ref=(1 2)
+      declare -p ref exported_array
+
+  - name: "export of a nameref to an array element fails"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      export ref
+      echo "exit: $?"
+      declare -p ref arr
+
+  - name: "Export with assignment through nameref"
+    stdin: |
+      declare -n ref=MY_EXPORT_VAR
+      export ref="exported_value"
+      echo "MY_EXPORT_VAR: $MY_EXPORT_VAR"
+      env | grep MY_EXPORT_VAR

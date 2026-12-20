@@ -73,6 +73,22 @@ impl ExportCommand {
     ) -> Result<ExecutionResult, brush_core::Error> {
         match decl {
             brush_core::CommandArg::String(s) => {
+                // A name reference exports the variable it refers to.
+                let referenced = if self.names_are_functions {
+                    None
+                } else {
+                    context
+                        .shell
+                        .env()
+                        .resolve_nameref(s, env::EnvironmentLookup::Anywhere)?
+                };
+                let s = referenced.as_ref().unwrap_or(s);
+                if referenced.is_some() && !env::valid_variable_name(s) {
+                    // Like bash, report a name reference to an array element, but succeed.
+                    let _ = Self::invalid_identifier(context, s)?;
+                    return Ok(ExecutionResult::success());
+                }
+
                 // See if this is supposed to be a function name.
                 if self.names_are_functions {
                     // Try to find the function already present; if we find it, then mark it
@@ -175,6 +191,16 @@ impl ExportCommand {
         value: variables::ShellValueLiteral,
         append: bool,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        // A name reference assigns and exports the variable it refers to.
+        let referenced = context
+            .shell
+            .env()
+            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?;
+        let name = referenced.as_deref().unwrap_or(name);
+        if !env::valid_variable_name(name) {
+            return Self::invalid_identifier(context, name);
+        }
+
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
             variables::ShellValueUnsetType::Untyped,
         ));

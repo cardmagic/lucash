@@ -4,3 +4,4 @@ nameref-unset
 nameref-element
 nameref-indirect
 nameref-declare-target
+nameref-export

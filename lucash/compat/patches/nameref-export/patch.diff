@@ -1,0 +1,56 @@
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index 748b771e09bbd4608f4a7711d78e0aec9f7d1439..88c98d44cef39214d130e1cdaf4c728663954aad 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -73,6 +73,22 @@ impl ExportCommand {
+     ) -> Result<ExecutionResult, brush_core::Error> {
+         match decl {
+             brush_core::CommandArg::String(s) => {
++                // A name reference exports the variable it refers to.
++                let referenced = if self.names_are_functions {
++                    None
++                } else {
++                    context
++                        .shell
++                        .env()
++                        .resolve_nameref(s, env::EnvironmentLookup::Anywhere)?
++                };
++                let s = referenced.as_ref().unwrap_or(s);
++                if referenced.is_some() && !env::valid_variable_name(s) {
++                    // Like bash, report a name reference to an array element, but succeed.
++                    let _ = Self::invalid_identifier(context, s)?;
++                    return Ok(ExecutionResult::success());
++                }
++
+                 // See if this is supposed to be a function name.
+                 if self.names_are_functions {
+                     // Try to find the function already present; if we find it, then mark it
+@@ -175,6 +191,16 @@ impl ExportCommand {
+         value: variables::ShellValueLiteral,
+         append: bool,
+     ) -> Result<ExecutionResult, brush_core::Error> {
++        // A name reference assigns and exports the variable it refers to.
++        let referenced = context
++            .shell
++            .env()
++            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?;
++        let name = referenced.as_deref().unwrap_or(name);
++        if !env::valid_variable_name(name) {
++            return Self::invalid_identifier(context, name);
++        }
++
+         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
+             variables::ShellValueUnsetType::Untyped,
+         ));
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index d96a512867f2ac255f52c7cc8f95406a46efa562..69f21624793696ba37631af02f3b171d64a1e630 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -295,7 +295,6 @@ cases:
+       env | grep MY_TEST_VAR
+ 
+   - name: "Export with assignment through nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=MY_EXPORT_VAR
+       export ref="exported_value"
