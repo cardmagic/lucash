@@ -1,0 +1,51 @@
+name: "Compat patch extdebug-trace-options"
+cases:
+  - name: "extdebug implies functrace - DEBUG inherited in functions"
+    stdin: |
+      shopt -s extdebug
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      myfunc() {
+        echo "in func"
+      }
+      echo "before"
+      myfunc
+      echo "after"
+
+  - name: "extdebug implies functrace - DEBUG inherited in subshells"
+    stdin: |
+      shopt -s extdebug
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      echo "before"
+      (echo "in subshell")
+      echo "after"
+
+  - name: "extdebug with recursive function"
+    stdin: |
+      shopt -s extdebug
+      trap 'echo "depth: ${#FUNCNAME[@]}"' DEBUG
+      recurse() {
+        local n=$1
+        if ((n > 0)); then
+          recurse $((n - 1))
+        fi
+      }
+      recurse 3
+
+  - name: "shopt -s extdebug turns on errtrace and functrace, and -u turns them off"
+    stdin: |
+      set +ET
+      shopt -s extdebug
+      set -o | grep -E '^(errtrace|functrace)'
+      shopt -u extdebug
+      set -o | grep -E '^(errtrace|functrace)'
+      set -T
+      shopt -s extdebug
+      shopt -u extdebug
+      set -o | grep -E '^(errtrace|functrace)'
+
+  - name: "extdebug makes a function inherit the ERR trap"
+    stdin: |
+      shopt -s extdebug
+      trap 'echo "err in ${FUNCNAME[0]:-main}"' ERR
+      f() { false; echo "in f"; }
+      f

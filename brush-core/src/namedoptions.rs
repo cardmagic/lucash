@@ -626,7 +626,11 @@ static SHOPT_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
             "extdebug",
             ShellOptionDef::new(
                 |options| options.enable_debugger,
-                |options, value| options.enable_debugger = value,
+                |options, value| {
+                    options.enable_debugger = value;
+                    options.shell_functions_inherit_err_trap = value;
+                    options.shell_functions_inherit_debug_and_return_traps = value;
+                },
             ),
         ),
         (

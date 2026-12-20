@@ -1,0 +1,45 @@
+diff --git a/brush-core/src/namedoptions.rs b/brush-core/src/namedoptions.rs
+index 16280d3955b6da3e410b30bd05e3c61c2bbcb7ce..dcd3c420fc49027c17609904b63d8263d73a4b25 100644
+--- a/brush-core/src/namedoptions.rs
++++ b/brush-core/src/namedoptions.rs
+@@ -626,7 +626,11 @@ static SHOPT_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
+             "extdebug",
+             ShellOptionDef::new(
+                 |options| options.enable_debugger,
+-                |options, value| options.enable_debugger = value,
++                |options, value| {
++                    options.enable_debugger = value;
++                    options.shell_functions_inherit_err_trap = value;
++                    options.shell_functions_inherit_debug_and_return_traps = value;
++                },
+             ),
+         ),
+         (
+diff --git a/brush-shell/tests/cases/compat/options/extdebug.yaml b/brush-shell/tests/cases/compat/options/extdebug.yaml
+index 0aa6d296f8c2faeffc81d2324ce61cc7e3babc70..da16d905f02669066489fd3b88784b4e37b89816 100644
+--- a/brush-shell/tests/cases/compat/options/extdebug.yaml
++++ b/brush-shell/tests/cases/compat/options/extdebug.yaml
+@@ -4,7 +4,6 @@ cases:
+   # extdebug implies functrace (-T)
+   #
+   - name: "extdebug implies functrace - DEBUG inherited in functions"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       shopt -s extdebug
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -16,7 +15,6 @@ cases:
+       echo "after"
+ 
+   - name: "extdebug implies functrace - DEBUG inherited in subshells"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       shopt -s extdebug
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -281,7 +279,6 @@ cases:
+   # Edge cases
+   #
+   - name: "extdebug with recursive function"
+-    known_failure: true # TODO(extdebug): DEBUG trap firing count differs
+     stdin: |
+       shopt -s extdebug
+       trap 'echo "depth: ${#FUNCNAME[@]}"' DEBUG

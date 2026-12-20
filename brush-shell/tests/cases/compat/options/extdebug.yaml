@@ -4,7 +4,6 @@ cases:
   # extdebug implies functrace (-T)
   #
   - name: "extdebug implies functrace - DEBUG inherited in functions"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       shopt -s extdebug
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -16,7 +15,6 @@ cases:
       echo "after"
 
   - name: "extdebug implies functrace - DEBUG inherited in subshells"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       shopt -s extdebug
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -281,7 +279,6 @@ cases:
   # Edge cases
   #
   - name: "extdebug with recursive function"
-    known_failure: true # TODO(extdebug): DEBUG trap firing count differs
     stdin: |
       shopt -s extdebug
       trap 'echo "depth: ${#FUNCNAME[@]}"' DEBUG
