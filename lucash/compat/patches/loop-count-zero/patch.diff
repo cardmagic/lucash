@@ -1,0 +1,49 @@
+diff --git a/brush-builtins/src/break_.rs b/brush-builtins/src/break_.rs
+index 06e6bef4b4e0be472c49cda3f18382226504b4c7..f9559af370b745ea2de0e6b2300d1e6af7c0e177 100644
+--- a/brush-builtins/src/break_.rs
++++ b/brush-builtins/src/break_.rs
+@@ -38,7 +38,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+                 context.command_name,
+                 self.which_loop
+             )?;
+-            return Ok(ExecutionResult::general_error());
++            let mut result = ExecutionResult::general_error();
++            result.next_control_flow = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
++            return Ok(result);
+         }
+ 
+         let mut result = ExecutionResult::success();
+diff --git a/brush-builtins/src/continue_.rs b/brush-builtins/src/continue_.rs
+index 01a0051881ec1ec38c24f63bb6e408487a372a11..d878c78f6273956dfa1ce2c7d8dc34dc9e47301b 100644
+--- a/brush-builtins/src/continue_.rs
++++ b/brush-builtins/src/continue_.rs
+@@ -38,7 +38,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand
+                 context.command_name,
+                 self.which_loop
+             )?;
+-            return Ok(ExecutionResult::general_error());
++            let mut result = ExecutionResult::general_error();
++            result.next_control_flow = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
++            return Ok(result);
+         }
+ 
+         let mut result = ExecutionResult::success();
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+index 388cfb4f6414cf8a055d29f77fc44ddeed8086da..e003056bf4300df4d7ecb65761c97bbe67dfaefc 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+@@ -201,14 +201,12 @@ cases:
+       echo "after loop: $?"
+ 
+   - name: "break with a count of zero"
+-    known_failure: true # TODO(loops): break 0 reports the count and fails with 1, but doesn't leave the loop
+     ignore_stderr: true
+     stdin: |
+       for i in 1 2; do break 0; echo "body $i"; done
+       echo "after loop: $?"
+ 
+   - name: "break and continue with a count of zero leave every loop"
+-    known_failure: true # TODO(loops): a count of zero doesn't leave every loop
+     ignore_stderr: true
+     stdin: |
+       for i in 1 2; do for j in a b; do break 0; done; echo "outer $i"; done

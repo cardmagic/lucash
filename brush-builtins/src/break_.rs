@@ -38,7 +38,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
                 context.command_name,
                 self.which_loop
             )?;
-            return Ok(ExecutionResult::general_error());
+            let mut result = ExecutionResult::general_error();
+            result.next_control_flow = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
+            return Ok(result);
         }
 
         let mut result = ExecutionResult::success();
