@@ -20,7 +20,10 @@ mod declare;
 mod effects;
 mod ensure;
 mod evaluate;
+mod file_commands;
+mod file_operations;
 mod function_lookup;
+pub mod host_terminal;
 mod import;
 mod import_plan;
 mod inferred;
@@ -40,7 +43,9 @@ mod signature_define;
 mod signature_lookup;
 pub mod tags;
 mod template;
+mod temporary_command;
 mod text_methods;
+mod time_commands;
 mod type_alias;
 mod type_check;
 mod type_declaration;
@@ -59,6 +64,12 @@ mod condition_tests;
 mod contract_tests;
 #[cfg(test)]
 mod conversion_tests;
+#[cfg(test)]
+mod file_commands_tests;
+#[cfg(test)]
+mod file_operations_tests;
+#[cfg(test)]
+mod host_terminal_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]
@@ -92,6 +103,7 @@ mod value_tests;
 pub fn set_hooks() {
     brush_core::set_value_check(tags::check);
     brush_core::set_json_text(boundary::json_text);
+    host_terminal::enable();
 }
 
 /// Returns the builtins that translated lucash code calls.
@@ -129,8 +141,18 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ("__lucash_needs", hidden::<SE, needs::Needs>()),
     ]
     .into_iter()
+    .chain(platform_builtins())
     .map(|(name, registration)| (String::from(name), registration))
     .collect()
+}
+
+/// Returns the builtins that stand in for programs on WASI, where no
+/// program can start. Elsewhere it returns none.
+fn platform_builtins<SE: brush_core::ShellExtensions>() -> Vec<(&'static str, Registration<SE>)> {
+    if cfg!(target_os = "wasi") {
+        return file_commands::builtins();
+    }
+    Vec::new()
 }
 
 /// Returns the registration of a builtin that the shell does not list.

@@ -13,6 +13,7 @@ use std::{
 
 use crate::{
     resolved::Resolved,
+    temporary,
     tree::{self, cannot},
 };
 
@@ -67,7 +68,7 @@ impl Cache {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos());
         let number = NEXT_STAGING.fetch_add(1, Ordering::Relaxed);
-        let name = format!("{}-{number}-{nanoseconds}", std::process::id());
+        let name = format!("{}-{number}-{nanoseconds}", temporary::process_token());
         let path = self.root.join("staging").join(name);
         fs::create_dir_all(&path).map_err(|error| cannot("write", &path, &error))?;
         Ok(Staging { path })
@@ -118,7 +119,7 @@ impl Cache {
 /// never sees half of it.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
     let mut partial = path.as_os_str().to_owned();
-    partial.push(format!(".{}.partial", std::process::id()));
+    partial.push(format!(".{}.partial", temporary::process_token()));
     let partial = PathBuf::from(partial);
     fs::write(&partial, text).map_err(|error| cannot("write", &partial, &error))?;
     fs::rename(&partial, path).map_err(|error| cannot("write", path, &error))
