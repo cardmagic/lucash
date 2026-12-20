@@ -80,7 +80,6 @@ cases:
       echo "status: $?"
 
   - name: "wait for a job that doesn't exist fails with status 127"
-    known_failure: true # TODO(wait): wait with job specs not implemented
     ignore_stderr: true
     stdin: |
       wait %9
@@ -100,7 +99,6 @@ cases:
       echo "status: $?"
 
   - name: "wait for a process that isn't the shell's child"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     ignore_stderr: true
     stdin: |
       wait 12345

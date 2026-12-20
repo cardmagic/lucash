@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager};
 
 /// Wait for jobs to terminate.
 #[derive(winnow_args::Args)]
@@ -26,6 +26,39 @@ pub(crate) struct WaitCommand {
 
 brush_winnow_args_adapter::impl_parse_args!(WaitCommand);
 
+/// What an operand of `wait` names.
+enum Operand {
+    /// The job with this ID.
+    Job(usize),
+    /// A job spec that names no job.
+    NoSuchJob,
+    /// A process ID that is no job's.
+    NotAChild,
+    /// Neither a process ID nor a job spec.
+    Invalid,
+}
+
+impl Operand {
+    /// Resolves an operand to the job that it names, if any.
+    fn resolve(jobs: &mut JobManager, operand: &str) -> Self {
+        if operand.starts_with('%') {
+            let job = jobs.resolve_job_spec(operand);
+            return job.map_or(Self::NoSuchJob, |job| Self::Job(job.id));
+        }
+        if operand.is_empty() || !operand.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Self::Invalid;
+        }
+        let Ok(pid) = operand.parse() else {
+            return Self::NotAChild;
+        };
+        let job = jobs
+            .jobs
+            .iter()
+            .find(|job| job.representative_pid() == Some(pid));
+        job.map_or(Self::NotAChild, |job| Self::Job(job.id))
+    }
+}
+
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
     type Error = brush_core::Error;
 
@@ -36,20 +69,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
         if self.wait_for_terminate {
             return error::unimp("wait -f");
         }
-        if self.wait_for_first_or_next {
-            return error::unimp("wait -n");
-        }
         if self.variable_to_receive_id.is_some() {
             return error::unimp("wait -p");
         }
 
         if context.shell.is_subshell() {
             let result = self.wait_for_jobs(&mut context).await?;
-            return self.finish_wait(&mut context, result);
+            return Ok(self.finish_wait(&mut context, result));
         }
         let Some(pending) = context.shell.traps().watch_wait_traps()? else {
             let result = self.wait_for_jobs(&mut context).await?;
-            return self.finish_wait(&mut context, result);
+            return Ok(self.finish_wait(&mut context, result));
         };
         let signal = async {
             loop {
@@ -64,7 +94,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
             signal = signal => signal,
             result = self.wait_for_jobs(&mut context) => match pending() {
                 Some(signal) => signal,
-                None => return self.finish_wait(&mut context, result?),
+                None => return Ok(self.finish_wait(&mut context, result?)),
             },
         };
 
@@ -83,36 +113,40 @@ impl WaitCommand {
         &self,
         context: &mut brush_core::ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, error::Error> {
-        let mut result = ExecutionResult::success();
-
-        if !self.ids.is_empty() {
-            for id in &self.ids {
-                if id.starts_with('%') {
-                    // It's a job spec.
-                    if let Some(job) = context.shell.jobs_mut().resolve_job_spec(id) {
-                        // Take the job's status, but not its control flow: an `exit` in a
-                        // background job ends only that job.
-                        result = job.wait().await?.exit_code.into();
-                    } else {
-                        writeln!(
-                            context.stderr(),
-                            "{}: no such job: {}",
-                            context.command_name,
-                            id
-                        )?;
-
-                        result = ExecutionExitCode::GeneralError.into();
-                    }
-                } else {
-                    // It's a process ID.
-                    return error::unimp("wait with process IDs");
-                }
-            }
-        } else {
-            // Wait for all jobs.
+        if self.wait_for_first_or_next {
+            return self.wait_for_first(context).await;
+        }
+        if self.ids.is_empty() {
             context.shell.jobs_mut().wait_for_all().await?;
+            return Ok(ExecutionResult::success());
         }
 
+        let mut result = ExecutionResult::success();
+        for id in &self.ids {
+            let (message, exit_code) = match Operand::resolve(context.shell.jobs_mut(), id) {
+                Operand::Job(job_id) => {
+                    let jobs = &mut context.shell.jobs_mut().jobs;
+                    let Some(job) = jobs.iter_mut().find(|job| job.id == job_id) else {
+                        continue;
+                    };
+                    // Take the job's status, but not its control flow: an `exit` in a
+                    // background job ends only that job.
+                    result = job.wait().await?.exit_code.into();
+                    continue;
+                }
+                Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
+                Operand::NotAChild => (
+                    format!("pid {id} is not a child of this shell"),
+                    ExecutionExitCode::NotFound,
+                ),
+                Operand::Invalid => (
+                    format!("`{id}': not a pid or valid job spec"),
+                    ExecutionExitCode::GeneralError,
+                ),
+            };
+            writeln!(context.stderr(), "{}: {message}", context.command_name)?;
+            result = exit_code.into();
+        }
         Ok(result)
     }
 
@@ -134,11 +168,44 @@ impl WaitCommand {
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         result: ExecutionResult,
-    ) -> Result<ExecutionResult, error::Error> {
+    ) -> ExecutionResult {
         self.set_wait_interrupted(context.shell.jobs_mut(), false);
         if self.ids.is_empty() {
             context.shell.jobs_mut().take_completed_jobs();
         }
-        Ok(result)
+        result
+    }
+}
+
+impl WaitCommand {
+    /// Waits for the first of the jobs that the operands name, or of all jobs, to end. Returns
+    /// status 127 when there is no such job.
+    async fn wait_for_first<SE: brush_core::ShellExtensions>(
+        &self,
+        context: &mut brush_core::ExecutionContext<'_, SE>,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let mut job_ids = vec![];
+        for id in &self.ids {
+            let message = match Operand::resolve(context.shell.jobs_mut(), id) {
+                Operand::Job(job_id) => {
+                    job_ids.push(job_id);
+                    continue;
+                }
+                Operand::NoSuchJob => format!("{id}: no such job"),
+                Operand::NotAChild | Operand::Invalid => {
+                    format!("`{id}': not a pid or valid job spec")
+                }
+            };
+            writeln!(context.stderr(), "{}: {message}", context.command_name)?;
+        }
+        if self.ids.is_empty() {
+            job_ids = context.shell.jobs().jobs.iter().map(|job| job.id).collect();
+        }
+
+        let result = context.shell.jobs_mut().wait_for_first(&job_ids).await?;
+        Ok(result.map_or_else(
+            || ExecutionExitCode::NotFound.into(),
+            |result| result.exit_code.into(),
+        ))
     }
 }

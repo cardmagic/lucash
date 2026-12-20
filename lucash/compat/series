@@ -170,3 +170,4 @@ job-control-required
 suspend-operand
 disown-and-job-specs
 interactive-without-terminal
+wait-operands

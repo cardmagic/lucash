@@ -1,0 +1,45 @@
+name: "Compat patch wait-operands"
+cases:
+  - name: "wait for a job that doesn't exist fails with status 127"
+    ignore_stderr: true
+    stdin: |
+      wait %9
+      echo "wait %9: $?"
+      wait -n
+      echo "wait -n: $?"
+
+  - name: "wait for a process that isn't the shell's child"
+    ignore_stderr: true
+    stdin: |
+      wait 12345
+      echo "status: $?"
+      wait abc
+      echo "status: $?"
+
+  - name: "wait reports an operand that names no job"
+    # The leading "file: line N:" a shell prefixes is stripped.
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      wait %9 2>err.txt; echo "wait %9: $?"; strip < err.txt
+      wait 12345 abc 2>err.txt; echo "wait 12345 abc: $?"; strip < err.txt
+      wait abc 12345 2>err.txt; echo "wait abc 12345: $?"; strip < err.txt
+      wait '' 2>err.txt; echo "wait '': $?"; strip < err.txt
+      wait -n %9 2>err.txt; echo "wait -n %9: $?"; strip < err.txt
+      wait -n 12345 2>err.txt; echo "wait -n 12345: $?"; strip < err.txt
+      rm err.txt
+
+  - name: "wait -n waits for the first of the listed jobs to end"
+    stdin: |
+      { until [ -e go ]; do sleep 0.05; done; exit 3; } & (exit 4) & wait -n %1 %2; echo "first: $?"
+      touch go; wait -n; echo "next: $?"
+      wait -n; echo "none: $?"
+      rm go
+
+  - name: "wait -n skips a stopped job"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; exit 6'
+      wait -n %1; echo "wait -n %1: $?"
+      wait -n; echo "wait -n: $?"
+      kill -CONT %1; wait %1; echo "wait %1: $?"

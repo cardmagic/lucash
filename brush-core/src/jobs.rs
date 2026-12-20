@@ -175,6 +175,38 @@ impl JobManager {
         Ok(())
     }
 
+    /// Waits for the first of the given running jobs to end, and returns its result; the job is
+    /// then no longer managed. A job that stops stays managed, and the wait goes on for the
+    /// others. Returns `None` if no running job has one of the given IDs, or if each one stops.
+    ///
+    /// # Arguments
+    ///
+    /// * `job_ids` - The IDs of the jobs to wait for.
+    pub async fn wait_for_first(
+        &mut self,
+        job_ids: &[usize],
+    ) -> Result<Option<ExecutionResult>, error::Error> {
+        loop {
+            let waits: Vec<_> = self
+                .jobs
+                .iter_mut()
+                .filter(|job| job_ids.contains(&job.id) && matches!(job.state, JobState::Running))
+                .map(|job| Box::pin(async move { (job.id, job.wait().await) }))
+                .collect();
+            if waits.is_empty() {
+                return Ok(None);
+            }
+
+            let ((job_id, result), _, _) = futures::future::select_all(waits).await;
+            let result = result?;
+            let ended = |job: &Job| job.id == job_id && matches!(job.state, JobState::Done);
+            if let Some(index) = self.jobs.iter().position(ended) {
+                self.jobs.remove(index);
+                return Ok(Some(result));
+            }
+        }
+    }
+
     /// Polls all managed jobs for completion.
     pub fn poll(&mut self) -> Result<Vec<JobResult>, error::Error> {
         let mut results = Vec::with_capacity(self.jobs.len());
