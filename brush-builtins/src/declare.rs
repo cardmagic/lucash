@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use std::{io::Write, sync::LazyLock};
+use std::{borrow::Cow, io::Write, sync::LazyLock};
 
 use brush_core::{
     ErrorKind, ExecutionResult, builtins,
@@ -297,9 +297,22 @@ impl DeclareCommand {
         let element = self.element_declaration(context, declaration, lookup, verb)?;
         let declaration = element.as_ref().unwrap_or(declaration);
 
+        // A word that has the form of an assignment (e.g. `'x=1'`) is one; its value
+        // is used as it is, with no second expansion.
+        let parser_options = context.shell.parser_options();
+        let declaration = match declaration {
+            brush_core::CommandArg::String(word) => {
+                brush_parser::word::parse_scalar_assignment(word, &parser_options)
+                    .map_or(Cow::Borrowed(declaration), |assignment| {
+                        Cow::Owned(brush_core::CommandArg::Assignment(assignment))
+                    })
+            }
+            brush_core::CommandArg::Assignment(_) => Cow::Borrowed(declaration),
+        };
+
         // Extract the variable name and the initial value being assigned (if any).
         let (name, assigned_index, initial_value, name_is_array, append) =
-            Self::declaration_to_name_and_value(declaration)?;
+            Self::declaration_to_name_and_value(&declaration)?;
 
         // Special-case: `local -`
         if name == "-" && matches!(verb, DeclareVerb::Local) {

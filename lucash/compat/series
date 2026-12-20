@@ -9,3 +9,4 @@ nameref-assignment-form
 nameref-declare-element
 test-v-array-element
 declare-plus-array
+declare-quoted-assignment
