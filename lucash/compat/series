@@ -123,3 +123,4 @@ dirstack-working-dir
 pushd-rotate
 popd-index
 cd-logical-parent
+cd-operand-stops-options

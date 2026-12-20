@@ -1,0 +1,25 @@
+diff --git a/brush-builtins/src/cd.rs b/brush-builtins/src/cd.rs
+index 48241c0f10bbc1e4f597bb0ead8bf56e3b1cf13b..30a38241f9a77e08985dd5c46ea93d9e5deb1b3f 100644
+--- a/brush-builtins/src/cd.rs
++++ b/brush-builtins/src/cd.rs
+@@ -26,7 +26,7 @@ pub(crate) struct CdCommand {
+ 
+     /// By default it is the value of the HOME shell variable. If `TARGET_DIR` is "-", it is
+     /// converted to $OLDPWD.
+-    #[arg(positional)]
++    #[arg(positional, stop_flags)]
+     target_dir: Option<PathBuf>,
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/cd.yaml b/brush-shell/tests/cases/compat/builtins/cd.yaml
+index 9187581d7262f9a5e17b06a89b757756676fd50c..13f9fdb89f361fce65f50ae2340384d54f9c1f90 100644
+--- a/brush-shell/tests/cases/compat/builtins/cd.yaml
++++ b/brush-shell/tests/cases/compat/builtins/cd.yaml
+@@ -207,7 +207,6 @@ cases:
+       [[ -n $(cd -h 2>&1 >/dev/null) ]] && echo "error on stderr"
+ 
+   - name: "cd --help after an operand is an operand"
+-    known_failure: true # TODO(cd): --help anywhere is taken as a request for help
+     ignore_stderr: true
+     stdin: |
+       cd /tmp --help; echo "rc=$?"
