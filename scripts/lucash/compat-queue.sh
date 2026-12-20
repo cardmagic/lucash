@@ -10,6 +10,8 @@
 #                                     For the last patch of the series, it amends it.
 #   compat-queue.sh test [--shell PATH] [ID...]
 #                                     Runs the cases of each patch on a shell.
+#   compat-queue.sh refresh           Applies the series to the pin again with a
+#                                     3-way apply, and writes each patch.diff again.
 #   compat-queue.sh sync [--report FILE] REF
 #   compat-queue.sh sync --continue | --abort
 #                                     Moves the pin to REF, retires each patch
@@ -295,6 +297,26 @@ command_record() {
   echo "recorded ${id}: $(added_lines "${folder}/patch.diff") added lines. Commit ${folder} and ${series_file} with the brush change."
 }
 
+command_refresh() {
+  local index="${scratch}/refresh-index"
+  local id before after count=0
+  rm -f "${index}"
+  GIT_INDEX_FILE=${index} git read-tree "$(pin_commit)"
+  before=$(GIT_INDEX_FILE=${index} git write-tree)
+  while IFS= read -r id; do
+    if ! GIT_INDEX_FILE=${index} git apply --cached --3way --whitespace=nowarn \
+      "${patches_dir}/${id}/patch.diff" >"${scratch}/apply.err" 2>&1; then
+      die "the patch ${id} conflicts with the patches before it: $(cat "${scratch}/apply.err"). Apply it by hand, then record it again."
+    fi
+    after=$(GIT_INDEX_FILE=${index} git write-tree)
+    git diff --full-index --binary "${before}" "${after}" >"${patches_dir}/${id}/patch.diff"
+    git config -f "${patches_dir}/${id}/patch.ini" patch.base "$(pin_commit)"
+    before=${after}
+    count=$((count + 1))
+  done < <(series_ids)
+  echo "refreshed $(plural "${count}" patch): each patch.diff applies to the pin and the patches before it."
+}
+
 case_folder() {
   local id=$1
   if [[ -d "${patches_dir}/${id}" ]]; then
@@ -351,9 +373,10 @@ main() {
     new) command_new "$@" ;;
     record) command_record "$@" ;;
     test) command_test "$@" ;;
+    refresh) command_refresh ;;
     sync) command_sync "$@" ;;
     *)
-      sed -n '6,17p' "$0" >&2
+      sed -n '6,19p' "$0" >&2
       exit 2
       ;;
   esac

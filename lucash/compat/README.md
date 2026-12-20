@@ -67,6 +67,16 @@ To change the last patch of the series, change the brush files, then run
 one. A patch must not need the glue: `record` stops when the change does not
 apply to the pin and the patches.
 
+## Combine patches from two branches
+
+Two branches can each add patches to the same pin. After a merge of the two
+branches, put the patches of both in `series`. A patch can then fail to apply,
+because its context comes from the other branch. Run
+`scripts/lucash/compat-queue.sh refresh`. It applies each patch again to the
+pin and the patches before it with a 3-way apply, and writes each `patch.diff`
+again. When two patches change the same lines, `refresh` stops and names the
+patch. Apply that patch by hand, then record it again.
+
 ## The upstream sync
 
 `just upstream-sync` and the weekly `upstream-sync` workflow run

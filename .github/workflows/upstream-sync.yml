@@ -21,7 +21,7 @@ env:
 
 jobs:
   sync:
-    name: Merge upstream brush and open a pull request
+    name: Sync the compat patch queue to upstream brush and open a pull request
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -31,17 +31,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: true # zizmor: ignore[artipacked]
 
-      - name: Merge upstream/main into a sync branch
-        id: merge
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Find out if upstream has new commits
+        id: need
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "${UPSTREAM_URL}"
           git fetch --no-tags upstream main
 
-          short=$(git rev-parse --short upstream/main)
+          short=$(git rev-parse --short=8 upstream/main)
           branch="upstream-sync/${short}"
           echo "branch=${branch}" >> "${GITHUB_OUTPUT}"
           echo "short=${short}" >> "${GITHUB_OUTPUT}"
@@ -56,55 +54,95 @@ jobs:
             echo "needed=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-
-          git switch -c "${branch}"
-          if ! git merge --no-edit -m "chore: merge upstream brush ${short}" upstream/main; then
-            conflicts=$(git diff --name-only --diff-filter=U)
-            git merge --abort
-            body=$(printf 'The merge of upstream brush %s into main has conflicts in these files:\n\n```\n%s\n```\n\nRun `just upstream-sync` locally and follow the upstream rules in lucash/AGENTS.md.' "${short}" "${conflicts}")
-            gh issue create --title "Upstream sync conflict: brush ${short}" --body "${body}"
-            exit 1
-          fi
           echo "needed=true" >> "${GITHUB_OUTPUT}"
 
       - name: Install the pinned Rust toolchain
-        if: steps.merge.outputs.needed == 'true'
+        if: steps.need.outputs.needed == 'true'
         run: |
           rustup toolchain install --profile minimal
           rustup component add llvm-tools
 
       - name: Enable the cargo cache
-        if: steps.merge.outputs.needed == 'true'
+        if: steps.need.outputs.needed == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install just
-        if: steps.merge.outputs.needed == 'true'
+        if: steps.need.outputs.needed == 'true'
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: just
 
+      - name: Set up Homebrew
+        if: steps.need.outputs.needed == 'true'
+        uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # zizmor: ignore[stale-action-refs]
+        with:
+          stable: true
+
+      - name: Install bash as the oracle
+        if: steps.need.outputs.needed == 'true'
+        run: |
+          brew install bash
+          echo "BASH_PATH=$(brew --prefix bash)/bin/bash" >> "${GITHUB_ENV}"
+
+      - name: Retire, replay, and merge the compat patches
+        id: sync
+        if: steps.need.outputs.needed == 'true'
+        run: |
+          mkdir -p target
+          status=0
+          scripts/lucash/compat-queue.sh sync --report target/compat/sync-report.md upstream/main \
+            > target/sync-output.txt 2>&1 || status=$?
+          cat target/sync-output.txt
+          echo "status=${status}" >> "${GITHUB_OUTPUT}"
+          if ((status != 0 && status != 3)); then
+            exit "${status}"
+          fi
+
+      - name: Report a conflict that needs an adapted patch or glue
+        if: steps.sync.outputs.status == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHORT: ${{ steps.need.outputs.short }}
+        run: |
+          body=$(printf 'The compat queue sync to upstream brush %s stopped on a conflict.\n\n```\n%s\n```\n\nRun `just upstream-sync` locally. Adapt only the patch or the glue that the output names, then run `scripts/lucash/compat-queue.sh sync --continue`. See lucash/compat/README.md.' "${SHORT}" "$(cat target/sync-output.txt)")
+          gh issue create --title "Upstream sync conflict: brush ${SHORT}" --body "${body}"
+          exit 1
+
       - name: Run the fast gate on the merge
         id: gate
-        if: steps.merge.outputs.needed == 'true'
+        if: steps.sync.outputs.status == '0'
         run: just check
 
+      - name: Measure compatibility and run the compat gates
+        id: measure
+        if: steps.sync.outputs.status == '0'
+        run: just compat-score
+
       - name: Push the branch and open a pull request
-        if: steps.merge.outputs.needed == 'true'
+        if: steps.sync.outputs.status == '0'
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.merge.outputs.branch }}
-          SHORT: ${{ steps.merge.outputs.short }}
+          BRANCH: ${{ steps.need.outputs.branch }}
+          SHORT: ${{ steps.need.outputs.short }}
         run: |
+          {
+            cat target/compat/sync-report.md
+            echo
+            cat target/compat/score.md
+            echo
+            echo "The workflow ran \`just check\` and \`just compat-score\` on the merge, and they passed."
+            echo "Merge this pull request with a merge commit. A squash merge drops the upstream parent."
+            echo "A pull request from this workflow does not start other workflows, so close and reopen it to run the full CI."
+          } > target/pr-body.md
           git push origin "${BRANCH}"
           gh pr create --base main --head "${BRANCH}" \
-            --title "chore: merge upstream brush ${SHORT}" \
-            --body "This pull request merges upstream brush ${SHORT}. The workflow ran \`just check\` on the merge, and it passed. A pull request from this workflow does not start other workflows, so close and reopen it to run the full CI."
+            --title "chore: merge upstream brush ${SHORT}" --body-file target/pr-body.md
 
       - name: Report a failed gate
-        if: failure() && steps.gate.outcome == 'failure'
+        if: failure() && (steps.gate.outcome == 'failure' || steps.measure.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
-          SHORT: ${{ steps.merge.outputs.short }}
+          SHORT: ${{ steps.need.outputs.short }}
         run: |
           gh issue create --title "Upstream sync gate failed: brush ${SHORT}" \
-            --body "The merge of upstream brush ${SHORT} is clean, but \`just check\` failed. Run \`just upstream-sync\` locally to see the errors."
+            --body "The compat queue sync to upstream brush ${SHORT} is clean, but \`just check\` or \`just compat-score\` failed. Run \`just upstream-sync\` locally to see the errors."

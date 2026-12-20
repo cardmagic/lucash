@@ -1,39 +1,21 @@
 #!/usr/bin/env bash
 #
-# Limits the lines that lucash adds to brush files, measured from the merge
-# base with upstream/main.
+# Limits the lines that lucash glue adds to brush files. The base is the pin of
+# lucash/compat/queue.ini with each compat patch applied, so the compat patches
+# do not count here. compat-queue.sh check limits the patches with their own budget.
 
 set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# shellcheck source=scripts/lucash/compat-lib.sh
+source scripts/lucash/compat-lib.sh
 
 readonly per_file_limit=50
 readonly total_limit=1500
 readonly new_file_limit=300
-readonly lucash_paths=(
-  lucash
-  scripts/lucash
-  docs/lucash
-  justfile
-  CLAUDE.md
-  README.md
-  .github/workflows/lucash.yml
-  .github/workflows/upstream-sync.yml
-  .github/workflows/lucash-release.yml
-  Cargo.lock
-)
 
-cd "$(git rev-parse --show-toplevel)"
-
-if ! git rev-parse --verify --quiet upstream/main >/dev/null; then
-  echo "error: the ref upstream/main is missing. Run: git remote add upstream https://github.com/reubeno/brush.git && git fetch upstream main" >&2
-  exit 1
-fi
-
-base=$(git merge-base upstream/main HEAD)
-
-excludes=()
-for path in "${lucash_paths[@]}"; do
-  excludes+=(":(exclude)${path}")
-done
+base=$(queue_tree)
 
 failures=0
 total=0
@@ -60,14 +42,14 @@ while IFS=$'\t' read -r added _deleted file; do
     continue
   fi
   check_file "${added}" "${file}"
-done < <(git diff --numstat "${base}" -- . "${excludes[@]}")
+done < <(git diff --numstat "${base}" -- "${brush_pathspec[@]}")
 
 while IFS= read -r file; do
   check_file "$(wc -l <"${file}" | tr -d ' ')" "${file}"
-done < <(git ls-files --others --exclude-standard -- . "${excludes[@]}")
+done < <(git ls-files --others --exclude-standard -- "${brush_pathspec[@]}")
 
 if ((total > total_limit)); then
-  echo "error: lucash adds ${total} lines to brush files. The limit is ${total_limit}." >&2
+  echo "error: lucash glue adds ${total} lines to brush files. The limit is ${total_limit}." >&2
   failures=$((failures + 1))
 fi
 
@@ -75,4 +57,4 @@ if ((failures > 0)); then
   exit 1
 fi
 
-echo "fork diff: lucash adds ${total} lines to brush files (limit ${total_limit})"
+echo "fork diff: lucash glue adds ${total} lines to brush files (limit ${total_limit}). Compat patches do not count here."
