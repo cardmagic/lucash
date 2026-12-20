@@ -260,16 +260,23 @@ A project can also list declaration files in `declarations` of the `[types]` tab
 
 ## Use packages
 
-A package is a git repository with version tags, such as `v1.4.0`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range:
+A package is a git repository with version tags, such as `v0.1.2`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range.
+
+[`lest`](https://github.com/cardmagic/lest) (`cardmagic/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.1.2`. An import takes the range `^0`:
 
 ```bash
 #!/usr/bin/env lucash
-import { retry } from "gh:acme/retry@^1"
+# typed: strong
+import { describe, it, expect } from "gh:cardmagic/lest@^0"
 
-retry 3 ./deploy.sh web1
+describe "math" do
+  it "adds two numbers" do
+    expect "$((2 + 3))" to-be 5
+  done
+done
 ```
 
-The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
+The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:cardmagic/lest@^0` runs each `*.test.lsh` file.
 
 A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
 
@@ -293,12 +300,12 @@ deploy.lsh:1: error: needs jq ">=1.7": jq --version gives 1.6.0; install a match
 `lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. `lv help` prints each command. For example:
 
 ```sh
-lv add gh:acme/retry@^1      # add the package to lucash.toml and lock it
-lv sync                      # put each locked package in the cache
-lv search retry              # find packages on the module proxy
-lucash --offline deploy-all  # run without the network
-lvx gh:acme/deploy@^2 web1   # run a command of a package without an install
-lv lucash install VERSION    # install that release as lucash-VERSION
+lv add gh:cardmagic/lest@^0     # add the package to lucash.toml and lock it
+lv sync                         # put each locked package in the cache
+lv search lest                  # find packages on the module proxy
+lucash --offline math.test.lsh  # run without the network
+lvx gh:cardmagic/lest@^0        # run a command of a package without an install
+lv lucash install VERSION       # install that release as lucash-VERSION
 ```
 
 `lv search` needs the network and the module proxy. `lv lucash install` does not change the `lucash` on `PATH`. Run the installed release by its link, for example `lucash-VERSION deploy.lsh`.
