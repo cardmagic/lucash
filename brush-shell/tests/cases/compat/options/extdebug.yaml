@@ -192,7 +192,6 @@ cases:
       declare -F myfunc
 
   - name: "declare -F - shows filename and line number with extdebug"
-    known_failure: true # TODO(extdebug): declare -F not showing source info
     test_files:
       - path: "funcs.sh"
         contents: |

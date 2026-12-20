@@ -67,3 +67,4 @@ err-trap-loop-control
 exit-trap-subshell
 trap-builtin-output
 debug-trap-exit
+declare-f-extdebug

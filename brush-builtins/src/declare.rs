@@ -228,6 +228,17 @@ impl DeclareCommand {
             if let Some(func_registration) = context.shell.funcs().get(name) {
                 if self.print() {
                     self.display_function(context, name, func_registration)?;
+                } else if self.function_names_only() && context.shell.options().enable_debugger {
+                    // With extdebug, the name comes with where the function is defined.
+                    let source = func_registration.source();
+                    let first_line = source.start.as_ref().map_or(1, |start| start.line);
+                    let line = func_registration
+                        .definition()
+                        .fname
+                        .loc
+                        .as_ref()
+                        .map_or(first_line, |span| first_line - 1 + span.start.line);
+                    writeln!(context.stdout(), "{name} {line} {}", source.source)?;
                 } else if self.function_names_only() {
                     writeln!(context.stdout(), "{name}")?;
                 } else {
