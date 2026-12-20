@@ -19,3 +19,4 @@ declare-display-diagnostics
 declare-filter-unset-arrays
 declare-plus-mode-options
 declare-function-attributes
+declare-operand-diagnostics

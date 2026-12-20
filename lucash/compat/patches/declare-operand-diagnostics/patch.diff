@@ -1,0 +1,100 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index a40948c28b0e1b3c179549d6dc331f59ea20c6dc..c044f1a5d840806b9bd2e843b07c5540af9dabc8 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -130,7 +130,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+         };
+ 
+         if matches!(verb, DeclareVerb::Local) && !context.shell.in_function() {
+-            writeln!(context.stderr(), "can only be used in a function")?;
++            let command = &context.command_name;
++            writeln!(
++                context.stderr(),
++                "{command}: can only be used in a function"
++            )?;
+             return Ok(ExecutionResult::general_error());
+         }
+ 
+@@ -142,10 +146,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+                         result = ExecutionResult::general_error();
+                     }
+                 } else {
+-                    if !self
++                    let outcome = self
+                         .process_declaration(&mut context, declaration, verb)
+-                        .await?
+-                    {
++                        .await;
++                    if !report_operand_error(&context, declaration, verb, outcome)? {
+                         result = ExecutionResult::general_error();
+                     }
+                 }
+@@ -945,3 +949,44 @@ fn assign(
+         (_, value) => var.assign(value, append),
+     }
+ }
++
++/// Reports the failure of an operand as bash does, naming the builtin and the variable, and
++/// returns whether the operand succeeded. Other errors stay errors, and so does each error of
++/// `readonly` in POSIX mode, where a special builtin's error is fatal.
++fn report_operand_error(
++    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    declaration: &brush_core::CommandArg,
++    verb: DeclareVerb,
++    outcome: Result<bool, brush_core::Error>,
++) -> Result<bool, brush_core::Error> {
++    let error = match outcome {
++        Ok(succeeded) => return Ok(succeeded),
++        Err(error) => error,
++    };
++    let message = match error.kind() {
++        ErrorKind::ReadonlyVariable => "readonly variable",
++        ErrorKind::ConvertingAssociativeArrayToIndexedArray => {
++            "cannot convert associative to indexed array"
++        }
++        ErrorKind::ConvertingIndexedArrayToAssociativeArray => {
++            "cannot convert indexed to associative array"
++        }
++        _ => return Err(error),
++    };
++    let name = match declaration {
++        brush_core::CommandArg::Assignment(assignment) => match &assignment.name {
++            ast::AssignmentName::VariableName(name)
++            | ast::AssignmentName::ArrayElementName(name, _) => name.as_str(),
++        },
++        brush_core::CommandArg::String(word) => word.split(['=', '[', '+']).next().unwrap_or(word),
++    };
++    if !matches!(verb, DeclareVerb::Readonly) {
++        let command = &context.command_name;
++        writeln!(context.stderr(), "{command}: {name}: {message}")?;
++    } else if context.shell.options().posix_mode {
++        return Err(error);
++    } else {
++        writeln!(context.stderr(), "{name}: {message}")?;
++    }
++    Ok(false)
++}
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 0484c96777fddffd242b2234efa6c070f53ec4e8..afd8c1c134cb7b156837df94ddd4603df989b299 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -214,7 +214,6 @@ cases:
+       declare -p BASH_ALIASES
+ 
+   - name: "declare reports a failing operand and goes on"
+-    known_failure: true # TODO(declare): stops at the first operand it can't apply instead of going on to the next
+     ignore_stderr: true
+     stdin: |
+       readonly r=1
+diff --git a/brush-shell/tests/cases/compat/builtins/readonly.yaml b/brush-shell/tests/cases/compat/builtins/readonly.yaml
+index f97c543da16e7ef2fb52ca0fbfc7612d13101122..e2cc5afbfde5013717fe5186771af96ff7082385 100644
+--- a/brush-shell/tests/cases/compat/builtins/readonly.yaml
++++ b/brush-shell/tests/cases/compat/builtins/readonly.yaml
+@@ -66,7 +66,6 @@ cases:
+       echo "pipeline: ${PIPESTATUS[0]}"
+ 
+   - name: "readonly reports a readonly variable and goes on"
+-    known_failure: true # TODO(readonly): stops at a readonly variable instead of going on to the next operand
+     ignore_stderr: true
+     stdin: |
+       readonly r=1

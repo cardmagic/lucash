@@ -64,7 +64,6 @@ cases:
       echo "pipeline: ${PIPESTATUS[0]}"
 
   - name: "readonly reports a readonly variable and goes on"
-    known_failure: true # TODO(readonly): stops at a readonly variable instead of going on to the next operand
     ignore_stderr: true
     stdin: |
       readonly r=1

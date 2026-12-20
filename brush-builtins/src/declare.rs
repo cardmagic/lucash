@@ -140,7 +140,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
         };
 
         if matches!(verb, DeclareVerb::Local) && !context.shell.in_function() {
-            writeln!(context.stderr(), "can only be used in a function")?;
+            let command = &context.command_name;
+            writeln!(
+                context.stderr(),
+                "{command}: can only be used in a function"
+            )?;
             return Ok(ExecutionResult::general_error());
         }
 
@@ -152,10 +156,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
                         result = ExecutionResult::general_error();
                     }
                 } else {
-                    if !self
+                    let outcome = self
                         .process_declaration(&mut context, declaration, verb)
-                        .await?
-                    {
+                        .await;
+                    if !report_operand_error(&context, declaration, verb, outcome)? {
                         result = ExecutionResult::general_error();
                     }
                 }
@@ -1091,4 +1095,45 @@ fn assign(
         }
         (_, value) => var.assign(value, append),
     }
+}
+
+/// Reports the failure of an operand as bash does, naming the builtin and the variable, and
+/// returns whether the operand succeeded. Other errors stay errors, and so does each error of
+/// `readonly` in POSIX mode, where a special builtin's error is fatal.
+fn report_operand_error(
+    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+    declaration: &brush_core::CommandArg,
+    verb: DeclareVerb,
+    outcome: Result<bool, brush_core::Error>,
+) -> Result<bool, brush_core::Error> {
+    let error = match outcome {
+        Ok(succeeded) => return Ok(succeeded),
+        Err(error) => error,
+    };
+    let message = match error.kind() {
+        ErrorKind::ReadonlyVariable => "readonly variable",
+        ErrorKind::ConvertingAssociativeArrayToIndexedArray => {
+            "cannot convert associative to indexed array"
+        }
+        ErrorKind::ConvertingIndexedArrayToAssociativeArray => {
+            "cannot convert indexed to associative array"
+        }
+        _ => return Err(error),
+    };
+    let name = match declaration {
+        brush_core::CommandArg::Assignment(assignment) => match &assignment.name {
+            ast::AssignmentName::VariableName(name)
+            | ast::AssignmentName::ArrayElementName(name, _) => name.as_str(),
+        },
+        brush_core::CommandArg::String(word) => word.split(['=', '[', '+']).next().unwrap_or(word),
+    };
+    if !matches!(verb, DeclareVerb::Readonly) {
+        let command = &context.command_name;
+        writeln!(context.stderr(), "{command}: {name}: {message}")?;
+    } else if context.shell.options().posix_mode {
+        return Err(error);
+    } else {
+        writeln!(context.stderr(), "{name}: {message}")?;
+    }
+    Ok(false)
 }
