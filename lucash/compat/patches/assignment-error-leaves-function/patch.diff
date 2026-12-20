@@ -1,0 +1,112 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index a11d7aa97c2c2ab97553aff26cb5354ffdf1c486..a7daa0689b9ce55c568a29d4c2d44ebd94926505 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -771,13 +771,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+ /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
+ /// count, as `command` drops it.
+ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
++    holds_error(error, error::Error::is_fatal)
++}
++
++/// Returns whether `error`, under the errors of the builtins that returned it, drops the rest
++/// of the line, also in the callers of a function.
++pub(crate) fn holds_line_abandoning_error(error: &error::Error) -> bool {
++    holds_error(error, error::Error::abandons_line)
++}
++
++fn holds_error(error: &error::Error, test: fn(&error::Error) -> bool) -> bool {
+     let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
+-        return error.is_fatal();
++        return test(error);
+     };
+     let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
+     inner
+         .downcast_ref::<error::Error>()
+-        .is_some_and(holds_fatal_error)
++        .is_some_and(|inner| holds_error(inner, test))
+ }
+ 
+ /// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index 36de9f74752310bffa4495b53f8749ddaaf678db..708e0aaff4e0b81dfe1a1d3c1ac6241cad883e6b 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -16,6 +16,9 @@ pub struct Error {
+     /// Whether or not the error should be considered a "fatal" error that would
+     /// result in abnormal exit of a non-interactive shell.
+     fatal: bool,
++
++    /// Whether the error drops the rest of the line, also in the callers of a function.
++    abandons_line: bool,
+ }
+ 
+ /// Monolithic error type for the shell
+@@ -426,6 +429,7 @@ where
+         Self {
+             kind: Box::new(convertible_to_kind.into()),
+             fatal: false,
++            abandons_line: false,
+         }
+     }
+ }
+@@ -443,6 +447,19 @@ impl Error {
+         self.fatal
+     }
+ 
++    /// Marks this error as one that drops the rest of the line, also in the callers of a
++    /// function, as an assignment error does in bash.
++    #[must_use]
++    pub const fn into_line_abandoning(mut self) -> Self {
++        self.abandons_line = true;
++        self
++    }
++
++    /// Returns whether this error drops the rest of the line, also in the callers of a function.
++    pub const fn abandons_line(&self) -> bool {
++        self.abandons_line
++    }
++
+     /// Returns a reference to the error kind.
+     pub fn kind(&self) -> &ErrorKind {
+         &self.kind
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 1b3745f4e06eb7b5ffa70ef780ffbcf401f27036..35516fd0ad46912e636f0da6b28a4d63408380fe 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1452,7 +1452,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+                 }
+                 // Like bash, a fatal error (but not the fatal mark of a special builtin's
+                 // error) drops the rest of the line, as one in the command's words does.
+-                Err(err) if commands::holds_fatal_error(&err) => Err(err),
++                Err(err)
++                    if commands::holds_fatal_error(&err)
++                        || commands::holds_line_abandoning_error(&err) =>
++                {
++                    Err(err)
++                }
+                 Err(err) => {
+                     let _ = parent_shell.display_error(&mut stderr, &err);
+ 
+@@ -1473,7 +1478,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+                     None,
+                     EnvironmentScope::Global,
+                 )
+-                .await?;
++                .await
++                .map_err(error::Error::into_line_abandoning)?;
+             }
+ 
+             // Assignment-only statements clear $_ (set to empty string).
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 8b18421290e66472f5f7aaeb85380f43aa4afa85..a7c5eb19f9412dd2390cdba091358a43cba8fa00 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -613,7 +613,6 @@ cases:
+       unalias nosuch 2>&1 | strip
+ 
+   - name: "An assignment error drops the rest of the line"
+-    known_failure: true # TODO(errors): runs the rest of the line
+     ignore_stderr: true
+     stdin: |
+       readonly r=1

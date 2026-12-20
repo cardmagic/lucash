@@ -1478,7 +1478,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                 }
                 // Like bash, a fatal error (but not the fatal mark of a special builtin's
                 // error) drops the rest of the line, as one in the command's words does.
-                Err(err) if commands::holds_fatal_error(&err) => Err(err),
+                Err(err)
+                    if commands::holds_fatal_error(&err)
+                        || commands::holds_line_abandoning_error(&err) =>
+                {
+                    Err(err)
+                }
                 Err(err) => {
                     let _ = parent_shell.display_error(&mut stderr, &err);
 
@@ -1499,7 +1504,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                     None,
                     EnvironmentScope::Global,
                 )
-                .await?;
+                .await
+                .map_err(error::Error::into_line_abandoning)?;
             }
 
             // Assignment-only statements clear $_ (set to empty string).

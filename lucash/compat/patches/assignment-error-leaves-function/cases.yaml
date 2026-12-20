@@ -1,0 +1,26 @@
+name: "Compat patch assignment-error-leaves-function"
+cases:
+  - name: "An assignment error drops the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      readonly r=1
+      r=2; echo "same line: $?"
+      echo "next line: $?"
+      f() { r=3; }; f; echo "same line after f: $?"
+      echo "next line after f: $?"
+
+  - name: "An assignment error in a function drops the rest of the caller's line"
+    ignore_stderr: true
+    stdin: |
+      readonly r=1
+      g() { r=3; echo "in g"; }
+      f() { g; echo "in f"; }
+      f; echo "same line: $?"
+      echo "next line: $?"
+      f || echo "ran ||"; echo "same line after ||"
+      for i in 1 2; do f; echo "loop $i"; done; echo "same line after for"
+      if f; then echo "then"; fi; echo "same line after if"
+      ( f; echo "in subshell" ); echo "after subshell: $?"
+      x=$(f; echo "in substitution"); echo "x=$x"
+      h() { y=$(( 2 + )); echo "in h"; }; h; echo "same line after h"
+      echo "last line: $?"

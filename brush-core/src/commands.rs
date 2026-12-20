@@ -773,13 +773,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
 /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
 /// count, as `command` drops it.
 pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+    holds_error(error, error::Error::is_fatal)
+}
+
+/// Returns whether `error`, under the errors of the builtins that returned it, drops the rest
+/// of the line, also in the callers of a function.
+pub(crate) fn holds_line_abandoning_error(error: &error::Error) -> bool {
+    holds_error(error, error::Error::abandons_line)
+}
+
+fn holds_error(error: &error::Error, test: fn(&error::Error) -> bool) -> bool {
     let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
-        return error.is_fatal();
+        return test(error);
     };
     let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
     inner
         .downcast_ref::<error::Error>()
-        .is_some_and(holds_fatal_error)
+        .is_some_and(|inner| holds_error(inner, test))
 }
 
 /// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.

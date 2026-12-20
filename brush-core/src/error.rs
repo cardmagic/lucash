@@ -16,6 +16,9 @@ pub struct Error {
     /// Whether or not the error should be considered a "fatal" error that would
     /// result in abnormal exit of a non-interactive shell.
     fatal: bool,
+
+    /// Whether the error drops the rest of the line, also in the callers of a function.
+    abandons_line: bool,
 }
 
 /// Monolithic error type for the shell
@@ -435,6 +438,7 @@ where
         Self {
             kind: Box::new(convertible_to_kind.into()),
             fatal: false,
+            abandons_line: false,
         }
     }
 }
@@ -450,6 +454,19 @@ impl Error {
     /// Returns whether or not this error is fatal.
     pub const fn is_fatal(&self) -> bool {
         self.fatal
+    }
+
+    /// Marks this error as one that drops the rest of the line, also in the callers of a
+    /// function, as an assignment error does in bash.
+    #[must_use]
+    pub const fn into_line_abandoning(mut self) -> Self {
+        self.abandons_line = true;
+        self
+    }
+
+    /// Returns whether this error drops the rest of the line, also in the callers of a function.
+    pub const fn abandons_line(&self) -> bool {
+        self.abandons_line
     }
 
     /// Returns a reference to the error kind.
