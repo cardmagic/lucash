@@ -34,6 +34,7 @@ fn value_of(member: &Type, text: &str, json: Option<Value>) -> Value {
         Type::String
         | Type::Any
         | Type::Unknown
+        | Type::Block
         | Type::Literal(Literal::Text(_))
         | Type::Union(_)
         | Type::Alias(_) => Value::Text(text.to_owned()),

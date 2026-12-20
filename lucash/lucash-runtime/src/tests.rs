@@ -59,6 +59,34 @@ fn the_message_for_json_text_names_the_part_that_does_not_convert() {
 }
 
 #[test]
+fn the_message_of_a_block_argument_says_that_it_names_no_function() {
+    let invocation = Invocation::new(
+        "__lucash_check_argument",
+        ["run-block", "1", "body", "block", "main.lsh", "4"],
+    );
+    let check = CheckArgument::parse(invocation).unwrap();
+
+    assert_eq!(
+        check.message(&type_of("block"), "nothing"),
+        "argument 1 of `run-block` must be a block, but \"nothing\" names no function"
+    );
+}
+
+#[test]
+fn the_message_of_an_empty_block_argument_asks_for_a_block() {
+    let invocation = Invocation::new(
+        "__lucash_check_argument",
+        ["it", "2", "body", "block", "main.lsh", "4"],
+    );
+    let check = CheckArgument::parse(invocation).unwrap();
+
+    assert_eq!(
+        check.message(&type_of("block"), ""),
+        "`it` needs a block: add `do … done`"
+    );
+}
+
+#[test]
 fn an_invocation_without_six_arguments_is_a_usage_error() {
     let invocation = Invocation::new("__lucash_check_argument", ["check", "2"]);
 

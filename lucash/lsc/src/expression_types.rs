@@ -168,6 +168,7 @@ pub fn widen(found: &Type) -> Type {
         | Type::Null
         | Type::Any
         | Type::Unknown
+        | Type::Block
         | Type::Array(_)
         | Type::Record(..)
         | Type::Object(_)
@@ -176,7 +177,8 @@ pub fn widen(found: &Type) -> Type {
 }
 
 /// Returns an error for each `const` or `var` with a type whose value has a
-/// type that is not assignable to it. The names of the declarations before
+/// type that is not assignable to it. Text with an expansion converts at
+/// runtime, so it is never an error. The names of the declarations before
 /// a value give the types of the names in it, and each region of an `if`
 /// that holds the value narrows them.
 pub fn errors(
@@ -204,6 +206,7 @@ pub fn errors(
                 message,
             ));
         }
+        let converts = matches!(parsed, Some(Expression::Template(_)));
         let value = parsed.and_then(|parsed| type_of(&parsed, &visible));
         if declaration.type_text.is_empty() {
             let kept = value.map(|value_type| declaration.untyped(&value_type));
@@ -212,6 +215,7 @@ pub fn errors(
         }
         let declared = aliases.type_of(&declaration.type_text);
         if let (Some(value), Some(declared)) = (&value, &declared)
+            && !converts
             && !assignable(value, declared)
         {
             diagnostics.push(declaration.error(file, value, declared));

@@ -231,7 +231,7 @@ fn identifier(text: &str) -> Option<&str> {
 /// Returns the name that `typeof` gives for the values of a type.
 const fn kind_of(member: &Type) -> Option<&'static str> {
     match member {
-        Type::String | Type::Literal(Literal::Text(_)) => Some("string"),
+        Type::String | Type::Block | Type::Literal(Literal::Text(_)) => Some("string"),
         Type::Number | Type::Literal(Literal::Number(_)) => Some("number"),
         Type::Boolean | Type::Literal(Literal::Boolean(_)) => Some("boolean"),
         Type::Null => Some("null"),

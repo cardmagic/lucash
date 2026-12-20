@@ -103,3 +103,13 @@ fn a_method_result_and_a_widened_array_have_their_types() {
         ["deploy.lsh:5:1: error: `count` must be a number, but the value is a string[]"]
     );
 }
+
+#[test]
+fn a_text_with_an_expansion_converts_at_runtime_so_it_has_no_error() {
+    let source = "text=8080\nconst port: number = \"$text\"\nconst hosts: string[] = \"$text\"\nconst word: number = \"web\"\n";
+
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:4:1: error: `word` must be a number, but the value is \"web\""]
+    );
+}

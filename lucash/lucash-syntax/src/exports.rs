@@ -46,13 +46,13 @@ impl Export {
 
 /// Returns each export of a lucash module, in source order.
 pub fn exports(source: &str) -> Vec<Export> {
-    let heads = crate::contract_heads(source);
+    let heads = crate::functions::contract_heads(source);
     source
         .lines()
         .zip(1..)
         .filter_map(|(line, number)| {
             let (_indent, form) = module::exported(line)?;
-            if let Some(signature) = crate::signature_on(form, number, &heads) {
+            if let Some(signature) = crate::functions::signature_on(form, number, &heads) {
                 return Some(Export::function(signature.typed_function()));
             }
             if let Some(alias) = type_alias::parse(form) {

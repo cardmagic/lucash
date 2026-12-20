@@ -27,8 +27,8 @@ syn match lucashArrow contained "=>"
 syn match lucashMethod contained "\v\.\zs%(\h\w*\ze\s*\(|each>)"
 syn cluster lucashExpression contains=lucashString,lucashNumber,lucashConstant,lucashArrow,lucashMethod
 
-" Types: `string`, `T[]`, `Record<K, V>`, unions, and alias names.
-syn keyword lucashBuiltinType contained string number boolean null any unknown Record
+" Types: `string`, `block`, `T[]`, `Record<K, V>`, unions, and alias names.
+syn keyword lucashBuiltinType contained string number boolean null any unknown block Record
 syn match lucashTypeName contained "\v<\u\w*>"
 syn cluster lucashType contains=lucashBuiltinType,lucashTypeName,lucashString,lucashNumber
 

@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Formatter, Write as _};
 
 use crate::{
     signature::identifier,
-    types::{Field, Literal, Type},
+    types::{BLOCK_TYPE, Field, Literal, Type},
 };
 
 impl Display for Type {
@@ -16,6 +16,7 @@ impl Display for Type {
             Self::Null => formatter.write_str("null"),
             Self::Any => formatter.write_str("any"),
             Self::Unknown => formatter.write_str("unknown"),
+            Self::Block => formatter.write_str(BLOCK_TYPE),
             Self::Literal(literal) => literal.fmt(formatter),
             Self::Array(element) if matches!(**element, Self::Union(_)) => {
                 write!(formatter, "({element})[]")

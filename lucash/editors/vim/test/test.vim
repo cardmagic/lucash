@@ -136,6 +136,8 @@ call s:ExpectTopLevel(44, 'host')
 call s:ExpectNoLucash(44, 'for')
 call s:ExpectGroup(47, 'import', 'lucashImportKeyword')
 call s:ExpectGroup(47, '"./settings.lsh"', 'lucashString')
+call s:ExpectGroup(48, 'body:', 'lucashParameterName')
+call s:ExpectGroup(48, 'block', 'lucashBuiltinType')
 
 " A `do` in a comment must not put a far line inside a loop after a jump.
 let s:far = s:folder . '/far.lsh'

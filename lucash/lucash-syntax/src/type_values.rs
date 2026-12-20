@@ -35,6 +35,7 @@ pub fn accepts<'value, S: Shape<'value>>(expected: &Type, value: S) -> bool {
         | (Type::Number, View::Number(_))
         | (Type::Boolean, View::Boolean(_))
         | (Type::Null, View::Null) => true,
+        (Type::Block, View::Text(text)) => !text.is_empty(),
         (Type::Literal(literal), view) => literal_accepts(literal, &view),
         (Type::Union(members), _) => members.iter().any(|member| accepts(member, value)),
         (Type::Array(element), View::Array(items)) => {
@@ -51,6 +52,7 @@ pub fn accepts<'value, S: Shape<'value>>(expected: &Type, value: S) -> bool {
             | Type::Number
             | Type::Boolean
             | Type::Null
+            | Type::Block
             | Type::Array(_)
             | Type::Record(..)
             | Type::Object(_)
@@ -100,6 +102,7 @@ impl Shape<'_> for NoJson {
 /// - `number` takes a decimal integer or a decimal fraction, with space
 ///   before or after it, and `boolean` takes `true` or `false`.
 /// - `null` takes empty text and the text `null`.
+/// - `block` takes text that is not empty: the name of a function.
 /// - A literal type takes its exact text.
 /// - An array, a record, or an object type takes JSON of its shape.
 pub fn text_member<'types, 'value, S: Shape<'value>>(
@@ -117,6 +120,7 @@ pub fn text_member<'types, 'value, S: Shape<'value>>(
         Type::Number => is_number(text.trim()),
         Type::Boolean => text == "true" || text == "false",
         Type::Null => text.is_empty() || text == "null",
+        Type::Block => !text.is_empty(),
         Type::Literal(Literal::Text(value) | Literal::Number(value)) => value == text,
         Type::Literal(Literal::Boolean(flag)) => text == flag.to_string(),
         Type::Array(_) | Type::Record(..) | Type::Object(_) => {

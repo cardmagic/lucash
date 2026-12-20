@@ -9,6 +9,7 @@ use brush_core::{
 use lucash_syntax::expression::Expression;
 
 use crate::{
+    conversion::{describe, from_text},
     place::{Place, fail},
     shell_run::{Evaluated, evaluate_in_shell},
     tags::Tag,
@@ -68,7 +69,7 @@ impl<SE: ShellExtensions> Builtin<SE> for Declare {
             Err(message) => return fail(&context, &declare.place(), &message),
         };
         let checked = match evaluate_in_shell(&mut context, &expression).await? {
-            Evaluated::Value(value) => declare.checked(value),
+            Evaluated::Value(value) => declare.checked(&expression, value),
             Evaluated::Failed(message) => Err(message),
             Evaluated::Stopped(result) => return Ok(result),
         };
@@ -96,10 +97,19 @@ impl Declare {
         lucash_syntax::expression::parse(&self.expression).map_err(|error| error.to_string())
     }
 
-    fn checked(&self, value: Value) -> Result<Value, String> {
+    /// Returns the value if it has the declared type. Text with an
+    /// expansion converts to the type first (section 5.3), but a literal
+    /// keeps its kind.
+    fn checked(&self, expression: &Expression, value: Value) -> Result<Value, String> {
         let Ok(expected) = lucash_syntax::types::parse(&self.type_text) else {
             return Ok(value);
         };
+        if let (Expression::Template(_), Value::Text(text)) = (expression, &value) {
+            return from_text(&expected, text).ok_or_else(|| {
+                let reason = describe(&expected, &value);
+                format!("`{}` must be a {}, but {reason}", self.name, self.type_text)
+            });
+        }
         if accepts(&expected, &value) {
             return Ok(value);
         }

@@ -53,9 +53,11 @@ function run-tests(...arguments: string[]) {
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
 - Another return type is the type of the standard output of the function, the value that `$(name args)` gives. The exit status keeps its bash meaning. `lsc` checks a typed declaration whose value is `$(name …)`, for example `local port: number = $(port_of https)`.
 - A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
-- A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter. Its type is `string[]`, because each argument is text.
+- A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter, or the parameter before a last `block` parameter. Its type is `string[]`, because each argument is text.
 - A function name can have a hyphen after its first character, as in bash: `function deploy-web(host: string) {`. A parameter name is a bash variable name.
 - A function without types is a bash function, and its parameters have the type `any`.
+- A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`".
+- A `block` parameter can come after a rest parameter: `function it(name: string, ...options: string[], body: block)`. The block parameter gets the last argument, and the rest parameter gets each argument before it.
 
 ### 2.2 Typed variables
 
@@ -134,7 +136,7 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 
 #### 2.4.2 Strict rules
 
-- A function needs a typed signature.
+- A function needs a typed signature. The functions that lucash makes for a block on a call (section 3.2.1) need none.
 - A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
 - A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
 - A typed function uses its parameter names, not `$1` to `$9`, `${N}`, `$@`, or `$*`. `$0` and `$#` are allowed. The code that lucash generates for a signature or a contract is allowed.
@@ -152,7 +154,7 @@ Code that the file calls without types, such as a function from a sourced file, 
   - `$#`, `$?`, `$$`, `$!`, `${#name}`, and `$(( … ))`.
 - An expansion in an assignment does not split, so `x=$y` and `local x=$y` need no quotes. In `echo x=$y`, the word `x=$y` is an argument, so it needs quotes.
 - No unquoted expansion in a pattern: the right side of `==`, `=`, or `!=` in `[[ … ]]`, and a `case` pattern. Bash does not split these words, but it matches the expansion as a pattern. The right side of `=~` is a regular expression, so it is allowed.
-- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed.
+- No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed, because the runtime checked that it names a function.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
 - The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
 - An import comes from a `strict` or `strong` module, or from a module with a declaration file that has no errors (section 9.6). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
@@ -263,6 +265,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
+| Block on a call | `name arguments do … done` or `name arguments { … }`, where `import` bound `name`, or `name` is a typed function of the file whose last parameter is a `block` (section 3.2.1) |
 | Condition | `if (expression) { … } else if (expression) { … } else { … }`, `while (expression) { … }` (section 3.3) |
 | Declared-name statement | A statement that starts with `name.` or `name[`, where `var` or `const` declared `name` |
 
@@ -292,6 +295,47 @@ web.each do |h|
 done
 hosts.filter(h => h.startsWith("db")).each { |h| ./backup.sh "$h" }
 ```
+
+#### 3.2.1 Blocks on calls
+
+A function can take a block as its last argument. The function decides when the block runs, and how often.
+
+```bash
+import { retry } from "./retry.lsh"
+
+retry 3 do
+  curl -sf "http://web1/health"
+done
+
+retry 2 { ./deploy.sh web1 }
+```
+
+```bash
+# retry.lsh
+export function retry(times: number, body: block): boolean {
+  for ((attempt = 1; attempt <= times; attempt++)); do
+    "$body" && return 0
+  done
+  return 1
+}
+```
+
+- A block on a call starts only after a name that `import` bound in the file (a named import, its `as` name, or `ns.name` after `import * as ns`), or after a typed function of the file whose last parameter is a `block`. A file without such a name does not change.
+- The head is a simple command on one line: the name and its arguments, with no assignment before the name and no operator before the block.
+- A `do` block ends at the `done` that matches it by the bash rules for words. A `done` in quotes, in a comment, or in a heredoc does not end it. A `{` block ends at its `}`. Each form can also be on one line: `retry 2 { ./deploy.sh web1 }` or `retry 2 do ./deploy.sh web1; done`.
+- Lucash makes two functions on the line of the head. The first holds the body of the block. The second holds the call, with the name of the first function as the last argument. The `}` or `done` of the block runs the second function. Thus the call is on the line of the head, and line numbers stay correct:
+  - The callee gets the file and the line of the head from `${BASH_SOURCE[1]}` and `${BASH_LINENO[0]}`.
+  - `$LINENO` in the body is the line in the file.
+- A redirect or a pipe after the `done` or the `}` applies to the whole call.
+- A block on a call can be in the body of an `if (…)`, `while (…)`, `for (… of …)`, or `.each` block. A line in a quoted string over several lines or in a heredoc stays text, so a `do` or a `{` there opens no block.
+- The function of a block is global, also in a module, so that the callee can call it from its own module. Names in the body resolve in the file of the block, so a block in a module can call the private functions of that module.
+- `return` ends the block with its status. In an `.each do` block, which is a real loop, `return` leaves the function around the loop.
+
+Limits:
+
+- A block keeps no values from the time it was made. It reads each variable when it runs, by the bash rules of dynamic scope. Thus a block that reads `$name` sees a parameter `name` of the callee. A library uses parameter names that its users are not likely to use, such as names with a prefix.
+- A loop variable changes after the call returns, so a callee runs a block during the call and does not keep it for later.
+- `FUNCNAME`, `$?`, and the call stack have the extra frames of the two functions.
 
 ### 3.3 Conditions
 
@@ -454,9 +498,12 @@ Expressions occur:
 
 - An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
-  - It gives the JSON text of the whole variable. A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.
+  - It gives the JSON text of the whole variable, as compact JSON on one line. The keys of a record come in sorted order.
+  - A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.
+  - A number that JSON does not allow, such as `007` or `+5`, becomes a JSON string. Thus the text is always valid JSON.
   - `${x[index]@J}` gives the JSON text of one element. The index is a literal number or key.
   - A variable that is not set gives `null`.
+  - In single quotes, or after a backslash, the form stays text.
   - The `brush` binary does not know the `J` operator.
 - A `const` or `var` keeps a type in its variable, so that a read in a later expression restores numbers, booleans, `null`, and nested values from the text of bash:
   - With a declared type, the variable keeps that type, and the runtime checks each later assignment (section 2.2).
@@ -479,19 +526,21 @@ Expressions occur:
 | Array, record, object type | JSON text of the correct shape | The JSON value |
 | Union | The text that the first member type accepts | The value of that member |
 | `any`, `unknown` | Any text | The text |
+| `block` | Text that is not empty. A parameter also needs a function with that name (section 2.1). | The text |
 
 If no rule accepts the text, the runtime stops the script with an error (section 7).
 
 - A JSON value keeps its JSON type. Thus `["1"]` is not a `number[]`, because `"1"` is a JSON string.
-- The text `null` converts to `null`, because `jq` prints `null` for a field that does not exist.
+- The text `null` converts to `null`, because `jq` prints `null` for a field that does not exist. Thus `null` is an error for a type without `null`, such as `string[]`.
 - A bash value that is not text converts part by part. Each element of an indexed array and each value of an associative array converts as text. An empty indexed array is `null`.
-- A typed parameter (section 2.1) and the first value of a typed variable (section 2.2) take the converted value:
+- A `const` or `var` with a type converts text with an expansion, such as `"$line"`, because outside data comes in there. A literal such as `"x"` keeps the type `string`, so `const port: number = "x"` is a type error.
+- A typed parameter (section 2.1), the first value of a typed variable (section 2.2), and the value of a `const` or `var` with a type take the converted value:
   - JSON text for an array becomes an indexed array, and JSON text for a record or an object becomes an associative array. Thus `"${hosts[@]}"` gives one word for each element.
   - `null` becomes empty text.
   - A nested array or record stays JSON text, because a bash array holds only text.
   - Each other value keeps its text.
 - A later assignment to a typed variable gets the check, but it keeps the bash rules. For example, `name=value` on an indexed array sets element 0.
-- The error names the part that does not convert: `"web1" is not JSON text`, `the element "x" is not a number`, ``the field `port` is missing``, or `the key "web3" is not "web1" | "db1"`.
+- The error names the part that does not convert: `"web1" is not JSON text`, `the element "x" is not a number`, `an element is a number`, ``the field `port` is missing``, or `the key "web3" is not "web1" | "db1"`.
 
 ## 6. Types
 
@@ -499,6 +548,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 |---|---|
 | `string`, `number`, `boolean` | Text, a number, or `true` and `false` |
 | `null` | No value |
+| `block` | The name of a function: the type of a parameter that takes a block on a call (section 3.2.1) |
 | `"web1"`, `'web1'`, `8080`, `true` | A literal type: one exact value |
 | `T[]` | An array whose elements all have the type `T` |
 | `Record<K, V>` | A record whose keys have the type `K` and whose values have the type `V` |
@@ -522,6 +572,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
   - `any` goes to each type, and each type goes to `any` and `unknown`. `unknown` goes only to `any` and `unknown`, so a value of `unknown` needs a check (section 6.2) before a use.
   - A union goes to a type if each of its members goes to that type. A type goes to a union if it goes to one member.
   - A literal type goes to its primitive type: `"web1"` goes to `string`.
+  - A value of `block` is text, so `block` goes to `string`, and a string literal goes to `block`. Only the check of an argument (section 2.1) finds out if a function has the name.
   - `T[]` goes to `U[]` if `T` goes to `U`. The keys and the values of a record compare the same way.
   - An object type goes to another object type if it has each field that the other needs, with a type that goes to the type of that field. An optional field cannot go to a field that is not optional. An object type goes to `Record<K, V>` if the type of each field goes to `V`.
 - `lsc` checks the value of each `const` or `var` with a type: the type of the value must go to the declared type. ``var v: string | number = 3`` then ``const s: string = v`` is an error.
@@ -546,7 +597,7 @@ function deploy(stage: Stage, server: Server) {
 ```
 
 - `type Name = T` gives a name to a type. The line is lucash only with `=` as its third word. Thus `type ls` and `type -t cd` stay the bash builtin.
-- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `true`, `false`, or `Record`.
+- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `block`, `true`, `false`, or `Record`.
 - The alias line runs as a command, and the alias exists after its line runs. Thus an alias can use only the aliases before it, and an alias cannot refer to itself.
 - A typed parameter, a typed variable, and a contract find an alias when their code runs. Thus a function can use an alias from a later line, if the call comes after that line.
 - An alias has the scopes of an import (section 9.3):
@@ -612,6 +663,8 @@ Each row is a valid bash form whose meaning changes in lucash. These forms use p
 | `needs name` or `needs name "range"` at the first column | Runs a command named `needs` | A check of a command before the first line of the file (section 10.2.2) | Low: few commands have this name |
 | `name[…].each { \|x\| …` after `var name` or `const name` | A command named `name[…].each`, after a glob match | A loop over the element | None for old scripts: they have no `var` or `const` |
 | `} else {` after a lucash `if (…) {` block | The end of a group, then `else` and a new group | The `else` branch of the lucash `if` | None: after a bash group, such as `then {`, it keeps the bash meaning |
+| `name … do` and a later `done`, after `import` binds `name` | A command with the argument `do`, then a syntax error at `done` | A call with a block | None: bash rejects the `done` |
+| `name … { … }` after `import` binds `name` | A command with the arguments `{` and `}` | A call with a block | Low: only on a name that `import` bound |
 
 These forms are bash syntax errors, so they cost nothing: `for (… of …) {`, `if (…) {`, `} else if (…) {`, `while (…) {`, `function f(…) {` on one line, and `${x@J}`.
 

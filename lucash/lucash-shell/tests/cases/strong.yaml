@@ -107,3 +107,37 @@ cases:
           import { greet } from "./lib.lsh"
           greet world
     expected_stdout: "hello world\n"
+
+  - name: "A strong module runs a block parameter as a command name"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strong
+          export function around(label: string, body: block): boolean {
+            echo "before $label"
+            "$body"
+            echo "after $label"
+          }
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import { around } from "./lib.lsh"
+          around one do
+            echo "inside one"
+          done
+    expected_stdout: "before one\ninside one\nafter one\n"
+
+  - name: "A strong file still rejects a command name from a string parameter"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          function run-text(command: string): boolean {
+            "$command"
+          }
+          run-text ls
+    expected_stdout: ""
+    expected_stderr: "main.lsh:3:3: error: the command name `\"$command\"` comes from an expansion; use a fixed name\nlucash: main.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2

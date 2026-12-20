@@ -88,10 +88,15 @@ struct Calls<'context> {
 
 impl Calls<'_> {
     /// Returns the errors of a call: each literal argument that does not
-    /// fit its type, and each `requires` clause that the literal arguments
-    /// break.
+    /// fit its type, a call without the argument for its block, and each
+    /// `requires` clause that the literal arguments break.
     fn check_call(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
         let mut errors = self.argument_errors(command);
+        errors.extend(crate::block_calls::check(
+            self.file,
+            self.functions,
+            command,
+        ));
         if errors.is_empty() {
             errors.extend(contract_calls::check(self.file, self.contracts, command));
         }

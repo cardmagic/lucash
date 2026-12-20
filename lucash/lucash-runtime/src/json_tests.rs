@@ -69,3 +69,13 @@ fn json_text_escapes_control_characters() {
 fn text_that_is_not_json_is_an_error() {
     assert!(json::parse("[1,").is_err());
 }
+
+#[test]
+fn a_number_that_is_not_a_json_number_becomes_a_json_string() {
+    assert_eq!(json::text(&Value::Number(String::from("007"))), "\"007\"");
+    assert_eq!(json::text(&Value::Number(String::from("+5"))), "\"+5\"");
+    assert_eq!(json::text(&Value::Number(String::from("-2.5"))), "-2.5");
+    assert_eq!(json::text(&Value::Number(String::from("0.5"))), "0.5");
+    assert_eq!(json::text(&Value::Number(String::from("1e3"))), "1e3");
+    assert_eq!(json::text(&Value::Number(String::from("1."))), "\"1.\"");
+}

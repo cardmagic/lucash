@@ -7,6 +7,10 @@ pub use crate::{
     type_values::{Shape, View, accepts, text_member},
 };
 
+/// The canonical text of the type of a parameter that gets the name of a
+/// block function.
+pub const BLOCK_TYPE: &str = "block";
+
 /// A lucash type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Type {
@@ -22,6 +26,9 @@ pub enum Type {
     Any,
     /// Each value. A use needs a check first.
     Unknown,
+    /// The name of a function that a call passes as a block: text that is
+    /// not empty. The check of an argument also needs the function.
+    Block,
     /// One exact value.
     Literal(Literal),
     /// An array whose elements all have the inner type.
@@ -69,6 +76,7 @@ impl Type {
             | Self::Null
             | Self::Any
             | Self::Unknown
+            | Self::Block
             | Self::Literal(_)
             | Self::Array(_)
             | Self::Record(..)
@@ -94,6 +102,7 @@ impl Type {
             | Self::Null
             | Self::Any
             | Self::Unknown
+            | Self::Block
             | Self::Literal(_) => Vec::new(),
         }
     }
@@ -105,6 +114,7 @@ impl Type {
             Self::String => String::from("a string"),
             Self::Number => String::from("a number"),
             Self::Boolean => String::from("a boolean"),
+            Self::Block => String::from("a block"),
             Self::Null | Self::Any | Self::Unknown | Self::Literal(_) | Self::Union(_) => {
                 self.to_string()
             }

@@ -183,3 +183,44 @@ cases:
     expected_stdout: ""
     expected_stderr: "greet.lsh:4:8: error: a typed function uses its parameter names, not `$1`\ngreet.lsh:6:7: error: `GREETING_NAME` comes from the environment; give it a type where the file reads it first, as in `const greeting_name: string = \"$GREETING_NAME\"`\nlucash: greet.lsh is strict and has 2 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strict file with blocks on calls runs: a block needs no typed signature"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strict
+          export function around(label: string, body: string) {
+            echo "before $label"
+            "$body"
+            echo "after $label"
+          }
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          import { around } from "./lib.lsh"
+          around one do
+            echo "inside one"
+          done
+          around two { echo "inside two" }
+    expected_stdout: "before one\ninside one\nafter one\nbefore two\ninside two\nafter two\n"
+
+  - name: "A strict error in a block is at its line in the file"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strict
+          export function around(label: string, body: string) {
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          import { around } from "./lib.lsh"
+          around one do
+            port=8080
+          done
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:3: error: `port` has no declared type; declare it with var or const\nlucash: main.lsh is strict and has 1 type error. No line ran.\n"
+    expected_exit_code: 2

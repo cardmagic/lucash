@@ -131,6 +131,7 @@ fn member_converts(member: &Type, target: &Type) -> bool {
         Type::String
         | Type::Any
         | Type::Unknown
+        | Type::Block
         | Type::Alias(_)
         | Type::Array(_)
         | Type::Record(..)
@@ -143,6 +144,7 @@ fn takes_a_number(target: &Type) -> bool {
         Type::String
         | Type::Any
         | Type::Unknown
+        | Type::Block
         | Type::Number
         | Type::Literal(Literal::Number(_)) => true,
         Type::Literal(Literal::Text(text)) => is_number(text.trim()),

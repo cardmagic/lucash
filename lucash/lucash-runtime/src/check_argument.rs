@@ -16,7 +16,8 @@ use crate::{
 const USAGE: &str = "usage: __lucash_check_argument FUNCTION POSITION NAME TYPE FILE LINE";
 
 /// Checks the argument of a typed parameter at a call, and converts the
-/// parameter to its type (section 5.3).
+/// parameter to its type (section 5.3). A `block` argument must name a
+/// function, and it gets no conversion.
 pub struct CheckArgument {
     function: String,
     position: String,
@@ -28,14 +29,23 @@ pub struct CheckArgument {
 
 impl CheckArgument {
     /// Returns the error message for an argument that does not convert to
-    /// its type.
+    /// its type. An empty argument at a `block` parameter is a call without
+    /// a block.
     pub fn message(&self, expected: &Type, argument: &str) -> String {
+        let is_block = *expected == Type::Block;
+        if is_block && argument.is_empty() {
+            return format!("`{}` needs a block: add `do … done`", self.function);
+        }
+        let reason = if is_block {
+            format!("\"{argument}\" names no function")
+        } else {
+            describe(expected, &Value::Text(argument.to_owned()))
+        };
         format!(
-            "argument {} of `{}` must be {}, but {}",
+            "argument {} of `{}` must be {}, but {reason}",
             self.position,
             self.function,
-            noun(expected),
-            describe(expected, &Value::Text(argument.to_owned()))
+            noun(expected)
         )
     }
 }
@@ -94,6 +104,9 @@ impl CheckArgument {
             return Ok(ExecutionResult::new(0));
         };
         let argument = Value::from_shell_value(variable.value()).unwrap_or(Value::Null);
+        if expected == Type::Block {
+            return self.check_block(context, &place, &argument.word_text());
+        }
         let Some(converted) = from_shell(&expected, &argument) else {
             let message = self.message(&expected, &argument.word_text());
             return fail(context, &place, &message);
@@ -110,5 +123,19 @@ impl CheckArgument {
             parameter.set_lucash_type(Some(tag));
         }
         Ok(ExecutionResult::new(0))
+    }
+
+    /// Checks a block argument: it names a function that a call in the
+    /// current file runs.
+    fn check_block<SE: ShellExtensions>(
+        &self,
+        context: &ExecutionContext<'_, SE>,
+        place: &Place<'_>,
+        argument: &str,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        if crate::modules::names_function(context.shell, argument) {
+            return Ok(ExecutionResult::new(0));
+        }
+        fail(context, place, &self.message(&Type::Block, argument))
     }
 }

@@ -7,7 +7,8 @@ use crate::types::{Field, Literal, Type};
 /// - `any` goes to each type, and each type goes to `any` and `unknown`.
 /// - A union goes to a type if each of its members does. A type goes to a
 ///   union if it goes to one of its members.
-/// - A literal goes to its primitive type.
+/// - A literal goes to its primitive type, and a string literal also goes
+///   to `block`. A block is text, so it goes to `string`.
 /// - Arrays and records compare their elements.
 /// - An object type goes to another object type if it has each field that
 ///   the other needs, with a type that goes to the type of that field.
@@ -43,7 +44,8 @@ fn one_to_one(source: &Type, target: &Type) -> bool {
         (Type::Object(from), Type::Object(to)) => {
             to.iter().all(|field| field_assignable(from, field))
         }
-        (Type::String, Type::String)
+        (Type::String | Type::Block, Type::String)
+        | (Type::Block, Type::Block)
         | (Type::Number, Type::Number)
         | (Type::Boolean, Type::Boolean)
         | (Type::Null, Type::Null) => true,
@@ -54,6 +56,7 @@ fn one_to_one(source: &Type, target: &Type) -> bool {
             | Type::Null
             | Type::Any
             | Type::Unknown
+            | Type::Block
             | Type::Literal(_)
             | Type::Array(_)
             | Type::Record(..)
@@ -68,7 +71,7 @@ fn one_to_one(source: &Type, target: &Type) -> bool {
 const fn literal_fits(literal: &Literal, target: &Type) -> bool {
     matches!(
         (literal, target),
-        (Literal::Text(_), Type::String)
+        (Literal::Text(_), Type::String | Type::Block)
             | (Literal::Number(_), Type::Number)
             | (Literal::Boolean(_), Type::Boolean)
     )

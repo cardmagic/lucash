@@ -204,3 +204,17 @@ fn a_structured_type_takes_json_of_its_shape() {
         Some(String::from("string"))
     );
 }
+
+#[test]
+fn a_block_accepts_the_text_of_a_name_and_no_other_value() {
+    assert!(fits("block", &Data::Text("greet")));
+    assert!(!fits("block", &Data::Text("")));
+    assert!(!fits("block", &Data::Number("1")));
+    assert!(!fits("block", &Data::Null));
+}
+
+#[test]
+fn a_block_takes_text_that_is_not_empty() {
+    assert_eq!(scalar_member("block", "greet"), Some(String::from("block")));
+    assert_eq!(scalar_member("block", ""), None);
+}

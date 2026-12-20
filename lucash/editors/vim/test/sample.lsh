@@ -45,3 +45,6 @@ for host in web1 web2; do
   echo "$host"
 done
 import "./settings.lsh"
+function twice(body: block): boolean {
+  "$body"
+}

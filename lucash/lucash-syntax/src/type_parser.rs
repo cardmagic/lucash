@@ -11,7 +11,7 @@
 
 use crate::{
     parse_error::ParseError,
-    types::{Field, Literal, Type, is_number},
+    types::{BLOCK_TYPE, Field, Literal, Type, is_number},
 };
 
 /// Parses the text of a type.
@@ -187,6 +187,7 @@ impl TypeParser<'_> {
             "null" => Type::Null,
             "any" => Type::Any,
             "unknown" => Type::Unknown,
+            BLOCK_TYPE => Type::Block,
             "true" => Type::Literal(Literal::Boolean(true)),
             "false" => Type::Literal(Literal::Boolean(false)),
             _ => Type::Alias(word),
