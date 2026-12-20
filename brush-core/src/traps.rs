@@ -263,6 +263,35 @@ impl TrapHandlerConfig {
         Ok(None)
     }
 
+    /// Makes the process catch the signal while it has a handler that runs a command, and gives
+    /// it back its action otherwise.
+    pub(crate) fn update_process_signal(&self, signal: TrapSignal) -> std::io::Result<()> {
+        let TrapSignal::Signal(native) = signal else {
+            return Ok(());
+        };
+        if !self.observe_process_signals || !sys::signal::can_catch(signal) {
+            return Ok(());
+        }
+        match self.get_handler(signal) {
+            Some(handler) if !handler.command.is_empty() => sys::signal::catch(native),
+            _ => sys::signal::release(native),
+        }
+    }
+
+    /// Returns the signals with a handler that runs a command and that the process caught since
+    /// the last call, in the order of their numbers.
+    pub(crate) fn caught_signals(&self) -> Vec<TrapSignal> {
+        let mut signals: Vec<TrapSignal> = self
+            .iter_handlers()
+            .filter(|(signal, handler)| {
+                !handler.command.is_empty() && sys::signal::can_catch(*signal)
+            })
+            .map(|(signal, _)| signal)
+            .collect();
+        signals.sort_by_key(|signal| i32::try_from(*signal).unwrap_or_default());
+        signals
+    }
+
     /// Returns whether a handler is registered for the given signal and runs: a subshell
     /// lists the handlers that it doesn't inherit, but doesn't run them.
     pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {

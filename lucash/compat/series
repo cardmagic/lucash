@@ -209,3 +209,4 @@ subshell-broken-pipe-ends
 command-by-command
 alias-substitution
 alias-assignment-arguments
+signal-trap-after-command

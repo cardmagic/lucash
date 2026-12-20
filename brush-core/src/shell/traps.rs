@@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
+    /// command, and gives the signal back its action otherwise. A subshell leaves the process
+    /// as it is.
+    pub fn update_signal_action(&self, signal: TrapSignal) -> Result<(), error::Error> {
+        if !self.is_subshell() {
+            self.traps.update_process_signal(signal)?;
+        }
+        Ok(())
+    }
+
+    /// Runs the trap of each signal that the shell's process caught, once for each signal, and
+    /// keeps `$?` and the pipeline statuses. A subshell runs none. Returns the result of a trap
+    /// that changed the flow of control.
+    pub(crate) async fn run_caught_signal_traps(
+        &mut self,
+        params: &ExecutionParameters,
+    ) -> Result<Option<ExecutionResult>, error::Error> {
+        if self.is_subshell() {
+            return Ok(None);
+        }
+        for signal in self.traps.caught_signals() {
+            let TrapSignal::Signal(native) = signal else {
+                continue;
+            };
+            if self.call_stack().is_trap_signal_active(signal)
+                || !crate::sys::signal::take_caught(native)
+            {
+                continue;
+            }
+            let stages = self.last_pipeline_statuses().to_vec();
+            let result = self.invoke_trap_handler(signal, params).await;
+            *self.last_pipeline_statuses_mut() = stages;
+            let result = result?;
+            if !result.is_normal_flow() {
+                return Ok(Some(result));
+            }
+        }
+        Ok(None)
+    }
+
     /// Runs the trap for a signal that interrupted an explicit job wait.
     ///
     /// The trap sees the interrupted status. If it returns normally the wait

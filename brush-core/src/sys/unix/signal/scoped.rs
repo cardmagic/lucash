@@ -18,6 +18,8 @@ use crate::traps::TrapSignal;
 // Only the ordinary signals represented by nix::Signal are supported.
 const SLOTS: usize = 128;
 static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
+static CAUGHT: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
+static BASE: [Mutex<Option<SigAction>>; SLOTS] = [const { Mutex::new(None) }; SLOTS];
 pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
     [const { Mutex::new(None) }; SLOTS];
 
@@ -53,7 +55,9 @@ impl ScopedSignal {
             if disposition_is_ignored(signal)? {
                 return Ok(None);
             }
-            PENDING[index].store(false, Ordering::Relaxed);
+            if !CAUGHT[index].load(Ordering::Acquire) {
+                PENDING[index].store(false, Ordering::Relaxed);
+            }
             let action = SigAction::new(
                 if ignore {
                     SigHandler::SigIgn
@@ -93,6 +97,57 @@ impl Drop for ScopedSignal {
             }
         }
     }
+}
+
+/// Makes the process catch the signal outside each scope, until [`release`].
+pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+    set_base(signal, Some(SigHandler::Handler(receive)))
+}
+
+/// Gives the signal back the action that it had before [`catch`].
+pub(crate) fn release(signal: Signal) -> io::Result<()> {
+    set_base(signal, None)
+}
+
+/// Returns whether the process caught the signal since the last call, outside a scope too.
+pub(crate) fn take_caught(signal: Signal) -> bool {
+    let index = signal_index(signal);
+    CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
+}
+
+/// Sets the action that the signal has outside each scope: `handler`, or for `None`, the
+/// action from before the first one set here. A scope in progress gets it when it ends.
+fn set_base(signal: Signal, handler: Option<SigHandler>) -> io::Result<()> {
+    let index = signal_index(signal);
+    let mut watchers = WATCHERS[index]
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut base = BASE[index]
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let action = match handler {
+        Some(handler) => SigAction::new(handler, SaFlags::SA_RESTART, SigSet::empty()),
+        None => match base.take() {
+            Some(action) => action,
+            None => return Ok(()),
+        },
+    };
+    CAUGHT[index].store(
+        matches!(handler, Some(SigHandler::Handler(_))),
+        Ordering::Release,
+    );
+    let previous = match &mut *watchers {
+        Some((_, previous)) => std::mem::replace(previous, action),
+        // SAFETY: the action is one that the process had, or receive, which only stores to a
+        // static atomic flag.
+        None => unsafe { sigaction(signal, &action) }?,
+    };
+    drop(watchers);
+    if handler.is_some() && base.is_none() {
+        *base = Some(previous);
+    }
+    drop(base);
+    Ok(())
 }
 
 pub(super) fn signal_index(signal: Signal) -> usize {

@@ -61,12 +61,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
             let mut result = ExecutionResult::success();
             for signal in signals {
                 match signal.parse() {
-                    Ok(signal) => match handler {
-                        Some(handler) => {
-                            Self::register_handler(&mut context, [signal], handler);
+                    Ok(signal) => {
+                        match handler {
+                            Some(handler) => {
+                                Self::register_handler(&mut context, [signal], handler);
+                            }
+                            None => Self::remove_all_handlers(&mut context, signal),
                         }
-                        None => Self::remove_all_handlers(&mut context, signal),
-                    },
+                        context.shell.update_signal_action(signal)?;
+                    }
                     Err(e) => {
                         writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                         result = ExecutionResult::general_error();

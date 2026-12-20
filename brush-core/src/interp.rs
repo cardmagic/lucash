@@ -560,6 +560,12 @@ impl Execute for ast::Pipeline {
             }
         }
 
+        if result.is_normal_flow()
+            && let Some(trap) = shell.run_caught_signal_traps(&params).await?
+        {
+            return Ok(trap);
+        }
+
         // Fire the ERR trap if the pipeline failed in a non-conditional context.
         // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
         // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed

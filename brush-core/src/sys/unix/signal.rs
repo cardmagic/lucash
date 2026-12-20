@@ -6,6 +6,7 @@ mod scoped;
 
 pub(crate) use nix::sys::signal::Signal;
 pub(crate) use scoped::ScopedSignal;
+pub(crate) use scoped::{catch, release, take_caught};
 
 pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
@@ -32,8 +33,14 @@ pub fn kill_process(
     pid: sys::process::ProcessId,
     signal: traps::TrapSignal,
 ) -> Result<(), error::Error> {
-    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)
-        .map_err(signal_error)?;
+    let signal = real_signal(signal)?;
+    // A signal to the shell's own process goes to this thread, so that it has arrived when
+    // the command that sent it ends.
+    if pid == nix::unistd::getpid().as_raw() {
+        nix::sys::signal::raise(signal).map_err(signal_error)?;
+    } else {
+        nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), signal).map_err(signal_error)?;
+    }
 
     Ok(())
 }
@@ -174,6 +181,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
             | Signal::SIGILL | Signal::SIGBUS | Signal::SIGFPE | Signal::SIGSEGV
             | Signal::SIGTRAP | Signal::SIGSYS
     ))
+}
+
+/// Returns whether the shell's process can catch the signal for its trap: not a signal that
+/// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
+pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+    can_observe_wait_trap(trap)
+        && !matches!(
+            trap,
+            traps::TrapSignal::Signal(
+                Signal::SIGINT
+                    | Signal::SIGTSTP
+                    | Signal::SIGTTIN
+                    | Signal::SIGTTOU
+                    | Signal::SIGWINCH
+            )
+        )
 }
 
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {

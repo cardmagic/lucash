@@ -8,14 +8,12 @@ cases:
   # When traps run
   #
   - name: "trap runs once for signals that arrive while a program runs"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo got' USR1
       sh -c 'kill -USR1 $PPID; kill -USR1 $PPID; kill -USR1 $PPID; echo child-done'
       echo done
 
   - name: "trap runs for each signal that arrives between commands"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo got' USR1
       kill -USR1 $$
@@ -41,7 +39,6 @@ cases:
       n=0; trap 'n=$((n + 1)); [ $n -lt 20 ] && kill -USR1 $$' USR1; kill -USR1 $$; echo "n=$n"
 
   - name: "trapped signal interrupts wait"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo got' USR1
       sleep 3 &
@@ -53,7 +50,6 @@ cases:
 
   # The process substitution signals the shell while `read` waits for its line.
   - name: "trapped signal doesn't interrupt read"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo got' USR1
       exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
@@ -245,14 +241,12 @@ cases:
 
   # Another program sends it, so it reaches the shell through the kernel.
   - name: "a signal sent to the shell's process isn't its command substitution's"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo trapped' USR2
       x=$(/bin/kill -USR2 $$; echo sub)
       echo "x=$x"
 
   - name: "a trapped signal sent to the shell waits for its subshell"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo T' TERM
       ( kill -TERM $$; echo sub-after )
@@ -369,7 +363,6 @@ cases:
 
   # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
   - name: "a signal sent to the shell alone leaves its pipeline stages running"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo T' USR2
       ( sleep 0.2; /bin/kill -USR2 $$ ) &
