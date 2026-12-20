@@ -30,6 +30,10 @@ function paint(color: "red" | "green" | "blue" = "red"): boolean {
   echo "color=$color"
 }
 
+function pick(mode: "a | b" | "c" = "c"): boolean {
+  echo "mode=$mode"
+}
+
 function nested(host: string): boolean {
   run-cli rollback "$host"
 }
@@ -131,6 +135,8 @@ describe "mistakes" do
     expect "$stderr" to-start-with $'cli.test.lsh: --stage must be build or deploy, not "test"\nusage:'
     run -2 { run-cli paint --color pink }
     expect "$stderr" to-start-with $'cli.test.lsh: --color must be red, green, or blue, not "pink"\nusage:'
+    run -2 { run-cli pick --mode d }
+    expect "$stderr" to-start-with $'cli.test.lsh: --mode must be a | b or c, not "d"\nusage:'
   done
 
   it "checks a positional argument against its type" do
@@ -279,6 +285,15 @@ describe "short options" do
   it "stops at an option name without two minus signs" do
     run -2 { cli-short -r replicas }
     expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "replicas"'
+  done
+
+  it "stops at an option that is not two minus signs and a name" do
+    run -2 { cli-short -r --- }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "---"'
+    run -2 { cli-short -r --replicas=3 }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "--replicas=3"'
+    run -2 { cli-short -r -- }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "--"'
   done
 
   it "keeps -h for --help" do

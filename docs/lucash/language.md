@@ -1175,7 +1175,7 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
   - A function with a `block` parameter cannot run from a command line. `run-cli` prints `PROGRAM: NAME takes a block, so run-cli cannot call it` and stops with status 2.
   - FUNCTION is the function that the name calls in the file of the caller, also when `std:cli` has a function with the same name.
 - Each value gets the check of its parameter type before the call. A missing argument, an unexpected argument, an unknown option, and a value of the wrong type print `PROGRAM: message` and the usage line, and stop with status 2.
-- For a literal union, the message gives the members as a list: `--stage must be build or deploy, not "test"`.
+- For a union of text literals, the message gives the members as a list: `--stage must be build or deploy, not "test"`. For another type, the message gives the reason of the type check.
 - `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
 - The status of `run-cli` is the status of the function.
 - `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
@@ -1186,7 +1186,7 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
   - A short form is `-` and one letter. `-h` stays the short form of `--help`.
   - `cli-short` prints `PROGRAM: message` and returns 2 in these cases. A later `run-cli` then returns 2 and does not call the function.
     - The first word is not `-` and one letter.
-    - The second word does not start with `--`.
+    - The second word is not `--` and a name, such as `--replicas`. Thus `--`, `---`, and `--replicas=3` are mistakes.
     - The letter is `-h`.
     - The letter already has an option.
     - The option already has a short form.

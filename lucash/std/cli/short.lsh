@@ -26,7 +26,7 @@ export function cli-short-problem(letter: string, option: string): string {
     echo "cli-short needs a letter such as -t, not \"$letter\""
     return 0
   fi
-  if [[ "$option" != --?* ]]; then
+  if [[ ! "$option" =~ ^--[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
     echo "cli-short needs an option such as --name, not \"$option\""
     return 0
   fi
