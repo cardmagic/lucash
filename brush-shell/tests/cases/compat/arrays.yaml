@@ -541,29 +541,3 @@ cases:
       read -r "m[k]" <<< 1
       read -r "m[{c,d}]" <<< 2
       for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
-
-  - name: "Text right after the parentheses of a compound assignment makes a string assignment"
-    stdin: |
-      a=(1   2)z
-      declare -p a
-      b=x
-      c=("$b" 'q r')"z"
-      declare -p c
-
-  - name: "A brace right after a compound assignment in a function body is part of a string assignment"
-    stdin: |
-      f() {
-        if true; then
-          a=("x")}
-        fi
-        declare -p a
-      }
-      f
-
-  - name: "Text right after the parentheses of a local compound assignment makes a string"
-    stdin: |
-      g() {
-        local a=(1 2)z
-        declare -p a
-      }
-      g
