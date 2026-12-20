@@ -70,3 +70,4 @@ debug-trap-exit
 declare-f-extdebug
 return-trap
 procsub-trap-reset
+extdebug-debug-trap-status

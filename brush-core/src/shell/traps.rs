@@ -56,6 +56,27 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         })
     }
 
+    /// With extdebug, returns the result that takes the place of a command whose `DEBUG` trap
+    /// handler ended with `debug_result`: a status of 2 in a function or a sourced script
+    /// returns from it, and any other failure skips the command.
+    pub(crate) fn result_of_debug_trap_status(
+        &self,
+        debug_result: &ExecutionResult,
+    ) -> Option<ExecutionResult> {
+        if !self.options().enable_debugger || debug_result.is_success() {
+            return None;
+        }
+
+        let status: u8 = debug_result.exit_code.into();
+        if status == 2 && (self.in_function() || self.in_sourced_script()) {
+            let mut result = ExecutionResult::new(status);
+            result.next_control_flow = crate::ExecutionControlFlow::ReturnFromFunctionOrScript;
+            return Some(result);
+        }
+
+        Some(ExecutionResult::success())
+    }
+
     /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
     /// with `result`. An `exit` in the handler takes the place of the result.
     pub(crate) async fn run_return_trap(

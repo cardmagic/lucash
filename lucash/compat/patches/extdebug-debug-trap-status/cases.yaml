@@ -1,0 +1,44 @@
+name: "Compat patch extdebug-debug-trap-status"
+cases:
+  - name: "With extdebug, a failed DEBUG trap handler skips the command"
+    stdin: |
+      shopt -s extdebug
+      trap '! [[ $BASH_COMMAND == *skip* ]]' DEBUG
+      echo keep
+      echo skip this
+      for i in 1 2; do echo "i $i"; echo skip $i; done
+      x=skip
+      echo "x=${x-unset}"
+      trap - DEBUG
+      echo end
+
+  - name: "A command that the DEBUG trap skips leaves the status 0"
+    stdin: |
+      shopt -s extdebug
+      trap '! [[ $BASH_COMMAND == false* ]]' DEBUG
+      false
+      echo "after false: $?"
+      trap - DEBUG
+
+  - name: "With extdebug, a DEBUG trap handler with status 2 returns from the function"
+    stdin: |
+      shopt -s extdebug
+      trap 'case $BASH_COMMAND in *stop*) test 1 -eq x 2>/dev/null;; esac' DEBUG
+      f() { echo start; echo stop now; echo never; }
+      f
+      echo "f: $?"
+      g() { f; echo "in g"; }
+      g
+      trap - DEBUG
+      echo stop
+      echo end
+
+  - name: "Without extdebug, the status of the DEBUG trap handler doesn't skip a command"
+    stdin: |
+      trap '! [[ $BASH_COMMAND == *skip* ]]' DEBUG
+      echo skip
+      shopt -s extdebug
+      echo skip2
+      shopt -u extdebug
+      echo skip3
+      trap - DEBUG

@@ -1285,10 +1285,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
             let debug_result = shell.before_command(text, &params).await;
 
             // An `exit` in the DEBUG trap handler ends the shell before the command runs.
-            if let Ok(debug_result) = debug_result
-                && debug_result.is_exit()
-            {
-                return Ok(debug_result.into());
+            if let Ok(debug_result) = debug_result {
+                if debug_result.is_exit() {
+                    return Ok(debug_result.into());
+                }
+                if let Some(result) = shell.result_of_debug_trap_status(&debug_result) {
+                    return Ok(result.into());
+                }
             }
         }
 
