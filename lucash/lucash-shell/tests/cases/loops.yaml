@@ -113,3 +113,15 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy.lsh:2: error: `missing_host` is not declared\n"
     expected_exit_code: 2
+
+  - name: "An each block on an element of a declared name loops over that element"
+    stdin: |
+      const groups = [["web1", "web2"], ["db1"]]
+      groups[0].each { |h| echo "web host $h" }
+      const ports: Record<string, number[]> = { web: [80, 443] }
+      ports["web"].each do |p|
+        echo "port $p"
+      done
+    expected_stdout: "web host web1\nweb host web2\nport 80\nport 443\n"
+    expected_stderr: ""
+    expected_exit_code: 0
