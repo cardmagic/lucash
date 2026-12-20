@@ -1,0 +1,28 @@
+{"event":"file:start","file":"test/golden/fixtures/messages.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":4,"name":"unknown matcher","path":"unknown matcher"}
+{"actual":"1","event":"assert:fail","expected":"1","file":"test/golden/fixtures/messages.lsh","line":4,"matcher":"to-bee","message":"unknown matcher \"to-bee\"; use to-be, to-equal, to-contain, to-match, to-start-with, to-end-with, to-be-empty, to-have-length, to-be-greater-than, or to-be-less-than","path":"unknown matcher"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":4,"name":"unknown matcher","path":"unknown matcher","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":5,"name":"missing value","path":"missing value"}
+{"actual":"1","event":"assert:fail","expected":"","file":"test/golden/fixtures/messages.lsh","line":5,"matcher":"to-be","message":"to-be takes 1 value, but the call gives 0","path":"missing value"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":5,"name":"missing value","path":"missing value","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":6,"name":"extra value","path":"extra value"}
+{"actual":"","event":"assert:fail","expected":"extra","file":"test/golden/fixtures/messages.lsh","line":6,"matcher":"to-be-empty","message":"to-be-empty takes no value, but the call gives 1","path":"extra value"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":6,"name":"extra value","path":"extra value","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":7,"name":"not a number","path":"not a number"}
+{"actual":"abc","event":"assert:fail","expected":"1","file":"test/golden/fixtures/messages.lsh","line":7,"matcher":"to-be-greater-than","message":"to-be-greater-than needs numbers, but \"abc\" is not a number","path":"not a number"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":7,"name":"not a number","path":"not a number","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":8,"name":"length","path":"length"}
+{"actual":"abc","event":"assert:fail","expected":"2","file":"test/golden/fixtures/messages.lsh","line":8,"matcher":"to-have-length","message":"expected \"abc\" to have length \"2\"","path":"length"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":8,"name":"length","path":"length","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":9,"name":"empty","path":"empty"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":9,"name":"empty","path":"empty","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":10,"name":"bad run option","path":"bad run option"}
+{"actual":"","event":"assert:fail","expected":"","file":"test/golden/fixtures/messages.lsh","line":11,"matcher":"run","message":"run takes -N or ! before its block, but the call gives \"--nope\"","path":"bad run option"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":10,"name":"bad run option","path":"bad run option","reason":"","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/messages.lsh","line":13,"name":"a run that must fail","path":"a run that must fail"}
+{"actual":"0","event":"assert:fail","expected":"!","file":"test/golden/fixtures/messages.lsh","line":14,"matcher":"run !","message":"expected a status other than 0, but the status is 0","path":"a run that must fail"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":13,"name":"a run that must fail","path":"a run that must fail","reason":"","status":"fail","stderr":"","stdout":""}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":16,"name":"a bad timeout","path":"a bad timeout","reason":"\"soon\" is not a duration; use 300ms, 2s, or 2000","status":"fail","stderr":"","stdout":""}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/messages.lsh","line":17,"name":"an unknown option","path":"an unknown option","reason":"unknown option \"--retry\"; use --timeout DURATION","status":"fail","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/messages.lsh","status":0,"stderr":"","stdout":""}
+exit 1

@@ -1,0 +1,11 @@
+{"event":"file:start","file":"test/golden/fixtures/pass.lsh","protocol":1}
+{"event":"suite:start","file":"test/golden/fixtures/pass.lsh","line":4,"name":"math","path":"math"}
+{"event":"test:start","file":"test/golden/fixtures/pass.lsh","line":5,"name":"adds two numbers","path":"math > adds two numbers"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/pass.lsh","line":5,"name":"adds two numbers","path":"math > adds two numbers","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/pass.lsh","line":9,"name":"finds text","path":"math > finds text"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/pass.lsh","line":9,"name":"finds text","path":"math > finds text","reason":"","status":"pass","stderr":"","stdout":""}
+{"event":"suite:end","file":"test/golden/fixtures/pass.lsh","line":4,"name":"math","path":"math"}
+{"event":"test:start","file":"test/golden/fixtures/pass.lsh","line":12,"name":"runs at the top level","path":"runs at the top level"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/pass.lsh","line":12,"name":"runs at the top level","path":"runs at the top level","reason":"","status":"pass","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/pass.lsh","status":0,"stderr":"","stdout":""}
+exit 0

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the latest lucash release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$(uname -s)-$(uname -m)" in
+            Darwin-arm64) target=aarch64-apple-darwin ;;
+            Darwin-x86_64) target=x86_64-apple-darwin ;;
+            Linux-aarch64) target=aarch64-unknown-linux-gnu ;;
+            Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
+            *) echo "no lucash release for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          gh release download -R cardmagic/lucash -p "lucash-$target.tar.gz" -p "lucash-$target.sha256"
+          shasum -a 256 -c "lucash-$target.sha256"
+          mkdir -p lucash
+          tar -xzf "lucash-$target.tar.gz" -C lucash
+          echo "$RUNNER_TEMP/lucash" >> "$GITHUB_PATH"
+
+      - name: Show the lucash version
+        run: lucash --version
+
+      - name: Check each file at the strong level
+        run: |
+          git ls-files -z '*.lsh' | xargs -0 lsc --level strong
+          if git grep -n 'lsc-expect-error' -- '*.lsh'; then
+            echo "lest has no escape hatch: remove each lsc-expect-error line" >&2
+            exit 1
+          fi
+
+      - name: Golden event streams
+        run: lucash test/golden/check.lsh
+
+      - name: The tests of lest
+        run: lucash bin/lest.lsh test

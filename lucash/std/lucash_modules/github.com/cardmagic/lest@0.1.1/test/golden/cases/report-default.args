@@ -1,0 +1,6 @@
+test/golden/fixtures/pass.lsh
+test/golden/fixtures/fail.lsh
+test/golden/fixtures/hooks.lsh
+test/golden/fixtures/modifiers.lsh
+test/golden/fixtures/run.lsh
+test/golden/fixtures/timeout.lsh

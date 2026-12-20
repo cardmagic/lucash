@@ -1,0 +1,14 @@
+# typed: strong
+import { describe, it, expect } from "../../../mod.lsh"
+
+describe "math" do
+  it "adds two numbers" do
+    expect "$((2 + 3))" to-be 5
+  done
+
+  it "finds text" { expect "abc" to-contain "b" }
+done
+
+it "runs at the top level" do
+  expect "" to-be-empty
+done

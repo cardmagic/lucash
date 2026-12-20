@@ -1,0 +1,38 @@
+# typed: strong
+import { describe, it, expect, before-all, before-each, after-each, cleanup } from "../mod.lsh"
+
+var trail: string = ""
+
+before-all { trail="all" }
+before-each { trail="$trail outer" }
+
+describe "hooks" do
+  before-each { trail="$trail inner" }
+
+  it "runs before-all once, then each before-each from outer to inner" do
+    expect "$trail" to-be "all outer inner"
+  done
+
+  it "starts each test from the state before the test" do
+    expect "$trail" to-be "all outer inner"
+  done
+done
+
+describe "a test" do
+  var folder: string = ""
+  before-each { folder="$(mktemp -d)" }
+  after-each { rm -rf "$folder" }
+
+  it "gets a new folder from before-each" do
+    cleanup { rm -f "$folder/extra" }
+    : > "$folder/extra"
+    expect "$(find "$folder" -type f | wc -l | tr -d ' ')" to-be 1
+  done
+
+  it "cannot change a variable of the next test" do
+    trail="changed"
+    expect "$trail" to-be changed
+  done
+
+  it "sees the variable of the file again" { expect "$trail" to-be "all outer" }
+done

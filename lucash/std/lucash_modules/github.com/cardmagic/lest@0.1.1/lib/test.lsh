@@ -1,0 +1,137 @@
+# typed: strong
+import "./state.lsh"
+import { lest-set-test, lest-enter-test } from "./state.lsh"
+import { lest-emit-test, lest-emit-end } from "./events.lsh"
+import { lest-call, lest-teardown } from "./hooks.lsh"
+
+function lest-selected(line: number, path: string, kind: string): boolean {
+  if [[ -n "$__lest_name_filter" ]] && ! [[ "$path" =~ $__lest_name_filter ]]; then
+    return 1
+  fi
+  if [[ -n "$__lest_line_filter" && "$line" != "$__lest_line_filter" && "$__lest_suite_lines " != *" $__lest_line_filter "* ]]; then
+    return 1
+  fi
+  if [[ -n "$__lest_only_mode" && "$kind" != only && -z "$__lest_in_focus" ]]; then
+    return 1
+  fi
+}
+
+function lest-milliseconds(text: string): string {
+  if [[ "$text" =~ ^([0-9]+)(ms|s)?$ ]]; then
+    local count: string = "${BASH_REMATCH[1]}"
+    local unit: string = "${BASH_REMATCH[2]}"
+    if [[ "$unit" == s ]]; then
+      count="$((count * 1000))"
+    fi
+    echo "$count"
+  fi
+}
+
+function lest-timeout(...options: string[]): string {
+  local timeout: string = "$(lest-milliseconds "${__lest_default_timeout:-5000}")"
+  while ((${#options[@]} > 0)); do
+    if [[ "${options[0]}" != --timeout || ${#options[@]} -lt 2 ]]; then
+      echo "error unknown option \"${options[0]}\"; use --timeout DURATION"
+      return 0
+    fi
+    timeout="$(lest-milliseconds "${options[1]}")"
+    if [[ -z "$timeout" ]]; then
+      echo "error \"${options[1]}\" is not a duration; use 300ms, 2s, or 2000"
+      return 0
+    fi
+    options=("${options[@]:2}")
+  done
+  echo "$timeout"
+}
+
+function lest-outcome(dir: string, code: number, timeout: number): string {
+  if [[ -e "$dir/timeout" ]]; then
+    printf 'fail\tthe test timed out after %s ms' "$timeout"
+  elif [[ -e "$dir/failed" ]]; then
+    printf 'fail\t'
+  elif [[ -e "$dir/skipped" ]]; then
+    printf 'skip\t%s' "$(<"$dir/skipped")"
+  elif [[ ! -e "$dir/finished" ]]; then
+    printf 'fail\tthe test stopped with status %s before its end' "$code"
+  elif [[ "$(<"$dir/finished")" != 0 ]]; then
+    printf 'fail\tthe body returned status %s' "$(<"$dir/finished")"
+  else
+    printf 'pass\t'
+  fi
+}
+
+function lest-expected-failure(outcome: string): string {
+  case "$outcome" in
+    fail*) printf 'xfail\t' ;;
+    pass*) printf 'fail\tthe test passed, but it-fails expects a failure' ;;
+    *) printf '%s' "$outcome" ;;
+  esac
+}
+
+function lest-test-body(__lest_dir: string, __lest_body: block): boolean {
+  lest-enter-test "$__lest_dir"
+  local __lest_hook: string = ""
+  for __lest_hook in "${__lest_before_each[@]}"; do
+    lest-call "$__lest_hook"
+  done
+  "$__lest_body"
+  printf '%s' "$?" > "$__lest_dir/finished"
+  lest-teardown
+}
+
+function lest-run-test(__lest_kind: string, __lest_timeout: number, __lest_body: block): boolean {
+  local __lest_dir: string = "$(mktemp -d "$__lest_tmp_dir/test.XXXXXX")"
+  lest-emit-test test:start
+  local __lest_start: number = "${EPOCHREALTIME/./}"
+  printf '%s %s %s\n' "$__lest_dir" "$((__lest_start + __lest_timeout * 1000))" "$__lest_timeout" > "$__lest_tmp_dir/current"
+  (lest-test-body "$__lest_dir" "$__lest_body") > "$__lest_dir/stdout" 2> "$__lest_dir/stderr"
+  local __lest_code: number = "$?"
+  rm -f "$__lest_tmp_dir/current"
+  local __lest_end: number = "${EPOCHREALTIME/./}"
+  local __lest_outcome: string = "$(lest-outcome "$__lest_dir" "$__lest_code" "$__lest_timeout")"
+  if [[ "$__lest_kind" == fails ]]; then
+    __lest_outcome="$(lest-expected-failure "$__lest_outcome")"
+  fi
+  local __lest_status: string = ""
+  local __lest_reason: string = ""
+  IFS=$'\t' read -r __lest_status __lest_reason <<< "$__lest_outcome"
+  lest-emit-end "$__lest_status" "$__lest_reason" "$(((__lest_end - __lest_start) / 1000))" "$(<"$__lest_dir/stdout")" "$(<"$__lest_dir/stderr")"
+  rm -rf "$__lest_dir"
+}
+
+export function lest-test(__lest_file: string, __lest_line: number, __lest_kind: string, __lest_name: string, __lest_body: block, ...__lest_options: string[]): boolean {
+  local __lest_full: string = "$__lest_name"
+  if [[ -n "$__lest_suite_path" ]]; then
+    __lest_full="$__lest_suite_path > $__lest_name"
+  fi
+  lest-selected "$__lest_line" "$__lest_full" "$__lest_kind" || return 0
+  lest-set-test "$__lest_file" "$__lest_line" "$__lest_name" "$__lest_full"
+  if [[ -n "$__lest_list_mode" ]]; then
+    lest-emit-test test:list
+    return 0
+  fi
+  if [[ "$__lest_kind" == skip || -n "$__lest_in_skip" ]]; then
+    lest-emit-end skip "" 0 "" ""
+    return 0
+  fi
+  local __lest_timeout: string = "$(lest-timeout "${__lest_options[@]}")"
+  if [[ "$__lest_timeout" == error* ]]; then
+    lest-emit-end fail "${__lest_timeout#error }" 0 "" ""
+    return 0
+  fi
+  lest-run-test "$__lest_kind" "$__lest_timeout" "$__lest_body"
+}
+
+export function lest-todo(file: string, line: number, name: string): boolean {
+  local full: string = "$name"
+  if [[ -n "$__lest_suite_path" ]]; then
+    full="$__lest_suite_path > $name"
+  fi
+  lest-selected "$line" "$full" todo || return 0
+  lest-set-test "$file" "$line" "$name" "$full"
+  if [[ -n "$__lest_list_mode" ]]; then
+    lest-emit-test test:list
+    return 0
+  fi
+  lest-emit-end todo "" 0 "" ""
+}

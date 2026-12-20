@@ -1,0 +1,4 @@
+# typed: strong
+import { it } from "../../../mod.lsh"
+
+it "sleeps" { sleep 5 }

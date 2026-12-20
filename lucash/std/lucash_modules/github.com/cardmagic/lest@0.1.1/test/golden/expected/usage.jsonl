@@ -1,0 +1,2 @@
+lest: unknown reporter "nope"; use default, dot, tap, or json
+exit 2

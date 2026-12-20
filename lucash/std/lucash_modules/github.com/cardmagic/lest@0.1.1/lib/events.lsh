@@ -1,0 +1,20 @@
+# typed: strong
+import "./state.lsh"
+
+export function lest-write(text: string): boolean {
+  printf '%s\n' "$text" >> "$__lest_events_file"
+}
+
+export function lest-emit-node(kind: string, file: string, line: number, name: string, path: string): boolean {
+  const event = { event: kind, file: file, line: line, name: name, path: path }
+  lest-write "${event@J}"
+}
+
+export function lest-emit-test(kind: string): boolean {
+  lest-emit-node "$kind" "$__lest_test_file" "$__lest_test_line" "$__lest_test_name" "$__lest_test_path"
+}
+
+export function lest-emit-end(status: string, reason: string, duration: number, out: string, err: string): boolean {
+  const event = { event: "test:end", file: __lest_test_file, line: __lest_test_line, name: __lest_test_name, path: __lest_test_path, status: status, reason: reason, duration: duration, stdout: out, stderr: err }
+  lest-write "${event@J}"
+}

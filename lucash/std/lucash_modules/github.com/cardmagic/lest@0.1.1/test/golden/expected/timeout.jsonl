@@ -1,0 +1,7 @@
+{"event":"file:start","file":"test/golden/fixtures/timeout.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/timeout.lsh","line":4,"name":"stops a stuck command","path":"stops a stuck command"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/timeout.lsh","line":4,"name":"stops a stuck command","path":"stops a stuck command","reason":"the test timed out after 300 ms","status":"fail","stderr":"","stdout":""}
+{"event":"test:start","file":"test/golden/fixtures/timeout.lsh","line":8,"name":"runs after the timeout","path":"runs after the timeout"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/timeout.lsh","line":8,"name":"runs after the timeout","path":"runs after the timeout","reason":"","status":"pass","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/timeout.lsh","status":0,"stderr":"","stdout":""}
+exit 1

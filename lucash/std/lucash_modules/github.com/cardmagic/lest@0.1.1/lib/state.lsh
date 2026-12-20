@@ -1,0 +1,73 @@
+# typed: strong
+var __lest_events_file: string = "$LEST_EVENTS"
+var __lest_tmp_dir: string = "$LEST_TMP"
+var __lest_name_filter: string = "$LEST_FILTER"
+var __lest_line_filter: string = "$LEST_LINE"
+var __lest_only_mode: string = "$LEST_ONLY"
+var __lest_list_mode: string = "$LEST_LIST"
+var __lest_default_timeout: string = "$LEST_TIMEOUT"
+var __lest_suite_path: string = ""
+var __lest_suite_lines: string = ""
+var __lest_in_focus: string = ""
+var __lest_in_skip: string = ""
+var __lest_before_each: string[] = []
+var __lest_after_each: string[] = []
+var __lest_after_all: string[] = []
+var __lest_cleanups: string[] = []
+var __lest_test_file: string = ""
+var __lest_test_line: number = 0
+var __lest_test_name: string = ""
+var __lest_test_path: string = ""
+var __lest_test_dir: string = ""
+var __lest_test_level: number = -1
+var status: number = 0
+var output: string = ""
+var stderr: string = ""
+var lines: string[] = []
+
+export function lest-set-files(events: string, tmp: string): boolean {
+  __lest_events_file="$events"
+  __lest_tmp_dir="$tmp"
+}
+
+export function lest-add-hook(kind: string, body: block): boolean {
+  case "$kind" in
+    before-each) __lest_before_each+=("$body") ;;
+    after-each) __lest_after_each+=("$body") ;;
+    after-all) __lest_after_all+=("$body") ;;
+    cleanup) __lest_cleanups+=("$body") ;;
+  esac
+}
+
+export function lest-enter-suite(path: string, line: number, kind: string): boolean {
+  __lest_suite_path="$path"
+  __lest_suite_lines="$__lest_suite_lines $line"
+  __lest_after_all=()
+  if [[ "$kind" == only ]]; then
+    __lest_in_focus=1
+  fi
+  if [[ "$kind" == skip ]]; then
+    __lest_in_skip=1
+  fi
+}
+
+export function lest-set-test(file: string, line: number, name: string, path: string): boolean {
+  __lest_test_file="$file"
+  __lest_test_line="$line"
+  __lest_test_name="$name"
+  __lest_test_path="$path"
+}
+
+export function lest-enter-test(dir: string): boolean {
+  local level: number = "$BASH_SUBSHELL"
+  __lest_test_dir="$dir"
+  __lest_test_level="$level"
+  __lest_cleanups=()
+}
+
+export function lest-set-run(code: number, out: string, err: string): boolean {
+  status="$code"
+  output="$(<"$out")"
+  stderr="$(<"$err")"
+  mapfile -t lines < "$out"
+}

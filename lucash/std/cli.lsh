@@ -1,0 +1,186 @@
+# typed: strong
+import { cli-choices, cli-commands-fail, cli-commands-usage, cli-fail, cli-help, cli-option-name, cli-upper-name } from "./cli/help.lsh"
+
+type CliParameter = { name: string; type: string; kind: string; default: string }
+
+var __cli_file: string = ""
+var __cli_names: string[] = []
+var __cli_types: string[] = []
+var __cli_kinds: string[] = []
+var __cli_defaults: string[] = []
+var __cli_values: string[] = []
+var __cli_positionals: string[] = []
+var __cli_options: string[] = []
+var __cli_command: string = ""
+
+function cli-add-parameter(text: string): boolean {
+  local parameter: CliParameter = "$text"
+  __cli_names+=("${parameter[name]}")
+  __cli_types+=("${parameter[type]}")
+  __cli_kinds+=("${parameter[kind]}")
+  __cli_defaults+=("${parameter[default]}")
+}
+
+function cli-load(signature: string): boolean {
+  local loaded: Record<string, any> = "$signature"
+  local parameters: CliParameter[] = "${loaded[parameters]}"
+  __cli_file="${loaded[file]}"
+  __cli_names=()
+  __cli_types=()
+  __cli_kinds=()
+  __cli_defaults=()
+  local text: string = ""
+  for text in "${parameters[@]}"; do
+    cli-add-parameter "$text"
+  done
+}
+
+function cli-label(index: number): string {
+  case "${__cli_kinds[index]}" in
+    default | optional) cli-option-name "$index" ;;
+    *) cli-upper-name "$index" ;;
+  esac
+}
+
+function cli-option-index(option: string): string {
+  local -i index=0
+  for ((index = 0; index < ${#__cli_names[@]}; index++)); do
+    if [[ "${__cli_kinds[index]}" == default || "${__cli_kinds[index]}" == optional ]] && [[ "$(cli-option-name "$index")" == "$option" ]]; then
+      echo "$index"
+      return 0
+    fi
+  done
+  return 1
+}
+
+function cli-option(word: string, next: string, more: number): boolean {
+  local option: string = "${word%%=*}"
+  local index: string = ""
+  if index="$(cli-option-index "$option")"; then
+    if [[ "$word" == *=* ]]; then
+      __cli_options[index]="${word#*=}"
+    elif [[ "${__cli_types[index]}" == boolean ]]; then
+      __cli_options[index]=true
+    elif ((more == 0)); then
+      cli-fail "$option needs a value"
+    else
+      __cli_options[index]="$next"
+      return 4
+    fi
+    return
+  fi
+  if [[ "$word" == --no-* && "$word" != *=* ]] && index="$(cli-option-index "--${option#--no-}")" && [[ "${__cli_types[index]}" == boolean ]]; then
+    __cli_options[index]=false
+    return 0
+  fi
+  cli-fail "unknown option \"$option\""
+}
+
+function cli-parse(...arguments: string[]): boolean {
+  __cli_positionals=()
+  __cli_options=()
+  local -i next=0
+  for ((next = 0; next < ${#__cli_names[@]}; next++)); do
+    __cli_options+=("")
+  done
+  local word: string = ""
+  next=0
+  while ((next < ${#arguments[@]})); do
+    word="${arguments[next]}"
+    next=$((next + 1))
+    case "$word" in
+      --) __cli_positionals+=("${arguments[@]:next}") && return 0 ;;
+      -h | --help) return 3 ;;
+      --?*)
+        cli-option "$word" "${arguments[next]-}" "$((next < ${#arguments[@]}))"
+        case "$?" in
+          0) ;;
+          4) next=$((next + 1)) ;;
+          *) return 2 ;;
+        esac
+        ;;
+      -?*) cli-fail "unknown option \"$word\"" || return ;;
+      *) __cli_positionals+=("$word") ;;
+    esac
+  done
+}
+
+function cli-bind(): boolean {
+  __cli_values=()
+  local -i next=0
+  local -i index=0
+  for ((index = 0; index < ${#__cli_names[@]}; index++)); do
+    case "${__cli_kinds[index]}" in
+      required)
+        if ((next >= ${#__cli_positionals[@]})); then
+          cli-fail "$(cli-upper-name "$index") is missing"
+          return
+        fi
+        __cli_values+=("${__cli_positionals[next]}")
+        next=$((next + 1))
+        ;;
+      rest)
+        __cli_values+=("${__cli_positionals[@]:next}")
+        next=${#__cli_positionals[@]}
+        ;;
+      *) __cli_values+=("${__cli_options[index]}") ;;
+    esac
+  done
+  if ((next < ${#__cli_positionals[@]})); then
+    cli-fail "unexpected argument \"${__cli_positionals[next]}\""
+  fi
+}
+
+function cli-check(): boolean {
+  local -i index=0
+  local reason: string = ""
+  for ((index = 0; index < ${#__cli_names[@]}; index++)); do
+    if [[ "${__cli_kinds[index]}" == rest || -z "${__cli_values[index]}" ]]; then
+      continue
+    fi
+    if ! reason="$(__lucash_check "${__cli_types[index]}" "${__cli_values[index]}" "$__cli_file")"; then
+      cli-fail "$(cli-label "$index") $reason"
+      return
+    fi
+  done
+}
+
+export function run-cli(__cli_entry: block, ...__cli_arguments: string[]): boolean {
+  local __cli_signature: string = ""
+  __cli_signature="$(__lucash_signature "$__cli_entry")" || return 2
+  cli-load "$__cli_signature"
+  cli-parse "${__cli_arguments[@]}"
+  case "$?" in
+    0) ;;
+    3) cli-help && return 0 ;;
+    *) return 2 ;;
+  esac
+  cli-bind || return
+  cli-check || return
+  "$__cli_entry" "${__cli_values[@]}"
+}
+
+export function run-commands(...__cli_words: string[]): boolean {
+  local -a __cli_commands=()
+  local -i __cli_next=0
+  while ((__cli_next < ${#__cli_words[@]})) && [[ "${__cli_words[__cli_next]}" != -- ]]; do
+    __cli_commands+=("${__cli_words[__cli_next]}")
+    __cli_next=$((__cli_next + 1))
+  done
+  local -a __cli_rest=("${__cli_words[@]:__cli_next + 1}")
+  local __cli_chosen: string = "${__cli_rest[0]-}"
+  if [[ -z "$__cli_chosen" ]]; then
+    cli-commands-fail "COMMAND is missing"
+    return
+  fi
+  if [[ "$__cli_chosen" == -h || "$__cli_chosen" == --help ]]; then
+    cli-commands-usage "${__cli_commands[@]}"
+    return 0
+  fi
+  if [[ " ${__cli_commands[*]} " != *" $__cli_chosen "* ]]; then
+    cli-commands-fail "unknown command \"$__cli_chosen\"; use $(cli-choices "${__cli_commands[@]}")"
+    return
+  fi
+  __cli_command="$__cli_chosen"
+  run-cli "$__cli_chosen" "${__cli_rest[@]:1}"
+}

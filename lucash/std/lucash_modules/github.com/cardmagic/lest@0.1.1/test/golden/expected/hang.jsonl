@@ -1,0 +1,5 @@
+{"event":"file:start","file":"test/golden/fixtures/hang.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/hang.lsh","line":4,"name":"loops in shell code","path":"loops in shell code"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/hang.lsh","line":4,"name":"loops in shell code","path":"loops in shell code","reason":"the test timed out after 300 ms, and lest stopped the file","status":"fail","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/hang.lsh","status":137,"stderr":"","stdout":""}
+exit 1

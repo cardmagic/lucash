@@ -1,0 +1,13 @@
+#!/usr/bin/env lucash
+# typed: strong
+import { run-cli } from "../../cli.lsh"
+
+function main(host: string, replicas: number = 3, dry_run?: boolean): boolean {
+  local mode: string = ""
+  if [[ "$dry_run" == true ]]; then
+    mode=" (dry run)"
+  fi
+  echo "deploy $host with $replicas replicas$mode"
+}
+
+run-cli main "$@"

@@ -1,0 +1,80 @@
+# typed: strong
+import "./lib/state.lsh"
+import { lest-add-hook } from "./lib/state.lsh"
+import { lest-test, lest-todo } from "./lib/test.lsh"
+import { lest-suite } from "./lib/suite.lsh"
+import { lest-expect } from "./lib/expect.lsh"
+import { lest-run } from "./lib/run.lsh"
+import { lest-before-all, lest-error, lest-skip } from "./lib/hooks.lsh"
+import { lest-start-file } from "./lib/file.lsh"
+
+lest-start-file
+
+export function describe(__lest_name: string, __lest_body: block): boolean {
+  local __lest_file: string = "${BASH_SOURCE[1]:-$0}"
+  local __lest_line: number = "${BASH_LINENO[0]}"
+  lest-suite "$__lest_file" "$__lest_line" run "$__lest_name" "$__lest_body"
+}
+
+export function describe-only(__lest_name: string, __lest_body: block): boolean {
+  lest-suite "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" only "$__lest_name" "$__lest_body"
+}
+
+export function describe-skip(__lest_name: string, __lest_body: block): boolean {
+  lest-suite "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" skip "$__lest_name" "$__lest_body"
+}
+
+export function it(__lest_name: string, ...__lest_options: string[], __lest_body: block): boolean {
+  lest-test "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" run "$__lest_name" "$__lest_body" "${__lest_options[@]}"
+}
+
+export function it-only(__lest_name: string, ...__lest_options: string[], __lest_body: block): boolean {
+  lest-test "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" only "$__lest_name" "$__lest_body" "${__lest_options[@]}"
+}
+
+export function it-skip(__lest_name: string, ...__lest_options: string[], __lest_body: block): boolean {
+  lest-test "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" skip "$__lest_name" "$__lest_body" "${__lest_options[@]}"
+}
+
+export function it-fails(__lest_name: string, ...__lest_options: string[], __lest_body: block): boolean {
+  lest-test "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" fails "$__lest_name" "$__lest_body" "${__lest_options[@]}"
+}
+
+export function it-todo(__lest_name: string): boolean {
+  lest-todo "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" "$__lest_name"
+}
+
+export function expect(__lest_actual: string, ...__lest_words: string[]): boolean {
+  lest-expect "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" "$__lest_actual" "${__lest_words[@]}"
+}
+
+export function run(...__lest_options: string[], __lest_body: block): boolean {
+  lest-run "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" "$__lest_body" "${__lest_options[@]}"
+}
+
+export function skip(__lest_reason: string = ""): boolean {
+  lest-skip "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" "$__lest_reason"
+}
+
+export function before-all(__lest_body: block): boolean {
+  lest-before-all "$__lest_body"
+}
+
+export function after-all(__lest_body: block): boolean {
+  lest-add-hook after-all "$__lest_body"
+}
+
+export function before-each(__lest_body: block): boolean {
+  lest-add-hook before-each "$__lest_body"
+}
+
+export function after-each(__lest_body: block): boolean {
+  lest-add-hook after-each "$__lest_body"
+}
+
+export function cleanup(__lest_body: block): boolean {
+  if [[ -z "$__lest_test_dir" ]]; then
+    lest-error "${BASH_SOURCE[1]:-$0}" "${BASH_LINENO[0]}" "cleanup works only in a test"
+  fi
+  lest-add-hook cleanup "$__lest_body"
+}

@@ -1,0 +1,33 @@
+# typed: strong
+import "./state.lsh"
+import { lest-set-run } from "./state.lsh"
+import { lest-fail } from "./hooks.lsh"
+
+function lest-status-error(code: number, want: string): string {
+  if [[ "$want" == "!" ]]; then
+    if ((code == 0)); then
+      echo "expected a status other than 0, but the status is 0"
+    fi
+    return 0
+  fi
+  if [[ -n "$want" && "$code" != "${want#-}" ]]; then
+    echo "expected the status ${want#-}, but the status is $code"
+  fi
+}
+
+export function lest-run(__lest_file: string, __lest_line: number, __lest_body: block, ...__lest_options: string[]): boolean {
+  local __lest_want: string = "${__lest_options[*]}"
+  if [[ -n "$__lest_want" && "$__lest_want" != "!" && ! "$__lest_want" =~ ^-[0-9]+$ ]]; then
+    lest-fail "$__lest_file" "$__lest_line" run "" "" "run takes -N or ! before its block, but the call gives \"$__lest_want\""
+  fi
+  local __lest_out: string = "$(mktemp "$__lest_tmp_dir/run.XXXXXX")"
+  local __lest_err: string = "$(mktemp "$__lest_tmp_dir/run.XXXXXX")"
+  ("$__lest_body") > "$__lest_out" 2> "$__lest_err"
+  local __lest_code: number = "$?"
+  lest-set-run "$__lest_code" "$__lest_out" "$__lest_err"
+  rm -f "$__lest_out" "$__lest_err"
+  local __lest_error: string = "$(lest-status-error "$__lest_code" "$__lest_want")"
+  if [[ -n "$__lest_error" ]]; then
+    lest-fail "$__lest_file" "$__lest_line" "run $__lest_want" "$__lest_code" "${__lest_want#-}" "$__lest_error"
+  fi
+}

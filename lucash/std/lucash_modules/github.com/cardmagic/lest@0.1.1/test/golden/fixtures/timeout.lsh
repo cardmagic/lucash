@@ -1,0 +1,8 @@
+# typed: strong
+import { it, expect } from "../../../mod.lsh"
+
+it "stops a stuck command" --timeout 300ms do
+  sleep 5
+done
+
+it "runs after the timeout" { expect 1 to-be 1 }

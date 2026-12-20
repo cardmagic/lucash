@@ -1,0 +1,19 @@
+# typed: strong
+import "./state.lsh"
+import { lest-enter-suite } from "./state.lsh"
+import { lest-emit-node } from "./events.lsh"
+import { lest-after-all } from "./hooks.lsh"
+
+export function lest-suite(__lest_file: string, __lest_line: number, __lest_kind: string, __lest_name: string, __lest_body: block): boolean {
+  local __lest_full: string = "$__lest_name"
+  if [[ -n "$__lest_suite_path" ]]; then
+    __lest_full="$__lest_suite_path > $__lest_name"
+  fi
+  lest-emit-node suite:start "$__lest_file" "$__lest_line" "$__lest_name" "$__lest_full"
+  (
+    lest-enter-suite "$__lest_full" "$__lest_line" "$__lest_kind"
+    "$__lest_body"
+    lest-after-all
+  )
+  lest-emit-node suite:end "$__lest_file" "$__lest_line" "$__lest_name" "$__lest_full"
+}

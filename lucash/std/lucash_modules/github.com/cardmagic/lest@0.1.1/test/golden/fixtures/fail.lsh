@@ -1,0 +1,24 @@
+# typed: strong
+import { describe, it, it-fails, expect } from "../../../mod.lsh"
+
+describe "failures" do
+  it "stops at the first failed expect" do
+    echo "before"
+    expect "$((2 + 3))" to-be 6
+    echo "not reached"
+  done
+
+  it "fails when the body returns a status" do
+    [[ -d /no/such/folder ]]
+  done
+
+  it "fails when the body calls exit" do
+    exit 0
+  done
+
+  it "checks with not" { expect "abc" not to-contain "b" }
+
+  it-fails "passes when the body fails" { expect 1 to-be 2 }
+
+  it-fails "fails when the body passes" { expect 1 to-be 1 }
+done

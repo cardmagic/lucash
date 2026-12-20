@@ -1,0 +1,5 @@
+[types]
+level = "strong"
+
+[dependencies]
+lest = "gh:cardmagic/lest@^0"

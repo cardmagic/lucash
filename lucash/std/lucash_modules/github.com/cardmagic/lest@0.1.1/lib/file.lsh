@@ -1,0 +1,31 @@
+# typed: strong
+import "./state.lsh"
+import { lest-set-files } from "./state.lsh"
+import { lest-write } from "./events.lsh"
+import { lest-watch } from "./watchdog.lsh"
+import { lest-end-direct } from "./direct.lsh"
+import { lest-after-all } from "./hooks.lsh"
+
+var __lest_direct: string = ""
+
+function lest-end-file(): boolean {
+  local code: number = "$?"
+  lest-after-all
+  if [[ -n "$__lest_direct" ]]; then
+    lest-end-direct "$code"
+  fi
+}
+
+export function lest-start-file(): boolean {
+  unset LEST_EVENTS LEST_TMP LEST_FILTER LEST_LINE LEST_ONLY LEST_LIST LEST_TIMEOUT
+  if [[ -z "$__lest_events_file" ]]; then
+    local tmp: string = "$(mktemp -d "${TMPDIR:-/tmp}/lest.XXXXXX")"
+    lest-set-files "$tmp/events.jsonl" "$tmp"
+    __lest_direct=1
+  fi
+  trap lest-end-file EXIT
+  local file: string = "$0"
+  const event = { event: "file:start", file: file, protocol: 1 }
+  lest-write "${event@J}"
+  (lest-watch) &
+}

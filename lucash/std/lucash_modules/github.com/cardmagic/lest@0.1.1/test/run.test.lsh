@@ -1,0 +1,39 @@
+# typed: strong
+import { describe, it, it-fails, expect, run } from "../mod.lsh"
+
+describe "run" do
+  it "keeps the status, the output, and the error output" do
+    run { echo out; echo err >&2; return 4 }
+    expect "$status" to-be 4
+    expect "$output" to-be out
+    expect "$stderr" to-be err
+  done
+
+  it "splits the output into lines" do
+    run { printf 'a b\nc\n' }
+    expect "${#lines[@]}" to-be 2
+    expect "${lines[0]}" to-be "a b"
+  done
+
+  it "runs the block in a subshell" do
+    local place: string = before
+    run { place=after }
+    expect "$place" to-be before
+  done
+
+  it "accepts the status that -N gives" do
+    run -3 { return 3 }
+  done
+  it "accepts a status other than 0 with !" do
+    run ! { return 1 }
+  done
+  it-fails "fails for another status with -N" do
+    run -3 { return 0 }
+  done
+  it-fails "fails for status 0 with !" do
+    run ! { true }
+  done
+  it-fails "fails for an unknown option" do
+    run --nope { true }
+  done
+done

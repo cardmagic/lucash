@@ -1,0 +1,45 @@
+TAP version 14
+ok 1 - math > adds two numbers
+ok 2 - math > finds text
+ok 3 - runs at the top level
+not ok 4 - failures > stops at the first failed expect
+  ---
+  message: "expected \"5\" to be \"6\""
+  at: "test/golden/fixtures/fail.lsh:7"
+  expected: "6"
+  actual: "5"
+  ...
+not ok 5 - failures > fails when the body returns a status
+  ---
+  message: "the body returned status 1"
+  at: "test/golden/fixtures/fail.lsh:11"
+  ...
+not ok 6 - failures > fails when the body calls exit
+  ---
+  message: "the test stopped with status 0 before its end"
+  at: "test/golden/fixtures/fail.lsh:15"
+  ...
+not ok 7 - failures > checks with not
+  ---
+  message: "expected \"abc\" not to contain \"b\""
+  at: "test/golden/fixtures/fail.lsh:19"
+  expected: "b"
+  actual: "abc"
+  ...
+not ok 8 - failures > passes when the body fails # TODO expected failure
+not ok 9 - failures > fails when the body passes
+  ---
+  message: "the test passed, but it-fails expects a failure"
+  at: "test/golden/fixtures/fail.lsh:23"
+  ...
+ok 10 - is skipped # SKIP
+not ok 11 - is a todo # TODO
+ok 12 - skips from the body # SKIP not on this system
+ok 13 - a skipped suite > is skipped too # SKIP
+not ok 14 - loops in shell code
+  ---
+  message: "the test timed out after 300 ms, and lest stopped the file"
+  at: "test/golden/fixtures/hang.lsh:4"
+  ...
+1..14
+exit 1

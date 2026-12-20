@@ -1,0 +1,47 @@
+# typed: strong
+import { describe, it, expect, run } from "../mod.lsh"
+
+const fixtures: string = "test/golden/fixtures"
+
+describe "the lest command" do
+  it "exits with status 0 when each test passes" do
+    run -0 { lucash bin/lest.lsh "$fixtures/pass.lsh" }
+    expect "$output" to-contain "3 passed (3)"
+  done
+
+  it "exits with status 1 when a test fails" do
+    run -1 { lucash bin/lest.lsh "$fixtures/run.lsh" }
+    expect "$output" to-contain "expected the status 1, but the status is 0"
+  done
+
+  it "selects tests by name with -t" do
+    run -0 { lucash bin/lest.lsh -t 'finds' "$fixtures/pass.lsh" }
+    expect "$output" to-contain "1 passed (1)"
+  done
+
+  it "selects a test by its line" do
+    run -0 { lucash bin/lest.lsh "$fixtures/pass.lsh:12" }
+    expect "$output" to-contain "1 passed (1)"
+  done
+
+  it "finds test files in a folder" do
+    run { lucash bin/lest.lsh --list test }
+    expect "$output" to-contain "test/expect.test.lsh"
+    expect "$output" not to-contain "fixtures"
+  done
+
+  it "rejects an unknown option with status 2" do
+    run -2 { lucash bin/lest.lsh --nope }
+    expect "$stderr" to-start-with 'lest: unknown option "--nope"'
+  done
+
+  it "rejects a path that does not exist with status 2" do
+    run -2 { lucash bin/lest.lsh no/such/file.test.lsh }
+    expect "$stderr" to-be 'lest: no file or folder named "no/such/file.test.lsh"'
+  done
+
+  it "runs a test file without the runner" do
+    run -1 { lucash "$fixtures/fail.lsh" }
+    expect "$output" to-contain "1 passed, 5 failed, 0 skipped"
+  done
+done

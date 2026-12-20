@@ -1,0 +1,10 @@
+test/golden/fixtures/pass.lsh:5  math > adds two numbers
+test/golden/fixtures/pass.lsh:9  math > finds text
+test/golden/fixtures/pass.lsh:12  runs at the top level
+test/golden/fixtures/modifiers.lsh:4  is skipped
+test/golden/fixtures/modifiers.lsh:6  is a todo
+test/golden/fixtures/modifiers.lsh:8  skips from the body
+test/golden/fixtures/modifiers.lsh:14  a skipped suite > is skipped too
+
+7 tests
+exit 0

@@ -1,0 +1,9 @@
+# lucash.lock: lucash and lv write this file. Do not edit it.
+version = 1
+
+[[package]]
+specifier = "gh:cardmagic/lest@^0"
+version = "0.1.1"
+tag = "v0.1.1"
+commit = "60715e18d7c7c2f42f6e0d5e423ad9bea150866a"
+hash = "sha256:d85c330556344257f05dfdf0660fa42b88e35c190a3dd585ea8058d9a0ad8532"
