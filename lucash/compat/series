@@ -216,3 +216,4 @@ signal-ignored-at-start
 signal-ends-after-exit-trap
 read-interrupted-by-signal
 trap-keeps-pipestatus
+chld-trap-child-ends

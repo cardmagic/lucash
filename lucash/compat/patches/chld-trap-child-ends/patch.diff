@@ -1,0 +1,185 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 4a60434e0bad21cc5d5e0150d99da96825002e06..dc780590a8332b634913425ec292741179a46650 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -899,6 +899,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+ 
+     // Now observe the command's completion.
+     let run_result = cmd_join_handle.await?;
++    shell.jobs().child_ended();
+     let cmd_result = run_result?;
+ 
+     // Store the status.
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 3e47135f6b54392d378fbb79335cf817b61d707c..b999be661b1e88e8af53aaad5c38d7241b9f7420 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
+     };
+     let (abort, registration) = futures::future::AbortHandle::new_pair();
++    let ended_children = shell.jobs().ended_children();
+     let join_handle = shell.task_spawner().spawn(async move {
+         let killed = Ok(ExecutionResult::success());
+-        futures::future::Abortable::new(job, registration)
++        let result = futures::future::Abortable::new(job, registration)
+             .await
+-            .unwrap_or(killed)
++            .unwrap_or(killed);
++        ended_children.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
++        result
+     });
+ 
+     shell.jobs_mut().add_background(
+@@ -871,6 +874,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+     while let Some(child) = process_spawn_results.pop_front() {
+         let separate_group = matches!(&child,
+             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
++        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
++        let child_process =
++            pipeline.seq.len() > 1 || matches!(&child, ExecutionSpawnResult::StartedProcess(_));
+         let (wait_result, signal) = if stopped_children.is_empty() {
+             child.wait_with_signal().await?
+         } else {
+@@ -885,6 +891,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+ 
+         match wait_result {
+             ExecutionWaitResult::Completed(current_result) => {
++                if child_process {
++                    shell.jobs().child_ended();
++                }
+                 result = current_result;
+                 shell.set_last_exit_status(result.exit_code.into());
+                 shell
+@@ -1008,6 +1017,7 @@ impl Execute for ast::CompoundCommand {
+                 // from propagating to the parent shell.
+                 let result = list.execute(&mut subshell, params).await;
+                 let result = subshell.run_subshell_exit_trap(result, params).await;
++                shell.jobs().child_ended();
+                 Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
+             }
+             Self::ForClause(f) => f.execute(shell, params).await,
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index d7be4a51d0c0546a8af11322c1a120c4d0a89e65..6816b3fd98373cc8cf871fc6ec6dd7571f518ec9 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -39,6 +39,11 @@ pub struct JobManager {
+ 
+     /// The process IDs and statuses of the ended jobs that `wait` returned.
+     waited: Vec<(sys::process::ProcessId, ExecutionExitCode)>,
++
++    /// How many children of the shell ended since the `CHLD` trap last looked: programs,
++    /// subshells, substitutions, pipeline stages, and jobs, each of which a child process of
++    /// bash runs.
++    ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+ }
+ 
+ /// Represents a task that is part of a job.
+@@ -100,6 +105,23 @@ impl JobManager {
+         Self::default()
+     }
+ 
++    /// Counts a child of the shell that ended, for the `CHLD` trap.
++    pub(crate) fn child_ended(&self) {
++        self.ended_children
++            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
++    }
++
++    /// Returns the count of ended children that a job counts on when it ends.
++    pub(crate) fn ended_children(&self) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
++        self.ended_children.clone()
++    }
++
++    /// Returns how many children ended since the last call.
++    pub(crate) fn take_ended_children(&self) -> usize {
++        self.ended_children
++            .swap(0, std::sync::atomic::Ordering::AcqRel)
++    }
++
+     /// Adds a job to the job manager and marks it as the current job;
+     /// returns an immutable reference to the job.
+     ///
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index f1c33a5e7b9230b1aa27e6e5c24a5550eb4bcee3..a8bc8781e788c229b6d4c42e7d84194612149934 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+                 }
+             }
+         }
++        if let Some(result) = self.run_chld_traps(params).await? {
++            return Ok(Some(result));
++        }
+         for signal in self.signals_ending_shell() {
+             if let TrapSignal::Signal(native) = signal
+                 && crate::sys::signal::take_caught(native)
+@@ -127,6 +130,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
+     }
+ 
++    /// Runs the `CHLD` trap once for each child of the shell that ended. A child that ends
++    /// during the trap doesn't run it again.
++    async fn run_chld_traps(
++        &mut self,
++        params: &ExecutionParameters,
++    ) -> Result<Option<ExecutionResult>, error::Error> {
++        let ended = self.jobs.take_ended_children();
++        let Ok(chld) = TrapSignal::try_from("SIGCHLD") else {
++            return Ok(None);
++        };
++        let runs = self
++            .traps
++            .get_handler(chld)
++            .is_some_and(|handler| !handler.command.is_empty());
++        if !runs || self.call_stack().is_trap_signal_active(chld) {
++            return Ok(None);
++        }
++        for _ in 0..ended {
++            let result = self.invoke_trap_handler(chld, params).await?;
++            self.jobs.take_ended_children();
++            if !result.is_normal_flow() {
++                return Ok(Some(result));
++            }
++        }
++        Ok(None)
++    }
++
+     /// Returns how many traps of `signal` are running, one in another.
+     fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
+         self.call_stack()
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index acdc64ecdb6e80aeae6b2521a3a2411107ae34b1..10f2ccbece4b5e080c6d09d3a1355c30c246611e 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -378,7 +378,6 @@ cases:
+   # SIGCHLD traps
+   #
+   - name: "CHLD trap runs for each program that ends"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo chld' CHLD
+       /bin/true
+@@ -386,7 +385,6 @@ cases:
+       echo done
+ 
+   - name: "CHLD trap runs for each background job that ends"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo chld' CHLD
+       sleep 0.1 &
+@@ -395,7 +393,6 @@ cases:
+       echo done
+ 
+   - name: "CHLD trap runs for each background job that ends, with job control"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       set -m
+       trap 'echo chld' CHLD
+@@ -415,7 +412,6 @@ cases:
+       echo "wait=$?"
+ 
+   - name: "CHLD trap runs for each subshell and command substitution"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo chld' CHLD
+       (true)

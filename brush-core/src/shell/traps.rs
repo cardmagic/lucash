@@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 }
             }
         }
+        if let Some(result) = self.run_chld_traps(params).await? {
+            return Ok(Some(result));
+        }
         for signal in self.signals_ending_shell() {
             if let TrapSignal::Signal(native) = signal
                 && crate::sys::signal::take_caught(native)
@@ -125,6 +128,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut result = ExecutionResult::new(u8::try_from(status).unwrap_or(1));
         result.next_control_flow = crate::ExecutionControlFlow::ExitShell;
         Ok(result)
+    }
+
+    /// Runs the `CHLD` trap once for each child of the shell that ended. A child that ends
+    /// during the trap doesn't run it again.
+    async fn run_chld_traps(
+        &mut self,
+        params: &ExecutionParameters,
+    ) -> Result<Option<ExecutionResult>, error::Error> {
+        let ended = self.jobs.take_ended_children();
+        let Ok(chld) = TrapSignal::try_from("SIGCHLD") else {
+            return Ok(None);
+        };
+        let runs = self
+            .traps
+            .get_handler(chld)
+            .is_some_and(|handler| !handler.command.is_empty());
+        if !runs || self.call_stack().is_trap_signal_active(chld) {
+            return Ok(None);
+        }
+        for _ in 0..ended {
+            let result = self.invoke_trap_handler(chld, params).await?;
+            self.jobs.take_ended_children();
+            if !result.is_normal_flow() {
+                return Ok(Some(result));
+            }
+        }
+        Ok(None)
     }
 
     /// Returns how many traps of `signal` are running, one in another.

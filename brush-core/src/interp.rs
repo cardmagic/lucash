@@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
     };
     let (abort, registration) = futures::future::AbortHandle::new_pair();
+    let ended_children = shell.jobs().ended_children();
     let join_handle = shell.task_spawner().spawn(async move {
         let killed = Ok(ExecutionResult::success());
-        futures::future::Abortable::new(job, registration)
+        let result = futures::future::Abortable::new(job, registration)
             .await
-            .unwrap_or(killed)
+            .unwrap_or(killed);
+        ended_children.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        result
     });
 
     shell.jobs_mut().add_background(
@@ -871,6 +874,9 @@ async fn wait_for_pipeline_processes_and_update_status(
     while let Some(child) = process_spawn_results.pop_front() {
         let separate_group = matches!(&child,
             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
+        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
+        let child_process =
+            pipeline.seq.len() > 1 || matches!(&child, ExecutionSpawnResult::StartedProcess(_));
         let (wait_result, signal) = if stopped_children.is_empty() {
             child.wait_with_signal().await?
         } else {
@@ -885,6 +891,9 @@ async fn wait_for_pipeline_processes_and_update_status(
 
         match wait_result {
             ExecutionWaitResult::Completed(current_result) => {
+                if child_process {
+                    shell.jobs().child_ended();
+                }
                 result = current_result;
                 shell.set_last_exit_status(result.exit_code.into());
                 shell
@@ -1013,6 +1022,7 @@ impl Execute for ast::CompoundCommand {
                 // from propagating to the parent shell.
                 let result = list.execute(&mut subshell, params).await;
                 let result = subshell.run_subshell_exit_trap(result, params).await;
+                shell.jobs().child_ended();
                 Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
             }
             Self::ForClause(f) => f.execute(shell, params).await,

@@ -954,6 +954,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 
     // Now observe the command's completion.
     let run_result = cmd_join_handle.await?;
+    shell.jobs().child_ended();
     let cmd_result = run_result?;
 
     // Store the status.

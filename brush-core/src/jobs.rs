@@ -39,6 +39,11 @@ pub struct JobManager {
 
     /// The process IDs and statuses of the ended jobs that `wait` returned.
     waited: Vec<(sys::process::ProcessId, ExecutionExitCode)>,
+
+    /// How many children of the shell ended since the `CHLD` trap last looked: programs,
+    /// subshells, substitutions, pipeline stages, and jobs, each of which a child process of
+    /// bash runs.
+    ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 /// Represents a task that is part of a job.
@@ -98,6 +103,23 @@ impl JobManager {
     /// Returns a new job manager.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Counts a child of the shell that ended, for the `CHLD` trap.
+    pub(crate) fn child_ended(&self) {
+        self.ended_children
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+
+    /// Returns the count of ended children that a job counts on when it ends.
+    pub(crate) fn ended_children(&self) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+        self.ended_children.clone()
+    }
+
+    /// Returns how many children ended since the last call.
+    pub(crate) fn take_ended_children(&self) -> usize {
+        self.ended_children
+            .swap(0, std::sync::atomic::Ordering::AcqRel)
     }
 
     /// Adds a job to the job manager and marks it as the current job;

@@ -377,7 +377,6 @@ cases:
   # SIGCHLD traps
   #
   - name: "CHLD trap runs for each program that ends"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo chld' CHLD
       /bin/true
@@ -385,7 +384,6 @@ cases:
       echo done
 
   - name: "CHLD trap runs for each background job that ends"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo chld' CHLD
       sleep 0.1 &
@@ -394,7 +392,6 @@ cases:
       echo done
 
   - name: "CHLD trap runs for each background job that ends, with job control"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       set -m
       trap 'echo chld' CHLD
@@ -414,7 +411,6 @@ cases:
       echo "wait=$?"
 
   - name: "CHLD trap runs for each subshell and command substitution"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo chld' CHLD
       (true)
