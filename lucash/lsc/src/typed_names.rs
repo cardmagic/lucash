@@ -1,5 +1,6 @@
 //! Typed declaration commands in the translated bash. `local count: number
-//! = 0` becomes `local count=0; __lucash_type local count 'number' …`.
+//! = 0` becomes `__lucash_redeclare local count; local count=0;
+//! __lucash_type local count 'number' …`.
 
 use brush_parser::ast::{
     Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
@@ -84,12 +85,14 @@ pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
 pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> Vec<Diagnostic> {
     let mut typed = typed_names(found);
     typed.extend(typed_vars(found));
+    let redeclared = redeclare_places(found);
     found
         .commands
         .iter()
         .flat_map(|command| assignments_of(command))
         .filter_map(|(assignment, line, column)| {
             let name = assigned_name(assignment);
+            let column = source_column(&redeclared, name, line, column);
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
@@ -99,6 +102,44 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
             Some(Diagnostic::at(file, line, column, message))
         })
         .collect()
+}
+
+/// Returns the name, the line, and the column of each `__lucash_redeclare`
+/// call. The call comes first on the line of a typed declaration with a
+/// value, so its column is the column of the declaration in the source.
+fn redeclare_places<'program>(found: &Found<'program>) -> Vec<(&'program str, usize, usize)> {
+    found
+        .commands
+        .iter()
+        .filter_map(|command| {
+            let command_name = command.word_or_name.as_ref()?;
+            if command_name.value != "__lucash_redeclare" {
+                return None;
+            }
+            let name = crate::arguments(command).nth(1)?;
+            let start = &command_name.loc.as_ref()?.start;
+            Some((name.value.as_str(), start.line, start.column))
+        })
+        .collect()
+}
+
+/// Returns the column of an assignment in the source: the column of the
+/// last `__lucash_redeclare` call of the name before it on its line, or else
+/// its own column.
+fn source_column(
+    redeclared: &[(&str, usize, usize)],
+    name: &str,
+    line: usize,
+    column: usize,
+) -> usize {
+    redeclared
+        .iter()
+        .filter(|(known, known_line, known_column)| {
+            *known == name && *known_line == line && *known_column < column
+        })
+        .map(|(_known, _line, known_column)| *known_column)
+        .max()
+        .unwrap_or(column)
 }
 
 /// Returns each assignment of a command with the place of its error: the

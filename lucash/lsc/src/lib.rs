@@ -44,6 +44,7 @@ mod operator_types;
 mod options;
 mod packages;
 mod project;
+mod shell_variables;
 mod strict;
 mod strict_reads;
 mod strong;

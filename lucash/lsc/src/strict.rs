@@ -8,7 +8,7 @@ use brush_parser::{
 };
 use lucash_syntax::TypedFunction;
 
-use crate::{Diagnostic, calls::Found};
+use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES};
 
 /// The commands that declare names. Their assignment words do not split.
 pub const DECLARATION_COMMANDS: [&str; 6] = [
@@ -18,66 +18,6 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
     "typeset",
     "readonly",
     "export",
-];
-
-pub const SHELL_VARIABLES: [&str; 57] = [
-    "BASH_ENV",
-    "CDPATH",
-    "COLUMNS",
-    "COMPREPLY",
-    "EDITOR",
-    "ENV",
-    "FCEDIT",
-    "FIGNORE",
-    "FUNCNEST",
-    "GLOBIGNORE",
-    "HISTCONTROL",
-    "HISTFILE",
-    "HISTFILESIZE",
-    "HISTIGNORE",
-    "HISTSIZE",
-    "HISTTIMEFORMAT",
-    "HOME",
-    "HOSTFILE",
-    "IFS",
-    "IGNOREEOF",
-    "INPUTRC",
-    "LANG",
-    "LC_ALL",
-    "LC_COLLATE",
-    "LC_CTYPE",
-    "LC_MESSAGES",
-    "LC_NUMERIC",
-    "LC_TIME",
-    "LINES",
-    "MAIL",
-    "MAILCHECK",
-    "MAILPATH",
-    "OLDPWD",
-    "OPTARG",
-    "OPTERR",
-    "OPTIND",
-    "PAGER",
-    "PATH",
-    "POSIXLY_CORRECT",
-    "PROMPT_COMMAND",
-    "PROMPT_DIRTRIM",
-    "PS0",
-    "PS1",
-    "PS2",
-    "PS3",
-    "PS4",
-    "PWD",
-    "READLINE_LINE",
-    "READLINE_MARK",
-    "READLINE_POINT",
-    "REPLY",
-    "SHELL",
-    "TERM",
-    "TIMEFORMAT",
-    "TMOUT",
-    "TMPDIR",
-    "VISUAL",
 ];
 
 /// Returns the errors of the strict rules in a program.

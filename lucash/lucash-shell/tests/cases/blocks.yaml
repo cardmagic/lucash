@@ -361,3 +361,22 @@ cases:
           }
           run-block greet
     expected_stdout: "hello\n"
+
+  - name: "A one-line block can hold a call with its own one-line block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { twice } from "./lib.lsh"
+          twice { twice { echo hi } }
+          twice do twice { echo in-do }; done
+          twice { twice { echo a }; echo b }
+          twice { echo "{ }" }
+          echo "line $LINENO"
+    expected_stdout: "hi\nhi\nhi\nhi\nin-do\nin-do\nin-do\nin-do\na\na\nb\na\na\nb\n{ }\n{ }\nline 6\n"

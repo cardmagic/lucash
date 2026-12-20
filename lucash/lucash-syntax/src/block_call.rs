@@ -75,38 +75,50 @@ pub fn epilogue(name: &str) -> String {
     format!("; {name}_call \"$@\"")
 }
 
-impl BlockCall<'_> {
+impl<'line> BlockCall<'line> {
+    /// Returns the text after the word that opens the block.
+    pub const fn rest(&self) -> &'line str {
+        self.rest
+    }
+
+    /// Returns `true` if the word `do` opens the block.
+    pub const fn opens_with_do(&self) -> bool {
+        matches!(self.opener, Opener::Do)
+    }
+
     /// Returns the bash text of the line for the block function `name`.
-    pub fn to_bash(&self, name: &str) -> Opening {
+    /// `rest` is the bash text of the text after the word that opens the
+    /// block.
+    pub fn to_bash(&self, name: &str, rest: &str) -> Opening {
         let opening = format!(
             "{}function {name}_call {{ {} {name}; }}; function {name}",
             self.indent, self.head
         );
         match self.opener {
             Opener::Do => Opening {
-                bash: format!("{opening} do{}", self.rest),
+                bash: format!("{opening} do{rest}"),
                 brace: None,
             },
-            Opener::Brace => self.brace(&opening, name),
+            Opener::Brace => brace(&opening, name, rest),
         }
     }
+}
 
-    fn brace(&self, opening: &str, name: &str) -> Opening {
-        let Some(body) = one_line_body(self.rest) else {
-            let brace = opening.len() + 1;
-            return Opening {
-                bash: format!("{opening} {{{}", self.rest),
-                brace: Some(brace),
-            };
+fn brace(opening: &str, name: &str, rest: &str) -> Opening {
+    let Some(body) = one_line_body(rest) else {
+        let brace = opening.len() + 1;
+        return Opening {
+            bash: format!("{opening} {{{rest}"),
+            brace: Some(brace),
         };
-        Opening {
-            bash: format!(
-                "{opening} {{ {} }}{}",
-                tokens::terminated(&body),
-                epilogue(name)
-            ),
-            brace: None,
-        }
+    };
+    Opening {
+        bash: format!(
+            "{opening} {{ {} }}{}",
+            tokens::terminated(&body),
+            epilogue(name)
+        ),
+        brace: None,
     }
 }
 

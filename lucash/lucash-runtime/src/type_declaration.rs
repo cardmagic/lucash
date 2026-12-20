@@ -4,6 +4,7 @@
 use brush_core::{
     ExecutionContext, ExecutionResult, ShellExtensions, ShellValue, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
+    env::ShellEnvironment,
 };
 
 use crate::{
@@ -11,7 +12,11 @@ use crate::{
     type_alias, typed_value,
 };
 
-const USAGE: &str = "usage: __lucash_type KIND NAME TYPE FILE LINE";
+const USAGE: &str = "usage: __lucash_type KIND NAME TYPE FILE LINE [value]";
+
+/// The last word that tells the builtin that the declaration has a value of
+/// text, not an array in parentheses.
+const VALUE_MARKER: &str = "value";
 
 /// Attaches a type to a variable and checks its value.
 pub struct TypeDeclaration {
@@ -20,6 +25,7 @@ pub struct TypeDeclaration {
     type_text: String,
     file: String,
     line: String,
+    text_value: bool,
 }
 
 impl ParseArgs for TypeDeclaration {
@@ -32,7 +38,11 @@ impl ParseArgs for TypeDeclaration {
     }
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
-        let words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
+        let mut words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
+        let text_value = words.len() == 6;
+        if text_value && words.pop().as_deref() != Some(VALUE_MARKER) {
+            return Err(UsageError::new(USAGE));
+        }
         let [kind, name, type_text, file, line] =
             <[String; 5]>::try_from(words).map_err(|_words| UsageError::new(USAGE))?;
         Ok(Self {
@@ -41,6 +51,7 @@ impl ParseArgs for TypeDeclaration {
             type_text,
             file,
             line,
+            text_value,
         })
     }
 }
@@ -70,6 +81,9 @@ impl TypeDeclaration {
             Err(message) => return fail(context, &place, &message),
         };
         let tag = typed_value::tag(&self.name, &type_text);
+        if self.text_value {
+            keep_assigned_text(context.shell.env_mut(), &self.name)?;
+        }
         let Some((scope, variable)) = context.shell.env_mut().get_mut(&self.name) else {
             return Ok(ExecutionResult::new(0));
         };
@@ -104,4 +118,23 @@ fn converted_variable(old: &ShellVariable, value: ShellValue) -> ShellVariable {
         variable.set_readonly();
     }
     variable
+}
+
+/// Makes an array variable a text variable with the text of element 0. When
+/// a declaration with a value of text runs again on an array, bash assigns
+/// the text to element 0, so that element holds the new value.
+fn keep_assigned_text(
+    environment: &mut ShellEnvironment,
+    name: &str,
+) -> Result<(), brush_core::Error> {
+    let Some((scope, variable)) = environment.get_mut(name) else {
+        return Ok(());
+    };
+    let text = match variable.value() {
+        ShellValue::IndexedArray(elements) => elements.get(&0).cloned(),
+        ShellValue::AssociativeArray(entries) => entries.get("0").cloned(),
+        ShellValue::Unset(_) | ShellValue::String(_) | ShellValue::Dynamic { .. } => return Ok(()),
+    };
+    let replaced = converted_variable(variable, ShellValue::String(text.unwrap_or_default()));
+    environment.add(name, replaced, scope)
 }

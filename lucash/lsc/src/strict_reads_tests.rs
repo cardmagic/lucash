@@ -96,3 +96,10 @@ fn shell_variables_and_names_that_the_file_declares_are_not_from_the_environment
 
     assert_eq!(strict(source), none());
 }
+
+#[test]
+fn variables_that_the_shell_sets_are_not_from_the_environment() {
+    let source = "echo \"$LINENO ${BASH_SOURCE[0]} ${BASH_LINENO[0]} ${FUNCNAME[0]}\"\necho \"$BASHPID $BASH_SUBSHELL $EPOCHREALTIME $EPOCHSECONDS $RANDOM $SECONDS\"\necho \"$PPID $UID $EUID $HOSTNAME $OSTYPE $SHLVL ${PIPESTATUS[0]} ${BASH_REMATCH[0]}\"\n";
+
+    assert_eq!(strict(source), none());
+}

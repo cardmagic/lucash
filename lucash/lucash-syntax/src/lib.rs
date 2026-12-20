@@ -8,6 +8,7 @@ pub mod contract;
 pub mod exports;
 pub mod expression;
 pub mod needs;
+mod nested_calls;
 pub mod operators;
 pub mod session;
 pub mod types;
@@ -84,6 +85,8 @@ mod json_operator_tests;
 mod module_tests;
 #[cfg(test)]
 mod needs_tests;
+#[cfg(test)]
+mod nested_call_tests;
 #[cfg(test)]
 mod operator_tests;
 #[cfg(test)]
