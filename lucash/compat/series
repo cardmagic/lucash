@@ -26,3 +26,4 @@ integer-attribute-arithmetic
 loop-count-clamp
 break-outside-loop
 loop-count-zero
+loop-count-operand

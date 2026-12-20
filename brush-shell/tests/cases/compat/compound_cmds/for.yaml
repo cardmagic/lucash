@@ -221,7 +221,6 @@ cases:
       continue; echo "after continue: $?"
 
   - name: "break and continue check for a loop before their options"
-    known_failure: true # TODO(loops): the loop check doesn't come before option parsing
     ignore_stderr: true
     stdin: |
       f() { break -Z; echo "after break -Z: $?"; continue -Z; echo "after continue -Z: $?"; }
@@ -251,7 +250,6 @@ cases:
       echo "after continue: $?"
 
   - name: "break and continue read their operand as bash does"
-    known_failure: true # TODO(loops): break and continue don't read their operand as bash does
     ignore_stderr: true
     stdin: |
       for i in 1 2; do break -- 1; echo "not reached"; done
@@ -271,7 +269,6 @@ cases:
       for i in 1 2; do f; echo "loop $i"; done
 
   - name: "break and continue take a count above 127"
-    known_failure: true # TODO(loops): the count is read as an 8-bit number, so 128 and up is a usage error and the loop goes on
     ignore_stderr: true
     stdin: |
       nest() { s=$1; for n in {1..128}; do s="for i$n in 1; do $s; done"; done; }
