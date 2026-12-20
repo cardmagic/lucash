@@ -270,7 +270,6 @@ cases:
       alias -p
 
   - name: "alias rejects a compound value"
-    known_failure: true # TODO(alias): brush defines the alias from the compound value; bash reports the name as not found
     ignore_stderr: true
     stdin: |
       alias a=(1 2); echo "rc=$?"

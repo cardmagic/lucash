@@ -118,7 +118,7 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
     m.insert(
         "alias".into(),
         builtins::Registration::of::<alias::AliasCommand>(),
-    ); // TODO(alias): should be exec_declaration_builtin
+    );
     #[cfg(feature = "builtin.bg")]
     m.insert("bg".into(), builtins::Registration::of::<bg::BgCommand>());
     #[cfg(feature = "builtin.cd")]

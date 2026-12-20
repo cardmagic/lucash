@@ -208,3 +208,4 @@ declare-compound-element-whole-array
 subshell-broken-pipe-ends
 command-by-command
 alias-substitution
+alias-assignment-arguments

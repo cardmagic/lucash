@@ -1,7 +1,7 @@
 use itertools::Itertools;
 use std::io::Write;
 
-use brush_core::{ExecutionResult, builtins};
+use brush_core::{CommandArg, ExecutionResult, builtins, parser::ast};
 
 use crate::write_alias_definition;
 
@@ -16,9 +16,14 @@ pub(crate) struct AliasCommand {
     /// List of aliases to display or update.
     #[arg(positional, value_name = "name[=value]")]
     aliases: Vec<String>,
+
+    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only
+    /// names them in the usage text.
+    #[arg(skip)]
+    declarations: Vec<CommandArg>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(AliasCommand);
+brush_winnow_args_adapter::impl_parse_args!(AliasCommand, declarations = declarations);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
     type Error = brush_core::Error;
@@ -32,13 +37,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
         // In POSIX mode, bash leaves out the `alias` prefix unless -p is given.
         let reusable = self.print || !context.shell.options().posix_mode;
 
-        if self.print || self.aliases.is_empty() {
+        if self.print || self.declarations.is_empty() {
             // Aliases are stored unordered; bash lists them sorted by name.
             for (name, value) in context.shell.aliases().iter().sorted() {
                 write_alias_definition(context.stdout(), name, value, false, reusable)?;
             }
         } else {
-            for alias in &self.aliases {
+            for alias in self.declarations {
+                let alias = match alias {
+                    CommandArg::Assignment(ast::Assignment {
+                        name,
+                        value: ast::AssignmentValue::Array(_),
+                        ..
+                    }) => name.to_string(),
+                    alias => String::from(alias),
+                };
                 if let Some((name, unexpanded_value)) = alias.split_once('=')
                     && !name.is_empty()
                 {
@@ -46,8 +59,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
                         .shell
                         .aliases_mut()
                         .insert(name.to_owned(), unexpanded_value.to_owned());
-                } else if let Some(value) = context.shell.aliases().get(alias) {
-                    write_alias_definition(context.stdout(), alias, value, false, reusable)?;
+                } else if let Some(value) = context.shell.aliases().get(&alias) {
+                    write_alias_definition(context.stdout(), &alias, value, false, reusable)?;
                 } else {
                     writeln!(
                         context.stderr(),
