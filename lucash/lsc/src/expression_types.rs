@@ -61,6 +61,9 @@ pub fn type_of(expression: &Expression, names: &Names) -> Option<Type> {
     {
         return method_type(&type_of(receiver, names)?, method);
     }
+    if let Some(found) = crate::operator_types::operator_type(expression, names) {
+        return Some(found);
+    }
     is_boolean(expression).then_some(Type::Boolean)
 }
 
@@ -189,9 +192,19 @@ pub fn errors(
             continue;
         };
         let visible = narrowed_names(&names, regions, declaration.line);
-        let value = expression::parse(&declaration.expression)
-            .ok()
-            .and_then(|parsed| type_of(&parsed, &visible));
+        let parsed = expression::parse(&declaration.expression).ok();
+        if let Some(message) = parsed
+            .as_ref()
+            .and_then(|parsed| crate::operator_types::operator_error(parsed, &visible))
+        {
+            diagnostics.push(Diagnostic::at(
+                file,
+                declaration.line,
+                declaration.column,
+                message,
+            ));
+        }
+        let value = parsed.and_then(|parsed| type_of(&parsed, &visible));
         if declaration.type_text.is_empty() {
             let kept = value.map(|value_type| declaration.untyped(&value_type));
             update(&mut names, declaration.name, kept);

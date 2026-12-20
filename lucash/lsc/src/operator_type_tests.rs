@@ -1,0 +1,79 @@
+use crate::check;
+
+fn messages(source: &str) -> Vec<String> {
+    check("deploy.lsh", source)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn an_operator_on_values_of_the_wrong_kinds_is_an_error() {
+    assert_eq!(
+        messages("const total = 1 + \"a\"\n"),
+        [
+            "deploy.lsh:1:1: error: `+` adds two numbers or joins two strings, but the values are a number and a string"
+        ]
+    );
+    assert_eq!(
+        messages("var count: number = 2\nconst both = count && true\n"),
+        ["deploy.lsh:2:1: error: `&&` needs a boolean, but the left side is a number"]
+    );
+    assert_eq!(
+        messages("const pick = 1 ? \"a\" : \"b\"\n"),
+        ["deploy.lsh:1:1: error: the condition of `?` needs a boolean, but the value is a number"]
+    );
+    assert_eq!(
+        messages("const low = -\"a\"\n"),
+        ["deploy.lsh:1:1: error: `-` needs a number, but the value is a string"]
+    );
+    assert_eq!(
+        messages("const order = 1 < \"a\"\n"),
+        [
+            "deploy.lsh:1:1: error: `<` compares two numbers or two strings, but the values are a number and a string"
+        ]
+    );
+}
+
+#[test]
+fn operators_on_values_of_the_right_kinds_are_not_errors() {
+    let source = "const total: number = 1 + 2 * 3\nconst label: string = \"web\" + \"1\"\nconst low: number = -total\nconst kind: string = typeof total\nconst pick: string = total > 2 ? \"many\" : \"few\"\n";
+
+    assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn the_type_of_an_operator_must_fit_the_declared_type() {
+    assert_eq!(
+        messages("const total: string = 1 + 2\n"),
+        ["deploy.lsh:1:1: error: `total` must be a string, but the value is a number"]
+    );
+    assert_eq!(
+        messages("const kind: number = typeof 1\n"),
+        ["deploy.lsh:1:1: error: `kind` must be a number, but the value is a string"]
+    );
+}
+
+#[test]
+fn a_field_and_a_length_have_their_types() {
+    assert_eq!(
+        messages(
+            "const server = { host: \"web1\", port: 80 }\nconst host: number = server.host\nconst port: number = server.port\nconst size: number = \"web1\".length\n"
+        ),
+        ["deploy.lsh:2:1: error: `host` must be a number, but the value is a string"]
+    );
+}
+
+#[test]
+fn an_operator_on_a_value_that_lsc_does_not_know_is_not_an_error() {
+    assert_eq!(
+        messages("const words = \"$(printf a)\" + 1\n"),
+        [
+            "deploy.lsh:1:1: error: `+` adds two numbers or joins two strings, but the values are a string and a number"
+        ]
+    );
+    assert_eq!(
+        messages("const total = missing + 1\n"),
+        Vec::<String>::new()
+    );
+}

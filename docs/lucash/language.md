@@ -376,6 +376,7 @@ Expressions occur:
   - Division by zero is an error.
   - Bash arithmetic, `$(( … ))`, stays integer only. A lucash number with a fraction in it is a bash error. Use a lucash expression for fractions.
 - `==` and `!=` never convert types. There is no `===`.
+- In the value of a `const` or `var`, `lsc` reports an operator whose operands have kinds that it does not take, when lsc knows the kinds before a run: `1 + "a"`, `-"a"`, `count && true` for a `number` count, or `1 ? a : b`. The message is the same as at runtime. `lsc` also knows the types of arithmetic, `typeof`, a field of an object, `length`, and a conditional whose branches have one type.
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
 - A comparison cannot be the operand of a second comparison: `a < b < c` is an error. Use parentheses to group.

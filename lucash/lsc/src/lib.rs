@@ -39,6 +39,7 @@ mod name_types;
 mod narrowing;
 mod needs;
 mod numbers;
+mod operator_types;
 mod options;
 mod packages;
 mod project;
@@ -75,6 +76,8 @@ mod level_tests;
 mod narrowing_tests;
 #[cfg(test)]
 mod needs_tests;
+#[cfg(test)]
+mod operator_type_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
