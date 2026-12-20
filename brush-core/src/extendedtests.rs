@@ -81,7 +81,7 @@ async fn apply_unary_predicate(
 pub(crate) fn apply_unary_predicate_to_str(
     op: &ast::UnaryPredicate,
     operand: &str,
-    shell: &Shell<impl extensions::ShellExtensions>,
+    shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
 ) -> Result<bool, error::Error> {
     match op {
@@ -194,7 +194,7 @@ pub(crate) fn apply_unary_predicate_to_str(
                 Ok(false)
             }
         }
-        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => Ok(shell.env().is_set(operand)),
+        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => is_set_with_subscript(shell, operand),
         ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
             match shell.env().get_unresolved(operand) {
                 Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
@@ -202,6 +202,39 @@ pub(crate) fn apply_unary_predicate_to_str(
             }
         }
     }
+}
+
+/// Checks if the variable that the operand names is set. An operand with a subscript, such
+/// as `arr[1]`, checks that element of the array, after a name reference in its name is
+/// followed.
+fn is_set_with_subscript(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    operand: &str,
+) -> Result<bool, error::Error> {
+    let (name, index) = match brush_parser::word::parse_parameter(operand, &shell.parser_options())
+    {
+        Ok(brush_parser::word::Parameter::NamedWithIndex { name, index }) => (name, Some(index)),
+        Ok(brush_parser::word::Parameter::NamedWithAllIndices { name, .. }) => (name, None),
+        _ => return Ok(shell.env().is_set(operand)),
+    };
+
+    let Some((_, var)) = shell.env().get(&name) else {
+        return Ok(false);
+    };
+    let Some(index) = index else {
+        return Ok(!var.value().element_keys(shell).is_empty());
+    };
+    let index = if var.value().is_associative_array() {
+        index
+    } else {
+        let index = brush_parser::arithmetic::parse(&index)?;
+        shell.eval_arithmetic(&index)?.to_string()
+    };
+
+    let Some((_, var)) = shell.env().get(&name) else {
+        return Ok(false);
+    };
+    Ok(var.value().get_at(&index, shell).is_ok_and(|v| v.is_some()))
 }
 
 #[expect(clippy::too_many_lines)]

@@ -387,7 +387,6 @@ cases:
       [[ -v not_set ]] || echo "3. Not set"
 
   - name: "Variable set checks on array elements"
-    known_failure: true # TODO(extended-tests): -v with a subscript always reports an array element as unset
     stdin: |
       indexed=(x y)
       [[ -v indexed[1] ]] && echo "1. Indexed element set"
@@ -486,7 +485,6 @@ cases:
     # extendedtests.rs (ShellVariableIsSetAndAssigned) — the operand "ref[2]"
     # needs to be split into name="ref" + subscript="2", the nameref resolved
     # on the name portion, then the subscript applied to the resolved target.
-    known_failure: true
     stdin: |
       arr=(a b c d)
       declare -n ref2=arr
