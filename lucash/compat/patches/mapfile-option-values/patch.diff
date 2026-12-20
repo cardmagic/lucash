@@ -1,0 +1,213 @@
+diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
+index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99de23e3ddd 100644
+--- a/brush-builtins/src/mapfile.rs
++++ b/brush-builtins/src/mapfile.rs
+@@ -11,32 +11,32 @@ pub(crate) struct MapFileCommand {
+     delimiter: Option<String>,
+ 
+     /// Maximum number of entries to read (0 means no limit).
+-    #[arg(short = 'n', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
+-    max_count: i64,
++    #[arg(short = 'n', allow_hyphen_values)]
++    max_count: Vec<String>,
+ 
+     /// Index into array at which to start assignment.
+-    #[arg(short = 'O', allow_negative_numbers)]
+-    origin: Vec<i64>,
++    #[arg(short = 'O', allow_hyphen_values)]
++    origin: Vec<String>,
+ 
+     /// Number of initial entries to skip.
+-    #[arg(short = 's', default = "0", allow_hyphen_values, parse_with = |s: &str| at_least(s, 0))]
+-    skip_count: i64,
++    #[arg(short = 's', allow_hyphen_values)]
++    skip_count: Vec<String>,
+ 
+     /// Whether or not to remove the delimiter from each read line.
+     #[arg(short = 't')]
+     remove_delimiter: bool,
+ 
+     /// File descriptor to read from (defaults to stdin).
+-    #[arg(short = 'u')]
+-    fd: Vec<brush_core::ShellFd>,
++    #[arg(short = 'u', allow_hyphen_values)]
++    fd: Vec<String>,
+ 
+     /// Name of function to call for each group of lines.
+     #[arg(short = 'C')]
+     callback: Option<String>,
+ 
+     /// Number of lines to pass the callback for each group.
+-    #[arg(short = 'c', default = "5000", parse_with = |s: &str| at_least(s, 1))]
+-    callback_group_size: i64,
++    #[arg(short = 'c', allow_hyphen_values)]
++    callback_group_size: Vec<String>,
+ 
+     /// Name of array to read into.
+     #[arg(positional, default = "MAPFILE", stop_flags)]
+@@ -47,14 +47,16 @@ pub(crate) struct MapFileCommand {
+     ignored: Vec<String>,
+ }
+ 
+-/// A count of at least `min`. Each occurrence is checked as it is parsed, so a
+-/// later valid one doesn't hide an earlier invalid one.
+-fn at_least(text: &str, min: i64) -> Result<i64, String> {
+-    let count: i64 = text.parse().map_err(|e| format!("{e}"))?;
+-    if count < min {
+-        return Err("out of range".to_owned());
+-    }
+-    Ok(count)
++/// The last value of an option, a number of 32 bits from `min`, or the message for the first
++/// value that is not one. Each value is checked, so a later valid one doesn't hide an earlier
++/// invalid one.
++fn last_number(values: &[String], min: u32, what: &str) -> Result<Option<u32>, String> {
++    values.iter().try_fold(None, |_, text| {
++        match text.parse::<i64>().map(u32::try_from) {
++            Ok(Ok(n)) if n >= min => Ok(Some(n)),
++            _ => Err(format!("{text}: invalid {what}")),
++        }
++    })
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(MapFileCommand);
+@@ -66,20 +68,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        if self.callback_group_size != 5000 || self.callback.is_some() {
+-            return error::unimp("mapfile -C/-c is not yet implemented");
++        if self.callback.is_some() {
++            return error::unimp("mapfile -C is not yet implemented");
+         }
+ 
+-        // Every -O and -u given is checked before reading, and the last one is used.
+-        if let Some(origin) = self.origin.iter().find(|origin| **origin < 0) {
+-            writeln!(
+-                context.stderr(),
+-                "{}: {origin}: invalid array origin",
+-                context.command_name
+-            )?;
+-            return Ok(ExecutionExitCode::GeneralError.into());
+-        }
+-        let origin = self.origin.last().copied();
++        // Every count, origin, and descriptor given is checked before reading, and the last
++        // one of each is used.
++        let numbers = (|| {
++            Ok::<_, String>((
++                last_number(&self.max_count, 0, "line count")?,
++                last_number(&self.skip_count, 0, "line count")?,
++                last_number(&self.origin, 0, "array origin")?,
++                last_number(&self.callback_group_size, 1, "callback quantum")?,
++                last_number(&self.fd, 0, "file descriptor specification")?,
++            ))
++        })();
++        let (max_count, skip_count, origin, _, _) = match numbers {
++            Ok(numbers) => numbers,
++            Err(message) => {
++                writeln!(context.stderr(), "{}: {message}", context.command_name)?;
++                return Ok(ExecutionExitCode::GeneralError.into());
++            }
++        };
+ 
+         if !env::valid_variable_name(&self.array_var_name) {
+             return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
+@@ -98,7 +108,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         }
+ 
+         let mut fd = brush_core::openfiles::OpenFiles::STDIN_FD;
+-        for &given in &self.fd {
++        for given in self.fd.iter().filter_map(|text| text.parse().ok()) {
+             fd = given;
+             context
+                 .try_fd(fd)
+@@ -109,17 +119,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+             .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
+ 
+         // Read!
+-        let lines = self.read_lines(input_file).await?;
++        let counts = (
++            max_count.unwrap_or(0) as usize,
++            skip_count.unwrap_or(0) as usize,
++        );
++        let lines = self.read_lines(input_file, counts).await?;
+ 
+         if let Some(origin) = origin {
+             // -O: preserve existing array, assign at offset.
+             for (elem_idx, value) in lines.into_iter().enumerate() {
+                 // If the user is getting to wraparounds in *bash*, they got bigger problems.
+                 #[allow(clippy::cast_possible_wrap)]
+-                let elem_idx = elem_idx as i64;
++                let elem_idx = elem_idx as u64 + u64::from(origin);
+                 context.shell.env_mut().update_or_add_array_element(
+                     &self.array_var_name,
+-                    (elem_idx + origin).to_string(),
++                    elem_idx.to_string(),
+                     value,
+                     |_| Ok(()),
+                     env::EnvironmentLookup::Anywhere,
+@@ -145,12 +159,12 @@ impl MapFileCommand {
+     async fn read_lines(
+         &self,
+         mut input_file: brush_core::openfiles::OpenFile,
++        (max_count, skip_count): (usize, usize),
+     ) -> Result<Vec<String>, brush_core::Error> {
+         let _term_mode = setup_terminal_settings(&input_file)?;
+ 
+         let mut entries = vec![];
+         let mut read_count = 0;
+-        let max_count = self.max_count.try_into()?;
+         let delimiter = match &self.delimiter {
+             Some(d) if d.is_empty() => b'\0',
+             Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
+@@ -190,7 +204,7 @@ impl MapFileCommand {
+                 break;
+             }
+ 
+-            if read_count < self.skip_count {
++            if read_count < skip_count {
+                 read_count += 1;
+                 continue;
+             }
+@@ -238,18 +252,18 @@ mod tests {
+         ]);
+         let command = MapFileCommand {
+             delimiter: None,
+-            max_count: 0,
++            max_count: vec![],
+             origin: vec![],
+-            skip_count: 0,
++            skip_count: vec![],
+             remove_delimiter: true,
+             fd: vec![],
+             callback: None,
+-            callback_group_size: 5000,
++            callback_group_size: vec![],
+             array_var_name: "MAPFILE".to_owned(),
+             ignored: vec![],
+         };
+ 
+-        let lines = command.read_lines(file).await.unwrap();
++        let lines = command.read_lines(file, (0, 0)).await.unwrap();
+         assert_eq!(lines, ["a", "b", "c"]);
+     }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index 43fbe760e0435127c24ec39dad174fdd63c01ff6..f87e5ea0e877c21c2699776ef66e2dc4ecd294d1 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -65,7 +65,6 @@ cases:
+       declare -p arr
+ 
+   - name: "mapfile rejects a bad origin or line count with status 1"
+-    known_failure: true # TODO(mapfile): an origin that isn't an i64 is a usage error (status 2), and a count from 2^32 is taken
+     ignore_stderr: true
+     stdin: |
+       mapfile -O abc arr < /dev/null; echo "-O abc: $?"
+@@ -257,7 +256,6 @@ cases:
+       mapfile -t -O; echo "rc=$?"
+ 
+   - name: "mapfile with an invalid count fails with status 1"
+-    known_failure: true # TODO(mapfile): fails with status 2
+     ignore_stderr: true
+     stdin: |
+       mapfile -t -n abc arr <<< a; echo "rc=$?"

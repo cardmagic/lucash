@@ -194,3 +194,4 @@ export-associative-flag
 function-display-redirects
 assoc-key-at-quoted
 declare-attribute-filter-union
+mapfile-option-values

@@ -65,7 +65,6 @@ cases:
       declare -p arr
 
   - name: "mapfile rejects a bad origin or line count with status 1"
-    known_failure: true # TODO(mapfile): an origin that isn't an i64 is a usage error (status 2), and a count from 2^32 is taken
     ignore_stderr: true
     stdin: |
       mapfile -O abc arr < /dev/null; echo "-O abc: $?"
@@ -257,7 +256,6 @@ cases:
       mapfile -t -O; echo "rc=$?"
 
   - name: "mapfile with an invalid count fails with status 1"
-    known_failure: true # TODO(mapfile): fails with status 2
     ignore_stderr: true
     stdin: |
       mapfile -t -n abc arr <<< a; echo "rc=$?"
