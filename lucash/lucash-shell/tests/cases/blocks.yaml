@@ -206,6 +206,27 @@ cases:
           cat out.txt
     expected_stdout: "before six\ninside six\nafter six\n"
 
+  - name: "A do word as an argument in a block body does not end the block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around one do
+            echo step do
+            set -- a b
+            for x do echo "item $x"; done
+          done
+          echo end
+    expected_stdout: "before one\nstep do\nitem a\nitem b\nafter one\nend\n"
+
   - name: "A name that no import bound keeps a last word do as an argument"
     args: ["main.lsh"]
     test_files:

@@ -208,3 +208,21 @@ fn a_one_line_brace_block_that_ends_with_an_ampersand_gets_no_semicolon() {
         body_of("around one { sleep 1 & }\n")
     );
 }
+
+#[test]
+fn a_do_word_as_an_argument_in_a_block_does_not_hide_its_done() {
+    assert_eq!(
+        body_of("around one do\n  echo step do\ndone\n"),
+        "function __lucash_block_1_call { around one __lucash_block_1; }; function __lucash_block_1 {\n  echo step do\n}; __lucash_block_1_call \"$@\"\n"
+    );
+}
+
+#[test]
+fn a_for_loop_without_a_word_list_in_a_block_keeps_its_done() {
+    let body = body_of("around one do\n  for x do echo \"$x\"; done\ndone\n");
+
+    assert!(
+        body.ends_with("{\n  for x do echo \"$x\"; done\n}; __lucash_block_1_call \"$@\"\n"),
+        "{body}"
+    );
+}

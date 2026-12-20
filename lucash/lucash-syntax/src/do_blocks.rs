@@ -29,7 +29,7 @@ pub fn close(bash: &str) -> String {
 
 /// Returns the edits for each placeholder `do` and the `done` that
 /// matches it. A `do` of a bash loop pushes no name, so that its `done`
-/// stays as it is.
+/// stays as it is. A `do` as an argument, as in `echo do`, opens nothing.
 fn edits(tokens: &[Token]) -> Vec<(usize, usize, String)> {
     let mut open: Vec<Option<&str>> = Vec::new();
     let mut edits = Vec::new();
@@ -39,7 +39,7 @@ fn edits(tokens: &[Token]) -> Vec<(usize, usize, String)> {
         };
         let start = location.start.byte_offset;
         let end = location.end.byte_offset;
-        if word == "do" {
+        if word == "do" && opens_body(tokens, index) {
             let name = placeholder_name(tokens, index);
             if name.is_some() {
                 edits.push((start, end, String::from("{")));
@@ -53,6 +53,18 @@ fn edits(tokens: &[Token]) -> Vec<(usize, usize, String)> {
         }
     }
     edits
+}
+
+/// Returns `true` if the `do` at `index` opens a body: a placeholder, a
+/// `do` at the start of a command, or the `do` of `for NAME do`.
+fn opens_body(tokens: &[Token], index: usize) -> bool {
+    let after_loop_name = matches!(
+        before(tokens, index, 2),
+        Some(Token::Word(word, _)) if word == "for" || word == "select"
+    );
+    after_loop_name
+        || starts_command(before(tokens, index, 1))
+        || placeholder_name(tokens, index).is_some()
 }
 
 /// Returns the name of the block function if the `do` at `index` comes
