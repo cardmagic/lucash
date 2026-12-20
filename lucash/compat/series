@@ -167,3 +167,4 @@ kill-operands
 kill-list-columns
 wait-prints-no-jobs
 job-control-required
+suspend-operand

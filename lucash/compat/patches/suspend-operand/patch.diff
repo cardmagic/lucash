@@ -1,0 +1,38 @@
+diff --git a/brush-builtins/src/suspend.rs b/brush-builtins/src/suspend.rs
+index 089cfe583b4c0ace77b12fe5b0c8926151c4a38b..e515257dff36c818f1c70b6c188e8d1328193584 100644
+--- a/brush-builtins/src/suspend.rs
++++ b/brush-builtins/src/suspend.rs
+@@ -9,6 +9,10 @@ pub(crate) struct SuspendCommand {
+     /// Force suspend login shells.
+     #[arg(short = 'f')]
+     force: bool,
++
++    /// Operands, which suspend takes none of.
++    #[arg(positional)]
++    operands: Vec<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(SuspendCommand);
+@@ -20,6 +24,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SuspendCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<ExecutionResult, Self::Error> {
++        if !self.operands.is_empty() {
++            let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
++            return Err(error.into_line_abandoning());
++        }
+         if context.shell.options().login_shell && !self.force {
+             writeln!(context.stderr(), "login shell cannot be suspended")?;
+             return Ok(ExecutionExitCode::InvalidUsage.into());
+diff --git a/brush-shell/tests/cases/compat/builtins/suspend.yaml b/brush-shell/tests/cases/compat/builtins/suspend.yaml
+index 05c9fca2fcf1c4d41011b568ff27a41db2f79388..ed3a19dd711ddb7b995db50693c98a7cb49ec11a 100644
+--- a/brush-shell/tests/cases/compat/builtins/suspend.yaml
++++ b/brush-shell/tests/cases/compat/builtins/suspend.yaml
+@@ -9,7 +9,6 @@ cases:
+       echo "suspend: $?"
+ 
+   - name: "suspend with an operand abandons the rest of the line"
+-    known_failure: true # TODO(suspend): a usage error with status 2, and the line goes on
+     ignore_stderr: true
+     stdin: |
+       suspend foo; echo "same line: $?"
