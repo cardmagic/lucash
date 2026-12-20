@@ -106,6 +106,22 @@ queue_tree() {
   GIT_INDEX_FILE=${index} git write-tree
 }
 
+queue_tree_at() {
+  local revision=$1
+  local index="${scratch}/queue-at-index"
+  local diff="${scratch}/queue-at.diff"
+  local id
+  rm -f "${index}"
+  GIT_INDEX_FILE=${index} git read-tree "$(git config --blob "${revision}:${queue_file}" --get upstream.commit)"
+  while IFS= read -r id; do
+    git show "${revision}:${patches_dir}/${id}/patch.diff" >"${diff}"
+    if ! GIT_INDEX_FILE=${index} git apply --cached --whitespace=nowarn "${diff}" 2>"${scratch}/apply.err"; then
+      die "the patch ${id} at ${revision} does not apply: $(cat "${scratch}/apply.err")"
+    fi
+  done < <(git show "${revision}:${series_file}" 2>/dev/null | grep -v '^[[:space:]]*$' || true)
+  GIT_INDEX_FILE=${index} git write-tree
+}
+
 marked_cases() {
   awk '
     function value(line) {

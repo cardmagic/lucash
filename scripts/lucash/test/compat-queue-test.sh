@@ -286,6 +286,23 @@ test_record_amends_the_last_patch_of_the_series() {
   assert_status 0
 }
 
+test_record_amends_a_patch_that_is_not_committed_yet() {
+  queue new beta >/dev/null
+  replace_line brush-core/src/lib.rs "line 10" "line 10 fixed"
+  write_cases beta 10
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 10 is fixed"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  queue record beta >/dev/null
+  replace_line brush-core/src/lib.rs "line 11" "line 11 fixed"
+  run queue record beta
+  assert_status 0
+  assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 10 fixed"
+  assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 11 fixed"
+  assert_eq "beta" "$(cat lucash/compat/series)" "the series holds beta one time"
+  run queue check
+  assert_status 0
+}
+
 test_record_refuses_to_amend_a_patch_that_is_not_the_last() {
   add_patch alpha 20
   add_patch beta 10

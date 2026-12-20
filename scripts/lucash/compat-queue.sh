@@ -279,7 +279,7 @@ command_record() {
   working=$(working_tree)
   git diff --full-index --binary "${revision}" "${working}" -- "${brush_pathspec[@]}" >"${scratch}/change.diff"
   [[ -s "${scratch}/change.diff" ]] || die "no brush file changed since ${revision}"
-  queue=$(queue_tree)
+  queue=$(queue_tree_at "${revision}")
   local index="${scratch}/record-index"
   GIT_INDEX_FILE=${index} git read-tree "${queue}"
   if ! GIT_INDEX_FILE=${index} git apply --cached --whitespace=nowarn "${scratch}/change.diff" 2>"${scratch}/apply.err"; then
