@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::Path};
 
 use crate::{
-    cli::{Context, Dispatch, USAGE, dispatch},
+    cli::{Context, Dispatch, LVX_USAGE, USAGE, dispatch},
     resolve_tests::World,
 };
 
@@ -110,6 +110,55 @@ fn lv_help_prints_the_usage() {
         assert_eq!(result.dispatch, Dispatch::Exit(0));
         assert_eq!(result.output, USAGE);
     }
+}
+
+#[test]
+fn lvx_help_prints_the_usage() {
+    let world = World::new();
+
+    for help in ["--help", "-h"] {
+        let result = run(&world, &["lvx", help]);
+
+        assert_eq!(result.dispatch, Dispatch::Exit(0));
+        assert_eq!(result.output, LVX_USAGE);
+        assert_eq!(result.errors, "");
+    }
+}
+
+#[test]
+fn lvx_help_word_still_resolves_as_a_package_name() {
+    let world = World::new();
+
+    let result = run(&world, &["lvx", "help"]);
+
+    assert_eq!(result.dispatch, Dispatch::Exit(1));
+    assert_eq!(result.output, "");
+    assert_eq!(
+        result.errors,
+        "lvx: \"help\" is not a package specifier, and no lucash.toml has a dependency named help\n"
+    );
+}
+
+#[test]
+fn lvx_offline_help_prints_the_usage() {
+    let world = World::new();
+
+    let result = run(&world, &["lvx", "--offline", "--help"]);
+
+    assert_eq!(result.dispatch, Dispatch::Exit(0));
+    assert_eq!(result.output, LVX_USAGE);
+    assert_eq!(result.errors, "");
+}
+
+#[test]
+fn lvx_without_a_package_prints_the_usage_and_exits_with_status_2() {
+    let world = World::new();
+
+    let result = run(&world, &["lvx"]);
+
+    assert_eq!(result.dispatch, Dispatch::Exit(2));
+    assert_eq!(result.output, "");
+    assert_eq!(result.errors, LVX_USAGE);
 }
 
 #[test]
