@@ -1,0 +1,30 @@
+diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
+index 737d3d5c72c98181798d12a8ee67d0b85286ca56..52aa8d145df1f7267a94e3cfc3d81d15b25c32c0 100644
+--- a/brush-core/src/variables.rs
++++ b/brush-core/src/variables.rs
+@@ -940,8 +940,11 @@ impl ShellValue {
+                 result.push('(');
+ 
+                 for (key, value) in values {
+-                    let formatted_key =
+-                        escape::quote_if_needed(key.as_str(), escape::QuoteMode::DoubleQuote);
++                    // Like bash, a key of `@` alone is quoted, as `*` alone is.
++                    let formatted_key = match key.as_str() {
++                        "@" => escape::force_quote(key, escape::QuoteMode::DoubleQuote).into(),
++                        key => escape::quote_if_needed(key, escape::QuoteMode::DoubleQuote),
++                    };
+                     let formatted_value =
+                         escape::force_quote(value.as_str(), escape::QuoteMode::DoubleQuote);
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 142f88b91b1594769da7817d48e657814e349ae3..15ceacc034c43253a5895d91c338e85d49e7c8da 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1230,7 +1230,6 @@ cases:
+ 
+   - name: "Display quotes an associative key of @"
+     # bash quotes both `*` and `@` when displaying an associative key; brush quotes only `*`.
+-    known_failure: true
+     stdin: |
+       declare -A zzat=(['@']=at ['*']=star [k]=v)
+       declare -p zzat

@@ -192,3 +192,4 @@ local-g-global
 exit-trap-after-error
 export-associative-flag
 function-display-redirects
+assoc-key-at-quoted

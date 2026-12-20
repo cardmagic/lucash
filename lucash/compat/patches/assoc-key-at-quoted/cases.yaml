@@ -1,0 +1,11 @@
+name: "Compat patch assoc-key-at-quoted"
+cases:
+  - name: "Display quotes an associative key of @"
+    stdin: |
+      declare -A zzat=(['@']=at ['*']=star [k]=v)
+      declare -p zzat
+
+  - name: "Display quotes only an associative key that is @ alone"
+    stdin: |
+      declare -A a=(['@']=1) b=([a@b]=2) c=(['@x']=3)
+      declare -p a b c

@@ -1230,7 +1230,6 @@ cases:
 
   - name: "Display quotes an associative key of @"
     # bash quotes both `*` and `@` when displaying an associative key; brush quotes only `*`.
-    known_failure: true
     stdin: |
       declare -A zzat=(['@']=at ['*']=star [k]=v)
       declare -p zzat
