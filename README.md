@@ -478,7 +478,7 @@ ln -sf lucash ~/.cargo/bin/lvx
 
 lucash reads `~/.bashrc` and then `~/.lucashrc`. It keeps its history in `~/.lucash_history` and reads `~/.config/lucash/config.toml`.
 
-Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first.
+Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first. Issues and pull requests belong on [cardmagic/lucash](https://github.com/cardmagic/lucash).
 
 ## Get started
 
@@ -576,7 +576,11 @@ assert!(result.is_success());
 
 The bash engine of lucash comes from [brush](https://github.com/reubeno/brush), an independent bash-compatible shell written in Rust and released under the MIT license. Lucash is built on brush. Lucash is a separate project: it is not affiliated with the brush project or with GNU Bash, and this page does not speak for either.
 
-Lucash merges upstream brush often. The brush repository documents the brush shell, its crates, and its own compatibility notes.
+Lucash merges upstream brush often.
+
+## Community and contributing
+
+Lucash is [cardmagic/lucash](https://github.com/cardmagic/lucash). File a bug or a feature request on [GitHub issues](https://github.com/cardmagic/lucash/issues). Open a pull request against `main`. Read [lucash/AGENTS.md](lucash/AGENTS.md) before you change the code, and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
