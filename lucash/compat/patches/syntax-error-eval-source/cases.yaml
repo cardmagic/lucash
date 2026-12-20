@@ -1,0 +1,41 @@
+name: "Compat patch syntax-error-eval-source"
+cases:
+  - name: "Eval of code with syntax error"
+    ignore_stderr: true
+    stdin: |
+      eval 'echo "a'
+      echo "rc=$?"
+
+  - name: "eval with a syntax error returns 2"
+    ignore_stderr: true
+    stdin: |
+      eval 'if'
+      echo "after eval: $?"
+
+  - name: "A syntax error in a sourced file fails the source and goes on"
+    ignore_stderr: true
+    test_files:
+      - path: "bad.sh"
+        contents: |
+          echo )
+    stdin: |
+      . ./bad.sh
+      echo "after: $?"
+
+  - name: "A syntax error in eval or a sourced file fails only that command in a function"
+    ignore_stderr: true
+    test_files:
+      - path: "bad.sh"
+        contents: |
+          echo )
+    stdin: |
+      f() { eval 'if'; echo "eval: $?"; . ./bad.sh; echo "source: $?"; }
+      f; echo "f: $?"
+      x=$(eval 'echo )'; echo "in substitution: $?"); echo "$x"
+
+  - name: "A syntax error in eval ends a POSIX shell"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      eval 'if'
+      echo "not reached"

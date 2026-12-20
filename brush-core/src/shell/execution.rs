@@ -271,7 +271,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         Ok(result)
     }
 
-    pub(crate) async fn run_parsed_result<P: std::borrow::Borrow<brush_parser::ast::Program>>(
+    /// Runs a parsed program, or reports the syntax error that parsing it failed with, and
+    /// reports any error that running it returns.
+    ///
+    /// # Arguments
+    ///
+    /// * `parse_result` - The parsed program, or the error parsing it failed with.
+    /// * `source_info` - Where the program came from, for its errors.
+    /// * `params` - Execution parameters.
+    pub async fn run_parsed_result<P: std::borrow::Borrow<brush_parser::ast::Program>>(
         &mut self,
         parse_result: Result<P, brush_parser::ParseError>,
         source_info: &crate::SourceInfo,
@@ -280,11 +288,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         // If parsing succeeded, run the program. If there's a parse error, it's fatal (per spec).
         let result = match parse_result {
             Ok(prog) => prog.borrow().execute(self, params).await,
-            Err(parse_err) => Err(error::Error::from(error::ErrorKind::ParseError(
-                parse_err,
-                source_info.clone(),
-            ))
-            .into_fatal()),
+            Err(parse_err) => {
+                let err = error::Error::from(error::ErrorKind::ParseError(
+                    parse_err,
+                    source_info.clone(),
+                ));
+                // Outside POSIX mode, a syntax error in a sourced file fails only the source.
+                if self.in_sourced_script() && !self.options.posix_mode {
+                    Err(err)
+                } else {
+                    Err(err.into_fatal())
+                }
+            }
         };
 
         // Report any errors.

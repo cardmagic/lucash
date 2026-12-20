@@ -1,0 +1,100 @@
+diff --git a/brush-builtins/src/eval.rs b/brush-builtins/src/eval.rs
+index a32f6cf9ff64c8733222d7d6f1e247ce34ffaa06..f757428b029b42979e47c4e4326632677de43eab 100644
+--- a/brush-builtins/src/eval.rs
++++ b/brush-builtins/src/eval.rs
+@@ -33,9 +33,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EvalCommand {
+             // pass through the result and honor its requested control flow. eval
+             // executes in the current environment, so all control flow (return,
+             // exit, break, continue) should propagate.
++            // Outside POSIX mode, a syntax error fails eval with status 2, and the shell goes on.
++            let parse_result = match context.shell.parse_string(args_concatenated) {
++                Err(err) if !context.shell.options().posix_mode => {
++                    let err = brush_core::ErrorKind::ParseError(err, source_info).into();
++                    let _ = context.shell.display_error(&mut context.stderr(), &err);
++                    return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
++                }
++                parse_result => parse_result,
++            };
+             context
+                 .shell
+-                .run_string(args_concatenated, &source_info, &context.params)
++                .run_parsed_result(parse_result, &source_info, &context.params)
+                 .await
+         } else {
+             Ok(ExecutionResult::success())
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b..36389f20d57134dbe80e0e569153b9a5e2d6642d 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -271,7 +271,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
+     }
+ 
+-    pub(crate) async fn run_parsed_result<P: std::borrow::Borrow<brush_parser::ast::Program>>(
++    /// Runs a parsed program, or reports the syntax error that parsing it failed with, and
++    /// reports any error that running it returns.
++    ///
++    /// # Arguments
++    ///
++    /// * `parse_result` - The parsed program, or the error parsing it failed with.
++    /// * `source_info` - Where the program came from, for its errors.
++    /// * `params` - Execution parameters.
++    pub async fn run_parsed_result<P: std::borrow::Borrow<brush_parser::ast::Program>>(
+         &mut self,
+         parse_result: Result<P, brush_parser::ParseError>,
+         source_info: &crate::SourceInfo,
+@@ -280,11 +288,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         // If parsing succeeded, run the program. If there's a parse error, it's fatal (per spec).
+         let result = match parse_result {
+             Ok(prog) => prog.borrow().execute(self, params).await,
+-            Err(parse_err) => Err(error::Error::from(error::ErrorKind::ParseError(
+-                parse_err,
+-                source_info.clone(),
+-            ))
+-            .into_fatal()),
++            Err(parse_err) => {
++                let err = error::Error::from(error::ErrorKind::ParseError(
++                    parse_err,
++                    source_info.clone(),
++                ));
++                // Outside POSIX mode, a syntax error in a sourced file fails only the source.
++                if self.in_sourced_script() && !self.options.posix_mode {
++                    Err(err)
++                } else {
++                    Err(err.into_fatal())
++                }
++            }
+         };
+ 
+         // Report any errors.
+diff --git a/brush-shell/tests/cases/compat/builtins/eval.yaml b/brush-shell/tests/cases/compat/builtins/eval.yaml
+index 3b70f346de1a558d7c3f8cb4961777e37fe2c39c..9e603f7f01c2aab2aa6d095f58317cde071f8c1a 100644
+--- a/brush-shell/tests/cases/compat/builtins/eval.yaml
++++ b/brush-shell/tests/cases/compat/builtins/eval.yaml
+@@ -47,14 +47,12 @@ cases:
+       echo "After outer loop"
+ 
+   - name: "Eval of code with syntax error"
+-    known_failure: true # TODO(eval): a tokenizer error in eval'd code aborts the script instead of returning 2
+     ignore_stderr: true
+     stdin: |
+       eval 'echo "a'
+       echo "rc=$?"
+ 
+   - name: "eval with a syntax error returns 2"
+-    known_failure: true # TODO(eval): a syntax error in eval's input ends a brush script
+     ignore_stderr: true
+     stdin: |
+       eval 'if'
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 144e531e45cac4d5f30b8112e75085eb47de9f7c..8b18421290e66472f5f7aaeb85380f43aa4afa85 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -720,7 +720,6 @@ cases:
+       echo "next line"
+ 
+   - name: "A syntax error in a sourced file fails the source and goes on"
+-    known_failure: true # TODO(errors): the syntax error ends the shell
+     ignore_stderr: true
+     test_files:
+       - path: "bad.sh"

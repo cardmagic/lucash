@@ -33,9 +33,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EvalCommand {
             // pass through the result and honor its requested control flow. eval
             // executes in the current environment, so all control flow (return,
             // exit, break, continue) should propagate.
+            // Outside POSIX mode, a syntax error fails eval with status 2, and the shell goes on.
+            let parse_result = match context.shell.parse_string(args_concatenated) {
+                Err(err) if !context.shell.options().posix_mode => {
+                    let err = brush_core::ErrorKind::ParseError(err, source_info).into();
+                    let _ = context.shell.display_error(&mut context.stderr(), &err);
+                    return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
+                }
+                parse_result => parse_result,
+            };
             context
                 .shell
-                .run_string(args_concatenated, &source_info, &context.params)
+                .run_parsed_result(parse_result, &source_info, &context.params)
                 .await
         } else {
             Ok(ExecutionResult::success())
