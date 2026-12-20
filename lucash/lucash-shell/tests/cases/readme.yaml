@@ -217,47 +217,65 @@ cases:
     expected_stderr: "scale-web:11: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)\n"
     expected_exit_code: 2
 
-  - name: "README packages: an import of a locked package loads its vendored copy"
+  - name: "README packages: an import of lest loads its vendored copy"
     incompatible_platforms: ["windows"]
-    args: ["deploy-all"]
+    args: ["math.test.lsh"]
     env:
       LUCASH_CACHE: "cache"
     test_files:
-      - path: "deploy-all"
+      - path: "math.test.lsh"
         contents: |
           #!/usr/bin/env lucash
-          import { retry } from "gh:acme/retry@^1"
+          # typed: strong
+          import { describe, it, expect } from "gh:cardmagic/lest@^0"
 
-          retry 3 ./deploy.sh web1
+          describe "math" do
+            it "adds two numbers" do
+              expect "$((2 + 3))" to-be 5
+            done
+          done
       - path: "lucash.toml"
         contents: |
+          [types]
+          level = "strong"
+
           [dependencies]
-          retry = "gh:acme/retry@^1"
+          lest = "gh:cardmagic/lest@^0"
       - path: "lucash.lock"
         contents: |
           version = 1
 
           [[package]]
-          specifier = "gh:acme/retry@^1"
-          version = "1.4.0"
-          tag = "v1.4.0"
-          commit = "89abcdef0123456789abcdef0123456789abcdef"
-          hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-      - path: "lucash_modules/github.com/acme/retry@1.4.0/mod.lsh"
-        contents: |
-          export function retry(times: number, ...command: string[]) {
-            local attempt
-            for ((attempt = 1; attempt <= times; attempt++)); do
-              "${command[@]}" && return 0
-            done
-            return 1
-          }
-      - path: "deploy.sh"
-        executable: true
-        contents: |
-          #!/bin/sh
-          echo "deployed $1"
-    expected_stdout: "deployed web1\n"
+          specifier = "gh:cardmagic/lest@^0"
+          version = "0.1.2"
+          tag = "v0.1.2"
+          commit = "c28b0d380388a94c133213655543ce42de431583"
+          hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lucash.toml"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lucash.toml"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/mod.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/mod.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/direct.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/direct.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/events.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/events.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/expect.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/expect.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/file.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/file.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/hooks.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/hooks.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/run.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/run.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/state.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/state.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/suite.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/suite.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/test.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/test.lsh"
+      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/watchdog.lsh"
+        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/watchdog.lsh"
+    expected_stdout: "✓ math > adds two numbers\n\n1 passed, 0 failed, 0 skipped\n"
 
   - name: "README standard library: std:cli maps the command line to the typed signature"
     incompatible_platforms: ["windows"]
