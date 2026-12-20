@@ -483,7 +483,6 @@ cases:
       echo "B=$B"
 
   - name: "export -f with no names lists the exported functions"
-    known_failure: true # TODO(export): lists the exported variables
     stdin: |
       f() { echo F; }
       export -f f

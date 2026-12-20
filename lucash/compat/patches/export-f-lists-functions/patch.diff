@@ -1,0 +1,45 @@
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index de9948a32764c83ab0918ad1e0c6a1136c8db277..6c9711ba46f652aa5aafe380d382475da31844d9 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -46,6 +46,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
+         mut context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+         if self.declarations.is_empty() {
++            if self.names_are_functions && !self.make_indexed_array {
++                return display_exported_functions(&context);
++            }
+             // With `-f`, `-a` selects functions that are indexed arrays: none.
+             if !(self.make_indexed_array && self.names_are_functions) {
+                 display_all_exported_vars(&context, self.make_indexed_array)?;
+@@ -301,6 +304,18 @@ impl ExportCommand {
+     }
+ }
+ 
++fn display_exported_functions(
++    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++) -> Result<ExecutionResult, brush_core::Error> {
++    for (name, function) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
++        if function.is_exported() {
++            let (definition, flags) = (function.definition(), function.attribute_flags());
++            writeln!(context.stdout(), "{definition}\ndeclare -{flags} {name}")?;
++        }
++    }
++    Ok(ExecutionResult::success())
++}
++
+ fn display_all_exported_vars(
+     context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+     indexed_arrays_only: bool,
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index c4901f00f235656ace61cbd0e98fef688885683c..72d63d2fe4ff2e01325b2dcfd53a257397e5081d 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -483,7 +483,6 @@ cases:
+       echo "B=$B"
+ 
+   - name: "export -f with no names lists the exported functions"
+-    known_failure: true # TODO(export): lists the exported variables
+     stdin: |
+       f() { echo F; }
+       export -f f

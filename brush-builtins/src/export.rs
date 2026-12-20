@@ -46,6 +46,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
         mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         if self.declarations.is_empty() {
+            if self.names_are_functions && !self.make_indexed_array {
+                return display_exported_functions(&context);
+            }
             // With `-f`, `-a` selects functions that are indexed arrays: none.
             if !(self.make_indexed_array && self.names_are_functions) {
                 display_all_exported_vars(&context, self.make_indexed_array)?;
@@ -300,6 +303,18 @@ impl ExportCommand {
         writeln!(context.stderr(), "{name}: {message}")?;
         Ok(ExecutionResult::general_error())
     }
+}
+
+fn display_exported_functions(
+    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+) -> Result<ExecutionResult, brush_core::Error> {
+    for (name, function) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
+        if function.is_exported() {
+            let (definition, flags) = (function.definition(), function.attribute_flags());
+            writeln!(context.stdout(), "{definition}\ndeclare -{flags} {name}")?;
+        }
+    }
+    Ok(ExecutionResult::success())
 }
 
 fn display_all_exported_vars(

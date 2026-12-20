@@ -1,0 +1,21 @@
+name: "Compat patch export-f-lists-functions"
+cases:
+  - name: "export -f with no names lists the exported functions"
+    stdin: |
+      f() { echo F; }
+      export -f f
+      export -f | grep -c 'declare -fx f'
+      export -f | grep -c 'declare -x '
+
+  - name: "export -f, -fp, and -fn list each exported function with its attributes"
+    stdin: |
+      b() { echo B; }
+      a() { echo A; }
+      unexported() { :; }
+      export -f b a
+      declare -ft b
+      export -f
+      echo "-fp:"
+      export -fp
+      echo "-fn: $(export -fn | grep -c '^declare')"
+      export -af; echo "-af: $?"

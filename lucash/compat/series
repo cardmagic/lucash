@@ -151,3 +151,4 @@ exec-in-subshell
 seconds-integer-attribute
 printf-help
 pipeline-subshell-depth
+export-f-lists-functions
