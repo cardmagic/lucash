@@ -1,0 +1,42 @@
+name: "Compat patch patsub-replacement"
+cases:
+  - name: "An ampersand in a pattern substitution's replacement stands for the match"
+    stdin: |
+      x=abc
+      echo "1 ${x/b/<&>}" ${x/b/<&>}
+      echo "2 ${x/b/&&}" "${x//?/<&>}"
+      echo "3 ${x/b/<\\&>}" ${x/b/<\\&>}
+      r='&'
+      echo "4 ${x/b/$r}" ${x/b/$r} "${x/b/$(echo '&')}"
+      echo "5 ${x/b/x\$1&}"
+
+  - name: "A backslash an unquoted replacement expansion yields escapes an ampersand or backslash"
+    stdin: |
+      x=abc
+      r='\&'
+      echo "1 ${x/b/$r}" ${x/b/$r}
+      r='\\'
+      echo "2 ${x/b/$r}" ${x/b/$r}
+
+  - name: "Other backslashes and quotes in a replacement with patsub_replacement"
+    stdin: |
+      x=abc
+      r='\q'
+      echo "1 ${x/b/$r}" ${x/b/$r} "${x/b/"$r"}"
+      echo "2 ${x/b/\q}" ${x/b/\q} "${x/b/\\q}" ${x/b/\\q}
+      echo "3 ${x/b/"&"}" ${x/b/"<&>"} ${x/b/'<&>'} "${x/b/\\\&}"
+      y="a&b"
+      echo "4 ${y/&/X}" ${y/\&/Y}
+
+  - name: "The match in each replacement form and list"
+    stdin: |
+      x=abc
+      shopt -s extglob
+      echo "1 ${x/@(b|c)/[&]}" "${x//[bc]/[&]}"
+      arr=(ab cb)
+      echo "2 ${arr[@]/b/<&>}"
+      set -- ab cb
+      echo "3 ${@/b/<&>}"
+      echo "4 ${x/#a/<&>}" "${x/%c/<&>}" "${x/#/<&>}"
+      shopt -u patsub_replacement
+      echo "5 ${x/b/<&>}"

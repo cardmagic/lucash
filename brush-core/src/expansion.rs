@@ -1955,8 +1955,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
 
                 // If no replacement was provided, then we replace with an empty string.
                 let replacement = replacement.unwrap_or(String::new());
-                let expanded_replacement =
-                    self.expand_own_word_to_str(&replacement, context).await?;
+                let expanded_replacement = self.expand_own_word(&replacement, context).await?;
+                let expanded_replacement = self.replacement_parts(expanded_replacement);
 
                 let regex = expanded_pattern.to_regex(
                     matches!(match_kind, brush_parser::word::SubstringMatchKind::Prefix),
@@ -1967,7 +1967,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     Ok(Self::replace_substring(
                         s.as_str(),
                         &regex,
-                        expanded_replacement.as_str(),
+                        &expanded_replacement,
                         &match_kind,
                     ))
                 })
@@ -2463,16 +2463,51 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
     }
 
+    /// Splits the expanded replacement of `${x/pattern/replacement}` into text and the
+    /// places of the match. With `patsub_replacement`, an unquoted `&` stands for the match,
+    /// and in the unquoted result of an expansion a backslash escapes `&` or `\`.
+    fn replacement_parts(&self, expansion: Expansion) -> Vec<ReplacementPart> {
+        let joiner = if expansion.concatenate {
+            self.shell.ifs_joiner()
+        } else {
+            String::from(' ')
+        };
+        let patsub = self.shell.options().patsub_replacement;
+        let mut parts = vec![];
+        for (index, field) in expansion.fields.into_iter().enumerate() {
+            if index > 0 {
+                parts.push(ReplacementPart::Text(joiner.clone()));
+            }
+            for piece in field.0 {
+                match piece {
+                    ExpansionPiece::Splittable(s) if patsub => push_unquoted(&mut parts, &s, true),
+                    ExpansionPiece::UnquotedLiteral(s) if patsub => {
+                        push_unquoted(&mut parts, &s, false);
+                    }
+                    piece => parts.push(ReplacementPart::Text(String::from(piece))),
+                }
+            }
+        }
+        parts
+    }
+
     fn replace_substring(
         s: &str,
         regex: &fancy_regex::Regex,
-        replacement: &str,
+        replacement: &[ReplacementPart],
         match_kind: &SubstringMatchKind,
     ) -> String {
-        // The replacement is already fully expanded; it must be inserted verbatim. A bare
-        // `&str` replacer would instead read `$1`, `$0` and `${name}` as references to the
-        // regex's capture groups.
-        let replacement = fancy_regex::NoExpand(replacement);
+        // The replacement is already fully expanded; it must be inserted verbatim, never
+        // read for references to the regex's capture groups.
+        let replacement = |captures: &fancy_regex::Captures<'_, str>| -> String {
+            replacement
+                .iter()
+                .map(|part| match part {
+                    ReplacementPart::Text(text) => text.as_str(),
+                    ReplacementPart::Match => &captures[0],
+                })
+                .collect()
+        };
 
         match match_kind {
             brush_parser::word::SubstringMatchKind::Prefix
@@ -2530,6 +2565,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             | brush_parser::word::ParameterTransformOp::ToJson => {
                 unreachable!("covered in caller")
             }
+        }
+    }
+}
+
+/// A part of the replacement of `${x/pattern/replacement}`.
+#[derive(Clone, Debug)]
+enum ReplacementPart {
+    /// Text to insert as it is.
+    Text(String),
+    /// The text that the pattern matched.
+    Match,
+}
+
+/// Adds unquoted replacement text, in which `&` stands for the match. With `escapes`, a
+/// backslash escapes a following `&` or backslash.
+fn push_unquoted(parts: &mut Vec<ReplacementPart>, text: &str, escapes: bool) {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            parts.push(ReplacementPart::Match);
+            continue;
+        }
+        let c = match chars.peek() {
+            Some(&next @ ('&' | '\\')) if escapes && c == '\\' => {
+                chars.next();
+                next
+            }
+            _ => c,
+        };
+        if let Some(ReplacementPart::Text(last)) = parts.last_mut() {
+            last.push(c);
+        } else {
+            parts.push(ReplacementPart::Text(c.to_string()));
         }
     }
 }
@@ -2742,7 +2810,10 @@ mod tests {
         let regex = fancy_regex::Regex::new("(b)")?;
         let replace = |r: &str, kind: SubstringMatchKind| {
             WordExpander::<crate::extensions::DefaultShellExtensions>::replace_substring(
-                "abcb", &regex, r, &kind,
+                "abcb",
+                &regex,
+                &[ReplacementPart::Text(r.to_owned())],
+                &kind,
             )
         };
 

@@ -74,3 +74,4 @@ extdebug-debug-trap-status
 globignore
 globstar
 braced-last-background-pid
+patsub-replacement
