@@ -1,0 +1,69 @@
+diff --git a/brush-core/src/options.rs b/brush-core/src/options.rs
+index d0a244abdf0b700d498223ef129f7e57c1eed55d..d86edbbcea2e11e45d6e044c12a2531496118652 100644
+--- a/brush-core/src/options.rs
++++ b/brush-core/src/options.rs
+@@ -2,7 +2,7 @@
+ 
+ use itertools::Itertools;
+ 
+-use crate::{CreateOptions, extensions, namedoptions};
++use crate::{CreateOptions, extensions, namedoptions, sys};
+ 
+ /// Runtime changeable options for a shell instance.
+ #[derive(Clone, Default)]
+@@ -220,7 +220,8 @@ impl RuntimeOptions {
+                 .disallow_overwriting_regular_files_via_output_redirection,
+             do_not_execute_commands: create_options.do_not_execute_commands,
+             enable_command_history: create_options.interactive,
+-            enable_job_control: create_options.interactive,
++            enable_job_control: create_options.interactive
++                && sys::terminal::has_controlling_terminal(),
+             exit_after_one_command: create_options.exit_after_one_command,
+             read_commands_from_stdin: create_options.read_commands_from_stdin,
+             command_string_mode: create_options.command_string_mode,
+diff --git a/brush-core/src/sys/stubs/terminal.rs b/brush-core/src/sys/stubs/terminal.rs
+index 328ee40eaa2c20715014eb981cbe551367bdd1f6..27a5caea3d322a2047fd8a3978c1baa0361620c6 100644
+--- a/brush-core/src/sys/stubs/terminal.rs
++++ b/brush-core/src/sys/stubs/terminal.rs
+@@ -50,6 +50,13 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
+     None
+ }
+ 
++/// Returns whether the process has a controlling terminal, which job control needs.
++///
++/// This is a stub implementation that returns `true`.
++pub(crate) const fn has_controlling_terminal() -> bool {
++    true
++}
++
+ /// Get the foreground process ID of the attached terminal.
+ ///
+ /// This is a stub implementation that returns `None`.
+diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
+index 887e136d15891fc4681dc168eff99f21c6423174..3bde4c319497315d7c08a74a2b53c2a2aab69da5 100644
+--- a/brush-core/src/sys/unix/terminal.rs
++++ b/brush-core/src/sys/unix/terminal.rs
+@@ -89,6 +89,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
+     Some(nix::unistd::getpgrp().as_raw())
+ }
+ 
++/// Returns whether the process has a controlling terminal, which job control needs.
++pub(crate) fn has_controlling_terminal() -> bool {
++    std::fs::File::open("/dev/tty").is_ok()
++}
++
+ /// Get the foreground process ID of the attached terminal.
+ pub fn get_foreground_pid() -> Option<sys::process::ProcessId> {
+     nix::unistd::tcgetpgrp(std::io::stdin())
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index 89dfd010e3be6ad5fe7f008ad8de8fbbc59147a3..7d876319ac847d7322c1c3d1d751ffe10dfad6c8 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -53,7 +53,6 @@ cases:
+       rm err.txt
+ 
+   - name: "An interactive shell without a terminal has no job control"
+-    known_failure: true # TODO(jobs): brush turns job control on for an interactive shell even when it can't take the terminal
+     ignore_stderr: true # bash says why it has no job control
+     args:
+       - "-i"

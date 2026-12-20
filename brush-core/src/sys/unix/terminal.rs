@@ -89,6 +89,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
     Some(nix::unistd::getpgrp().as_raw())
 }
 
+/// Returns whether the process has a controlling terminal, which job control needs.
+pub(crate) fn has_controlling_terminal() -> bool {
+    std::fs::File::open("/dev/tty").is_ok()
+}
+
 /// Get the foreground process ID of the attached terminal.
 pub fn get_foreground_pid() -> Option<sys::process::ProcessId> {
     nix::unistd::tcgetpgrp(std::io::stdin())
