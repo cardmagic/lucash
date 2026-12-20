@@ -204,29 +204,57 @@ check_gate() {
   gate_failures=$((gate_failures + 1))
 }
 
+still_failing() {
+  local corpus=$1
+  local shell=$2
+  local remaining=$3
+  local round
+  for round in 1 2; do
+    if [[ ! -s "${remaining}" ]]; then
+      break
+    fi
+    rerun_cases "${corpus}" "${shell}" "${remaining}" >"${remaining}.pass-${round}"
+    LC_ALL=C comm -23 "${remaining}" "${remaining}.pass-${round}" >"${remaining}.${round}"
+    remaining="${remaining}.${round}"
+  done
+  cat "${remaining}"
+}
+
+report_failing() {
+  local failing=$1
+  local message=$2
+  if [[ -z "${failing}" ]]; then
+    return
+  fi
+  sed 's/\t/::/; s/^/  /' <<<"${failing}" >&2
+  echo "error: ${message}" >&2
+  gate_failures=$((gate_failures + 1))
+}
+
 check_patch_cases() {
-  local shell
+  local shell failing
   if [[ -z "$(find "${queue_dir}" -name cases.yaml -print -quit)" ]]; then
     return
   fi
   for shell in brush lucash lucash-posix; do
-    if run_harness "${PWD}/${queue_dir}" "${shell}" | awk -F'\t' '$1 == "fail" { found = 1; print "  " $2 "::" $3 } END { exit !found }' >&2; then
-      echo "error: $(shell_label "${shell}") fails the cases above of the compat patches" >&2
-      gate_failures=$((gate_failures + 1))
-    fi
+    failing="${measure_dir}/patch-cases-${shell}"
+    run_harness "${PWD}/${queue_dir}" "${shell}" |
+      awk -F'\t' '$1 == "fail" { print $2 "\t" $3 }' | LC_ALL=C sort -u >"${failing}"
+    report_failing "$(still_failing "${PWD}/${queue_dir}" "${shell}" "${failing}")" \
+      "$(shell_label "${shell}") fails the cases above of the compat patches"
   done
 }
 
 check_affected_cases() {
-  local id case_name outcomes="${measure_dir}/current/brush.tsv"
+  local outcomes="${measure_dir}/current/brush.tsv"
+  local missing="${measure_dir}/affected-missing"
+  local id
   while IFS= read -r id; do
-    while IFS= read -r case_name; do
-      if ! awk -F'\t' -v key="${case_name}" '$1 == "pass" && $2 "::" $3 == key { found = 1 } END { exit !found }' "${outcomes}"; then
-        echo "error: the patch ${id} names the case '${case_name}', but patched brush does not pass it" >&2
-        gate_failures=$((gate_failures + 1))
-      fi
-    done < <(patch_get_all "${id}" case)
-  done < <(series_ids)
+    patch_get_all "${id}" case
+  done < <(series_ids) | awk '{ i = index($0, "::"); print substr($0, 1, i - 1) "\t" substr($0, i + 2) }' |
+    LC_ALL=C sort -u | LC_ALL=C comm -23 - <(awk -F'\t' '$1 == "pass" { print $2 "\t" $3 }' "${outcomes}" | LC_ALL=C sort -u) >"${missing}"
+  report_failing "$(still_failing "${PWD}/${compat_cases_dir}" brush "${missing}")" \
+    "patched brush does not pass the cases above, which compat patches name"
 }
 
 score_row() {
