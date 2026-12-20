@@ -7,13 +7,21 @@ use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 
 use crate::{Diagnostic, calls::Found, expansions, forms, strict::DECLARATION_COMMANDS};
 
-/// Returns the errors of the strong rules in a program. `numbers` holds
-/// each name that is only a number.
-pub fn check(file: &str, found: &Found<'_>, numbers: &BTreeSet<&str>) -> Vec<Diagnostic> {
+/// The names whose type a strong rule needs to know.
+pub struct Names<'program> {
+    /// Each name that is only a number. Its expansion cannot split.
+    pub numbers: BTreeSet<&'program str>,
+    /// Each `block` parameter. Its expansion can be a command name.
+    pub blocks: BTreeSet<&'program str>,
+}
+
+/// Returns the errors of the strong rules in a program.
+pub fn check(file: &str, found: &Found<'_>, names: &Names<'_>) -> Vec<Diagnostic> {
+    let numbers = &names.numbers;
     let commands = found
         .commands
         .iter()
-        .flat_map(|command| command_errors(file, command, numbers));
+        .flat_map(|command| command_errors(file, command, names));
     let loops = found
         .loops
         .iter()
@@ -28,14 +36,11 @@ pub fn check(file: &str, found: &Found<'_>, numbers: &BTreeSet<&str>) -> Vec<Dia
     errors
 }
 
-fn command_errors(
-    file: &str,
-    command: &SimpleCommand,
-    numbers: &BTreeSet<&str>,
-) -> Vec<Diagnostic> {
+fn command_errors(file: &str, command: &SimpleCommand, names: &Names<'_>) -> Vec<Diagnostic> {
+    let numbers = &names.numbers;
     let mut errors: Vec<Diagnostic> = forbidden_command(file, command)
         .into_iter()
-        .chain(dynamic_name(file, command))
+        .chain(dynamic_name(file, command, &names.blocks))
         .chain(nameref(file, command))
         .collect();
     errors.extend(split_positions(command).flat_map(|word| split_errors(file, word, numbers)));
@@ -43,9 +48,16 @@ fn command_errors(
     errors
 }
 
-fn dynamic_name(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
+/// Returns an error for a command name that comes from an expansion. The
+/// expansion of a `block` parameter alone is allowed: the runtime checked
+/// that it names a function.
+fn dynamic_name(
+    file: &str,
+    command: &SimpleCommand,
+    blocks: &BTreeSet<&str>,
+) -> Option<Diagnostic> {
     let name = run_name(command)?;
-    if !expansions::has_expansion(&name.value) {
+    if !expansions::has_expansion(&name.value) || is_block(&name.value, blocks) {
         return None;
     }
     let message = format!(
@@ -71,6 +83,23 @@ fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
         name.value, flags.value
     );
     at_word(file, flags, message)
+}
+
+/// Returns `true` if a word is only the expansion of a block parameter:
+/// `"$x"`, `$x`, `"${x}"`, or `${x}`.
+fn is_block(word: &str, blocks: &BTreeSet<&str>) -> bool {
+    let unquoted = word
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(word);
+    let Some(expansion) = unquoted.strip_prefix('$') else {
+        return false;
+    };
+    let name = expansion
+        .strip_prefix('{')
+        .and_then(|text| text.strip_suffix('}'))
+        .unwrap_or(expansion);
+    blocks.contains(name)
 }
 
 /// Returns the command name, then each word of the prefix and the suffix.

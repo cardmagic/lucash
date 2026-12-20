@@ -220,3 +220,21 @@ fn a_number_parameter_of_a_function_with_an_ensures_clause_cannot_split() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn a_strong_block_parameter_can_be_a_command_name_in_each_form() {
+    assert_eq!(
+        strong("function twice(body: block): boolean {\n  $body\n  ${body}\n  \"${body}\"\n}\n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_strong_block_parameter_in_a_longer_word_is_still_a_dynamic_name() {
+    assert_eq!(
+        strong("function run(body: block): boolean {\n  \"$body\"-extra\n}\n"),
+        [
+            "deploy.lsh:3:3: error: the command name `\"$body\"-extra` comes from an expansion; use a fixed name"
+        ]
+    );
+}

@@ -1,0 +1,174 @@
+name: "text and JSON at typed declarations"
+cases:
+  - name: "A number declaration accepts expanded decimal text"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text=8080
+          const port: number = "$text"
+          echo "port $port"
+    expected_stdout: "port 8080\n"
+
+  - name: "A number declaration stops the script for expanded text that is not a number"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text=web1
+          const port: number = "$text"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `port` must be a number, but \"web1\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A boolean declaration accepts expanded true or false"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text=true
+          const verbose: boolean = "$text"
+          echo "verbose $verbose"
+    expected_stdout: "verbose true\n"
+
+  - name: "A boolean declaration stops the script for other expanded text"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text=yes
+          const verbose: boolean = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `verbose` must be a boolean, but \"yes\" is not a boolean\n"
+    expected_exit_code: 2
+
+  - name: "An array declaration accepts expanded JSON text of an array"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='["web1", "web2"]'
+          const hosts: string[] = "$text"
+          echo "${#hosts[@]} ${hosts[1]}"
+          numbers='[1, 2.5]'
+          const sizes: number[] = "$numbers"
+          echo "${sizes[1]}"
+    expected_stdout: "2 web2\n2.5\n"
+
+  - name: "A record declaration accepts expanded JSON text of an object"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          line='{"event": "test:end", "name": "adds two", "line": "12"}'
+          const event: Record<string, string> = "$line"
+          echo "${event[event]} ${event[name]} ${event[line]}"
+          ports='{"web1": 8080}'
+          const port: Record<string, number> = "$ports"
+          echo "${port[web1]}"
+    expected_stdout: "test:end adds two 12\n8080\n"
+
+  - name: "An array declaration stops the script for expanded text that is not JSON"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='[web1'
+          const hosts: string[] = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `hosts` must be a string[], but the text is not valid JSON\n"
+    expected_exit_code: 2
+
+  - name: "A declaration stops the script for JSON of a different shape"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='{"name": "web1"}'
+          const hosts: string[] = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `hosts` must be a string[], but the value is a record\n"
+    expected_exit_code: 2
+
+  - name: "A declaration stops the script for an element of another type"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='["web1", 8080]'
+          const hosts: string[] = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `hosts` must be a string[], but an element is a number\n"
+    expected_exit_code: 2
+
+  - name: "A declaration stops the script for a record value of another type"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='{"name": "adds", "line": 12}'
+          const event: Record<string, string> = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `event` must be a Record<string, string>, but an element is a number\n"
+    expected_exit_code: 2
+
+  - name: "A declaration stops the script for JSON null"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text='null'
+          const hosts: string[] = "$text"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `hosts` must be a string[], but the value is null\n"
+    expected_exit_code: 2
+
+  - name: "The J operator gives JSON for a string, a number, a boolean, an array, and a record"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          const quote: string = "say \"hi\""
+          const port: number = 8080
+          const verbose: boolean = true
+          const hosts: string[] = ["web1", "web2"]
+          const ports: Record<string, number> = { web1: 8080, web2: 8081 }
+          echo "${quote@J}"
+          echo "${port@J}"
+          echo "${verbose@J}"
+          echo "${hosts@J}"
+          echo "${ports@J}"
+    expected_stdout: "\"say \\\"hi\\\"\"\n8080\ntrue\n[\"web1\",\"web2\"]\n{\"web1\":8080,\"web2\":8081}\n"
+
+  - name: "The J operator gives a JSON string for a bash variable and null for an unset name"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          text=$'tab\there'
+          echo "${text@J}"
+          echo "${missing@J}"
+          list=(a "b c")
+          echo "${list@J}"
+    expected_stdout: "\"tab\\there\"\nnull\n[\"a\",\"b c\"]\n"
+
+  - name: "The J operator in single quotes stays text"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          echo '${port@J}'
+    expected_stdout: "${port@J}\n"
+
+  - name: "A record goes to JSON and comes back"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          const event: Record<string, string> = { name: "adds two", line: "12" }
+          line="${event@J}"
+          const copy: Record<string, string> = "$line"
+          echo "$line"
+          echo "${copy[name]} ${copy[line]}"
+    expected_stdout: "{\"line\":\"12\",\"name\":\"adds two\"}\nadds two 12\n"

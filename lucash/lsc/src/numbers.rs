@@ -29,6 +29,19 @@ pub fn number_names<'program>(
         .collect()
 }
 
+/// Returns each name that a typed function binds to a `block` parameter.
+pub fn block_names<'program>(
+    found: &Found<'program>,
+    functions: &[TypedFunction],
+) -> BTreeSet<&'program str> {
+    parameter_bindings(found, functions)
+        .into_iter()
+        .flat_map(|(binding, types)| declared_names(binding).into_iter().zip(types.iter()))
+        .filter(|(_name, type_name)| *type_name == lucash_syntax::BLOCK_TYPE)
+        .map(|(name, _type_name)| name)
+        .collect()
+}
+
 fn declarations<'program>(
     found: &Found<'program>,
     functions: &[TypedFunction],

@@ -45,6 +45,31 @@ fn the_message_names_the_argument_the_function_and_the_value() {
 }
 
 #[test]
+fn the_message_of_a_block_argument_says_that_it_names_no_function() {
+    let invocation = Invocation::new(
+        "__lucash_check_argument",
+        ["run-block", "1", "block", "nothing", "main.lsh", "4"],
+    );
+    let check = CheckArgument::parse(invocation).unwrap();
+
+    assert_eq!(
+        check.message(),
+        "argument 1 of `run-block` must be a block, but \"nothing\" names no function"
+    );
+}
+
+#[test]
+fn the_message_of_an_empty_block_argument_asks_for_a_block() {
+    let invocation = Invocation::new(
+        "__lucash_check_argument",
+        ["it", "2", "block", "", "main.lsh", "4"],
+    );
+    let check = CheckArgument::parse(invocation).unwrap();
+
+    assert_eq!(check.message(), "`it` needs a block: add `do … done`");
+}
+
+#[test]
 fn an_invocation_without_six_arguments_is_a_usage_error() {
     let invocation = Invocation::new("__lucash_check_argument", ["check", "2"]);
 

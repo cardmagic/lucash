@@ -13,6 +13,7 @@ mod evaluate;
 mod import;
 mod import_plan;
 pub mod json;
+mod json_builtin;
 mod methods;
 mod modules;
 mod operators;
@@ -83,6 +84,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         (
             String::from("__lucash_import"),
             Registration::of::<import::Import>().hidden(),
+        ),
+        (
+            String::from("__lucash_json"),
+            Registration::of::<json_builtin::Json>().hidden(),
         ),
     ])
 }

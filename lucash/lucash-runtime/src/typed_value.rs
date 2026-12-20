@@ -5,7 +5,7 @@
 use brush_core::ShellValue;
 use lucash_syntax::types::{self, Type};
 
-use crate::{contract::convert, type_check::accepts, value::Value};
+use crate::{contract::convert, json, type_check::accepts, value::Value};
 
 /// Returns the type tag of a variable.
 pub fn tag(name: &str, type_text: &str) -> String {
@@ -30,6 +30,22 @@ pub fn check(tag: &str, value: &ShellValue) -> Result<(), String> {
         "`{name}` must be a {type_text}, but {}",
         mismatch(&expected, &value)
     ))
+}
+
+/// Returns the value of expanded text for a declared type, or the reason
+/// why the text has none. An array or a record comes from JSON text.
+pub fn from_text(text: &str, type_text: &str, expected: &Type) -> Result<Value, String> {
+    let value = match expected {
+        Type::Array(_) | Type::Record(..) => {
+            json::parse(text).map_err(|_error| String::from("the text is not valid JSON"))?
+        }
+        Type::String | Type::Number | Type::Boolean => Value::Text(text.to_owned()),
+    };
+    let value = convert(type_text, value);
+    if accepts(expected, &value) {
+        return Ok(value);
+    }
+    Err(mismatch(expected, &value))
 }
 
 /// Describes the part of a value that does not have the expected type.

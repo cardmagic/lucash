@@ -14,6 +14,7 @@ pub use level::{Level, level};
 pub use project::project_level;
 
 mod basic;
+mod block_calls;
 mod calls;
 mod contract_calls;
 mod contract_names;
@@ -37,6 +38,8 @@ mod substitutions;
 mod typed_names;
 mod words;
 
+#[cfg(test)]
+mod block_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -134,9 +137,12 @@ fn strong_errors(
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
-    let numbers = numbers::number_names(found, functions);
-    let mut diagnostics = strong::check(script.name, found, &numbers);
-    diagnostics.extend(substitutions::check(script.name, found, &numbers));
+    let names = strong::Names {
+        numbers: numbers::number_names(found, functions),
+        blocks: numbers::block_names(found, functions),
+    };
+    let mut diagnostics = strong::check(script.name, found, &names);
+    diagnostics.extend(substitutions::check(script.name, found, &names));
     diagnostics.extend(imports::check(script, found));
     diagnostics
 }

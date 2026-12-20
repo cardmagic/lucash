@@ -10,18 +10,25 @@ pub mod operators;
 pub mod types;
 
 mod binary;
+mod block_call;
 mod blocks;
 mod contract_bash;
 mod declaration;
+mod do_blocks;
 mod each;
 mod for_of;
+mod functions;
+mod json_operator;
 mod module;
+mod parameter;
 mod parse_error;
 mod signature;
 mod substitution;
 mod template;
 mod typed_local;
 
+#[cfg(test)]
+mod block_call_tests;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]
@@ -39,6 +46,8 @@ mod exports_tests;
 #[cfg(test)]
 mod expression_tests;
 #[cfg(test)]
+mod json_operator_tests;
+#[cfg(test)]
 mod module_tests;
 #[cfg(test)]
 mod operator_tests;
@@ -53,98 +62,73 @@ mod typed_local_tests;
 #[cfg(test)]
 mod types_tests;
 
+pub use functions::{TypedFunction, return_types, typed_functions};
+pub use parameter::BLOCK_TYPE;
+
 use std::{
     collections::BTreeSet,
     sync::{Mutex, PoisonError},
 };
+
+/// The start of the name of each function that holds the body of a block
+/// on a call, and of its thunk.
+pub const BLOCK_PREFIX: &str = "__lucash_block_";
 
 /// Returns the bash text for a lucash program.
 pub fn translate(source: &str) -> String {
     Translator::default().translate(source)
 }
 
-/// Returns the bash text for a lucash program in the session of this
-/// process: a name that an earlier call declared stays declared. A shell
-/// that reads its input in parts uses this form.
+/// Returns the bash text for a lucash program in the session of this process.
+///
+/// A name that an earlier call declared or imported stays known, and each
+/// block function gets a new name. A shell that reads its input in parts
+/// uses this form.
 pub fn translate_in_session(source: &str) -> String {
-    static DECLARED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-    let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
+    static SESSION: Mutex<Session> = Mutex::new(Session::new());
+    let mut session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     let mut translator = Translator {
-        declared: std::mem::take(&mut *declared),
+        session: std::mem::take(&mut *session),
         ..Translator::default()
     };
     let bash = translator.translate(source);
-    *declared = translator.declared;
+    *session = translator.session;
     bash
 }
 
-/// A function with a typed signature.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TypedFunction {
-    /// The name of the function.
-    pub name: String,
-    /// The type of each parameter, in order.
-    pub parameter_types: Vec<String>,
+/// The names that the translator knows, and the number of the last block.
+#[derive(Default)]
+struct Session {
+    declared: BTreeSet<String>,
+    bound: BTreeSet<String>,
+    blocks: usize,
 }
 
-/// Returns each function with a typed signature in a lucash program, also
-/// each function after `export`.
-pub fn typed_functions(source: &str) -> Vec<TypedFunction> {
-    let heads = contract_heads(source);
-    source
-        .lines()
-        .zip(1..)
-        .filter_map(|(line, number)| {
-            let form = module::exported(line).map_or(line, |(_indent, form)| form);
-            signature_on(form, number, &heads)
-        })
-        .map(|signature| signature.typed_function())
-        .collect()
+impl Session {
+    const fn new() -> Self {
+        Self {
+            declared: BTreeSet::new(),
+            bound: BTreeSet::new(),
+            blocks: 0,
+        }
+    }
+
+    /// Returns `true` if an import bound `name` as a name, or as a name in
+    /// a namespace.
+    fn binds(&self, name: &str) -> bool {
+        self.bound.contains(name)
+            || name
+                .split_once('.')
+                .is_some_and(|(namespace, _name)| self.bound.contains(&format!("{namespace}.")))
+    }
 }
 
-/// Returns the name and the return type of each typed function, in source
-/// order. The return type is empty text for a function without one.
-pub fn return_types(source: &str) -> Vec<(String, String)> {
-    let heads = contract_heads(source);
-    source
-        .lines()
-        .zip(1..)
-        .filter_map(|(line, number)| {
-            let form = module::exported(line).map_or(line, |(_indent, form)| form);
-            signature_on(form, number, &heads)
-        })
-        .map(|signature| {
-            (
-                signature.name().to_owned(),
-                signature.return_type().to_owned(),
-            )
-        })
-        .collect()
-}
-
-/// Returns the line number of the signature of each function with a
-/// contract that lucash translates.
-fn contract_heads(source: &str) -> BTreeSet<usize> {
-    contract::contracts(source)
-        .iter()
-        .filter(|contract| contract.translates())
-        .map(|contract| contract.line)
-        .collect()
-}
-
-/// Returns the typed signature on a line: a signature with its `{`, or the
-/// signature of a function with a contract.
-fn signature_on<'line>(
-    form: &'line str,
-    line: usize,
-    heads: &BTreeSet<usize>,
-) -> Option<signature::Signature<'line>> {
-    signature::parse(form).or_else(|| {
-        heads
-            .contains(&line)
-            .then(|| signature::parse_head(form))
-            .flatten()
-    })
+/// Returns `true` for a `const`, `var`, or typed `local` line, also after
+/// `export`. Its expression is a lucash expression, where `${name@J}` has
+/// no meaning.
+fn is_declaration(text: &str) -> bool {
+    let form = module::exported(text).map_or(text, |(_indent, form)| form);
+    declaration::parse(form).is_some() || typed_local::parse(form).is_some()
 }
 
 /// A translated line, and the byte index in it of the `{` of a block that
@@ -176,12 +160,14 @@ impl Translated {
 
 #[derive(Default)]
 struct Translator {
-    declared: BTreeSet<String>,
+    session: Session,
     blocks: Vec<blocks::Block>,
+    block_takers: BTreeSet<String>,
 }
 
 impl Translator {
     fn translate(&mut self, source: &str) -> String {
+        self.block_takers = functions::block_takers(source);
         let mut roles = contract_bash::roles(source);
         let mut bash = String::with_capacity(source.len());
         for (index, line) in source.split_inclusive('\n').enumerate() {
@@ -194,7 +180,7 @@ impl Translator {
             }
             bash.push_str(&translated.bash);
         }
-        blocks::close(&bash, &self.blocks)
+        do_blocks::close(&blocks::close(&bash, &self.blocks))
     }
 
     /// Translates one line. A line of a function with a contract has its
@@ -203,9 +189,14 @@ impl Translator {
         let (text, newline) = line
             .strip_suffix('\n')
             .map_or((line, ""), |text| (text, "\n"));
+        let text = if is_declaration(text) {
+            std::borrow::Cow::Borrowed(text)
+        } else {
+            json_operator::rewrite(text)
+        };
         let translated = role
-            .or_else(|| self.translate_text(text))
-            .unwrap_or_else(|| Translated::from(text.to_owned()));
+            .or_else(|| self.translate_text(&text))
+            .unwrap_or_else(|| Translated::from(text.into_owned()));
         Translated {
             bash: format!("{}{newline}", translated.bash),
             block: translated.block,
@@ -214,6 +205,7 @@ impl Translator {
 
     fn translate_text(&mut self, text: &str) -> Option<Translated> {
         if let Some(bash) = module::import(text) {
+            self.session.bound.extend(module::bound_names(text));
             return Some(bash.into());
         }
         if let Some((indent, form)) = module::exported(text) {
@@ -225,7 +217,9 @@ impl Translator {
         if let Some(for_of) = for_of::parse(text) {
             return Some(Translated::block(&for_of.to_bash(), ""));
         }
-        if let Some(each) = each::parse(text).filter(|each| self.declared.contains(each.values())) {
+        if let Some(each) =
+            each::parse(text).filter(|each| self.session.declared.contains(each.values()))
+        {
             if each.waits_for_brace() {
                 return Some(Translated::block(&each.loop_opening(), each.rest()));
             }
@@ -233,6 +227,10 @@ impl Translator {
         }
         if let Some(typed) = typed_local::parse(text) {
             return Some(typed.to_bash().into());
+        }
+        let takes_block = |name: &str| self.session.binds(name) || self.block_takers.contains(name);
+        if let Some(call) = block_call::parse(text, takes_block) {
+            return Some(self.block_call(&call));
         }
         let declaration = declaration::parse(text)?;
         Some(self.declaration(&declaration).into())
@@ -255,7 +253,22 @@ impl Translator {
     }
 
     fn declaration(&mut self, declaration: &declaration::Declaration<'_>) -> String {
-        self.declared.insert(declaration.name().to_owned());
+        self.session.declared.insert(declaration.name().to_owned());
         declaration.to_bash()
+    }
+
+    fn block_call(&mut self, call: &block_call::BlockCall<'_>) -> Translated {
+        self.session.blocks += 1;
+        let name = format!("{BLOCK_PREFIX}{}", self.session.blocks);
+        let opening = call.to_bash(&name);
+        Translated {
+            bash: opening.bash,
+            block: opening.brace.map(|brace| {
+                (
+                    brace,
+                    blocks::Closing::Epilogue(block_call::epilogue(&name)),
+                )
+            }),
+        }
     }
 }

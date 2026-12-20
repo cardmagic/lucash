@@ -38,6 +38,7 @@ fn check_call(
     command: &SimpleCommand,
 ) -> Vec<Diagnostic> {
     let mut errors = argument_errors(file, functions, command);
+    errors.extend(crate::block_calls::check(file, functions, command));
     if errors.is_empty() {
         errors.extend(contract_calls::check(file, contracts, command));
     }

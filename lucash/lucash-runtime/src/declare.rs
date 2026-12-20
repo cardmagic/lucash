@@ -6,12 +6,15 @@ use brush_core::{
     env::EnvironmentScope,
 };
 
+use lucash_syntax::expression::Expression;
+
 use crate::{
     evaluate::evaluate,
     place::{Place, fail},
     shell_names::ShellNames,
     substitutions::CommandNames,
     type_check::accepts,
+    typed_value,
     value::Value,
 };
 
@@ -114,6 +117,11 @@ impl Declare {
         }
         let expected =
             lucash_syntax::types::parse(&self.type_text).map_err(|error| error.to_string())?;
+        if let (Expression::Template(_), Value::Text(text)) = (&expression, &value) {
+            return typed_value::from_text(text, &self.type_text, &expected).map_err(|reason| {
+                format!("`{}` must be a {}, but {reason}", self.name, self.type_text)
+            });
+        }
         if accepts(&expected, &value) {
             return Ok(value);
         }

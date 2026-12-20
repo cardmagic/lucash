@@ -38,7 +38,8 @@ pub fn text(value: &Value) -> String {
 fn write_value(json: &mut String, value: &Value) {
     match value {
         Value::Text(text) => write_string(json, text),
-        Value::Number(number) => json.push_str(number),
+        Value::Number(number) if is_json_number(number) => json.push_str(number),
+        Value::Number(number) => write_string(json, number),
         Value::Boolean(flag) => json.push_str(if *flag { "true" } else { "false" }),
         Value::Null => json.push_str("null"),
         Value::Array(elements) => {
@@ -64,6 +65,30 @@ fn write_value(json: &mut String, value: &Value) {
             json.push('}');
         }
     }
+}
+
+/// Returns `true` if a lucash number is also a JSON number. A lucash number
+/// can have a `+` sign or leading zeros, which JSON does not allow.
+fn is_json_number(number: &str) -> bool {
+    let unsigned = number.strip_prefix('-').unwrap_or(number);
+    let (mantissa, exponent) = unsigned
+        .split_once(['e', 'E'])
+        .map_or((unsigned, None), |(mantissa, exponent)| {
+            (mantissa, Some(exponent))
+        });
+    let (whole, fraction) = mantissa
+        .split_once('.')
+        .map_or((mantissa, None), |(whole, fraction)| {
+            (whole, Some(fraction))
+        });
+    let whole_is_valid = is_digits(whole) && (whole == "0" || !whole.starts_with('0'));
+    let exponent_is_valid = exponent
+        .is_none_or(|exponent| is_digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent)));
+    whole_is_valid && fraction.is_none_or(is_digits) && exponent_is_valid
+}
+
+fn is_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn write_string(json: &mut String, text: &str) {

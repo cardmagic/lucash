@@ -4,7 +4,7 @@
 //! the bash engine skips quotes, comments, heredocs, and expansions, so a
 //! `}` in an awk program or in a heredoc does not close a block.
 
-use brush_parser::{Token, TokenizerOptions};
+use brush_parser::{Token, TokenizerError, TokenizerOptions};
 
 const SEPARATORS: [&str; 12] = [
     "\n", ";", "&", "&&", "||", "|", "|&", ";;", ";&", ";;&", "(", ")",
@@ -36,14 +36,19 @@ pub fn close(bash: &str, blocks: &[Block]) -> String {
     if blocks.is_empty() {
         return bash.to_owned();
     }
+    let Ok(tokens) = tokenize(bash) else {
+        return bash.to_owned();
+    };
+    rewrite(bash, &pairs(&tokens, blocks))
+}
+
+/// Returns the tokens of bash text, with the options of the bash engine.
+pub fn tokenize(bash: &str) -> Result<Vec<Token>, TokenizerError> {
     let options = TokenizerOptions {
         enable_extended_globbing: true,
         ..TokenizerOptions::default()
     };
-    let Ok(tokens) = brush_parser::tokenize_str_with_options(bash, &options) else {
-        return bash.to_owned();
-    };
-    rewrite(bash, &pairs(&tokens, blocks))
+    brush_parser::tokenize_str_with_options(bash, &options)
 }
 
 /// Returns each block with the offset of the `}` that closes it. A `{`
@@ -69,7 +74,8 @@ fn pairs<'blocks>(tokens: &[Token], blocks: &'blocks [Block]) -> Vec<(&'blocks B
     pairs
 }
 
-fn before(tokens: &[Token], index: usize, distance: usize) -> Option<&Token> {
+/// Returns the token `distance` places before `index`.
+pub fn before(tokens: &[Token], index: usize, distance: usize) -> Option<&Token> {
     tokens.get(index.checked_sub(distance)?)
 }
 
@@ -78,7 +84,8 @@ fn opens_group(tokens: &[Token], index: usize) -> bool {
         || matches!(before(tokens, index, 2), Some(Token::Word(word, _)) if word == "function")
 }
 
-fn starts_command(token: Option<&Token>) -> bool {
+/// Returns `true` if a word after `token` is at the start of a command.
+pub fn starts_command(token: Option<&Token>) -> bool {
     match token {
         None => true,
         Some(Token::Operator(operator, _)) => SEPARATORS.contains(&operator.as_str()),

@@ -1,0 +1,120 @@
+//! The opening line of a block on a call: `name args do`, `name args {`,
+//! and their one-line forms, where `name` is a name that the file bound.
+//! The body becomes a function, and a one-line "thunk" function holds the
+//! call, so that the call stays on the line of `do`.
+
+use brush_parser::Token;
+
+use crate::blocks;
+
+/// The word that opens a block on a call.
+enum Opener {
+    /// `do`: the block ends at the bash `done` that matches it.
+    Do,
+    /// `{`: the block ends at the `}` that matches it.
+    Brace,
+}
+
+/// A call with a block, split at the word that opens the block.
+pub struct BlockCall<'line> {
+    indent: &'line str,
+    head: &'line str,
+    opener: Opener,
+    rest: &'line str,
+}
+
+/// The bash text of an opening line, and the byte index in it of a `{`
+/// whose matching `}` must call the thunk.
+pub struct Opening {
+    /// The bash text of the line.
+    pub bash: String,
+    /// The byte index of the `{` of a brace block over several lines.
+    pub brace: Option<usize>,
+}
+
+/// Parses a line whose command name `is_bound` accepts. The head is a
+/// simple command: words only, with no operator before `do` or `{`.
+pub fn parse(line: &str, is_bound: impl Fn(&str) -> bool) -> Option<BlockCall<'_>> {
+    let text = line.trim_start();
+    let indent = line.get(..line.len() - text.len())?;
+    let tokens = blocks::tokenize(text).ok()?;
+    let Some(Token::Word(name, _)) = tokens.first() else {
+        return None;
+    };
+    if !is_bound(name) {
+        return None;
+    }
+    let (opener, start, end) = find_opener(&tokens)?;
+    Some(BlockCall {
+        indent,
+        head: text.get(..start)?.trim_end(),
+        opener,
+        rest: text.get(end..)?,
+    })
+}
+
+/// Returns the opener and its byte range: the first `do` or `{` word after
+/// the command name, if only words come before it.
+fn find_opener(tokens: &[Token]) -> Option<(Opener, usize, usize)> {
+    for token in tokens.iter().skip(1) {
+        let Token::Word(word, location) = token else {
+            return None;
+        };
+        let opener = match word.as_str() {
+            "do" => Opener::Do,
+            "{" => Opener::Brace,
+            _ => continue,
+        };
+        return Some((opener, location.start.byte_offset, location.end.byte_offset));
+    }
+    None
+}
+
+/// Returns the text after the `}` of a block that calls its thunk.
+pub fn epilogue(name: &str) -> String {
+    format!("; {name}_call \"$@\"")
+}
+
+impl BlockCall<'_> {
+    /// Returns the bash text of the line for the block function `name`.
+    pub fn to_bash(&self, name: &str) -> Opening {
+        let opening = format!(
+            "{}function {name}_call {{ {} {name}; }}; function {name}",
+            self.indent, self.head
+        );
+        match self.opener {
+            Opener::Do => Opening {
+                bash: format!("{opening} do{}", self.rest),
+                brace: None,
+            },
+            Opener::Brace => self.brace(&opening, name),
+        }
+    }
+
+    fn brace(&self, opening: &str, name: &str) -> Opening {
+        let Some(body) = one_line_body(self.rest) else {
+            let brace = opening.len() + 1;
+            return Opening {
+                bash: format!("{opening} {{{}", self.rest),
+                brace: Some(brace),
+            };
+        };
+        Opening {
+            bash: format!("{opening} {{ {body}; }}{}", epilogue(name)),
+            brace: None,
+        }
+    }
+}
+
+/// Returns the body of a block that ends on its line with a `}` word, or a
+/// null command for an empty body.
+fn one_line_body(rest: &str) -> Option<&str> {
+    let rest = rest.trim_end();
+    let body = if rest.trim_start() == "}" {
+        ""
+    } else {
+        rest.strip_suffix(" }")?
+    };
+    let body = body.trim().trim_end_matches(';').trim_end();
+    Some(if body.is_empty() { ":" } else { body })
+}

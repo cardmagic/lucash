@@ -50,6 +50,33 @@ fn binding_words(bindings: &str) -> Option<String> {
     }
 }
 
+/// Returns the names that an `import … from` line binds in its file: each
+/// named import, or its `as` name, and `ns.` for `import * as ns`.
+pub fn bound_names(line: &str) -> Vec<String> {
+    let Some((bindings, _path)) = line
+        .trim_start()
+        .strip_prefix("import ")
+        .and_then(|rest| rest.rsplit_once(" from "))
+    else {
+        return Vec::new();
+    };
+    let bindings = bindings.trim();
+    if let Some(name) = bindings.strip_prefix("* as ") {
+        return identifier(name.trim())
+            .map(|name| vec![format!("{name}.")])
+            .unwrap_or_default();
+    }
+    named_bindings(bindings)
+        .map(|words| {
+            words
+                .split(' ')
+                .map(|word| word.rsplit_once(':').map_or(word, |(_name, alias)| alias))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Splits an `export …` line into its indent and the form after `export`.
 pub fn exported(line: &str) -> Option<(&str, &str)> {
     let text = line.trim_start();
