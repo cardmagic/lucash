@@ -1,0 +1,19 @@
+name: "Compat patch builtin-diagnostic-wording"
+cases:
+  - name: "Builtins attribute their diagnostics as bash does"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      enable nosuch 2>&1 | strip
+      (unset HOME; cd) 2>&1 | strip
+      [ 1 = 1 2>&1 | strip
+      help nosuchtopic 2>&1 | strip
+      kill -s BOGUS $$ 2>&1 | strip
+      type nosuch 2>&1 | strip
+      unalias nosuch 2>&1 | strip
+
+  - name: "Builtin diagnostics name the builtin that is invoked under another name"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      (unset HOME; builtin cd) 2>&1 | strip
+      command enable nosuch 2>&1 | strip
+      [ -n x 2>&1 | strip; echo "[: ${PIPESTATUS[0]}"

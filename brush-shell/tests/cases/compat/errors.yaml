@@ -597,7 +597,6 @@ cases:
       echo "survived: $?"
 
   - name: "Builtins attribute their diagnostics as bash does"
-    known_failure: true # TODO(errors): some builtins print diagnostics without bash's attribution or wording
     stdin: |
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       enable nosuch 2>&1 | strip

@@ -52,7 +52,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for KillCommand {
             } else {
                 writeln!(
                     context.stderr(),
-                    "{}: invalid signal name: {}",
+                    "{}: {}: invalid signal specification",
                     context.command_name,
                     signal_name
                 )?;

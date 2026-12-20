@@ -1,0 +1,82 @@
+diff --git a/brush-builtins/src/cd.rs b/brush-builtins/src/cd.rs
+index 48241c0f10bbc1e4f597bb0ead8bf56e3b1cf13b..f34daca0759bab695167161679ba4de99b2a2870 100644
+--- a/brush-builtins/src/cd.rs
++++ b/brush-builtins/src/cd.rs
+@@ -64,7 +64,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
+             if let Some(home_var) = context.shell.env_str("HOME") {
+                 PathBuf::from(home_var.to_string())
+             } else {
+-                writeln!(context.stderr(), "HOME not set")?;
++                writeln!(context.stderr(), "{}: HOME not set", context.command_name)?;
+                 return Ok(ExecutionResult::general_error());
+             }
+         };
+diff --git a/brush-builtins/src/enable.rs b/brush-builtins/src/enable.rs
+index beb40f3ec9d50f3c589c02d823552338ffc4bf3b..073c8894f6f560836ba129090e62433a1c7ec3ca 100644
+--- a/brush-builtins/src/enable.rs
++++ b/brush-builtins/src/enable.rs
+@@ -60,7 +60,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EnableCommand {
+                 if let Some(builtin) = context.shell.builtins_mut().get_mut(name) {
+                     builtin.set_enabled(!self.disable);
+                 } else {
+-                    writeln!(context.stderr(), "{name}: not a shell builtin")?;
++                    let command = &context.command_name;
++                    writeln!(context.stderr(), "{command}: {name}: not a shell builtin")?;
+                     result = ExecutionResult::general_error();
+                 }
+             }
+diff --git a/brush-builtins/src/help.rs b/brush-builtins/src/help.rs
+index fad0ae78b961a304381bece8c3fbf970bdfea0d0..4ce30acd2a923f15b65af148d9dde3094391c4f4 100644
+--- a/brush-builtins/src/help.rs
++++ b/brush-builtins/src/help.rs
+@@ -102,7 +102,11 @@ impl HelpCommand {
+         }
+ 
+         if !matched {
+-            writeln!(context.stderr(), "No help topics match '{topic_pattern}'")?;
++            writeln!(
++                context.stderr(),
++                "{}: no help topics match `{topic_pattern}'.  Try `help help' or `man -k {topic_pattern}' or `info {topic_pattern}'.",
++                context.command_name
++            )?;
+         }
+ 
+         Ok(matched)
+diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
+index 020264768c25771575d87275eef9d4abafc2756f..4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7 100644
+--- a/brush-builtins/src/kill.rs
++++ b/brush-builtins/src/kill.rs
+@@ -52,7 +52,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for KillCommand {
+             } else {
+                 writeln!(
+                     context.stderr(),
+-                    "{}: invalid signal name: {}",
++                    "{}: {}: invalid signal specification",
+                     context.command_name,
+                     signal_name
+                 )?;
+diff --git a/brush-builtins/src/test.rs b/brush-builtins/src/test.rs
+index f48b54b38efbef585329a061083eef97fee50a09..cc2cab3b532780213b094f4fb11ff0d82d4dac38 100644
+--- a/brush-builtins/src/test.rs
++++ b/brush-builtins/src/test.rs
+@@ -32,7 +32,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TestCommand {
+             match args.last() {
+                 Some(s) if s == "]" => (),
+                 None | Some(_) => {
+-                    writeln!(context.stderr(), "[: missing ']'")?;
++                    writeln!(context.stderr(), "[: missing `]'")?;
+                     return Ok(ExecutionExitCode::InvalidUsage.into());
+                 }
+             }
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 3e52d6c4b02d6dbfc430f38ca9149e416f4cf789..b9c765fed26309e6216ef846a2eceddcaeed5e88 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -597,7 +597,6 @@ cases:
+       echo "survived: $?"
+ 
+   - name: "Builtins attribute their diagnostics as bash does"
+-    known_failure: true # TODO(errors): some builtins print diagnostics without bash's attribution or wording
+     stdin: |
+       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+       enable nosuch 2>&1 | strip

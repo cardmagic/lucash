@@ -32,7 +32,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TestCommand {
             match args.last() {
                 Some(s) if s == "]" => (),
                 None | Some(_) => {
-                    writeln!(context.stderr(), "[: missing ']'")?;
+                    writeln!(context.stderr(), "[: missing `]'")?;
                     return Ok(ExecutionExitCode::InvalidUsage.into());
                 }
             }
