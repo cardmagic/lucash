@@ -104,3 +104,4 @@ bad-substitution
 xtrace-export-assignments
 set-empty-value
 set-o-vi-emacs
+set-option-words
