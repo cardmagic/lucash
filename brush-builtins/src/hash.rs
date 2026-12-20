@@ -125,6 +125,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
                     continue;
                 }
 
+                if context.shell.funcs().get(name).is_some()
+                    || context
+                        .shell
+                        .builtins()
+                        .get(name)
+                        .is_some_and(|builtin| builtin.is_enabled())
+                {
+                    continue;
+                }
+
                 // Hash the path
                 if context
                     .shell

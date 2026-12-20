@@ -1,0 +1,33 @@
+diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
+index 97e6dfbaacfd46e10fe2aa8974fbd6298a1032f7..c04cc8403bdcfcc534cc54defd1b7cde87354ec4 100644
+--- a/brush-builtins/src/hash.rs
++++ b/brush-builtins/src/hash.rs
+@@ -125,6 +125,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+                     continue;
+                 }
+ 
++                if context.shell.funcs().get(name).is_some()
++                    || context
++                        .shell
++                        .builtins()
++                        .get(name)
++                        .is_some_and(|builtin| builtin.is_enabled())
++                {
++                    continue;
++                }
++
+                 // Hash the path
+                 if context
+                     .shell
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index 8fab6062dec1d06d255c8f2ee1cd6b93f1fb6db3..9298a5c7beb75f4d26e5c50538340b81cceede2d 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -185,7 +185,6 @@ cases:
+       done
+ 
+   - name: "Hash a builtin or function"
+-    known_failure: true # TODO(hash): hashing a builtin's name hashes a program of that name, and a function's fails, where bash does neither
+     ignore_stderr: true # How shells word what's not found differs
+     stdin: |
+       f() { :; }

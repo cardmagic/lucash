@@ -1,0 +1,20 @@
+name: "Compat patch hash-skips-builtins"
+cases:
+  - name: "Hash a builtin or function"
+    ignore_stderr: true # How shells word what's not found differs
+    stdin: |
+      f() { :; }
+      hash echo; echo "echo: $?"
+      hash f; echo "f: $?"
+      hash -t echo; echo "hashed: $?"
+
+  - name: "hash leaves out functions and enabled builtins, but not other names"
+    ignore_stderr: true
+    stdin: |
+      f() { :; }
+      hash -t f; echo "f hashed: $?"
+      enable -n echo; hash echo; echo "disabled echo: $?"; hash -t echo; enable echo
+      alias ll=ls; hash ll; echo "alias: $?"
+      hash if; echo "keyword: $?"
+      ls() { :; }; hash ls; echo "function over a program: $?"; hash -t ls; echo "ls hashed: $?"
+      hash cat echo f nosuch; echo "mixed: $?"; hash -t cat
