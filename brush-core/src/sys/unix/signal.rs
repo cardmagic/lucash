@@ -183,6 +183,54 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
     ))
 }
 
+/// Returns whether the signal ends a non-interactive shell after its `EXIT` trap, when the
+/// signal has no trap.
+pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+    matches!(
+        trap,
+        traps::TrapSignal::Signal(
+            Signal::SIGHUP
+                | Signal::SIGTERM
+                | Signal::SIGUSR1
+                | Signal::SIGUSR2
+                | Signal::SIGALRM
+                | Signal::SIGVTALRM
+                | Signal::SIGXCPU
+                | Signal::SIGXFSZ
+        )
+    )
+}
+
+/// Waits until the process caught one of the signals, and returns it. The signal stays caught.
+pub(crate) async fn caught_one_of(signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+    loop {
+        let caught = signals.iter().find(
+            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
+        );
+        if let Some(trap) = caught {
+            return *trap;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Makes the process die of the signal: gives the signal its default action, also during a
+/// scope, and sends it to this thread.
+pub(crate) fn end_process(trap: traps::TrapSignal) -> Result<(), error::Error> {
+    let traps::TrapSignal::Signal(signal) = trap else {
+        return Ok(());
+    };
+    let default = nix::sys::signal::SigAction::new(
+        nix::sys::signal::SigHandler::SigDfl,
+        nix::sys::signal::SaFlags::empty(),
+        nix::sys::signal::SigSet::empty(),
+    );
+    // SAFETY: the default action runs no code of this process.
+    unsafe { nix::sys::signal::sigaction(signal, &default) }?;
+    nix::sys::signal::raise(signal).map_err(signal_error)?;
+    Ok(())
+}
+
 /// Returns whether the process ignores the signal. SIGPIPE doesn't count: the runtime of each
 /// Rust program ignores it.
 pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {

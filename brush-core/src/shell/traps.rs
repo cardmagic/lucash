@@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// command, ignore it while the trap is empty, and gives the signal back its action
     /// otherwise. A subshell leaves the process as it is.
     pub fn update_signal_action(&self, signal: TrapSignal) -> Result<(), error::Error> {
-        if !self.is_subshell() {
-            self.traps.update_process_signal(signal)?;
+        if self.is_subshell() {
+            return Ok(());
         }
+        if signal == TrapSignal::Exit {
+            for ending in TrapSignal::iterator().filter(|s| crate::sys::signal::ends_shell(*s)) {
+                self.traps.update_process_signal(ending)?;
+            }
+        }
+        self.traps.update_process_signal(signal)?;
         Ok(())
     }
 
@@ -73,7 +79,42 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 }
             }
         }
+        for signal in self.signals_ending_shell() {
+            if let TrapSignal::Signal(native) = signal
+                && crate::sys::signal::take_caught(native)
+            {
+                return self.end_for_signal(signal).await.map(Some);
+            }
+        }
         Ok(None)
+    }
+
+    /// Returns the signals that end the shell after its `EXIT` trap. A subshell has none.
+    pub(crate) fn signals_ending_shell(&self) -> Vec<TrapSignal> {
+        if self.is_subshell() {
+            return vec![];
+        }
+        TrapSignal::iterator()
+            .filter(|signal| self.traps.ends_after_exit_trap(*signal))
+            .collect()
+    }
+
+    /// Ends the shell for a signal that it caught: runs the `EXIT` trap, then the process dies
+    /// of the signal.
+    pub(crate) async fn end_for_signal(
+        &mut self,
+        signal: TrapSignal,
+    ) -> Result<ExecutionResult, error::Error> {
+        // The signal must not end the shell again during the trap.
+        if let TrapSignal::Signal(native) = signal {
+            crate::sys::signal::take_caught(native);
+        }
+        self.run_exit_trap().await?;
+        crate::sys::signal::end_process(signal)?;
+        let status = i32::try_from(signal).map_or(1, |number| 128 + number);
+        let mut result = ExecutionResult::new(u8::try_from(status).unwrap_or(1));
+        result.next_control_flow = crate::ExecutionControlFlow::ExitShell;
+        Ok(result)
     }
 
     /// Returns how many traps of `signal` are running, one in another.
@@ -99,6 +140,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .ok()
             .and_then(|number| u8::try_from(128 + number).ok())
             .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
+        if self.traps.ends_after_exit_trap(signal) {
+            return self.end_for_signal(signal).await;
+        }
         self.set_last_exit_status(status);
         let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
         let result = self.invoke_trap_handler(signal, params).await;

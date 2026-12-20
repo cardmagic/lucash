@@ -114,6 +114,19 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
     false
 }
 
+pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+pub(crate) async fn caught_one_of(_signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+    std::future::pending().await
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn end_process(_trap: traps::TrapSignal) -> Result<(), error::Error> {
+    Ok(())
+}
+
 pub(crate) const fn is_ignored(_trap: traps::TrapSignal) -> bool {
     false
 }

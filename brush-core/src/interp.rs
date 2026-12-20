@@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {
 
         // Wait for the processes. This also has a side effect of updating pipeline status.
         let (mut result, foreground_interrupted) =
-            wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
-                .await?;
+            wait_or_end_for_signal(self, spawn_results, shell, &params).await?;
 
         // Negation tests a completed pipeline's status. It cannot change the
         // status of a control transfer such as exit or return.
@@ -652,6 +651,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
         ([_, _, ..], Some(ast::Command::Compound(C::Subshell(_), _))) => 2,
         _ => 1,
     }
+}
+
+/// Waits for the pipeline, unless a signal that ends the shell arrives first: the shell then
+/// ends at once, after its `EXIT` trap, and leaves the programs running.
+async fn wait_or_end_for_signal(
+    pipeline: &ast::Pipeline,
+    spawn_results: VecDeque<ExecutionSpawnResult>,
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+) -> Result<(ExecutionResult, bool), error::Error> {
+    let ending = shell.signals_ending_shell();
+    if ending.is_empty() {
+        return wait_for_pipeline_processes_and_update_status(
+            pipeline,
+            spawn_results,
+            shell,
+            params,
+        )
+        .await;
+    }
+    let signal = tokio::select! {
+        waited = wait_for_pipeline_processes_and_update_status(pipeline, spawn_results, shell, params) => return waited,
+        signal = sys::signal::caught_one_of(&ending) => signal,
+    };
+    Ok((shell.end_for_signal(signal).await?, false))
 }
 
 async fn run_foreground_int_trap(

@@ -212,6 +212,9 @@ pub struct TrapHandlerConfig {
     /// doesn't change them.
     #[cfg_attr(feature = "serde", serde(skip))]
     ignored_at_start: HashSet<TrapSignal>,
+    /// Whether a signal that ends the shell runs the `EXIT` trap first.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    exit_trap_on_signal: bool,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -240,6 +243,23 @@ impl TrapHandlerConfig {
                 self.handlers.insert(signal, TrapHandler::default());
             }
         }
+    }
+
+    /// Makes a signal without a trap that ends the shell run the `EXIT` trap first, as in a
+    /// non-interactive shell: the process catches the signal while the shell has an `EXIT`
+    /// trap. Call this as the shell starts.
+    pub const fn run_exit_trap_on_signals(&mut self) {
+        self.exit_trap_on_signal = true;
+    }
+
+    /// Returns whether the signal ends the shell after its `EXIT` trap: the signal has no trap,
+    /// and the shell has an `EXIT` trap.
+    pub(crate) fn ends_after_exit_trap(&self, signal: TrapSignal) -> bool {
+        self.exit_trap_on_signal
+            && self.observe_process_signals
+            && sys::signal::ends_shell(signal)
+            && !self.handles(signal)
+            && self.runs_handler(TrapSignal::Exit)
     }
 
     /// Iterates over the registered handlers for trap signals.
@@ -291,6 +311,7 @@ impl TrapHandlerConfig {
         match self.get_handler(signal) {
             Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
             Some(_) => sys::signal::catch(native),
+            None if self.ends_after_exit_trap(signal) => sys::signal::catch(native),
             None => sys::signal::release(native),
         }
     }
@@ -416,9 +437,12 @@ impl TrapHandlerConfig {
     ) -> std::io::Result<Option<impl Fn() -> Option<TrapSignal> + use<>>> {
         let mut observed = Vec::new();
         if self.observe_process_signals {
-            for (signal, handler) in self.iter_handlers() {
-                if !handler.command.is_empty()
-                    && crate::sys::signal::can_observe_wait_trap(signal)
+            let ending = TrapSignal::iterator().filter(|signal| self.ends_after_exit_trap(*signal));
+            let trapped = self
+                .iter_handlers()
+                .filter(|(_, handler)| !handler.command.is_empty());
+            for signal in trapped.map(|(signal, _)| signal).chain(ending) {
+                if crate::sys::signal::can_observe_wait_trap(signal)
                     && let Some(watch) =
                         crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
                 {

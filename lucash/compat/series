@@ -213,3 +213,4 @@ signal-trap-after-command
 signal-trap-nested
 trap-ignore-signal
 signal-ignored-at-start
+signal-ends-after-exit-trap
