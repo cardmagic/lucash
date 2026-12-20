@@ -74,7 +74,7 @@ pub(crate) struct ReadCommand {
     fd_num_to_read: Vec<u8>,
 
     /// Optionally, names of variables to receive read input.
-    #[arg(positional)]
+    #[arg(positional, stop_flags)]
     variable_names: Vec<String>,
 }
 
@@ -114,6 +114,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             context
                 .try_fd(fd_num)
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+        }
+
+        if let Some(name) = self.variable_names.first() {
+            check_name(name)?;
         }
 
         // Retrieve the file.
@@ -180,6 +184,7 @@ fn assign_input_to_variables(
     variable_names: &[String],
 ) -> Result<(), brush_core::Error> {
     if let Some(array_variable) = array_variable {
+        check_name(array_variable)?;
         let literal_fields = build_array_fields(input_line, ifs, skip_ifs_splitting);
         shell.env_mut().update_or_add(
             array_variable,
@@ -219,6 +224,7 @@ fn assign_to_named_variables(
 
     for (i, name) in variable_names.iter().enumerate() {
         let is_last = i == variable_names.len() - 1;
+        check_name(name)?;
 
         let value = if fields.is_empty() {
             String::new()
@@ -242,6 +248,15 @@ fn assign_to_named_variables(
         }
     }
     Ok(())
+}
+
+/// Fails unless `name` is a variable name, or one with a subscript.
+fn check_name(name: &str) -> Result<(), brush_core::Error> {
+    let array = name.strip_suffix(']').and_then(|n| n.split_once('['));
+    if env::valid_variable_name(array.map_or(name, |(array, _)| array)) {
+        return Ok(());
+    }
+    Err(ErrorKind::NotValidIdentifier(name.to_owned()).into())
 }
 
 /// Builds array field values from input, optionally splitting by IFS.

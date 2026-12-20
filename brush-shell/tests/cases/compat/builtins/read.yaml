@@ -461,7 +461,6 @@ cases:
       printf '\\\xc3\xa9\xed\x85\x8cx\n' | { read -n 2 x; echo "[$x]"; }
 
   - name: "read into an invalid variable name fails"
-    known_failure: true # TODO(read): an invalid variable name is accepted
     ignore_stderr: true
     stdin: |
       read 1x <<< "hello"
@@ -594,7 +593,6 @@ cases:
       read -p -x x <<< 'a'; echo "x=[$x] rc=$?"
 
   - name: "read takes words after the first name as names"
-    known_failure: true # TODO(read): a later option-like word is taken for an option
     ignore_stderr: true
     stdin: |
       read x -r <<< 'a b'; echo "x=[$x] rc=$?"
