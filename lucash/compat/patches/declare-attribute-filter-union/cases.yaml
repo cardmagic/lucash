@@ -1,0 +1,16 @@
+name: "Compat patch declare-attribute-filter-union"
+cases:
+  - name: "Display filtered by several attributes lists any that match"
+    stdin: |
+      declare -r zzro=1
+      declare -t zztr=2
+      declare -rt zzboth=3
+      declare -prt | grep -E '^declare -[^ ]+ zz' | sort
+
+  - name: "A listing takes any of its attributes, but each array kind"
+    stdin: |
+      declare -r zr=1; declare -t zt=2; declare -x zx=3; declare -a za=(1); declare -ar zar=(1)
+      declare -A zA=([k]=v); declare -i zi=4
+      for o in -prx -pat -par -pAr -pri -paA; do
+        echo "== $o"; declare $o | grep -E ' z[a-zA-Z]+='
+      done

@@ -1169,7 +1169,6 @@ cases:
   - name: "Display filtered by several attributes lists any that match"
     # A shell combines attribute filters as a union: `declare -rt` lists variables that are
     # readonly or traced. brush intersects them, listing only variables that are both.
-    known_failure: true
     stdin: |
       declare -r zzro=1
       declare -t zztr=2

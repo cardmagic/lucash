@@ -879,24 +879,15 @@ impl DeclareCommand {
         // Dump all declarations. Use attribute flags to filter which variables are dumped.
         //
 
-        // We start by excluding all variables that are not enumerable.
+        // We start by excluding all variables that are not enumerable, and for readonly, all
+        // that are not readonly. Like bash, a variable with any of the other attributes
+        // matches, but -a and -A must each match.
+        let readonly = matches!(verb, DeclareVerb::Readonly);
         #[expect(clippy::type_complexity)]
-        let mut filters: Vec<Box<dyn Fn((&String, &ShellVariable)) -> bool>> =
-            vec![Box::new(|(_, v)| v.is_enumerable())];
-
-        // Add filters depending on verb.
-        if matches!(verb, DeclareVerb::Readonly) {
-            filters.push(Box::new(|(_, v)| v.is_readonly()));
-        }
+        let mut filters: Vec<Box<dyn Fn((&String, &ShellVariable)) -> bool>> = vec![];
 
         // Add filters depending on attribute flags. Only `-X` filters; `+X` doesn't.
         let given = |options: &[bool]| options.contains(&true);
-        if given(&self.make_indexed_array) {
-            filters.push(Box::new(|(_, v)| v.value().is_indexed_array()));
-        }
-        if given(&self.make_associative_array) {
-            filters.push(Box::new(|(_, v)| v.value().is_associative_array()));
-        }
         if given(&self.make_integer) {
             filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));
         }
@@ -949,7 +940,12 @@ impl DeclareCommand {
             .shell
             .env()
             .iter_using_policy(iter_policy)
-            .filter(|pair| filters.iter().all(|f| f(*pair)))
+            .filter(|(_, v)| v.is_enumerable() && (!readonly || v.is_readonly()))
+            .filter(|(_, v)| !given(&self.make_indexed_array) || v.value().is_indexed_array())
+            .filter(|(_, v)| {
+                !given(&self.make_associative_array) || v.value().is_associative_array()
+            })
+            .filter(|pair| filters.is_empty() || filters.iter().any(|f| f(*pair)))
             .sorted_by_key(|v| v.0)
         {
             if self.print() {
