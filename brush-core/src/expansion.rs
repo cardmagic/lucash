@@ -842,6 +842,8 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
     disable_command_substitutions: bool,
     /// Whether to disable pathname expansion (globbing).
     disable_pathname_expansion: bool,
+    /// Whether the word is in a prompt.
+    within_prompt: bool,
 }
 
 impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -883,6 +885,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             kind: options.kind,
             disable_command_substitutions: !options.execute_command_substitutions,
             disable_pathname_expansion: !options.pathname_expand,
+            within_prompt: false,
         }
     }
 
@@ -1082,6 +1085,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             options.tilde_expansion_after_colon = context.tilde_after_colon;
             brush_parser::word::parse(word, &options)?
         };
+        let pieces = self.dollar_quotes_in_prompt(pieces);
 
         let mut expansions = Vec::with_capacity(pieces.len());
         for piece in pieces {
@@ -1089,6 +1093,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
 
         Ok(coalesce_expansions(expansions))
+    }
+
+    /// In a prompt, `$'...'` and `$"..."` in a word of its own are a `$` and quotes.
+    fn dollar_quotes_in_prompt(
+        &self,
+        mut pieces: Vec<brush_parser::word::WordPieceWithSource>,
+    ) -> Vec<brush_parser::word::WordPieceWithSource> {
+        use brush_parser::word::WordPiece;
+        for source in pieces.iter_mut().filter(|_| self.within_prompt) {
+            let dollar = WordPiece::Text("$".into());
+            source.piece = match std::mem::replace(&mut source.piece, dollar) {
+                WordPiece::AnsiCQuotedText(s) => WordPiece::SingleQuotedText(std::format!("${s}")),
+                WordPiece::GettextDoubleQuotedSequence(mut p) => {
+                    p.insert(0, source.clone());
+                    WordPiece::DoubleQuotedSequence(p)
+                }
+                other => other,
+            };
+        }
+        pieces
     }
 
     /// Expand the body of a double-quoted string whose quotes are elsewhere, such as a
@@ -1115,6 +1139,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             return Ok(body.to_owned());
         }
 
+        self.within_prompt = kind == brush_parser::word::DoubleQuotedTextKind::Prompt;
         let pieces =
             brush_parser::word::parse_double_quoted_text(body, kind, &self.parser_options)?;
 

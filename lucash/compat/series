@@ -176,3 +176,4 @@ job-shell-pids
 background-job-kill
 background-stops-on-output
 body-word-quotes
+prompt-word-dollar-quotes

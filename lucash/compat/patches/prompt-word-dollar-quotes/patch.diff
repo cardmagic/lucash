@@ -1,0 +1,84 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 204feb0538ac0181ab9857c582494804601c5be0..563d016a3b98b7b7c74209a8c694a5713b40b287 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -842,6 +842,8 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
+     disable_command_substitutions: bool,
+     /// Whether to disable pathname expansion (globbing).
+     disable_pathname_expansion: bool,
++    /// Whether the word is in a prompt.
++    within_prompt: bool,
+ }
+ 
+ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -883,6 +885,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             kind: options.kind,
+             disable_command_substitutions: !options.execute_command_substitutions,
+             disable_pathname_expansion: !options.pathname_expand,
++            within_prompt: false,
+         }
+     }
+ 
+@@ -1082,6 +1085,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             options.tilde_expansion_after_colon = context.tilde_after_colon;
+             brush_parser::word::parse(word, &options)?
+         };
++        let pieces = self.dollar_quotes_in_prompt(pieces);
+ 
+         let mut expansions = Vec::with_capacity(pieces.len());
+         for piece in pieces {
+@@ -1091,6 +1095,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         Ok(coalesce_expansions(expansions))
+     }
+ 
++    /// In a prompt, `$'...'` and `$"..."` in a word of its own are a `$` and quotes.
++    fn dollar_quotes_in_prompt(
++        &self,
++        mut pieces: Vec<brush_parser::word::WordPieceWithSource>,
++    ) -> Vec<brush_parser::word::WordPieceWithSource> {
++        use brush_parser::word::WordPiece;
++        for source in pieces.iter_mut().filter(|_| self.within_prompt) {
++            let dollar = WordPiece::Text("$".into());
++            source.piece = match std::mem::replace(&mut source.piece, dollar) {
++                WordPiece::AnsiCQuotedText(s) => WordPiece::SingleQuotedText(std::format!("${s}")),
++                WordPiece::GettextDoubleQuotedSequence(mut p) => {
++                    p.insert(0, source.clone());
++                    WordPiece::DoubleQuotedSequence(p)
++                }
++                other => other,
++            };
++        }
++        pieces
++    }
++
+     /// Expand the body of a double-quoted string whose quotes are elsewhere, such as a
+     /// heredoc body or a prompt: `"` and `'` are ordinary characters, and a backslash
+     /// escapes only `$`, `` ` `` and `\`. The word in `${param:-word}` and its like is
+@@ -1115,6 +1139,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             return Ok(body.to_owned());
+         }
+ 
++        self.within_prompt = kind == brush_parser::word::DoubleQuotedTextKind::Prompt;
+         let pieces =
+             brush_parser::word::parse_double_quoted_text(body, kind, &self.parser_options)?;
+ 
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 85f6fbdc74a233d2b1bc76720bfaaaee27b843f3..543034cfe6e0dc87549260259e31883f37657c13 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -267,7 +267,6 @@ cases:
+       done
+ 
+   - name: "ANSI-C quotes in patterns and replacements in prompts"
+-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed (`$z  b`); brush decodes it
+     stdin: |
+       y='a  b'
+       for prompt in "\${y/a/\$'z'}" "\${y#\$'a'}"; do
+@@ -950,7 +949,6 @@ cases:
+       printf '%s' "${prompt@P}" | hexdump -C
+ 
+   - name: "ANSI-C quotes in a nested word in a replacement in a prompt"
+-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed; brush decodes it
+     stdin: |
+       y='a  b'
+       p='[${y/a/${u:-$'"'"'z'"'"'}}]'; echo "${p@P}"

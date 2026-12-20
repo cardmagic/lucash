@@ -267,7 +267,6 @@ cases:
       done
 
   - name: "ANSI-C quotes in patterns and replacements in prompts"
-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed (`$z  b`); brush decodes it
     stdin: |
       y='a  b'
       for prompt in "\${y/a/\$'z'}" "\${y#\$'a'}"; do
@@ -950,7 +949,6 @@ cases:
       printf '%s' "${prompt@P}" | hexdump -C
 
   - name: "ANSI-C quotes in a nested word in a replacement in a prompt"
-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed; brush decodes it
     stdin: |
       y='a  b'
       p='[${y/a/${u:-$'"'"'z'"'"'}}]'; echo "${p@P}"
