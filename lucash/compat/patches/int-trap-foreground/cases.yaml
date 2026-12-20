@@ -64,3 +64,9 @@ cases:
     stdin: |
       #expect-prompt
       trap 'echo "T[$((2 + 2))]"' INT; n=0; while [ "$n" -lt 2 ]; do n=$((n + 1)); kill -INT $$; done; echo "D[$n]"
+      #send:Enter
+      #expect:T[4]
+      #expect:T[4]
+      #expect:D[2]
+      #expect-prompt
+      #send:Ctrl+D
