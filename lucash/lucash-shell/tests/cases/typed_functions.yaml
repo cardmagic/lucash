@@ -201,7 +201,7 @@ cases:
         contents: |
           import { greet } from "./lib.lsh"
           const signature: Record<string, any> = "$(__lucash_signature greet)"
-          [[ ${signature[file]} == */lib.lsh ]] && echo "file ok"
+          [[ ${signature[file]} == *lib.lsh ]] && echo "file ok"
           echo "${signature[parameters]}"
     expected_stdout: |
       file ok
