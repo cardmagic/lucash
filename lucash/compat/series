@@ -133,3 +133,4 @@ history-list-without-option
 prompt-history-number
 prompt-command-number
 shell-tz
+prompt-shell-name

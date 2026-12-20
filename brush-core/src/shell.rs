@@ -426,6 +426,12 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         self.last_exit_status_change_count
     }
 
+    /// Returns the name that the shell started with, which a script that it runs doesn't
+    /// shadow.
+    pub(crate) fn shell_name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     pub(crate) const fn command_number(&self) -> usize {
         self.command_number
     }

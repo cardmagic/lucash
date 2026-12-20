@@ -147,7 +147,6 @@ cases:
       rm 'na$x`echo hi`\$x'
 
   - name: "Shell name when running a script"
-    known_failure: true # bash names the shell itself; brush names the script
     stdin: |
       echo 'prompt="\s"; [[ ${prompt@P} == "$(basename "$1")" ]] && echo "names the shell"' > script.sh
       "$0" script.sh "$0"
