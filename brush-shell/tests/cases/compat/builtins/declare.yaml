@@ -1225,7 +1225,6 @@ cases:
       echo "declare_status: $?"
 
   - name: "Display diagnostics name the builtin as invoked"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       check() {
         case $2 in

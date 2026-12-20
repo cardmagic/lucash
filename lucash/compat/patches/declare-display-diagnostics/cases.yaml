@@ -1,0 +1,28 @@
+name: "Compat patch declare-display-diagnostics"
+cases:
+  - name: "Display diagnostics name the builtin as invoked"
+    stdin: |
+      check() {
+        case $2 in
+          *"$1") echo "$1: ok";;
+          *) echo "$1: unexpected: $2";;
+        esac
+      }
+      check "declare: nosuch: not found" "$(declare -p nosuch 2>&1)"
+      check "typeset: nosuch: not found" "$(typeset -p nosuch 2>&1)"
+      f() { check "local: nosuch: not found" "$(local -p nosuch 2>&1)"; }
+      f
+
+  - name: "Display of an assignment operand names the builtin"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      typeset -p y=2 2>&1 | strip
+      f() { local -p 'z=3' 2>&1 | strip; }
+      f
+
+  - name: "Display of a missing function with -p reports it"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      { declare -fp nosuchf; echo "status: $?"; } 2>&1 | strip
+      { typeset -Fp nosuchf; echo "status: $?"; } 2>&1 | strip
+      { declare -f nosuchf; echo "status: $?"; } 2>&1 | strip

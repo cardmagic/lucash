@@ -183,7 +183,8 @@ impl DeclareCommand {
         let name = match declaration {
             brush_core::CommandArg::String(s) => s,
             brush_core::CommandArg::Assignment(_) => {
-                writeln!(context.stderr(), "declare: {declaration}: not found")?;
+                let command = &context.command_name;
+                writeln!(context.stderr(), "{command}: {declaration}: not found")?;
                 return Ok(false);
             }
         };
@@ -207,7 +208,11 @@ impl DeclareCommand {
                 }
                 Ok(true)
             } else {
-                // For some reason, bash does not print an error message in this case.
+                // Bash reports a missing function only with `-p`.
+                if self.print {
+                    let command = &context.command_name;
+                    writeln!(context.stderr(), "{command}: {name}: not found")?;
+                }
                 Ok(false)
             }
         } else if let Some(variable) = context
@@ -235,7 +240,8 @@ impl DeclareCommand {
 
             Ok(true)
         } else {
-            writeln!(context.stderr(), "declare: {name}: not found")?;
+            let command = &context.command_name;
+            writeln!(context.stderr(), "{command}: {name}: not found")?;
             Ok(false)
         }
     }
