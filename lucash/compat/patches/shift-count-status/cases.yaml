@@ -22,3 +22,11 @@ cases:
       shift 3; echo "shift 3: $? $#"
       shift 2; echo "shift 2: $? $#"
       shift; echo "shift: $? $#"
+
+  - name: "shift past the end keeps the arguments and prints nothing"
+    stdin: |
+      set -- a b
+      shift 3
+      echo "shift 3: $? $*"
+      shift 2
+      echo "shift 2: $? $#"
