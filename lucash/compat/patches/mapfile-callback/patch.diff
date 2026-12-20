@@ -1,0 +1,69 @@
+diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
+index 8a1f8314db335887838766d23b14d99561040263..9778003979ff6de3dda3540df0c67315bfedd03f 100644
+--- a/brush-builtins/src/mapfile.rs
++++ b/brush-builtins/src/mapfile.rs
+@@ -1,6 +1,6 @@
+ use std::io::{Read, Write};
+ 
+-use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, error, variables};
++use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, escape, variables};
+ 
+ /// Read lines from standard input into an indexed array variable.
+ #[derive(winnow_args::Args)]
+@@ -68,10 +68,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        if self.callback.is_some() {
+-            return error::unimp("mapfile -C is not yet implemented");
+-        }
+-
+         // Every count, origin, and descriptor given is checked before reading, and the last
+         // one of each is used.
+         let numbers = (|| {
+@@ -83,7 +79,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+                 last_number(&self.fd, 0, "file descriptor specification")?,
+             ))
+         })();
+-        let (max_count, skip_count, origin, _, _) = match numbers {
++        let (max_count, skip_count, origin, quantum, _) = match numbers {
+             Ok(numbers) => numbers,
+             Err(message) => {
+                 writeln!(context.stderr(), "{}: {message}", context.command_name)?;
+@@ -125,6 +121,24 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         );
+         let lines = self.read_lines(input_file, counts).await?;
+ 
++        // The callback runs for each group of lines, with the index and the text of the last.
++        if let Some(callback) = &self.callback {
++            let quantum = u64::from(quantum.unwrap_or(5000));
++            for (done, line) in (1_u64..)
++                .zip(&lines)
++                .filter(|(done, _)| done % quantum == 0)
++            {
++                let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
++                let line = escape::force_quote(line, escape::QuoteMode::SingleQuote);
++                let source_info = context.shell.call_stack().current_pos_as_source_info();
++                let command = format!("{callback} {index} {line}");
++                let _ = context
++                    .shell
++                    .run_string(command, &source_info, &context.params)
++                    .await?;
++            }
++        }
++
+         if let Some(origin) = origin {
+             // -O: preserve existing array, assign at offset.
+             for (elem_idx, value) in lines.into_iter().enumerate() {
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index 9b50a794ca050a930ceda686403566968188fed4..585098ba3c226dc8c5128ab4f353f0240dce11e7 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -278,7 +278,6 @@ cases:
+       arr=(keep); mapfile -t -s0 -s1 arr <<< $'a\nb'; echo "failed=$(($? != 0)) ${arr[*]}"
+ 
+   - name: "mapfile -C calls back for each group of lines"
+-    known_failure: true # TODO(mapfile): -C and -c are not implemented
+     stdin: |
+       cb() { echo "cb $*"; }
+       mapfile -t -C cb -c 1 arr <<< $'a\nb'; declare -p arr

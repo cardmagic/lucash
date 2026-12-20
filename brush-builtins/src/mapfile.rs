@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 
-use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, error, variables};
+use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, escape, variables};
 
 /// Read lines from standard input into an indexed array variable.
 #[derive(winnow_args::Args)]
@@ -68,10 +68,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        if self.callback.is_some() {
-            return error::unimp("mapfile -C is not yet implemented");
-        }
-
         // Every count, origin, and descriptor given is checked before reading, and the last
         // one of each is used.
         let numbers = (|| {
@@ -83,7 +79,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                 last_number(&self.fd, 0, "file descriptor specification")?,
             ))
         })();
-        let (max_count, skip_count, origin, _, _) = match numbers {
+        let (max_count, skip_count, origin, quantum, _) = match numbers {
             Ok(numbers) => numbers,
             Err(message) => {
                 writeln!(context.stderr(), "{}: {message}", context.command_name)?;
@@ -124,6 +120,24 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             skip_count.unwrap_or(0) as usize,
         );
         let lines = self.read_lines(input_file, counts).await?;
+
+        // The callback runs for each group of lines, with the index and the text of the last.
+        if let Some(callback) = &self.callback {
+            let quantum = u64::from(quantum.unwrap_or(5000));
+            for (done, line) in (1_u64..)
+                .zip(&lines)
+                .filter(|(done, _)| done % quantum == 0)
+            {
+                let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
+                let line = escape::force_quote(line, escape::QuoteMode::SingleQuote);
+                let source_info = context.shell.call_stack().current_pos_as_source_info();
+                let command = format!("{callback} {index} {line}");
+                let _ = context
+                    .shell
+                    .run_string(command, &source_info, &context.params)
+                    .await?;
+            }
+        }
 
         if let Some(origin) = origin {
             // -O: preserve existing array, assign at offset.

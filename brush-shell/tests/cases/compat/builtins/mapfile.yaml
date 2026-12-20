@@ -278,7 +278,6 @@ cases:
       arr=(keep); mapfile -t -s0 -s1 arr <<< $'a\nb'; echo "failed=$(($? != 0)) ${arr[*]}"
 
   - name: "mapfile -C calls back for each group of lines"
-    known_failure: true # TODO(mapfile): -C and -c are not implemented
     stdin: |
       cb() { echo "cb $*"; }
       mapfile -t -C cb -c 1 arr <<< $'a\nb'; declare -p arr

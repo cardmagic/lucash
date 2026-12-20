@@ -1,0 +1,16 @@
+name: "Compat patch mapfile-callback"
+cases:
+  - name: "mapfile -C calls back for each group of lines"
+    stdin: |
+      cb() { echo "cb $*"; }
+      mapfile -t -C cb -c 1 arr <<< $'a\nb'; declare -p arr
+
+  - name: "mapfile -C evaluates the callback with the index and the line"
+    stdin: |
+      cb() { echo "cb [$*]"; return 3; }
+      arr=(x y z)
+      mapfile -t -C cb -c 2 arr <<< $'a\nb\nc'; echo "rc=$?"
+      declare -p arr
+      mapfile -t -C 'echo $((1+1))' -c 1 b <<< 'q  w'
+      mapfile -C cb -c 1 -O 2 arr <<< 'p'
+      mapfile -C cb arr <<< 'no call'

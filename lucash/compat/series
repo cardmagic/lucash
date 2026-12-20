@@ -196,3 +196,4 @@ assoc-key-at-quoted
 declare-attribute-filter-union
 mapfile-option-values
 mapfile-origin-wrap
+mapfile-callback
