@@ -71,7 +71,6 @@ cases:
       echo "still running: $?"
 
   - name: "exec in a subshell ends the subshell"
-    known_failure: true # TODO(exec): exec in a subshell doesn't end the subshell
     stdin: |
       (exec true; echo "still running")
       echo "true: $?"
@@ -82,7 +81,6 @@ cases:
       echo hello | (exec cat; echo "still running")
 
   - name: "exec in a subshell runs the program, not a builtin"
-    known_failure: true # TODO(exec): exec in a subshell runs a builtin of the same name instead
     ignore_stderr: true
     stdin: |
       # The printf builtin would print nothing; the program prints "-v".

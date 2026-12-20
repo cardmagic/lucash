@@ -147,3 +147,4 @@ read-variable-names
 mapfile-hyphen-values
 mapfile-array-name
 echo-xpg-echo
+exec-in-subshell
