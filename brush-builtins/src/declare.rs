@@ -565,6 +565,9 @@ impl DeclareCommand {
         lookup: EnvironmentLookup,
     ) -> Result<Option<String>, brush_core::Error> {
         if !env::valid_variable_name(name.as_str()) {
+            if context.shell.options().posix_mode && context.command_name == "readonly" {
+                return Err(ErrorKind::NotValidIdentifier(name).into());
+            }
             writeln!(
                 context.stderr(),
                 "{}: `{name}': not a valid identifier",

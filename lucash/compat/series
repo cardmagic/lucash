@@ -186,3 +186,4 @@ caller-outside-function
 printf-string-modifiers
 declaration-word-as-written
 error-on-redirected-stderr
+posix-special-usage-fatal

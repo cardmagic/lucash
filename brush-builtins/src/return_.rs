@@ -23,6 +23,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
         let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
             crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
             crate::exit::StatusOperand::Status(code) => code,
+            crate::exit::StatusOperand::NotNumeric if context.shell.options().posix_mode => {
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            }
             crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),
         };
 

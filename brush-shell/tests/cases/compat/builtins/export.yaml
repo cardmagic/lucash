@@ -407,7 +407,6 @@ cases:
       { export w=1 +r; echo "export w=1 +r: $?"; } 2>&1 | strip
 
   - name: "Usage error in a special builtin is fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's usage error doesn't end a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -426,7 +425,6 @@ cases:
       [[ -n $(export --help 2>/dev/null) ]] && echo "help on stdout"
 
   - name: "export --help is fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's --help doesn't end a non-interactive POSIX shell
     stdin: |
       set -o posix
       export --help >/dev/null

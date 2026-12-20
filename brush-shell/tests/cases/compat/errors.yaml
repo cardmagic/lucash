@@ -283,7 +283,6 @@ cases:
       echo "f: $?"
 
   - name: "A special builtin's misuse in the EXIT trap sets the shell's status in POSIX mode"
-    known_failure: true # TODO(posix): the EXIT trap's misuse leaves the shell's status as it was
     ignore_stderr: true
     stdin: |
       (set -o posix; trap "set -o bogus" EXIT; echo "in subshell")
@@ -492,7 +491,6 @@ cases:
 
   - name: "Special builtin runtime error is fatal in POSIX mode"
     min_oracle_version: "5.3" # bash 5.2 reports the error and goes on
-    known_failure: true # TODO(posix): this special builtin error doesn't end a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -531,7 +529,6 @@ cases:
       echo "last stage: ${PIPESTATUS[*]}"
 
   - name: "A special builtin's usage and assignment errors are fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's usage and assignment errors don't end a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix

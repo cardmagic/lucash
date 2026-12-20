@@ -187,6 +187,9 @@ impl ExportCommand {
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         word: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        if context.shell.options().posix_mode {
+            return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
+        }
         writeln!(
             context.stderr(),
             "{}: `{word}': not a valid identifier",
@@ -290,7 +293,9 @@ impl ExportCommand {
             return Ok(ExecutionResult::success());
         };
         let message = match error.kind() {
-            brush_core::ErrorKind::ReadonlyVariable => "readonly variable",
+            brush_core::ErrorKind::ReadonlyVariable if !context.shell.options().posix_mode => {
+                "readonly variable"
+            }
             brush_core::ErrorKind::ConvertingAssociativeArrayToIndexedArray => {
                 "cannot convert associative to indexed array"
             }
