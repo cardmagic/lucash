@@ -17,6 +17,7 @@ bench = false
 
 [dependencies]
 brush-core = { path = "../../brush-core" }
+brush-interactive = { path = "../../brush-interactive", features = ["vt"] }
 lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
 

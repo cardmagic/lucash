@@ -15,12 +15,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/home" "$work/tmp"
 failures=0
+input=""
 
 run() {
   local program=$1
   shift
   wasmtime run --dir "$work::/work" --env HOME=/work/home --env TMPDIR=/work/tmp \
-    "$modules/$program.wasm" "$@"
+    "$modules/$program.wasm" "$@" <<<"$input"
 }
 
 expect() {
@@ -74,6 +75,10 @@ expect "strict file from the gate cache" 0 "replicas: 3" lucash --norc /work/str
 expect "ensures result" 2 "\`double\` breaks \`ensures result >= 0\`" lucash --norc /work/ensures.lsh
 expect "lsc type error" 1 'typed.lsh:5:13: error:' lsc /work/typed.lsh
 expect "lsc strict file" 0 "" lsc /work/strict.lsh
+
+input=$'echo "vt read $((6 * 7))"'
+expect "vt line editor" 0 "vt read 42" lucash --norc -i --input-backend vt
+input=""
 
 if ((failures > 0)); then
   echo "error: $failures WASI smoke cases failed" >&2

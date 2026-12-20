@@ -20,6 +20,7 @@ mod declare;
 mod effects;
 mod ensure;
 mod evaluate;
+pub mod host_terminal;
 mod import;
 mod import_plan;
 mod inferred;
@@ -56,6 +57,8 @@ mod contract_tests;
 #[cfg(test)]
 mod conversion_tests;
 #[cfg(test)]
+mod host_terminal_tests;
+#[cfg(test)]
 mod import_tests;
 #[cfg(test)]
 mod json_tests;
@@ -88,6 +91,7 @@ mod value_tests;
 pub fn set_hooks() {
     brush_core::set_value_check(tags::check);
     brush_core::set_json_text(boundary::json_text);
+    host_terminal::enable();
 }
 
 /// Returns the builtins that translated lucash code calls.
