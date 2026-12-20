@@ -1,0 +1,53 @@
+name: "Compat patch declaration-word-as-written"
+cases:
+  - name: "Declaration expansion depends on the command name as written"
+    stdin: |
+      v="a b"
+      declare x=$v; declare -p x
+      "declare" y=$v; declare -p y
+      \declare z=$v; declare -p z
+      cmd=declare
+      $cmd w=$v; declare -p w
+
+  - name: "A command word that expands to nothing doesn't make the next word a declaration utility"
+    stdin: |
+      v="a b"
+      e=
+      $e declare x=$v
+      declare -p x
+
+  - name: "command passes on declaration expansion in POSIX mode"
+    stdin: |
+      set -o posix
+      v="x y"
+      command declare b=$v
+      command command declare c=$v
+      declare -p b c
+
+  - name: "builtin does not preserve assignment splitting semantics"
+    ignore_stderr: true
+    stdin: |
+      v="x y"
+      builtin declare c=$v
+      declare -p c y
+
+  - name: "builtin splits assignment-shaped words for ordinary builtins"
+    stdin: |
+      x="1 2"
+      builtin printf '[%s]' a=$x
+      echo
+
+  - name: "Declaration expansion as written, after command and with aliases"
+    stdin: |
+      v="x y"
+      command declare a=$v; declare -p a
+      cmd=command
+      set -o posix
+      $cmd declare b=$v; declare -p b
+      command $cmd declare c=$v; declare -p c
+      command export d=$v; declare -p d
+      set +o posix
+      shopt -s expand_aliases
+      alias dd=declare
+      dd e=$v
+      declare -p e

@@ -1336,7 +1336,6 @@ cases:
       declare -p x y
 
   - name: "Declaration expansion depends on the command name as written"
-    known_failure: true # TODO(declare): declaration expansion is decided by the expanded command name, not the name as written
     stdin: |
       v="a b"
       declare x=$v; declare -p x
@@ -1356,7 +1355,6 @@ cases:
       declare -p m
 
   - name: "A command word that expands to nothing doesn't make the next word a declaration utility"
-    known_failure: true # TODO(declare): brush decides from the first word after expansion
     stdin: |
       v="a b"
       e=

@@ -15,7 +15,14 @@ pub(crate) struct BuiltinCommand {
     args: Vec<brush_core::CommandArg>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(BuiltinCommand, declarations = args);
+// Like bash, `builtin` is not a declaration utility, so its words expand as ordinary words.
+brush_winnow_args_adapter::impl_parse_args!(
+    BuiltinCommand,
+    parse = |invocation| {
+        brush_winnow_args_adapter::__private::parse_declarations(invocation)
+            .map(|(_, args): (Self, _)| Self { args })
+    }
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BuiltinCommand {
     type Error = brush_core::Error;

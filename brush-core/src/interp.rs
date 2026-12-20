@@ -1528,6 +1528,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         let mut assignments = vec![];
         let mut args: Vec<CommandArg> = vec![];
         let mut command_takes_assignments = false;
+        let mut declaration_name = true;
 
         // Capture the status change count before expansion, so we can detect
         // if expansion (e.g., command substitution) set an exit status.
@@ -1625,25 +1626,26 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
 
                                 next_args = alias_pieces;
                             }
-
-                            // Check if we're going to be invoking a special declaration builtin.
-                            // That will change how we parse and process args. (An alias with an
-                            // empty body leaves us with no words at all.)
-                            if let Some(first_arg) = next_args.first()
-                                && context
-                                    .shell
-                                    .builtins()
-                                    .get(first_arg.as_str())
-                                    .is_some_and(|r| {
-                                        r.is_enabled()
-                                            && r.declaration_role()
-                                                == builtins::DeclarationRole::Utility
-                                    })
-                            {
-                                command_takes_assignments = true;
-                            }
                         }
                     }
+
+                    // Like bash, only a command name written as a plain word that names a
+                    // declaration builtin, also after `command` in POSIX mode, declares.
+                    let plain = declaration_name
+                        && arg
+                            .value
+                            .bytes()
+                            .all(|c| c == b'_' || c.is_ascii_alphanumeric());
+                    let first = next_args.first().map(String::as_str);
+                    declaration_name =
+                        plain && first == Some("command") && context.shell.options().posix_mode;
+                    command_takes_assignments |= plain
+                        && first
+                            .and_then(|name| context.shell.builtins().get(name))
+                            .is_some_and(|r| {
+                                r.is_enabled()
+                                    && r.declaration_role() == builtins::DeclarationRole::Utility
+                            });
 
                     let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
                     args.append(&mut next_args);

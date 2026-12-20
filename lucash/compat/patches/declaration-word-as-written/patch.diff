@@ -1,0 +1,129 @@
+diff --git a/brush-builtins/src/builtin_.rs b/brush-builtins/src/builtin_.rs
+index bf43e0b28f7bae85fbb8301de820a5260bd58101..f78a4b97a75239f0a6ea7fae8d8ff3d97caf9dd9 100644
+--- a/brush-builtins/src/builtin_.rs
++++ b/brush-builtins/src/builtin_.rs
+@@ -15,7 +15,14 @@ pub(crate) struct BuiltinCommand {
+     args: Vec<brush_core::CommandArg>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(BuiltinCommand, declarations = args);
++// Like bash, `builtin` is not a declaration utility, so its words expand as ordinary words.
++brush_winnow_args_adapter::impl_parse_args!(
++    BuiltinCommand,
++    parse = |invocation| {
++        brush_winnow_args_adapter::__private::parse_declarations(invocation)
++            .map(|(_, args): (Self, _)| Self { args })
++    }
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BuiltinCommand {
+     type Error = brush_core::Error;
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index f1937ee3f0a838135816af73f9dc7962a9ebb8a2..e65c9a25b469a842d83ba90e0548568cc3e32de7 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1341,6 +1341,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+         let mut assignments = vec![];
+         let mut args: Vec<CommandArg> = vec![];
+         let mut command_takes_assignments = false;
++        let mut declaration_name = true;
+ 
+         // Capture the status change count before expansion, so we can detect
+         // if expansion (e.g., command substitution) set an exit status.
+@@ -1445,26 +1446,27 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+ 
+                                 next_args = alias_pieces;
+                             }
+-
+-                            // Check if we're going to be invoking a special declaration builtin.
+-                            // That will change how we parse and process args. (An alias with an
+-                            // empty body leaves us with no words at all.)
+-                            if let Some(first_arg) = next_args.first()
+-                                && context
+-                                    .shell
+-                                    .builtins()
+-                                    .get(first_arg.as_str())
+-                                    .is_some_and(|r| {
+-                                        r.is_enabled()
+-                                            && r.declaration_role()
+-                                                == builtins::DeclarationRole::Utility
+-                                    })
+-                            {
+-                                command_takes_assignments = true;
+-                            }
+                         }
+                     }
+ 
++                    // Like bash, only a command name written as a plain word that names a
++                    // declaration builtin, also after `command` in POSIX mode, declares.
++                    let plain = declaration_name
++                        && arg
++                            .value
++                            .bytes()
++                            .all(|c| c == b'_' || c.is_ascii_alphanumeric());
++                    let first = next_args.first().map(String::as_str);
++                    declaration_name =
++                        plain && first == Some("command") && context.shell.options().posix_mode;
++                    command_takes_assignments |= plain
++                        && first
++                            .and_then(|name| context.shell.builtins().get(name))
++                            .is_some_and(|r| {
++                                r.is_enabled()
++                                    && r.declaration_role() == builtins::DeclarationRole::Utility
++                            });
++
+                     let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
+                     args.append(&mut next_args);
+                 }
+diff --git a/brush-shell/tests/cases/compat/builtins/builtin.yaml b/brush-shell/tests/cases/compat/builtins/builtin.yaml
+index 9bdaec4daf6c6771ad50c20fcb2393ee7096b3bb..498f3cbff00fa15fa953071fe501adf737ebb004 100644
+--- a/brush-shell/tests/cases/compat/builtins/builtin.yaml
++++ b/brush-shell/tests/cases/compat/builtins/builtin.yaml
+@@ -84,7 +84,6 @@ cases:
+     # brush treats `builtin` as a declaration wrapper, so an assignment argument passed through it
+     # keeps assignment semantics (no field splitting). Bash applies ordinary word expansion here,
+     # splitting the value and leaving a separate bare-name operand.
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       v="x y"
+@@ -92,7 +91,6 @@ cases:
+       declare -p c y
+ 
+   - name: "builtin splits assignment-shaped words for ordinary builtins"
+-    known_failure: true # TODO(builtin): brush's builtin is a declaration utility, so a=$x isn't split
+     stdin: |
+       x="1 2"
+       builtin printf '[%s]' a=$x
+diff --git a/brush-shell/tests/cases/compat/builtins/command.yaml b/brush-shell/tests/cases/compat/builtins/command.yaml
+index 29628609010fe57f1a53e9cb44d8c3828f02c779..933eb7a98748137980fbe8dbb65028052cebfab5 100644
+--- a/brush-shell/tests/cases/compat/builtins/command.yaml
++++ b/brush-shell/tests/cases/compat/builtins/command.yaml
+@@ -412,7 +412,6 @@ cases:
+       command -p -V cat; echo "rc=$?"
+ 
+   - name: "command passes on declaration expansion in POSIX mode"
+-    known_failure: true # TODO(command): in POSIX mode, command doesn't expand c=$x as the declaration utility after it would
+     stdin: |
+       set -o posix
+       v="x y"
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index e05fcf1705c2515cae382a9976a1883fbf43f551..4af89d8a738e4d52a6cdea38afd562e5266b262b 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1336,7 +1336,6 @@ cases:
+       declare -p x y
+ 
+   - name: "Declaration expansion depends on the command name as written"
+-    known_failure: true # TODO(declare): declaration expansion is decided by the expanded command name, not the name as written
+     stdin: |
+       v="a b"
+       declare x=$v; declare -p x
+@@ -1356,7 +1355,6 @@ cases:
+       declare -p m
+ 
+   - name: "A command word that expands to nothing doesn't make the next word a declaration utility"
+-    known_failure: true # TODO(declare): brush decides from the first word after expansion
+     stdin: |
+       v="a b"
+       e=

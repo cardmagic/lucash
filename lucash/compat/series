@@ -184,3 +184,4 @@ history-append-count
 cmdhist-one-line
 caller-outside-function
 printf-string-modifiers
+declaration-word-as-written
