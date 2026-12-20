@@ -1,0 +1,25 @@
+name: "Compat patch history-option-off"
+cases:
+  - name: "set +o history stops recording"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      set +o history
+      : hidden
+      set -o history
+      : b
+      history
+
+  - name: "set +o history in a non-interactive shell with history"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      set +o history; : same line
+      : hidden
+      set -o history
+      history
