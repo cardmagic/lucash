@@ -1,0 +1,17 @@
+name: "Compat patch indirect-empty-list"
+cases:
+  - name: "Parameter expression: index-listing combined with conditional operator"
+    stdin: |
+      empty=()
+      echo "[${!empty[@]+ALT}]"
+      echo "[${!empty[@]-DEF}]"
+      echo "[${!empty[*]+ALT}]"
+      echo "[${!empty[@]:+ALT}]"
+      echo "[${!empty[@]:-DEF}]"
+
+  - name: "The indirection of a list with no elements is unset"
+    stdin: |
+      declare -A m=()
+      echo "[${!m[@]+A}] [${!m[@]:-D}]"
+      set --
+      echo "[${!@-D}] [${!*+A}] [${!@}]"

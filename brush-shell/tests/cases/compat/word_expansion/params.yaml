@@ -198,7 +198,6 @@ cases:
     # empty array the indices are unset, so these forms behave like an unset value.
     # (Non-empty arrays intentionally omitted: there bash reinterprets `!` as
     # indirection, which is a separate behavior.)
-    known_failure: true
     stdin: |
       empty=()
       echo "[${!empty[@]+ALT}]"
