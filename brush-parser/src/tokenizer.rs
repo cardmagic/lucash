@@ -1895,12 +1895,83 @@ pub fn unquote_str(s: &str) -> String {
                 result.extend(chars.next());
             }
             (_, Some(q)) if c == q => quote = None,
+            // As in bash, `$'...'` is ANSI-C quoted text, and `$"..."` double-quoted text.
+            ('$', None) if chars.peek() == Some(&'\'') => {
+                chars.next();
+                push_ansi_c_quoted(&mut chars, &mut result);
+            }
+            ('$', None) if chars.peek() == Some(&'"') => {
+                chars.next();
+                quote = Some('"');
+            }
             ('\'' | '"', None) => quote = Some(c),
             _ => result.push(c),
         }
     }
 
     result
+}
+
+/// Decodes the text of `$'...'` after its opening quote, through its closing quote, and
+/// pushes it onto `result`.
+fn push_ansi_c_quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, result: &mut String) {
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            return;
+        }
+        if c != '\\' {
+            result.push(c);
+            continue;
+        }
+        let Some(escaped) = chars.next() else {
+            result.push(c);
+            return;
+        };
+        let decoded = match escaped {
+            'a' => Some('\x07'),
+            'b' => Some('\x08'),
+            'e' | 'E' => Some('\x1b'),
+            'f' => Some('\x0c'),
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            'v' => Some('\x0b'),
+            '\\' | '\'' | '"' | '?' => Some(escaped),
+            '0'..='7' => code_point(escaped, chars, 8, 2),
+            'x' => code_point('0', chars, 16, 2),
+            'u' => code_point('0', chars, 16, 4),
+            'U' => code_point('0', chars, 16, 8),
+            'c' => chars
+                .next()
+                .map(|c| char::from(c.to_ascii_uppercase() as u8 ^ 0x40)),
+            _ => None,
+        };
+        if let Some(decoded) = decoded {
+            result.push(decoded);
+        } else {
+            result.push('\\');
+            result.push(escaped);
+        }
+    }
+}
+
+/// Reads up to `max_digits` more digits in `radix` after `first`, and returns the char with
+/// that code.
+fn code_point(
+    first: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    radix: u32,
+    max_digits: usize,
+) -> Option<char> {
+    let mut value = first.to_digit(radix)?;
+    for _ in 0..max_digits {
+        let Some(digit) = chars.peek().and_then(|c| c.to_digit(radix)) else {
+            break;
+        };
+        chars.next();
+        value = value * radix + digit;
+    }
+    char::from_u32(value)
 }
 
 #[cfg(test)]

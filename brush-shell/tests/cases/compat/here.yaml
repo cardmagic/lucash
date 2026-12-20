@@ -716,7 +716,6 @@ cases:
       echo after
 
   - name: "Here doc tag with ANSI-C quoting"
-    known_failure: true # TODO(tokenizer): $'...' in a here tag isn't decoded, so the tag is never matched
     ignore_stderr: true
     stdin: |
       cat <<$'E\x4fF'
