@@ -1,0 +1,29 @@
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 4a18fcd1f5e0d540ada7e9531e762da1574df6f2..da008e105d845de4f9bd0c7068ccb9cb6a1d2c77 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -656,9 +656,10 @@ fn enable_xtrace_to_file(
+     Ok(())
+ }
+ 
+-const fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
++fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
++    // Like bash, an error message has no color when standard error isn't a terminal.
+     error_formatter::Formatter {
+-        use_color: !args.disable_color,
++        use_color: !args.disable_color && std::io::stderr().is_terminal(),
+     }
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index a35979f6eacac3c4bfd8cf3b1c1016743a933ec8..3e52d6c4b02d6dbfc430f38ca9149e416f4cf789 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -442,7 +442,6 @@ cases:
+   # Only the presence of escape sequences is compared, not the (differing) wording. The harness
+   # passes --disable-color by default, which would hide the behavior under test.
+   - name: "Error messages are uncolored when stderr is not a terminal"
+-    known_failure: true # brush colors its error messages unless given --disable-color
+     removed_default_args: ["--disable-color"]
+     stdin: |
+       out=$(missing_command 2>&1)

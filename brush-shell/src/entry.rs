@@ -662,9 +662,10 @@ fn enable_xtrace_to_file(
     Ok(())
 }
 
-const fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
+fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
+    // Like bash, an error message has no color when standard error isn't a terminal.
     error_formatter::Formatter {
-        use_color: !args.disable_color,
+        use_color: !args.disable_color && std::io::stderr().is_terminal(),
     }
 }
 
