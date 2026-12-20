@@ -1,0 +1,81 @@
+name: "Compat patch path-relative-entry"
+cases:
+  - name: "relative PATH entry is relative to the working directory"
+    test_files:
+      - path: "sub/bin/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "ran prog"
+    stdin: |
+      cd sub
+      PATH=bin
+      type prog
+      type -a prog
+      command -v prog
+      hash prog; echo "hash: $?"
+      prog; echo "command: $?"
+      (exec prog); echo "exec in a subshell: $?"
+      exec prog
+
+  - name: "script run by a relative path sees that path as its $0"
+    test_files:
+      - path: "sub/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "0=$0"
+      - path: "sub/bin/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "0=$0"
+    stdin: |
+      cd sub
+      ./prog
+      PATH=bin
+      prog
+
+  - name: "empty PATH entry runs the program in the working directory"
+    test_files:
+      - path: "sub/id"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "id in the working directory"
+      - path: "sub/only-here"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "only here"
+    stdin: |
+      # Unexported, so that the program can't be found again through the PATH a
+      # process is given, only as the shell found it.
+      cd sub
+      export -n PATH
+      PATH=":$PATH"
+      id
+      only-here
+      type only-here
+
+  - name: "A relative PATH entry is searched in the working directory of the shell"
+    test_files:
+      - path: "a/bin/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in a: $0"
+      - path: "b/bin/other"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "other in b: $0"
+    stdin: |
+      PATH=bin:./bin//
+      cd a
+      prog
+      type -a prog
+      cd ../b
+      type -P other
+      other
+      hash -r; out=$(type -a prog 2>&1); echo "prog from b: $?"

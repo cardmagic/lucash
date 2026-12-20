@@ -84,10 +84,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Returns the directories of the shell's current PATH in search order. An empty entry
-    /// names the working directory, as `.`.
-    fn command_search_dirs(&self) -> Vec<PathBuf> {
+    /// names the working directory, as `.`. A relative entry is searched in the shell's
+    /// working directory.
+    fn command_search_dirs(&self) -> CommandSearchDirs {
         let path_var = self.env.get_str("PATH", self).unwrap_or_default();
-        crate::sys::fs::split_paths(path_var.as_ref())
+        let reported: Vec<PathBuf> = crate::sys::fs::split_paths(path_var.as_ref())
             .map(|dir| {
                 if dir.as_os_str().is_empty() {
                     PathBuf::from(".")
@@ -95,7 +96,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                     dir
                 }
             })
-            .collect()
+            .collect();
+        let searched = reported.iter().map(|dir| self.absolute_path(dir)).collect();
+        CommandSearchDirs { reported, searched }
     }
 
     /// Finds executables with the given name in the shell's current PATH, yielding each match
@@ -108,7 +111,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         &'a self,
         filename: &'a str,
     ) -> impl Iterator<Item = PathBuf> + 'a {
-        pathsearch::search_for_executable(self.command_search_dirs().into_iter(), filename)
+        let dirs = self.command_search_dirs();
+        dirs.reported
+            .into_iter()
+            .zip(dirs.searched)
+            .flat_map(move |(reported, searched)| {
+                pathsearch::search_for_executable(std::iter::once(searched), filename)
+                    .filter_map(move |found| Some(reported.join(found.file_name()?)))
+            })
     }
 
     /// Finds executables in the shell's current default PATH, with filenames matching the
@@ -189,7 +199,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     ///
     /// * `candidate_name` - The name of the command to resolve.
     pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {
-        pathsearch::resolve_command(self.command_search_dirs(), candidate_name.as_ref())
+        let dirs = self.command_search_dirs();
+        pathsearch::resolve_command(&dirs.searched, candidate_name.as_ref())
+            .map(|found| dirs.report(found))
     }
 
     /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache
@@ -316,5 +328,26 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
         filename.to_string_lossy().parse::<ShellFd>().ok()
     } else {
         None
+    }
+}
+
+/// The directories of PATH as the shell searches them, and as it reports what it finds in
+/// them: a command found through a relative entry keeps the relative form of the entry.
+struct CommandSearchDirs {
+    reported: Vec<PathBuf>,
+    searched: Vec<PathBuf>,
+}
+
+impl CommandSearchDirs {
+    /// Gives a path found in one of the directories the form of its PATH entry.
+    fn report(&self, found: PathBuf) -> PathBuf {
+        let (Some(parent), Some(name)) = (found.parent(), found.file_name()) else {
+            return found;
+        };
+        self.searched
+            .iter()
+            .zip(&self.reported)
+            .find(|(searched, _)| searched.as_path() == parent)
+            .map_or_else(|| found.clone(), |(_, reported)| reported.join(name))
     }
 }
