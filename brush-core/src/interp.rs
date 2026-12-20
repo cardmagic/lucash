@@ -433,7 +433,8 @@ impl Execute for ast::Pipeline {
         // `: | exit 3` comes back here as a plain failed status.
         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
         {
-            if err_trap_set && shell.traps().handles(crate::traps::TrapSignal::Err) {
+            let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
+            for _ in 0..runs {
                 let trap_result = shell
                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                     .await?;
@@ -447,6 +448,7 @@ impl Execute for ast::Pipeline {
                 if trap_result.is_return_or_exit() {
                     result = trap_result;
                     shell.set_last_exit_status(result.exit_code.into());
+                    break;
                 }
             }
         }
@@ -481,6 +483,32 @@ impl Execute for ast::Pipeline {
         }
 
         Ok(result)
+    }
+}
+
+/// Returns how many times the ERR trap runs for a failed pipeline. A lone compound command
+/// such as `{ ... }`, `if`, or a loop doesn't run it: the commands in it ran it. A subshell
+/// that ends a pipeline of more than one command runs it once, and the pipeline once more.
+fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+    use ast::CompoundCommand as C;
+    match (pipeline.seq.as_slice(), pipeline.seq.last()) {
+        (
+            [
+                ast::Command::Compound(
+                    C::BraceGroup(_)
+                    | C::IfClause(_)
+                    | C::WhileClause(_)
+                    | C::UntilClause(_)
+                    | C::ForClause(_)
+                    | C::CaseClause(_)
+                    | C::ArithmeticForClause(_),
+                    _,
+                ),
+            ],
+            _,
+        ) => 0,
+        ([_, _, ..], Some(ast::Command::Compound(C::Subshell(_), _))) => 2,
+        _ => 1,
     }
 }
 

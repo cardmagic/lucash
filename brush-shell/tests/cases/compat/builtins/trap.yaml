@@ -903,7 +903,6 @@ cases:
       trap - EXIT
 
   - name: "ERR trap runs once for a failing brace group"
-    known_failure: true # TODO(trap): the ERR trap runs for the group and again for its last command
     stdin: |
       trap 'echo err' ERR
       { false; }
@@ -911,7 +910,6 @@ cases:
       echo done
 
   - name: "ERR trap runs twice for a failing subshell that ends a pipeline"
-    known_failure: true # TODO(trap): the ERR trap runs once, not twice, when a pipeline's last stage is a failing subshell
     stdin: |
       trap 'echo "err $?"' ERR
       : | ( exit 3 )

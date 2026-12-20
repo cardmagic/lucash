@@ -1,0 +1,75 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index bb81f9d82d8cfdb0dcb184b05dc4a05564b6e9dd..b48f5f71b99c4e01a70748b73814e091ef19c181 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -432,7 +432,8 @@ impl Execute for ast::Pipeline {
+         // `: | exit 3` comes back here as a plain failed status.
+         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
+         {
+-            if err_trap_set && shell.traps().handles(crate::traps::TrapSignal::Err) {
++            let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
++            for _ in 0..runs {
+                 let trap_result = shell
+                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
+                     .await?;
+@@ -446,6 +447,7 @@ impl Execute for ast::Pipeline {
+                 if trap_result.is_return_or_exit() {
+                     result = trap_result;
+                     shell.set_last_exit_status(result.exit_code.into());
++                    break;
+                 }
+             }
+         }
+@@ -483,6 +485,32 @@ impl Execute for ast::Pipeline {
+     }
+ }
+ 
++/// Returns how many times the ERR trap runs for a failed pipeline. A lone compound command
++/// such as `{ ... }`, `if`, or a loop doesn't run it: the commands in it ran it. A subshell
++/// that ends a pipeline of more than one command runs it once, and the pipeline once more.
++fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
++    use ast::CompoundCommand as C;
++    match (pipeline.seq.as_slice(), pipeline.seq.last()) {
++        (
++            [
++                ast::Command::Compound(
++                    C::BraceGroup(_)
++                    | C::IfClause(_)
++                    | C::WhileClause(_)
++                    | C::UntilClause(_)
++                    | C::ForClause(_)
++                    | C::CaseClause(_)
++                    | C::ArithmeticForClause(_),
++                    _,
++                ),
++            ],
++            _,
++        ) => 0,
++        ([_, _, ..], Some(ast::Command::Compound(C::Subshell(_), _))) => 2,
++        _ => 1,
++    }
++}
++
+ async fn spawn_pipeline_processes(
+     pipeline: &ast::Pipeline,
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 7bca5f93e87efffadb7fbf9817feb61f06dafde8..5e02aa71ccd0e46486529e9689a95802d9e7a922 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -903,7 +903,6 @@ cases:
+       trap - EXIT
+ 
+   - name: "ERR trap runs once for a failing brace group"
+-    known_failure: true # TODO(trap): the ERR trap runs for the group and again for its last command
+     stdin: |
+       trap 'echo err' ERR
+       { false; }
+@@ -911,7 +910,6 @@ cases:
+       echo done
+ 
+   - name: "ERR trap runs twice for a failing subshell that ends a pipeline"
+-    known_failure: true # TODO(trap): the ERR trap runs once, not twice, when a pipeline's last stage is a failing subshell
+     stdin: |
+       trap 'echo "err $?"' ERR
+       : | ( exit 3 )
