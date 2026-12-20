@@ -35,14 +35,46 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
 pub struct ExecutionParameters {
     /// The open files tracked by the current context.
     open_files: openfiles::OpenFiles,
-    /// Policy for how to manage spawned external processes.
+    /// Policy for how to manage spawned external processes. Use
+    /// [`Self::with_process_group_policy`] to pin the policy across monitor changes.
     pub process_group_policy: ProcessGroupPolicy,
+    default_process_group_policy: Option<ProcessGroupPolicy>,
     /// Whether `errexit` (exit on error) behavior should be
     /// suppressed in this execution context. Defaults to `false`.
     pub suppress_errexit: bool,
 }
 
 impl ExecutionParameters {
+    /// Uses the given process-group policy even when the shell changes its monitor option.
+    #[must_use]
+    pub const fn with_process_group_policy(mut self, policy: ProcessGroupPolicy) -> Self {
+        self.set_process_group_policy(policy);
+        self
+    }
+
+    pub(crate) const fn set_process_group_policy(&mut self, policy: ProcessGroupPolicy) {
+        self.process_group_policy = policy;
+        self.default_process_group_policy = None;
+    }
+
+    pub(crate) const fn set_default_process_group_policy(&mut self, monitor: bool) {
+        let policy = if monitor {
+            ProcessGroupPolicy::NewProcessGroup
+        } else {
+            ProcessGroupPolicy::SameProcessGroup
+        };
+        self.process_group_policy = policy;
+        self.default_process_group_policy = Some(policy);
+    }
+
+    fn refresh_process_group_policy(&mut self, monitor: bool) {
+        // Default parameters follow `set -m` and `set +m` within a script or
+        // submission. An assignment to the public field can override them.
+        if self.default_process_group_policy == Some(self.process_group_policy) {
+            self.set_default_process_group_policy(monitor);
+        }
+    }
+
     /// Returns the standard input file; usable with `write!` et al.
     ///
     /// # Arguments
@@ -175,7 +207,7 @@ impl ExecutionParameters {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 /// Policy for how to manage spawned external processes.
 pub enum ProcessGroupPolicy {
     /// Place the process in a new process group.
@@ -656,6 +688,7 @@ async fn spawn_pipeline_processes(
 
         // Set up parameters appropriate for this command.
         let mut cmd_params = params.clone();
+        cmd_params.refresh_process_group_policy(shell.options().enable_job_control);
 
         // Install pipes.
         if let Some(Some(reader)) = pipe_readers.pop() {
@@ -674,9 +707,9 @@ async fn spawn_pipeline_processes(
         };
 
         let pipeline_context = if !run_in_current_shell {
-            // Make sure that all commands in the pipeline are in the same process group.
-            if current_pipeline_index > 0 {
-                cmd_params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
+            // The first external process leads the group, even after a builtin.
+            if process_group_id.is_some() {
+                cmd_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
             }
 
             PipelineExecutionContext {
@@ -2364,7 +2397,7 @@ fn setup_process_substitution(
 
     // Set up execution parameters for the child execution.
     let mut child_params = params.clone();
-    child_params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
+    child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
 
     // Set up pipe so we can connect to the command.
     let (reader, writer) = sys::pipes::pipe()?;

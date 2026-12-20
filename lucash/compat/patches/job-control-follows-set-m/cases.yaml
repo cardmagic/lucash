@@ -1,0 +1,38 @@
+name: "Compat patch job-control-follows-set-m"
+cases:
+  - name: "Interactive -c running a program"
+    pty: true
+    timeout_in_seconds: 5
+    args: ["-i", "-c", "cat /dev/null; echo done"]
+    stdin: |
+      #expect:done
+
+  - name: "set -m gives a job a process group of its own"
+    incompatible_platforms: ["macos"]
+    stdin: |
+      set -m; sh -c 'read -r _ _ _ _ pgid _ < /proc/$$/stat; [ "$pgid" -eq $$ ] && echo own-group'
+
+  - name: "a single submission can disable and enable job control"
+    pty: true
+    ignore_stdout: true # Compare the recorded groups without comparing editor output.
+    stdin: |
+      #expect-prompt
+      probe() { sh -c 'p=$(ps -o pgid= -p "$PPID"); c=$(ps -o pgid= -p "$$"); if [ "$p" = "$c" ]; then echo shared; else echo separate; fi'; }; set +m; probe > groups; set -m; probe >> groups
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C reaches a pipeline after a builtin and with redirected streams"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      : | sh -c 'set -- $(ps -o pgid= -o tpgid= -p "$$"); if [ "$1" = "$2" ]; then echo foreground; else echo background; fi > ownership; echo "R[$((1 + 1))]"; exec sleep 2' </dev/null 2>diagnostics
+      #send:Enter
+      #expect:R[2]
+      #send:Ctrl+C
+      #expect-prompt
+      printf 'status=%s\n' "$?" > result
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D

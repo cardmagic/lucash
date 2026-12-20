@@ -1,0 +1,244 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 2d186c3b18c5a8e1447c384216974972d356c6f3..6c59e1baef50ad68caded69164220037da2cd0fd 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -690,7 +690,9 @@ pub(crate) fn execute_external_command(
+             processes::ProcessGroup::NewSession
+         } else {
+             processes::ProcessGroup::New {
+-                take_foreground: child_stdin_is_terminal,
++                take_foreground: child_stdin_is_terminal
++                    || (context.shell.options().interactive
++                        && sys::terminal::get_foreground_pid().is_some()),
+             }
+         }
+     } else if let Some(pgid) = process_group_id {
+@@ -875,7 +877,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+ 
+     // Get our own set of parameters we can customize and use.
+     let mut params = params.clone();
+-    params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
++    params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+ 
+     // Set up pipe so we can read the output.
+     let (reader, writer) = sys::pipes::pipe()?;
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 57ad3097dc3e0af6d414cebabcea63900180335a..4de0cb822933b5b75cb20c3c96a2190dc8a11565 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -35,14 +35,46 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
+ pub struct ExecutionParameters {
+     /// The open files tracked by the current context.
+     open_files: openfiles::OpenFiles,
+-    /// Policy for how to manage spawned external processes.
++    /// Policy for how to manage spawned external processes. Use
++    /// [`Self::with_process_group_policy`] to pin the policy across monitor changes.
+     pub process_group_policy: ProcessGroupPolicy,
++    default_process_group_policy: Option<ProcessGroupPolicy>,
+     /// Whether `errexit` (exit on error) behavior should be
+     /// suppressed in this execution context. Defaults to `false`.
+     pub suppress_errexit: bool,
+ }
+ 
+ impl ExecutionParameters {
++    /// Uses the given process-group policy even when the shell changes its monitor option.
++    #[must_use]
++    pub const fn with_process_group_policy(mut self, policy: ProcessGroupPolicy) -> Self {
++        self.set_process_group_policy(policy);
++        self
++    }
++
++    pub(crate) const fn set_process_group_policy(&mut self, policy: ProcessGroupPolicy) {
++        self.process_group_policy = policy;
++        self.default_process_group_policy = None;
++    }
++
++    pub(crate) const fn set_default_process_group_policy(&mut self, monitor: bool) {
++        let policy = if monitor {
++            ProcessGroupPolicy::NewProcessGroup
++        } else {
++            ProcessGroupPolicy::SameProcessGroup
++        };
++        self.process_group_policy = policy;
++        self.default_process_group_policy = Some(policy);
++    }
++
++    fn refresh_process_group_policy(&mut self, monitor: bool) {
++        // Default parameters follow `set -m` and `set +m` within a script or
++        // submission. An assignment to the public field can override them.
++        if self.default_process_group_policy == Some(self.process_group_policy) {
++            self.set_default_process_group_policy(monitor);
++        }
++    }
++
+     /// Returns the standard input file; usable with `write!` et al.
+     ///
+     /// # Arguments
+@@ -175,7 +207,7 @@ impl ExecutionParameters {
+     }
+ }
+ 
+-#[derive(Clone, Debug, Default)]
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ /// Policy for how to manage spawned external processes.
+ pub enum ProcessGroupPolicy {
+     /// Place the process in a new process group.
+@@ -652,6 +684,7 @@ async fn spawn_pipeline_processes(
+ 
+         // Set up parameters appropriate for this command.
+         let mut cmd_params = params.clone();
++        cmd_params.refresh_process_group_policy(shell.options().enable_job_control);
+ 
+         // Install pipes.
+         if let Some(Some(reader)) = pipe_readers.pop() {
+@@ -670,9 +703,9 @@ async fn spawn_pipeline_processes(
+         };
+ 
+         let pipeline_context = if !run_in_current_shell {
+-            // Make sure that all commands in the pipeline are in the same process group.
+-            if current_pipeline_index > 0 {
+-                cmd_params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
++            // The first external process leads the group, even after a builtin.
++            if process_group_id.is_some() {
++                cmd_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+             }
+ 
+             PipelineExecutionContext {
+@@ -2359,7 +2392,7 @@ fn setup_process_substitution(
+ 
+     // Set up execution parameters for the child execution.
+     let mut child_params = params.clone();
+-    child_params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
++    child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+ 
+     // Set up pipe so we can connect to the command.
+     let (reader, writer) = sys::pipes::pipe()?;
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 36389f20d57134dbe80e0e569153b9a5e2d6642d..d24c7cf35d4ca4e79d497e356ff7ee00a0363c75 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -3,7 +3,7 @@
+ use std::path::Path;
+ 
+ use crate::{
+-    ExecutionControlFlow, ExecutionParameters, ExecutionResult, ProcessGroupPolicy, SourceInfo,
++    ExecutionControlFlow, ExecutionParameters, ExecutionResult, SourceInfo,
+     arithmetic::Evaluatable as _, callstack, error, interp::Execute as _, openfiles,
+ };
+ 
+@@ -12,11 +12,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     pub fn default_exec_params(&self) -> ExecutionParameters {
+         let mut params = ExecutionParameters::default();
+ 
+-        params.process_group_policy = if self.options.enable_job_control {
+-            ProcessGroupPolicy::NewProcessGroup
+-        } else {
+-            ProcessGroupPolicy::SameProcessGroup
+-        };
++        params.set_default_process_group_policy(self.options.enable_job_control);
+ 
+         params
+     }
+diff --git a/brush-core/src/shell/initscripts.rs b/brush-core/src/shell/initscripts.rs
+index 5a65d5c6ffc57e2b06e6730764a7f6d5b73bb608..a8338430f209a951505df6da5fe0ba4fc1ddf2b8 100644
+--- a/brush-core/src/shell/initscripts.rs
++++ b/brush-core/src/shell/initscripts.rs
+@@ -78,7 +78,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+         rc_behavior: &RcLoadBehavior,
+     ) -> Result<(), error::Error> {
+         let mut params = self.default_exec_params();
+-        params.process_group_policy = interp::ProcessGroupPolicy::SameProcessGroup;
++        params.set_process_group_policy(interp::ProcessGroupPolicy::SameProcessGroup);
+ 
+         if self.options.login_shell {
+             // --noprofile means skip this.
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 1ac88d2ac565f582624ae0888b0ae00d6452d6c6..5dcedccc0ebcd43fd5502f631ba20c25d564f310 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -221,7 +221,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }));
+ 
+         let mut params = params.clone();
+-        params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
++        params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+ 
+         // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
+         self.enter_trap_handler(signal, Some(&handler))
+diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
+index 1b0bb677ca692e8f1f4e672132c95f698d9922b5..61c1863937addc92ff64190c158e195849e733d9 100644
+--- a/brush-core/src/sys/unix/terminal.rs
++++ b/brush-core/src/sys/unix/terminal.rs
+@@ -110,13 +110,41 @@ pub fn move_to_foreground(pid: sys::process::ProcessId) -> Result<(), error::Err
+ /// Moves the current process to the foreground of the attached terminal.
+ // This function needs to return `std::io::Error` so that the OS error code can be recovered.
+ pub fn move_self_to_foreground() -> Result<(), std::io::Error> {
+-    if std::io::stdin().is_terminal() {
+-        let pgid = nix::unistd::getpgid(None)?;
+-
+-        // TODO(jobs): This sometimes fails with ENOTTY even though we checked that stdin is a
+-        // terminal. We should investigate why this is happening.
+-        let _ = nix::unistd::tcsetpgrp(std::io::stdin(), pgid);
+-    }
++    use nix::sys::signal::{SigSet, SigmaskHow, Signal, pthread_sigmask};
++
++    let stdin = std::io::stdin();
++    let stderr = std::io::stderr();
++    let tty;
++    let fd = if stdin.is_terminal() {
++        stdin.as_fd()
++    } else if stderr.is_terminal() {
++        stderr.as_fd()
++    } else {
++        use nix::{
++            fcntl::{OFlag, open},
++            sys::stat::Mode,
++        };
++
++        // A foreground child can have both standard streams redirected.
++        let Ok(controlling_terminal) = open(
++            c"/dev/tty",
++            OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NOCTTY,
++            Mode::empty(),
++        ) else {
++            return Ok(());
++        };
++        tty = controlling_terminal;
++        tty.as_fd()
++    };
++    let pgid = nix::unistd::getpgid(None)?;
++    // The caller may already be in the new background group. Block SIGTTOU
++    // during the handoff so the child cannot stop before it execs.
++    let mut blocked = SigSet::empty();
++    blocked.add(Signal::SIGTTOU);
++    let mut previous = SigSet::empty();
++    pthread_sigmask(SigmaskHow::SIG_BLOCK, Some(&blocked), Some(&mut previous))?;
++    let _ = nix::unistd::tcsetpgrp(fd, pgid);
++    pthread_sigmask(SigmaskHow::SIG_SETMASK, Some(&previous), None)?;
+ 
+     Ok(())
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index 84294e4d52de4cbc8c8a5b099e75f8d834f96bd3..214dcd01a127eb72b8213e3f7748ffcf3c95ca81 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -104,7 +104,6 @@ cases:
+ 
+   # The group is read from /proc: the test environments don't all have `ps`.
+   - name: "set -m gives a job a process group of its own"
+-    known_failure: true # TODO(jobs): job control turned on mid-run doesn't change the process groups of what runs
+     incompatible_platforms: ["macos"]
+     stdin: |
+       set -m; sh -c 'read -r _ _ _ _ pgid _ < /proc/$$/stat; [ "$pgid" -eq $$ ] && echo own-group'
+diff --git a/brush-shell/tests/cases/compat/interactive.yaml b/brush-shell/tests/cases/compat/interactive.yaml
+index 447358ba4ca7a82fd5e5477a19c6e84613e8baaa..c313b482324bf93d61e315b2fe6a518c25aa3855 100644
+--- a/brush-shell/tests/cases/compat/interactive.yaml
++++ b/brush-shell/tests/cases/compat/interactive.yaml
+@@ -202,7 +202,6 @@ cases:
+       echo "AFTER[$?][${PIPESTATUS[*]}]"
+ 
+   - name: "Interactive -c running a program"
+-    known_failure: true # TODO(jobs): the program takes the terminal's foreground from a background process group, and is stopped by SIGTTOU for good
+     pty: true
+     timeout_in_seconds: 5
+     args: ["-i", "-c", "cat /dev/null; echo done"]
