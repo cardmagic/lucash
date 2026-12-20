@@ -163,9 +163,35 @@ impl From<CommandArg> for String {
 }
 
 impl CommandArg {
+    /// Like bash, a compound assignment operand is traced on a line of its own, with each
+    /// element quoted, before the command, which shows only its name.
+    pub(crate) fn compound_trace(&self) -> Option<String> {
+        let Self::Assignment(a) = self else {
+            return None;
+        };
+        let ast::AssignmentValue::Array(items) = &a.value else {
+            return None;
+        };
+        let quote =
+            |w: &ast::Word| escape::force_quote(&w.flatten(), escape::QuoteMode::SingleQuote);
+        let items = items.iter().map(|(key, value)| {
+            let key = key.as_ref().map(|key| std::format!("[{}]=", quote(key)));
+            std::format!("{}{}", key.unwrap_or_default(), quote(value))
+        });
+        let op = if a.append { "+=" } else { "=" };
+        Some(std::format!(
+            "{}{op}({})",
+            a.name,
+            items.collect::<Vec<_>>().join(" ")
+        ))
+    }
+
     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
         match self {
             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
+            Self::Assignment(a) if matches!(a.value, ast::AssignmentValue::Array(_)) => {
+                a.name.to_string().into()
+            }
             // Like bash, an assignment operand is quoted as one word.
             Self::Assignment(a) => {
                 let op = if a.append { "+=" } else { "=" };

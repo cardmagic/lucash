@@ -1,0 +1,20 @@
+name: "Compat patch xtrace-compound-operands"
+cases:
+  - name: "compound assignment operands are traced as two lines"
+    stdin: |
+      set -x
+      declare -a b=(1 2)
+      declare -A c=([k]=v)
+      export ea=(1 2)
+      readonly ra=(1 2)
+      set +x
+
+  - name: "A compound assignment operand is traced with each element quoted"
+    stdin: |
+      set -x
+      declare -a b=(1 "2 3") x+=(4)
+      f() { local -a l=(x); }
+      f
+      typeset -A t=([a]=1)
+      declare -a s=x
+      set +x

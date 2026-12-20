@@ -1784,6 +1784,9 @@ async fn execute_command(
     }
 
     if shell.options().print_commands_and_arguments {
+        for line in args.iter().filter_map(CommandArg::compound_trace) {
+            shell.trace_command(&params, line).await;
+        }
         shell
             .trace_command(
                 &params,
