@@ -72,6 +72,13 @@ test_regressions_is_empty_for_the_same_outcomes() {
   assert_eq "" "${output}" "no case regresses"
 }
 
+test_missing_lists_named_cases_that_neither_pass_nor_skip() {
+  write_outcomes "${work}/a.tsv" $'pass\tSet\tone' $'skip\tSet\ttwo' $'fail\tSet\tthree' $'total\t3'
+  run measure missing "${work}/a.tsv" <<<$'Set::one\nSet::two\nSet::three\nSet::four'
+  assert_status 0
+  assert_eq $'Set\tfour\nSet\tthree' "${output}" "a case that this platform skips is not missing"
+}
+
 test_oracle_refuses_a_bash_that_is_not_the_pinned_version() {
   fake_bash 4.4.23
   BASH_PATH="${work}/bash" run measure oracle

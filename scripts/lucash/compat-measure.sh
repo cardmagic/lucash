@@ -12,6 +12,8 @@
 #   compat-measure.sh score FILE         Prints the passes and the cases of FILE.
 #   compat-measure.sh regressions A B    Prints the cases that pass in A only.
 #   compat-measure.sh areas FILE         Prints the cases that do not pass, by set.
+#   compat-measure.sh missing FILE       Reads Set::Case names, and prints each that
+#                                        neither passes nor skips in FILE.
 #   compat-measure.sh oracle             Prints the path of the pinned bash.
 #   compat-measure.sh harness            Builds the compat harness and prints its path.
 #   compat-measure.sh with-limit SECONDS COMMAND...
@@ -264,14 +266,19 @@ check_patch_cases() {
   done
 }
 
+command_missing() {
+  local outcomes=$1
+  awk '{ i = index($0, "::"); print substr($0, 1, i - 1) "\t" substr($0, i + 2) }' | LC_ALL=C sort -u |
+    LC_ALL=C comm -23 - <(awk -F'\t' '$1 == "pass" || $1 == "skip" { print $2 "\t" $3 }' "${outcomes}" | LC_ALL=C sort -u)
+}
+
 check_affected_cases() {
   local outcomes="${measure_dir}/current/brush.tsv"
   local missing="${measure_dir}/affected-missing"
   local id
   while IFS= read -r id; do
     patch_get_all "${id}" case
-  done < <(series_ids) | awk '{ i = index($0, "::"); print substr($0, 1, i - 1) "\t" substr($0, i + 2) }' |
-    LC_ALL=C sort -u | LC_ALL=C comm -23 - <(awk -F'\t' '$1 == "pass" { print $2 "\t" $3 }' "${outcomes}" | LC_ALL=C sort -u) >"${missing}"
+  done < <(series_ids) | command_missing "${outcomes}" >"${missing}"
   report_failing "$(still_failing "${PWD}/${compat_cases_dir}" brush "${missing}")" \
     "patched brush does not pass the cases above, which compat patches name"
 }
@@ -349,6 +356,7 @@ case "${1:-}" in
   score) command_score "$2" ;;
   regressions) command_regressions "$2" "$3" ;;
   areas) command_areas "$2" ;;
+  missing) command_missing "$2" ;;
   oracle) compat_oracle ;;
   harness) compat_harness ;;
   with-limit)
@@ -356,7 +364,7 @@ case "${1:-}" in
     with_limit "$@"
     ;;
   *)
-    sed -n '3,25p' "$0" >&2
+    sed -n '3,27p' "$0" >&2
     exit 2
     ;;
 esac
