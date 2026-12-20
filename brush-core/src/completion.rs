@@ -786,10 +786,21 @@ impl Spec {
                     interfaces::InputFunction::iter().map(<&'static str>::from),
                     prefix,
                 ),
-                // For now, we only have help topics for built-in commands.
-                CompleteAction::Builtin | CompleteAction::HelpTopic => {
+                CompleteAction::Builtin => {
                     extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
                 }
+                // Like bash's, the help topics are the builtins and the other topics bash
+                // has, sorted together.
+                CompleteAction::HelpTopic => extend_matching(
+                    c,
+                    shell
+                        .builtins()
+                        .iter()
+                        .map(|(name, _)| name)
+                        .chain(OTHER_HELP_TOPICS)
+                        .sorted(),
+                    prefix,
+                ),
                 CompleteAction::Command => c.extend(command_completions(shell, prefix)),
                 CompleteAction::Directory => {
                     let dirs = file_completions(shell, context, true).await;
@@ -1467,6 +1478,27 @@ fn try_get_variable_completions(
 
     Some((candidates, options))
 }
+
+/// The help topics that `compgen -A helptopic` lists besides the builtins, as bash names
+/// them: the compound commands and reserved words, job specs, and the shell variables.
+const OTHER_HELP_TOPICS: [&str; 16] = [
+    "!",
+    "%",
+    "(( ... ))",
+    "[[ ... ]]",
+    "case",
+    "coproc",
+    "for",
+    "for ((",
+    "function",
+    "if",
+    "select",
+    "time",
+    "until",
+    "variables",
+    "while",
+    "{ ... }",
+];
 
 /// Returns the names of the commands that start with `prefix`, in the order bash lists
 /// them: aliases, keywords, functions, enabled builtins, then executables in the path.

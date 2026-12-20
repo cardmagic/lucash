@@ -1,0 +1,18 @@
+name: "Compat patch compgen-help-topics"
+cases:
+  - name: "compgen -A helptopic includes keywords"
+    stdin: |
+      compgen -A helptopic whil
+
+  - name: "compgen -A helptopic includes compound commands and other topics, sorted with the builtins"
+    stdin: |
+      compgen -A helptopic '('
+      compgen -A helptopic for
+      compgen -A helptopic '{'
+      compgen -A helptopic va
+      compgen -A helptopic | grep -E '^(!|%|\.|:|\[|\[\[ \.\.\. \]\]|\(\( \.\.\. \)\)|alias|case|coproc|echo|function|if|select|time|until|while|\{ \.\.\. \})$'
+
+  - name: "compgen -A helptopic includes a disabled builtin"
+    stdin: |
+      enable -n echo
+      compgen -A helptopic ech; echo "rc=$?"

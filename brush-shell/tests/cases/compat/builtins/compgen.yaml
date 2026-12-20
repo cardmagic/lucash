@@ -484,7 +484,6 @@ cases:
       compgen -F f x 2>/dev/null
 
   - name: "compgen -A helptopic includes keywords"
-    known_failure: true # brush's help topics are only its builtins
     stdin: |
       compgen -A helptopic whil
 
