@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-cargo build --release --target wasm32-wasip2 -p lucash-shell --bin lucash -p lsc --bin lsc
+cargo build --locked --release --target wasm32-wasip2 -p lucash-shell --bin lucash -p lsc --bin lsc
 
 modules=$PWD/target/wasm32-wasip2/release
 work=$(mktemp -d)
