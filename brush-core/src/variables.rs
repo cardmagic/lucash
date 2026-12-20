@@ -236,10 +236,19 @@ impl ShellVariable {
 
     /// Converts the variable to an associative array.
     pub fn convert_to_associative_array(&mut self) -> Result<(), error::Error> {
+        // As in bash, a readonly variable is refused even when it is already an array.
+        if self.is_readonly() {
+            return Err(error::ErrorKind::ReadonlyVariable.into());
+        }
         match self.value() {
-            ShellValue::AssociativeArray(_) => Ok(()),
-            ShellValue::IndexedArray(_) => {
+            ShellValue::AssociativeArray(_)
+            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray) => Ok(()),
+            ShellValue::IndexedArray(_) | ShellValue::Unset(ShellValueUnsetType::IndexedArray) => {
                 Err(error::ErrorKind::ConvertingIndexedArrayToAssociativeArray.into())
+            }
+            ShellValue::Unset(_) => {
+                self.value = ShellValue::Unset(ShellValueUnsetType::AssociativeArray);
+                Ok(())
             }
             _ => {
                 let mut new_values: BTreeMap<String, String> = BTreeMap::new();

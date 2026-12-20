@@ -1,0 +1,34 @@
+name: "Compat patch declare-associative-conversion"
+cases:
+  - name: "declare -A keeps an unset variable unset"
+    stdin: |
+      declare v
+      declare -A v
+      declare -p v
+
+  - name: "declare -A refuses readonly and indexed variables"
+    ignore_stderr: true
+    stdin: |
+      readonly r=1
+      declare -A r
+      echo "status: $?"
+      declare -a i
+      declare -A i
+      echo "status: $?"
+      declare -p r i
+
+  - name: "declare -A reports a readonly or an indexed variable"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      readonly r=1
+      { typeset -A r x=3; echo "status: $?"; declare -p x; } 2>&1 | strip
+      declare -a i
+      { declare -A i; echo "status: $?"; } 2>&1 | strip
+
+  - name: "declare -A on a set scalar makes element 0"
+    stdin: |
+      s=1
+      declare -A s
+      declare -p s
+      f() { local v; local -A v; declare -p v; }
+      f
