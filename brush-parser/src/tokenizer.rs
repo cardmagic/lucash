@@ -262,6 +262,8 @@ enum NestedExpansion {
     LegacyArithmeticExpansion,
     /// `${...}`
     ParameterExpansion,
+    /// `${ command; }` or `${| command; }`, whose contents are commands
+    FunctionSubstitution,
 }
 
 impl NestedExpansion {
@@ -270,7 +272,7 @@ impl NestedExpansion {
         match self {
             Self::CommandSubstitution | Self::ArithmeticExpansion => ')',
             Self::LegacyArithmeticExpansion => ']',
-            Self::ParameterExpansion => '}',
+            Self::ParameterExpansion | Self::FunctionSubstitution => '}',
         }
     }
 
@@ -289,6 +291,7 @@ impl NestedExpansion {
             Self::CommandSubstitution | Self::ArithmeticExpansion => Some('('),
             Self::LegacyArithmeticExpansion => Some('['),
             Self::ParameterExpansion => None,
+            Self::FunctionSubstitution => Some('{'),
         }
     }
 
@@ -810,6 +813,15 @@ pub(crate) fn command_substitution_body<'a>(
     expansion_body(input, options, NestedExpansion::CommandSubstitution)
 }
 
+/// Given the text following the `${` that opens a function substitution (`${ command; }`),
+/// returns the command's text up to (but not including) the `}` that closes it.
+pub(crate) fn function_substitution_body<'a>(
+    input: &'a str,
+    options: &TokenizerOptions,
+) -> Result<&'a str, TokenizerError> {
+    expansion_body(input, options, NestedExpansion::FunctionSubstitution)
+}
+
 /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
 /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
 /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
@@ -1161,7 +1173,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                     // Consume the '{' and add it to the token.
                     state.append_char(self.next_char()?.unwrap());
 
-                    self.consume_nested_expansion(state, NestedExpansion::ParameterExpansion)?;
+                    // As in bash 5.3, a blank or `|` after the `{` starts a function
+                    // substitution, whose contents are commands.
+                    let expansion = if matches!(self.peek_char()?, Some(' ' | '\t' | '\n' | '|')) {
+                        NestedExpansion::FunctionSubstitution
+                    } else {
+                        NestedExpansion::ParameterExpansion
+                    };
+                    self.consume_nested_expansion(state, expansion)?;
                 }
                 // `$$` is a parameter of its own; whatever follows it starts nothing.
                 Some('$') => {

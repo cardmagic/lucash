@@ -1,0 +1,23 @@
+name: "Compat patch function-substitution"
+cases:
+  - name: "Function substitution"
+    stdin: |
+      ${ false; }
+      echo "rc=$?"
+      x=${ echo hi; }
+      echo "x=$x"
+
+  - name: "A function substitution runs in the shell, and ${| } gives REPLY"
+    stdin: |
+      x=${ echo hi; echo there; }
+      echo "x=$x"
+      y=${| REPLY=val; }
+      echo "y=$y [$REPLY]"
+      REPLY=old; y=${| echo out; REPLY=new; }; echo "y=$y [$REPLY]"
+      z=${ v=set; echo out; }
+      echo "z=$z v=$v"
+      echo "${ printf 'a\n\n'; }|"
+      w=${	echo tab; }; echo "$w"
+      q=${ (exit 4); }; echo "q rc=$?"
+      s=${ printf '%s\n' {1..20000}; }; echo "${#s}"
+      echo "[${ echo "}"; }]"

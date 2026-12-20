@@ -439,6 +439,14 @@ pub enum ParameterExpr {
         /// Whether to concatenate the results.
         concatenate: bool,
     },
+    /// Run a command in the current shell, and give its output, or the value that it leaves
+    /// in `REPLY` (`${ command; }` and `${| command; }`, from bash 5.3).
+    FunctionSubstitution {
+        /// The command to run.
+        command: String,
+        /// Whether the value is the one that the command leaves in `REPLY`.
+        reply: bool,
+    },
     /// Select member keys from the named array.
     MemberKeys {
         /// Name of the array variable.
@@ -1228,6 +1236,12 @@ peg::parser! {
         // at every enclosing level, taking time exponential in the nesting depth.
         #[cache]
         rule parameter_expansion() -> WordPiece =
+            "${" reply:"|"? &(['|' | ' ' | '\t' | '\n']) command:function_substitution_body() "}" {
+                WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
+                    command: command.to_owned(),
+                    reply: reply.is_some(),
+                })
+            } /
             "${" e:parameter_expression() "}" {
                 WordPiece::ParameterExpansion(e)
             } /
@@ -1400,6 +1414,15 @@ peg::parser! {
         rule command_substitution_body() -> &'input str = #{|input, pos| {
             let rest = input.split_at(pos).1;
             match crate::tokenizer::command_substitution_body(rest, &parser_options.tokenizer_options()) {
+                Ok(body) => peg::RuleResult::Matched(pos + body.len(), body),
+                Err(_) => peg::RuleResult::Failed,
+            }
+        }}
+
+        // The command of a function substitution, through the `}` that ends it.
+        rule function_substitution_body() -> &'input str = #{|input, pos| {
+            let rest = input.split_at(pos).1;
+            match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {
                 Ok(body) => peg::RuleResult::Matched(pos + body.len(), body),
                 Err(_) => peg::RuleResult::Failed,
             }

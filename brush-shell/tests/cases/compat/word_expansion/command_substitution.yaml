@@ -397,7 +397,6 @@ cases:
       echo "${#v}"
 
   - name: "Function substitution"
-    known_failure: true # TODO(expansion): #931: ${ cmd; } (bash 5.3) is not implemented
     stdin: |
       ${ false; }
       echo "rc=$?"

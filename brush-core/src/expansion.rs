@@ -2217,6 +2217,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     })
                 }
             }
+            brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
+                let value = if reply {
+                    self.reply_substitution(command).await?
+                } else {
+                    self.output_substitution(command).await?
+                };
+                Ok(Expansion::from(ExpansionPiece::Splittable(value)))
+            }
             brush_parser::word::ParameterExpr::MemberKeys {
                 variable_name,
                 concatenate,
@@ -2238,6 +2246,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 })
             }
         }
+    }
+
+    /// Runs the command of `${ command; }` in this shell, and returns its output without its
+    /// trailing newlines. A blocking task reads the output, so that a command that writes more
+    /// than a pipe holds does not wait forever.
+    async fn output_substitution(&mut self, command: String) -> Result<String, error::Error> {
+        let (mut reader, writer) = sys::pipes::pipe()?;
+        let output =
+            crate::extensions::TaskSpawner::spawn_blocking(self.shell.task_spawner(), async move {
+                let mut output = String::new();
+                std::io::Read::read_to_string(&mut reader, &mut output).map(|_| output)
+            })
+            .await;
+        let mut params = self.params.clone();
+        params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
+        let source_info = crate::SourceInfo::from("main");
+        let result = self.shell.run_string(command, &source_info, &params).await;
+        drop(params);
+        let mut output: String = output.await??;
+        self.shell.set_last_exit_status(result?.exit_code.into());
+        output.truncate(output.trim_end_matches('\n').len());
+        Ok(output)
+    }
+
+    /// Runs the command of `${| command; }` in this shell, with `REPLY` unset, and returns the
+    /// value that it leaves in `REPLY`. `REPLY` then gets its value from before.
+    async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
+        let saved = self.shell.env_mut().unset("REPLY")?;
+        let source_info = crate::SourceInfo::from("main");
+        let result = self
+            .shell
+            .run_string(command, &source_info, self.params)
+            .await;
+        let value = self
+            .shell
+            .env_str("REPLY")
+            .map(|value| value.into_owned())
+            .unwrap_or_default();
+        self.shell.env_mut().unset("REPLY")?;
+        if let Some(saved) = saved {
+            self.shell.env_mut().set_global("REPLY", saved)?;
+        }
+        self.shell.set_last_exit_status(result?.exit_code.into());
+        Ok(value)
     }
 
     async fn assign_to_parameter<T: Into<String>>(

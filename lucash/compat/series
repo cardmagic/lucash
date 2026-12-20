@@ -98,3 +98,4 @@ substitution-parse-failure
 indirect-empty-list
 length-utf8-chars
 case-in-substitution
+function-substitution

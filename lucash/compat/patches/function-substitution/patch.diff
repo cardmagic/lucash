@@ -1,0 +1,192 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 40818ee32dc3bb92307372f6d2697278a5108181..204feb0538ac0181ab9857c582494804601c5be0 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2202,6 +2202,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     })
+                 }
+             }
++            brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
++                let value = if reply {
++                    self.reply_substitution(command).await?
++                } else {
++                    self.output_substitution(command).await?
++                };
++                Ok(Expansion::from(ExpansionPiece::Splittable(value)))
++            }
+             brush_parser::word::ParameterExpr::MemberKeys {
+                 variable_name,
+                 concatenate,
+@@ -2225,6 +2233,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         }
+     }
+ 
++    /// Runs the command of `${ command; }` in this shell, and returns its output without its
++    /// trailing newlines. A blocking task reads the output, so that a command that writes more
++    /// than a pipe holds does not wait forever.
++    async fn output_substitution(&mut self, command: String) -> Result<String, error::Error> {
++        let (mut reader, writer) = sys::pipes::pipe()?;
++        let output =
++            crate::extensions::TaskSpawner::spawn_blocking(self.shell.task_spawner(), async move {
++                let mut output = String::new();
++                std::io::Read::read_to_string(&mut reader, &mut output).map(|_| output)
++            })
++            .await;
++        let mut params = self.params.clone();
++        params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
++        let source_info = crate::SourceInfo::from("main");
++        let result = self.shell.run_string(command, &source_info, &params).await;
++        drop(params);
++        let mut output: String = output.await??;
++        self.shell.set_last_exit_status(result?.exit_code.into());
++        output.truncate(output.trim_end_matches('\n').len());
++        Ok(output)
++    }
++
++    /// Runs the command of `${| command; }` in this shell, with `REPLY` unset, and returns the
++    /// value that it leaves in `REPLY`. `REPLY` then gets its value from before.
++    async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
++        let saved = self.shell.env_mut().unset("REPLY")?;
++        let source_info = crate::SourceInfo::from("main");
++        let result = self
++            .shell
++            .run_string(command, &source_info, self.params)
++            .await;
++        let value = self
++            .shell
++            .env_str("REPLY")
++            .map(|value| value.into_owned())
++            .unwrap_or_default();
++        self.shell.env_mut().unset("REPLY")?;
++        if let Some(saved) = saved {
++            self.shell.env_mut().set_global("REPLY", saved)?;
++        }
++        self.shell.set_last_exit_status(result?.exit_code.into());
++        Ok(value)
++    }
++
+     async fn assign_to_parameter<T: Into<String>>(
+         &mut self,
+         parameter: &brush_parser::word::Parameter,
+diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
+index 358442bce7b9548a143944e8bab0b3e01d1b9066..27d37c38974bb8bc0fcfdbf21de215b0738c525b 100644
+--- a/brush-parser/src/tokenizer.rs
++++ b/brush-parser/src/tokenizer.rs
+@@ -262,6 +262,8 @@ enum NestedExpansion {
+     LegacyArithmeticExpansion,
+     /// `${...}`
+     ParameterExpansion,
++    /// `${ command; }` or `${| command; }`, whose contents are commands
++    FunctionSubstitution,
+ }
+ 
+ impl NestedExpansion {
+@@ -270,7 +272,7 @@ impl NestedExpansion {
+         match self {
+             Self::CommandSubstitution | Self::ArithmeticExpansion => ')',
+             Self::LegacyArithmeticExpansion => ']',
+-            Self::ParameterExpansion => '}',
++            Self::ParameterExpansion | Self::FunctionSubstitution => '}',
+         }
+     }
+ 
+@@ -289,6 +291,7 @@ impl NestedExpansion {
+             Self::CommandSubstitution | Self::ArithmeticExpansion => Some('('),
+             Self::LegacyArithmeticExpansion => Some('['),
+             Self::ParameterExpansion => None,
++            Self::FunctionSubstitution => Some('{'),
+         }
+     }
+ 
+@@ -810,6 +813,15 @@ pub(crate) fn command_substitution_body<'a>(
+     expansion_body(input, options, NestedExpansion::CommandSubstitution)
+ }
+ 
++/// Given the text following the `${` that opens a function substitution (`${ command; }`),
++/// returns the command's text up to (but not including) the `}` that closes it.
++pub(crate) fn function_substitution_body<'a>(
++    input: &'a str,
++    options: &TokenizerOptions,
++) -> Result<&'a str, TokenizerError> {
++    expansion_body(input, options, NestedExpansion::FunctionSubstitution)
++}
++
+ /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
+ /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
+ /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
+@@ -1161,7 +1173,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+                     // Consume the '{' and add it to the token.
+                     state.append_char(self.next_char()?.unwrap());
+ 
+-                    self.consume_nested_expansion(state, NestedExpansion::ParameterExpansion)?;
++                    // As in bash 5.3, a blank or `|` after the `{` starts a function
++                    // substitution, whose contents are commands.
++                    let expansion = if matches!(self.peek_char()?, Some(' ' | '\t' | '\n' | '|')) {
++                        NestedExpansion::FunctionSubstitution
++                    } else {
++                        NestedExpansion::ParameterExpansion
++                    };
++                    self.consume_nested_expansion(state, expansion)?;
+                 }
+                 // `$$` is a parameter of its own; whatever follows it starts nothing.
+                 Some('$') => {
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index a1850e3ab3fe2fd99078011a98a22073427ba325..41859fd7817aca902a8d41800e5057065da68c95 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -439,6 +439,14 @@ pub enum ParameterExpr {
+         /// Whether to concatenate the results.
+         concatenate: bool,
+     },
++    /// Run a command in the current shell, and give its output, or the value that it leaves
++    /// in `REPLY` (`${ command; }` and `${| command; }`, from bash 5.3).
++    FunctionSubstitution {
++        /// The command to run.
++        command: String,
++        /// Whether the value is the one that the command leaves in `REPLY`.
++        reply: bool,
++    },
+     /// Select member keys from the named array.
+     MemberKeys {
+         /// Name of the array variable.
+@@ -1229,6 +1237,12 @@ peg::parser! {
+         // at every enclosing level, taking time exponential in the nesting depth.
+         #[cache]
+         rule parameter_expansion() -> WordPiece =
++            "${" reply:"|"? &(['|' | ' ' | '\t' | '\n']) command:function_substitution_body() "}" {
++                WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
++                    command: command.to_owned(),
++                    reply: reply.is_some(),
++                })
++            } /
+             "${" e:parameter_expression() "}" {
+                 WordPiece::ParameterExpansion(e)
+             } /
+@@ -1405,6 +1419,15 @@ peg::parser! {
+             }
+         }}
+ 
++        // The command of a function substitution, through the `}` that ends it.
++        rule function_substitution_body() -> &'input str = #{|input, pos| {
++            let rest = input.split_at(pos).1;
++            match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {
++                Ok(body) => peg::RuleResult::Matched(pos + body.len(), body),
++                Err(_) => peg::RuleResult::Failed,
++            }
++        }}
++
+         rule backquoted_command() -> String =
+             chars:(backquoted_char()*) { backquoted_text(chars) }
+ 
+diff --git a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+index 21a8687b9ba2c206ac6b266f77ee397f01784bae..85b2f49bad070fdf2e2b25ba55d2ee13271ddded 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+@@ -397,7 +397,6 @@ cases:
+       echo "${#v}"
+ 
+   - name: "Function substitution"
+-    known_failure: true # TODO(expansion): #931: ${ cmd; } (bash 5.3) is not implemented
+     stdin: |
+       ${ false; }
+       echo "rc=$?"
