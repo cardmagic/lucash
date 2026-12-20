@@ -76,7 +76,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UmaskCommand {
             };
 
             if self.print_roundtrippable {
-                writeln!(context.stdout(), "umask {formatted}")?;
+                let flag = if self.symbolic_output { "-S " } else { "" };
+                writeln!(context.stdout(), "umask {flag}{formatted}")?;
             } else {
                 writeln!(context.stdout(), "{formatted}")?;
             }

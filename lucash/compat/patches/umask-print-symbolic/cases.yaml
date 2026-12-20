@@ -1,0 +1,13 @@
+name: "Compat patch umask-print-symbolic"
+cases:
+  - name: "umask -p -S prints a reusable symbolic command"
+    stdin: |
+      umask 022
+      umask -p -S
+
+  - name: "umask -pS and -S -p print the -S option"
+    stdin: |
+      umask 027
+      umask -pS
+      umask -S -p
+      umask -p

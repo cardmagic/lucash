@@ -139,3 +139,4 @@ fc-number-32-bits
 dirs-listing-write-error
 history-read-file
 getopts-leading-double-dash
+umask-print-symbolic
