@@ -122,6 +122,29 @@ pub(crate) fn chld_signal_listener() -> Result<tokio::signal::unix::Signal, erro
 
 pub use tokio::signal::ctrl_c as await_ctrl_c;
 
+pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+    let listener = {
+        let observed = scoped::WATCHERS[scoped::signal_index(Signal::SIGINT)]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Creating Tokio's first listener installs a handler. Coordinate that
+        // step with the scoped observer and leave inherited SIG_IGN in effect.
+        if observed.is_some() || scoped::disposition_is_ignored(Signal::SIGINT)? {
+            None
+        } else {
+            Some(tokio::signal::unix::signal(
+                tokio::signal::unix::SignalKind::interrupt(),
+            )?)
+        }
+    };
+    if let Some(mut listener) = listener {
+        listener.recv().await;
+        Ok(())
+    } else {
+        std::future::pending().await
+    }
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     let ignore = nix::sys::signal::SigAction::new(
         nix::sys::signal::SigHandler::SigIgn,

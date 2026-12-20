@@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {
 
 #[async_trait::async_trait]
 impl Execute for ast::Pipeline {
+    #[expect(clippy::too_many_lines, reason = "it runs the signal traps")]
     async fn execute(
         &self,
         shell: &mut Shell<impl extensions::ShellExtensions>,
@@ -419,6 +420,15 @@ impl Execute for ast::Pipeline {
         if self.bang {
             params.suppress_errexit = true;
         }
+
+        // A fast foreground child can signal its parent before the wait is polled.
+        let interrupt = if shell.is_subshell() {
+            None
+        } else {
+            shell.traps().watch_process_signal("INT")?
+        };
+        let previous_statuses = (interrupt.is_some() && !shell.options().enable_job_control)
+            .then(|| shell.last_pipeline_statuses().to_vec());
 
         // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
         // as needed.
@@ -450,6 +460,23 @@ impl Execute for ast::Pipeline {
 
         // Update exit status.
         shell.set_last_exit_status(result.exit_code.into());
+
+        if result.is_normal_flow()
+            && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
+        {
+            let trap = run_foreground_int_trap(
+                shell,
+                signal,
+                &params,
+                result.exit_code,
+                previous_statuses,
+            )
+            .await?;
+            if !trap.is_normal_flow() {
+                return Ok(trap);
+            }
+            shell.set_last_exit_status(result.exit_code.into());
+        }
 
         if result.is_normal_flow()
             && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
@@ -552,6 +579,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
         ([_, _, ..], Some(ast::Command::Compound(C::Subshell(_), _))) => 2,
         _ => 1,
     }
+}
+
+async fn run_foreground_int_trap(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    signal: crate::traps::TrapSignal,
+    params: &ExecutionParameters,
+    pipeline_status: ExecutionExitCode,
+    previous_statuses: Option<Vec<u8>>,
+) -> Result<ExecutionResult, error::Error> {
+    // Without job control Bash handles INT before it publishes the completed
+    // pipeline's stage statuses. With job control it has the final result.
+    let status = if previous_statuses.is_some() {
+        shell.last_pipeline_statuses().first().copied()
+    } else {
+        None
+    };
+    shell.set_last_exit_status(status.unwrap_or_else(|| pipeline_status.into()));
+    let stages = if let Some(previous) = previous_statuses {
+        std::mem::replace(shell.last_pipeline_statuses_mut(), previous)
+    } else {
+        shell.last_pipeline_statuses().to_vec()
+    };
+    let trap = shell.invoke_trap_handler(signal, params).await;
+    *shell.last_pipeline_statuses_mut() = stages;
+    trap
 }
 
 async fn spawn_pipeline_processes(

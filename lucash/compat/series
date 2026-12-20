@@ -157,3 +157,4 @@ exec-full-path
 startup-option-order
 startup-option-names
 hup-trap-command-boundary
+int-trap-foreground

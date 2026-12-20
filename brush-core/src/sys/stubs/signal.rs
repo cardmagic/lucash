@@ -104,6 +104,8 @@ pub async fn await_ctrl_c() -> std::io::Result<()> {
     Ok(())
 }
 
+pub(crate) use await_ctrl_c as await_child_interrupt;
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }

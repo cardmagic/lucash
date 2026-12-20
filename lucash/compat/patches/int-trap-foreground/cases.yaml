@@ -1,0 +1,66 @@
+name: "Compat patch int-trap-foreground"
+cases:
+  - name: "INT trap runs though the program handled SIGINT"
+    stdin: |
+      trap 'echo int-trap' INT
+      sh -c 'trap "" INT; sleep 0.1; kill -INT $PPID; echo child-done'
+      echo "after=$?"
+
+  - name: "INT trap runs when the program died of SIGINT"
+    stdin: |
+      trap 'echo int-trap' INT
+      sh -c 'kill -INT $PPID; kill -INT $$'
+      echo "after=$?"
+
+  - name: "INT trap catches a child that signals its parent and exits immediately"
+    stdin: |
+      trap 'printf "trap=%s\n" "$?"' INT
+      sh -c 'kill -INT "$PPID"; echo child-done'
+      printf 'after=%s\n' "$?"
+
+  - name: "a numeric exit 130 alone does not invoke an INT trap"
+    stdin: |
+      trap 'echo unexpected' INT
+      sh -c 'exit 130'
+      printf 'after=%s\n' "$?"
+
+  - name: "INT trap preserves the negated pipeline result and stages"
+    stdin: |
+      set -m
+      trap 'printf "trap=%s stages=%s\n" "$?" "${PIPESTATUS[*]}"' INT
+      ! sh -c 'sleep .1; kill -INT "$PPID"; exit 7'
+      printf 'after=%s stages=%s\n' "$?" "${PIPESTATUS[*]}"
+
+  - name: "command substitution does not fire inherited signal trap"
+    stdin: |
+      trap 'echo "[int]" >&2' INT
+      result=$(kill -INT $$; echo "after kill")
+      echo "result: $result"
+
+  - name: "background job does not fire inherited signal trap"
+    stdin: |
+      trap 'echo "[int]" >&2' INT
+      { echo "before kill"; kill -INT $$; } &
+      wait
+      echo "main done"
+
+  - name: "trap '' ignores signal"
+    stdin: |
+      trap '' INT
+      trap -p INT
+      kill -INT $$
+      echo "survived"
+
+  - name: "signal sent to the shell isn't the subshell's"
+    stdin: |
+      trap 'echo T' INT
+      ( trap 'echo sub-int' INT; kill -INT $$; echo sub-after )
+      echo "after=$?"
+
+  - name: "INT trap runs and the loop goes on"
+    pty: true
+    ignore_stdout: true
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      trap 'echo "T[$((2 + 2))]"' INT; n=0; while [ "$n" -lt 2 ]; do n=$((n + 1)); kill -INT $$; done; echo "D[$n]"
