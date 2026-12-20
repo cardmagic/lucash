@@ -89,6 +89,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             BTreeSet::new()
         };
 
+        let ignore = self
+            .env_str("HISTIGNORE")
+            .filter(|_| self.options.interactive);
+        let ignore = ignore.map(|patterns| patterns.into_owned());
+        let extglob = self.options.extended_globbing;
         let Some(history) = &mut self.history else {
             return Ok(());
         };
@@ -114,6 +119,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         {
             return Ok(());
         }
+        if ignore.is_some_and(|ignore| history_ignores(&ignore, command, history, extglob)) {
+            return Ok(());
+        }
         if controls.contains(&HistoryControl::EraseDups) {
             history.retain(|item| item.command_line != command);
         }
@@ -128,4 +136,39 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
 
         Ok(())
     }
+}
+
+/// Returns whether one of the colon-separated patterns of `HISTIGNORE` matches all of
+/// `command`. `&` matches the newest entry. A colon in brackets, or after `\`, is part of
+/// a pattern.
+fn history_ignores(
+    ignore: &str,
+    command: &str,
+    history: &crate::history::History,
+    extglob: bool,
+) -> bool {
+    let mut patterns = vec![String::new()];
+    let (mut escaped, mut brackets) = (false, 0_usize);
+    for c in ignore.chars() {
+        if c == ':' && !escaped && brackets == 0 {
+            patterns.push(String::new());
+        } else if let Some(pattern) = patterns.last_mut() {
+            pattern.push(c);
+        }
+        match c {
+            '[' if !escaped => brackets += 1,
+            ']' if !escaped => brackets = brackets.saturating_sub(1),
+            _ => (),
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    patterns.into_iter().any(|pattern| match pattern.as_str() {
+        "&" => history
+            .last()
+            .is_some_and(|last| last.command_line == command),
+        _ => crate::patterns::Pattern::from(pattern)
+            .set_extended_globbing(extglob)
+            .exactly_matches(command)
+            .unwrap_or(false),
+    })
 }

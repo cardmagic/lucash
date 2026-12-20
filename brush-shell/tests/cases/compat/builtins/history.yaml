@@ -621,7 +621,6 @@ cases:
       history
 
   - name: "HISTIGNORE"
-    known_failure: true # brush doesn't implement HISTIGNORE
     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
     args: ["-i"]
     env:
