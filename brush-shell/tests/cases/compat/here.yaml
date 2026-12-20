@@ -463,7 +463,6 @@ cases:
       echo "rc=$?"
 
   - name: "Here doc with unterminated parameter expansion"
-    known_failure: true # TODO(expansion): #540: unterminated '${' is silently treated as literal text
     ignore_stderr: true
     stdin: |
       cat <<EOF
@@ -840,7 +839,6 @@ cases:
       echo "rc=$?"
 
   - name: "Malformed parameter expansions in here doc"
-    known_failure: true # bash reports one it can't parse and doesn't run the command; brush shows it as written
     stdin: |
       x=XVAL
       (cat <<EOF

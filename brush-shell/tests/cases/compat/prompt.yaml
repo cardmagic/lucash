@@ -284,7 +284,6 @@ cases:
       done
 
   - name: "Malformed parameter expansions in prompts"
-    known_failure: true # bash reports one it can't parse and expands nothing; brush shows it as written and expands the rest
     stdin: |
       # (Only whether an error is reported is checked; its wording differs between shells.)
       x=XVAL

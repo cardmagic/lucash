@@ -939,7 +939,6 @@ cases:
       echo "${u:-<<}" "${u:-<<-}"
 
   - name: "Bad substitution in braced parameter expansion"
-    known_failure: true # TODO(expansion): #540: a malformed '${...}' is silently treated as literal text
     ignore_stderr: true # error wording differs
     stdin: |
       echo before

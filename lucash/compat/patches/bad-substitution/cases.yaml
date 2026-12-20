@@ -1,0 +1,32 @@
+name: "Compat patch bad-substitution"
+cases:
+  - name: "Here doc with unterminated parameter expansion"
+    ignore_stderr: true
+    stdin: |
+      cat <<EOF
+      a ${USER b
+      EOF
+      echo "rc=$?"
+
+  - name: "Malformed parameter expansions in here doc"
+    stdin: |
+      x=XVAL
+      (cat <<EOF
+      ${bad name} $x
+      EOF
+      ) 2>/dev/null
+      echo "rc=$?"
+      (cat <<EOF
+      ${x!} $x
+      EOF
+      ) 2>/dev/null
+      echo "rc=$?"
+
+  - name: "Bad substitution in braced parameter expansion"
+    ignore_stderr: true # error wording differs
+    stdin: |
+      echo before
+      echo ${x!}
+      echo "rc=$?"
+      x="a ${y!} b"
+      echo "rc=$? x=$x"

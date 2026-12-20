@@ -41,6 +41,7 @@ mod tests {
 
     #[test]
     fn the_json_transform_parses_only_after_lucash_turns_it_on() {
+        assert!(parse("${before@J}", &ParserOptions::default()).is_err());
         assert!(!is_json_transform("${before@J}"));
         super::enable_json_transform();
         assert!(is_json_transform("${after@J}"));
