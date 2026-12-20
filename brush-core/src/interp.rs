@@ -1282,7 +1282,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
             let text = simple_command_text(shell, self);
-            let _ = shell.before_command(text, &params).await;
+            let debug_result = shell.before_command(text, &params).await;
+
+            // An `exit` in the DEBUG trap handler ends the shell before the command runs.
+            if let Ok(debug_result) = debug_result
+                && debug_result.is_exit()
+            {
+                return Ok(debug_result.into());
+            }
         }
 
         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
