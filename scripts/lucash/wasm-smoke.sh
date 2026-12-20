@@ -43,6 +43,21 @@ name=bash
 echo "hello from $name $((1 + 1))"
 EOF
 
+cat >"$work/files.sh" <<'EOF'
+cd /work/tmp || exit 1
+mkdir -p made/inner
+touch made/inner/file
+[[ -d made/inner && -f made/inner/file ]] && echo "made"
+folder=$(mktemp -d "$TMPDIR/demo.XXXXXX")
+[[ -d $folder ]] && echo "temporary folder"
+rm -rf made "$folder"
+[[ ! -e made && ! -e $folder ]] && echo "removed"
+(sleep 0.3; echo "background done") &
+echo "main goes on"
+wait
+pkill -P "$$" 2>/dev/null || echo "no process to stop"
+EOF
+
 cat >"$work/typed.lsh" <<'EOF'
 function greet(name: string, times: number) {
   for ((i = 0; i < times; i++)); do echo "hello, $name"; done
@@ -75,6 +90,7 @@ expect "strict file from the gate cache" 0 "replicas: 3" lucash --norc /work/str
 expect "ensures result" 2 "\`double\` breaks \`ensures result >= 0\`" lucash --norc /work/ensures.lsh
 expect "lsc type error" 1 'typed.lsh:5:13: error:' lsc /work/typed.lsh
 expect "lsc strict file" 0 "" lsc /work/strict.lsh
+expect "file builtins" 0 $'temporary folder\nremoved\nmain goes on\nbackground done\nno process to stop' lucash --norc /work/files.sh
 
 input=$'echo "vt read $((6 * 7))"'
 expect "vt line editor" 0 "vt read 42" lucash --norc -i --input-backend vt
