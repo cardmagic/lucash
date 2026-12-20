@@ -583,7 +583,6 @@ cases:
       read -t 1e1 x <<< 'a'; echo "rc=$? x=[$x]"
 
   - name: "read -n 0 and -N 0 read nothing"
-    known_failure: true # TODO(read): reads one character
     stdin: |
       read -n 0 x <<< 'abc'; echo "x=[$x] rc=$?"
       read -N 0 x <<< 'abc'; echo "x=[$x] rc=$?"

@@ -251,7 +251,7 @@ fn build_array_fields(
     skip_ifs_splitting: bool,
 ) -> Vec<(Option<String>, String)> {
     match input_line {
-        Some(line) if skip_ifs_splitting => {
+        Some(line) if skip_ifs_splitting && !line.is_empty() => {
             // With -N, don't split - put entire input as single element.
             vec![(None, line.to_string())]
         }
@@ -603,6 +603,9 @@ impl ReadCommand {
         let char_limit = self
             .return_after_n_chars_no_delimiter
             .or(self.return_after_n_chars);
+        if char_limit == Some(0) {
+            return Ok(ReadResult::Line(String::new()));
+        }
 
         // Create the input reader.
         let mut reader = InputReader::new(input_file, timeout, term_mode);

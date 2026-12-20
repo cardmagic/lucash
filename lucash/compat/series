@@ -141,3 +141,4 @@ history-read-file
 getopts-leading-double-dash
 umask-print-symbolic
 read-timeout-forms
+read-count-zero
