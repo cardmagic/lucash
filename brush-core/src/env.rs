@@ -332,12 +332,26 @@ impl ShellEnvironment {
     //
 
     /// Tries to unset the variable with the given name in the environment, returning
-    /// whether or not such a variable existed.
+    /// whether or not such a variable existed. A name reference is followed to the
+    /// variable it refers to; a circular one is unset itself.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the variable to unset.
     pub fn unset(&mut self, name: &str) -> Result<Option<ShellVariable>, error::Error> {
+        let name = self
+            .resolved_name(name, EnvironmentLookup::Anywhere)
+            .unwrap_or(Cow::Borrowed(name));
+        self.unset_unresolved(&name)
+    }
+
+    /// Tries to unset the variable with the given name in the environment, without
+    /// following a name reference. Returns whether or not such a variable existed.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to unset.
+    pub fn unset_unresolved(&mut self, name: &str) -> Result<Option<ShellVariable>, error::Error> {
         let mut local_count = 0;
         for (scope_type, map) in self.scopes.iter_mut().rev() {
             if matches!(scope_type, EnvironmentScope::Local) {

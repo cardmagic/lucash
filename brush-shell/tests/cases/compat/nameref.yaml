@@ -117,7 +117,6 @@ cases:
       declare -p target | grep -o 'x' | head -1 || echo "no export flag"
 
   - name: "Nameref unset through ref removes target"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref=target
@@ -751,7 +750,6 @@ cases:
   #
 
   - name: "Unset -n on non-nameref variable"
-    known_failure: true
     stdin: |
       var="value"
       unset -n var
@@ -759,7 +757,6 @@ cases:
       declare -p var 2>/dev/null || echo "var is gone"
 
   - name: "Unset vs unset -n on same nameref"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref=target
@@ -770,7 +767,6 @@ cases:
       echo "target restored: ref=$ref"
 
   - name: "Unset -n then recreate nameref"
-    known_failure: true
     stdin: |
       target="hello"
       declare -n ref=target
@@ -782,7 +778,6 @@ cases:
       echo "recreated: $ref"
 
   - name: "Unset nameref where target is already unset"
-    known_failure: true
     stdin: |
       declare -n ref=nonexistent
       unset ref
@@ -790,7 +785,6 @@ cases:
       declare -p ref 2>/dev/null && echo "ref still exists" || echo "ref gone"
 
   - name: "Unset -n nameref where target is already unset"
-    known_failure: true
     stdin: |
       declare -n ref=nonexistent
       unset -n ref
@@ -798,7 +792,6 @@ cases:
       declare -p ref 2>/dev/null || echo "ref gone"
 
   - name: "Unset -v on nameref removes target"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref=target
@@ -808,7 +801,6 @@ cases:
       declare -p target 2>/dev/null || echo "target gone"
 
   - name: "Unset nameref in function scope"
-    known_failure: true
     stdin: |
       target="global"
       f() {
@@ -857,7 +849,6 @@ cases:
       declare -p ref 2>/dev/null
 
   - name: "Declare -rn readonly nameref"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       target="val"
@@ -874,7 +865,6 @@ cases:
   #
 
   - name: "Readonly nameref - cannot unset -n"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       declare -n ref=target
@@ -1229,7 +1219,6 @@ cases:
       echo "done"
 
   - name: "Chain where intermediate target is unset"
-    known_failure: true
     stdin: |
       declare -n top=middle
       declare -n middle=bottom
@@ -1599,7 +1588,6 @@ cases:
       echo "arr[ref]: ${arr[$ref]}"
 
   - name: "Two namerefs to same target - unset via one access via other"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref1=target

@@ -1,0 +1,180 @@
+name: "Compat patch nameref-unset"
+cases:
+  - name: "unset -n leaves a function and a plain variable alone"
+    stdin: |
+      f() { echo "f runs"; }
+      var=value
+      unset -n f var
+      echo "exit: $?"
+      f
+      declare -p var
+
+  - name: "unset of a circular nameref removes the nameref"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=b
+      declare -n b=a
+      unset a
+      echo "exit: $?"
+      declare -p a 2>/dev/null || echo "a is gone"
+      declare -p b
+
+  - name: "unset -n of a local nameref leaves a local in the function"
+    stdin: |
+      target=1
+      f() {
+          local -n ref=target
+          unset -n ref
+          ref=5
+          declare -p ref
+      }
+      f
+      declare -p target
+      declare -p ref 2>/dev/null || echo "no global ref"
+
+  - name: "unset through a nameref to a readonly variable fails"
+    ignore_stderr: true
+    stdin: |
+      target=1
+      readonly target
+      declare -n ref=target
+      unset ref
+      echo "exit: $?"
+      declare -p ref
+
+  - name: "Unset with nameref"
+    stdin: |
+      declare -n ref=var
+      var="value"
+
+      echo "[Before unset]"
+      echo "ref: ${ref}"
+      echo "var: ${var}"
+
+      unset ref
+
+      echo "[After unset]"
+      echo "ref: ${ref}"
+      echo "var: ${var}"
+
+  - name: "Unset -n removes nameref itself"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "before: target=$target ref=$ref"
+      unset -n ref
+      echo "after unset -n: target=$target"
+      declare -p ref 2>/dev/null || echo "ref is gone"
+      declare -p target 2>/dev/null && echo "target still declared"
+
+  - name: "Nameref unset through ref removes target"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "before: target=$target ref=$ref"
+      unset ref
+      echo "after: target='${target}' ref='${ref}'"
+      # ref still exists as a nameref, but target is gone
+      declare -p ref 2>/dev/null && echo "ref still declared"
+      declare -p target 2>/dev/null || echo "target is gone"
+
+  - name: "Unset -n on non-nameref variable"
+    stdin: |
+      var="value"
+      unset -n var
+      echo "var: '${var}'"
+      declare -p var 2>/dev/null || echo "var is gone"
+
+  - name: "Unset vs unset -n on same nameref"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "before: target=$target ref=$ref"
+      unset ref
+      echo "after unset ref: target='${target}' ref='${ref}'"
+      target="restored"
+      echo "target restored: ref=$ref"
+
+  - name: "Unset -n then recreate nameref"
+    stdin: |
+      target="hello"
+      declare -n ref=target
+      echo "before: $ref"
+      unset -n ref
+      echo "after unset -n:"
+      declare -p ref 2>/dev/null || echo "ref gone"
+      declare -n ref=target
+      echo "recreated: $ref"
+
+  - name: "Unset nameref where target is already unset"
+    stdin: |
+      declare -n ref=nonexistent
+      unset ref
+      echo "exit: $?"
+      declare -p ref 2>/dev/null && echo "ref still exists" || echo "ref gone"
+
+  - name: "Unset -n nameref where target is already unset"
+    stdin: |
+      declare -n ref=nonexistent
+      unset -n ref
+      echo "exit: $?"
+      declare -p ref 2>/dev/null || echo "ref gone"
+
+  - name: "Unset -v on nameref removes target"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      unset -v ref
+      echo "target: '${target}'"
+      declare -p ref 2>/dev/null && echo "ref exists"
+      declare -p target 2>/dev/null || echo "target gone"
+
+  - name: "Unset nameref in function scope"
+    stdin: |
+      target="global"
+      f() {
+          local -n ref=target
+          unset ref
+          echo "inside f: target='${target}'"
+      }
+      f
+      echo "outside: target='${target}'"
+
+  - name: "Readonly nameref - cannot unset -n"
+    ignore_stderr: true
+    stdin: |
+      declare -n ref=target
+      readonly ref
+      unset -n ref 2>/dev/null
+      echo "exit: $?"
+      declare -p ref
+
+  - name: "Chain where intermediate target is unset"
+    stdin: |
+      declare -n top=middle
+      declare -n middle=bottom
+      bottom="value"
+      echo "top: $top"
+      unset -n middle
+      echo "top after: '${top}'"
+
+  - name: "Two namerefs to same target - unset via one access via other"
+    stdin: |
+      target="value"
+      declare -n ref1=target
+      declare -n ref2=target
+      unset ref1
+      echo "ref2: '${ref2}'"
+      echo "target: '${target}'"
+
+  - name: "Declare -rn readonly nameref"
+    ignore_stderr: true
+    stdin: |
+      target="val"
+      declare -rn ref=target
+      echo "ref: $ref"
+      declare -n ref=other 2>/dev/null
+      echo "retarget exit: $?"
+      unset -n ref 2>/dev/null
+      echo "unset -n exit: $?"
+      declare -p ref

@@ -55,19 +55,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
             return Ok(ExecutionResult::general_error());
         }
 
-        //
-        // TODO(nameref): implement nameref
-        //
-        if self.name_interpretation.name_references {
-            return brush_core::error::unimp("unset: name references are not yet implemented");
-        }
-
         let unspecified = self.name_interpretation.unspecified();
         let mut failure = None;
 
         #[expect(clippy::needless_continue)]
         for name in &self.names {
-            if unspecified || self.name_interpretation.shell_variables {
+            if unspecified
+                || self.name_interpretation.shell_variables
+                || self.name_interpretation.name_references
+            {
                 // Try to parse the name as a parameter. If we can't, don't bail; it may not be a
                 // valid variable name/parameter but could still be a function name.
                 if let Ok(parameter) =
@@ -76,6 +72,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
+                        brush_parser::word::Parameter::Named(name)
+                            if self.name_interpretation.name_references =>
+                        {
+                            unset_nameref(context.shell, name.as_str())
+                        }
                         brush_parser::word::Parameter::Named(name) => context
                             .shell
                             .env_mut()
@@ -114,6 +115,22 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
 
         failure.map_or(Ok(ExecutionResult::success()), Err)
     }
+}
+
+/// Unsets a name reference itself, and not the variable it refers to. A variable that is
+/// not a name reference stays.
+fn unset_nameref(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Result<bool, brush_core::Error> {
+    let is_nameref = shell
+        .env()
+        .get_unresolved(name)
+        .is_some_and(|(_, var)| var.is_treated_as_nameref());
+    if is_nameref {
+        shell.env_mut().unset_unresolved(name)?;
+    }
+    Ok(true)
 }
 
 fn unset_array_index(
