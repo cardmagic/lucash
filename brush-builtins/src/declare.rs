@@ -320,10 +320,9 @@ impl DeclareCommand {
         declaration: &brush_core::CommandArg,
         verb: DeclareVerb,
     ) -> Result<bool, brush_core::Error> {
-        let create_var_local = matches!(verb, DeclareVerb::Local)
-            || (matches!(verb, DeclareVerb::Declare)
-                && context.shell.in_function()
-                && !given(&self.create_global));
+        let create_var_local = !given(&self.create_global)
+            && (matches!(verb, DeclareVerb::Local)
+                || (matches!(verb, DeclareVerb::Declare) && context.shell.in_function()));
 
         // `+f` or `+F` with `-f` or `-F` acts as an attribute option.
         if (self.function_names_or_defs_only() || self.function_names_only())

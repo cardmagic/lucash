@@ -1,0 +1,53 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 3a6239abe50821b0e61dfc9c44dfcb7aaa98004c..a5c3799d741d3713f10ae0cc219f603d51473d9f 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -320,10 +320,9 @@ impl DeclareCommand {
+         declaration: &brush_core::CommandArg,
+         verb: DeclareVerb,
+     ) -> Result<bool, brush_core::Error> {
+-        let create_var_local = matches!(verb, DeclareVerb::Local)
+-            || (matches!(verb, DeclareVerb::Declare)
+-                && context.shell.in_function()
+-                && !given(&self.create_global));
++        let create_var_local = !given(&self.create_global)
++            && (matches!(verb, DeclareVerb::Local)
++                || (matches!(verb, DeclareVerb::Declare) && context.shell.in_function()));
+ 
+         // `+f` or `+F` with `-f` or `-F` acts as an attribute option.
+         if (self.function_names_or_defs_only() || self.function_names_only())
+diff --git a/brush-shell/tests/cases/compat/variables.yaml b/brush-shell/tests/cases/compat/variables.yaml
+index 9d682b8176d36754a835a7462449c0515b60088d..59a486c7a515b583a1a20e2fb2a00772df4fdba0 100644
+--- a/brush-shell/tests/cases/compat/variables.yaml
++++ b/brush-shell/tests/cases/compat/variables.yaml
+@@ -132,14 +132,12 @@ cases:
+   # disappears when the function returns, and a same-name local is written instead of the global.
+   #
+   - name: "local -g creates a global rather than a local"
+-    known_failure: true # TODO(local): `local -g` is ignored; the declaration is always local
+     stdin: |
+       f() { local -g g=1; }
+       f
+       declare -p g
+ 
+   - name: "local -g updates the global while a same-name local shadows it"
+-    known_failure: true # TODO(local): `local -g` is ignored; the declaration is always local
+     stdin: |
+       h=outer
+       f() {
+@@ -151,7 +149,6 @@ cases:
+       echo "outside: $h"
+ 
+   - name: "local -g carries its attributes and array kind to the global"
+-    known_failure: true # TODO(local): `local -g` is ignored; the declaration is always local
+     stdin: |
+       f() {
+           local -gx s=str
+@@ -161,7 +158,6 @@ cases:
+       declare -p s arr
+ 
+   - name: "local -g with a bare name declares an unset global"
+-    known_failure: true # TODO(local): `local -g` is ignored; the declaration is always local
+     stdin: |
+       f() { local -g bare; }
+       f

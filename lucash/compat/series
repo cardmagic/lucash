@@ -188,3 +188,4 @@ declaration-word-as-written
 error-on-redirected-stderr
 posix-special-usage-fatal
 unset-v-invalid-name
+local-g-global
