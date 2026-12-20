@@ -31,6 +31,21 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         parse_string_impl(&s, &self.parser_options())
     }
 
+    /// Parses a part of a larger input that starts on the line after `line_offset`, so that the
+    /// source locations of the program are those of the larger input. Only a first line goes
+    /// into the cache of parsed strings, so that a long script does not stay in it.
+    pub(super) fn parse_input(
+        &self,
+        input: &str,
+        line_offset: usize,
+    ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
+        let options = self.parser_options();
+        if line_offset == 0 && !input.trim_end_matches('\n').contains('\n') {
+            return parse_string_impl(input, &options);
+        }
+        create_parser(input.as_bytes(), &options).parse_program_at_line(line_offset)
+    }
+
     /// Returns the options that should be used for parsing shell programs; reflects
     /// the current configuration state of the shell and may change over time.
     pub const fn parser_options(&self) -> brush_parser::ParserOptions {

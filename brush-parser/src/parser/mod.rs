@@ -175,6 +175,19 @@ impl<R: std::io::BufRead> Parser<R> {
         }
     }
 
+    /// Parses a program that starts on the line after `line_offset` of a larger input, so that
+    /// its source locations are those of the larger input.
+    pub fn parse_program_at_line(
+        &mut self,
+        line_offset: usize,
+    ) -> Result<ast::Program, crate::error::ParseError> {
+        if self.options.parser_impl == ParserImpl::Peg && line_offset != 0 {
+            let tokens = self.tokenize_at_line(line_offset + 1)?;
+            return parse_tokens(&tokens, &self.options);
+        }
+        self.parse_program()
+    }
+
     /// Parses a function definition body from the input. The body is expected to be
     /// preceded by "()", but no function name.
     pub fn parse_function_parens_and_body(
@@ -187,8 +200,13 @@ impl<R: std::io::BufRead> Parser<R> {
     }
 
     fn tokenize(&mut self) -> Result<Vec<Token>, crate::error::ParseError> {
+        self.tokenize_at_line(1)
+    }
+
+    fn tokenize_at_line(&mut self, line: usize) -> Result<Vec<Token>, crate::error::ParseError> {
         // First we tokenize the input, according to the policy implied by provided options.
-        let mut tokenizer = Tokenizer::new(&mut self.reader, &self.options.tokenizer_options());
+        let mut tokenizer =
+            Tokenizer::new_at_line(&mut self.reader, &self.options.tokenizer_options(), line);
 
         tracing::debug!(target: "tokenize", "Tokenizing...");
 

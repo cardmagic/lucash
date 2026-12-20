@@ -1,0 +1,65 @@
+name: "Compat patch command-by-command"
+cases:
+  - name: "A script runs the commands before a syntax error"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo before
+          fi
+          echo after
+
+  - name: "A command string runs the commands before a syntax error"
+    ignore_stderr: true
+    args: ["-c", "echo before\nfi\necho after"]
+
+  - name: "A sourced file runs the commands before a syntax error"
+    ignore_stderr: true
+    test_files:
+      - path: bad.sh
+        contents: |
+          echo in-file
+          fi
+          echo never
+    stdin: |
+      source ./bad.sh
+      echo "rc=$?"
+
+  - name: "exit ends a script before a later line is parsed"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo start
+          exit 3
+          fi
+
+  - name: "LINENO counts the lines of the commands before it"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo "a $LINENO"
+          f() {
+            echo "f $LINENO"
+          }
+          cat <<EOF
+          doc $LINENO
+          EOF
+          f
+          echo "b $LINENO"; echo 'q
+          r'; echo "c $LINENO"
+          echo "d $LINENO"
+
+  - name: "A script runs the commands before a construct with a syntax error"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo one
+          if true; then
+            echo two
+          fi fi
+          echo three
