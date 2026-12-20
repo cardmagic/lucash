@@ -425,6 +425,20 @@ impl Execute for ast::Pipeline {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 
+        // Like bash, a compound command other than a subshell or a test fails only through a
+        // command whose own failure was checked or ignored, so it's not checked again.
+        let checked = !self.bang
+            && !matches!(
+                self.seq.as_slice(),
+                [ast::Command::Compound(compound, _)] if !matches!(
+                    compound,
+                    ast::CompoundCommand::Subshell(_)
+                        | ast::CompoundCommand::Arithmetic(_)
+                        | ast::CompoundCommand::ExtendedTest(_)
+                        | ast::CompoundCommand::Coprocess(_)
+                )
+            );
+
         // Update exit status.
         shell.set_last_exit_status(result.exit_code.into());
 
@@ -435,8 +449,7 @@ impl Execute for ast::Pipeline {
         // hasn't failed; its status is the one it leaves with. Only a stage run in this
         // shell can leave it: a stage in a shell of its own ended as a subshell, so
         // `: | exit 3` comes back here as a plain failed status.
-        if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
-        {
+        if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && checked {
             let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
             for _ in 0..runs {
                 let trap_result = shell
@@ -459,7 +472,7 @@ impl Execute for ast::Pipeline {
         }
 
         // Apply errexit if not suppressed (and not negated)
-        if !params.suppress_errexit && !self.bang {
+        if !params.suppress_errexit && checked {
             shell.apply_errexit_if_enabled(&mut result);
         }
 
