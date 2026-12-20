@@ -68,6 +68,7 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         Expression::Name(name) => name_value(name, names),
         Expression::Not(operand) => operators::not(operand, names),
         Expression::Negate(operand) => operators::negate(operand, names),
+        Expression::TypeOf(operand) => operators::type_of(operand, names),
         Expression::Binary {
             operator,
             left,

@@ -181,3 +181,19 @@ fn a_conditional_needs_a_boolean_condition() {
         ))
     );
 }
+
+#[test]
+fn typeof_gives_the_kind_of_a_value_as_a_string() {
+    let cases = [
+        ("typeof \"a\"", "string"),
+        ("typeof 1.5", "number"),
+        ("typeof (1 < 2)", "boolean"),
+        ("typeof null", "null"),
+        ("typeof [1]", "object"),
+        ("typeof { a: 1 }", "object"),
+    ];
+    for (expression, kind) in cases {
+        assert_eq!(value_of(expression), Ok(text(kind)), "{expression}");
+    }
+    assert_eq!(value_of("typeof 1 == \"number\""), Ok(Value::Boolean(true)));
+}

@@ -182,3 +182,27 @@ fn an_arrow_function_body_can_hold_a_comparison() {
         })
     );
 }
+
+#[test]
+fn typeof_binds_before_a_comparison_and_a_name_can_start_with_typeof() {
+    assert_eq!(
+        parse("typeof value == \"number\""),
+        Ok(binary(
+            Operator::Equal,
+            Expression::TypeOf(boxed(name("value"))),
+            Expression::Text(String::from("number"))
+        ))
+    );
+    assert_eq!(
+        parse("typeof(value).length"),
+        Ok(Expression::TypeOf(boxed(Expression::Member {
+            object: boxed(name("value")),
+            key: String::from("length"),
+        })))
+    );
+    assert_eq!(parse("typeofs"), Ok(name("typeofs")));
+    assert_eq!(
+        parse("typeof").unwrap_err().to_string(),
+        "the expression ends too early"
+    );
+}

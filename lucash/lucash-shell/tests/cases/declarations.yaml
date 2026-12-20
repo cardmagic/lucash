@@ -162,3 +162,11 @@ cases:
       const clean = "  db1  ".trim().endsWith("1")
       echo "$parts $keys $clean"
     expected_stdout: "WEB1 WEB2 b+a true\n"
+
+  - name: "typeof gives the kind of a value, and it binds before a comparison"
+    stdin: |
+      const kinds = ["web1", 80, true, null, [1], { a: 1 }].map(v => typeof v).join(" ")
+      const ports = [80, 443]
+      const counted = typeof ports[1] == "number"
+      echo "$kinds $counted"
+    expected_stdout: "string number boolean null object object true\n"

@@ -276,7 +276,7 @@ Expressions occur:
 | Access | `record.key`, `array[0]`, `record["key"]`, `value?.key` |
 | Calls | `function(argument)`, `value.method(argument)`, `value.method { |x| … }` |
 | Functions | `x => x * 2`, `(a, b) => a + b` |
-| Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
+| Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b`, `typeof` |
 | Commands | `$(command)` gives `string` |
 
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
@@ -297,6 +297,7 @@ Expressions occur:
   - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
 - `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.
 - `-` before a value gives the number with the other sign.
+- `typeof value` gives the kind of the value as a string: `"string"`, `"number"`, `"boolean"`, `"null"`, or `"object"` for an array or a record. It binds before a comparison, as in TypeScript, so `typeof port == "number"` compares the kind (section 6).
 - Numbers (open question 6):
   - A whole number stays exact, up to 128 bits. A result that is too large is an error.
   - A number with a fraction is a 64-bit float. It prints as its shortest decimal text, as in TypeScript: `0.1 + 0.2` is `0.30000000000000004`.
@@ -320,7 +321,7 @@ Expressions occur:
   | Precedence | Operators | Grouping |
   |---|---|---|
   | 1 | `.key`, `?.key`, `[index]`, calls | From the left |
-  | 2 | `!` and `-` before a value | From the right |
+  | 2 | `!`, `-`, and `typeof` before a value | From the right |
   | 3 | `*`, `/`, `%` | From the left |
   | 4 | `+`, `-` | From the left |
   | 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` | None: one comparison only |

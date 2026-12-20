@@ -40,6 +40,17 @@ impl Literal {
         }
     }
 
+    /// Returns the value of `typeof`, with the kind names of the runtime.
+    fn type_of(&self) -> Self {
+        let kind = match self {
+            Self::Text(_) => "string",
+            Self::Number(_) => "number",
+            Self::Boolean(_) => "boolean",
+            Self::Null => "null",
+        };
+        Self::Text(String::from(kind))
+    }
+
     const fn flag(&self) -> Option<bool> {
         match self {
             Self::Boolean(flag) => Some(*flag),
@@ -130,6 +141,7 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
             .flag()
             .map(|flag| Literal::Boolean(!flag)),
         Expression::Negate(operand) => fold_negate(operand, values),
+        Expression::TypeOf(operand) => Some(fold(operand, values)?.type_of()),
         Expression::Binary {
             operator,
             left,

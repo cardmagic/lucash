@@ -1,10 +1,10 @@
 //! Reads the operators of an expression, with the precedence of
 //! TypeScript.
 //!
-//! From the first to bind to the last: `!` and `-` before an operand, then
-//! `*`, `/`, and `%`, then `+` and `-`, then the comparisons, then `&&`,
-//! then `||` and `??`, then `? :`. A comparison cannot be an operand of a
-//! second comparison, and `??` cannot mix with `&&` or `||`.
+//! From the first to bind to the last: `!`, `-`, and `typeof` before an
+//! operand, then `*`, `/`, and `%`, then `+` and `-`, then the comparisons,
+//! then `&&`, then `||` and `??`, then `? :`. A comparison cannot be an
+//! operand of a second comparison, and `??` cannot mix with `&&` or `||`.
 
 use crate::{
     expression::{Expression, Parser},
@@ -114,12 +114,15 @@ impl Parser<'_> {
         Ok(left)
     }
 
-    /// Reads `!operand`, `-operand`, or a value with its calls. A `-`
-    /// before digits starts a negative number.
+    /// Reads `!operand`, `-operand`, `typeof operand`, or a value with its
+    /// calls. A `-` before digits starts a negative number.
     fn unary(&mut self) -> Result<Expression, ParseError> {
         self.skip_space();
         if self.characters.next_if_eq(&'!').is_some() {
             return Ok(Expression::Not(Box::new(self.unary()?)));
+        }
+        if self.keyword_follows("typeof") {
+            return Ok(Expression::TypeOf(Box::new(self.unary()?)));
         }
         if self.characters.next_if_eq(&'-').is_none() {
             return self.postfix();
@@ -135,6 +138,21 @@ impl Parser<'_> {
             .iter()
             .find(|(symbol, _operator)| self.operator_follows(symbol))
             .map(|(_symbol, operator)| *operator)
+    }
+
+    /// Reads the keyword if it comes next as a whole word.
+    fn keyword_follows(&mut self, keyword: &str) -> bool {
+        let mut lookahead = self.characters.clone();
+        let follows = keyword
+            .chars()
+            .all(|character| lookahead.next() == Some(character))
+            && !lookahead
+                .peek()
+                .is_some_and(|character| *character == '_' || character.is_ascii_alphanumeric());
+        if follows {
+            self.characters = lookahead;
+        }
+        follows
     }
 
     /// Reads the operator if it comes next, after any space.

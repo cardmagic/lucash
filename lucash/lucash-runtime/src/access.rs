@@ -44,6 +44,7 @@ fn link(expression: &Expression, names: &dyn Names) -> Result<Option<Value>, Eva
         | Expression::Arrow { .. }
         | Expression::Not(_)
         | Expression::Negate(_)
+        | Expression::TypeOf(_)
         | Expression::Binary { .. }
         | Expression::Conditional { .. } => evaluate(expression, names).map(Some),
     }

@@ -136,3 +136,22 @@ fn a_call_or_a_command_substitution_in_a_clause_is_an_error() {
         ["deploy.lsh:2:12: error: `$(date)` can run only in the value of a const or var"]
     );
 }
+
+#[test]
+fn a_clause_with_typeof_folds_at_a_literal_call() {
+    let source = deploy_with(
+        "typeof replicas == \"number\" && typeof host != \"string\"",
+        "deploy web1 1\n",
+    );
+
+    assert_eq!(
+        messages(&source),
+        [
+            "deploy.lsh:6:1: error: call of `deploy` breaks `requires typeof replicas == \"number\" && typeof host != \"string\"` (line 2)"
+        ]
+    );
+    assert_eq!(
+        messages(&deploy_with("typeof limit == \"number\"", "")),
+        ["deploy.lsh:2:12: error: `limit` is not a parameter of `deploy`"]
+    );
+}

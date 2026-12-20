@@ -68,6 +68,8 @@ pub enum Expression {
     Not(Box<Self>),
     /// `-operand`: the number with the other sign.
     Negate(Box<Self>),
+    /// `typeof operand`: the kind of the value, as a string.
+    TypeOf(Box<Self>),
     /// `condition ? then : otherwise`: one of two values.
     Conditional {
         /// The boolean that chooses the value.
@@ -119,6 +121,7 @@ impl Expression {
             Self::Arrow { body, .. }
             | Self::Not(body)
             | Self::Negate(body)
+            | Self::TypeOf(body)
             | Self::Optional(body)
             | Self::Member { object: body, .. } => vec![body],
             Self::Index { object, index } => vec![object, index],

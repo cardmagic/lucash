@@ -49,6 +49,19 @@ pub fn conditional(
     }
 }
 
+/// Returns the kind of the value of the operand, as a string: `string`,
+/// `number`, `boolean`, `null`, or `object` for an array or a record.
+pub fn type_of(operand: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
+    let kind = match evaluate(operand, names)? {
+        Value::Text(_) => "string",
+        Value::Number(_) => "number",
+        Value::Boolean(_) => "boolean",
+        Value::Null => "null",
+        Value::Array(_) | Value::Record(_) => "object",
+    };
+    Ok(Value::Text(String::from(kind)))
+}
+
 /// The two operands of a binary operator.
 pub struct Operands<'expression> {
     /// The expression before the operator.
