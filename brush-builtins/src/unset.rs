@@ -77,11 +77,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                         {
                             unset_nameref(context.shell, name.as_str())
                         }
-                        brush_parser::word::Parameter::Named(name) => context
-                            .shell
-                            .env_mut()
-                            .unset(name.as_str())
-                            .map(|v| v.is_some()),
+                        brush_parser::word::Parameter::Named(name) => {
+                            context.shell.note_variable_assignment(&name);
+                            context
+                                .shell
+                                .env_mut()
+                                .unset(name.as_str())
+                                .map(|v| v.is_some())
+                        }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
                             unset_array_index(context.shell, name.as_str(), index.as_str())
                         }

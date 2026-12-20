@@ -1,0 +1,99 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index fe6f2abb90031e63f5917e4e818ff6e953a4078f..9b2b0d7ed0097e0eb8f6bb86141099e36d500b44 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -156,6 +156,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+                         result = ExecutionResult::general_error();
+                     }
+                 } else {
++                    if let brush_core::CommandArg::Assignment(assignment) = declaration {
++                        context
++                            .shell
++                            .note_variable_assignment(assignment.name.base_name());
++                    }
+                     let outcome = self
+                         .process_declaration(&mut context, declaration, verb)
+                         .await;
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index ef7f58a9f6882edfa6fa0c4eb4e6a6cc07ccbcc1..de9948a32764c83ab0918ad1e0c6a1136c8db277 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -256,6 +256,7 @@ impl ExportCommand {
+         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
+             variables::ShellValueUnsetType::Untyped,
+         ));
++        context.shell.note_variable_assignment(name);
+         let existing = context.shell.env_mut().get_mut(name).map(|(_, v)| v);
+         let is_new = existing.is_none();
+         let var = existing.unwrap_or(&mut fresh);
+diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
+index 29c9f7cf1034d0bb77dbeae7a54a074be022b4b1..647df8812b6601edf3c90452b3ef4867db44f23c 100644
+--- a/brush-builtins/src/unset.rs
++++ b/brush-builtins/src/unset.rs
+@@ -77,11 +77,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+                         {
+                             unset_nameref(context.shell, name.as_str())
+                         }
+-                        brush_parser::word::Parameter::Named(name) => context
+-                            .shell
+-                            .env_mut()
+-                            .unset(name.as_str())
+-                            .map(|v| v.is_some()),
++                        brush_parser::word::Parameter::Named(name) => {
++                            context.shell.note_variable_assignment(&name);
++                            context
++                                .shell
++                                .env_mut()
++                                .unset(name.as_str())
++                                .map(|v| v.is_some())
++                        }
+                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
+                             unset_array_index(context.shell, name.as_str(), index.as_str())
+                         }
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index d94c70fa3cdb7a8545212fbb009faf9661c7bb9e..f0b8e39a12a67b2f6a8fb237b57fae8f29f0a1a3 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1735,6 +1735,7 @@ async fn apply_assignment(
+         EnvironmentLookup::Anywhere,
+         EnvironmentLookup::OnlyInCurrent,
+     );
++    shell.note_variable_assignment(variable_name);
+     let existing_value = shell
+         .env_mut()
+         .get_mut_using_policy(variable_name.as_str(), lookup);
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index fd49b3920b08afe111f3fd32561d33dee8f9086f..d58ed3caf01f9bf9dd03d82810720b0c1efbde93 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -155,6 +155,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
++    /// empties the table of hashed programs, as each program may now be found elsewhere.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the variable.
++    pub fn note_variable_assignment(&mut self, name: &str) {
++        if name == "PATH" {
++            self.program_location_cache.reset();
++        }
++    }
++
+     /// Resolves a command name by searching the shell's current PATH.
+     ///
+     /// Unlike [`Self::find_first_executable_in_path`], a non-executable entry in the PATH
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index 59114777df47f599edaeab2c2a9706666b5bdc09..565d2cfca34bff530838705a238376b00104ab4e 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -147,7 +147,6 @@ cases:
+       hash | scrub; echo "rc=${PIPESTATUS[0]}"
+ 
+   - name: "Assigning PATH empties the table"
+-    known_failure: true # TODO(hash): assigning PATH doesn't empty the table, so a command keeps being run from a directory no longer in PATH
+     ignore_stderr: true # How shells word what's not found differs
+     test_files:
+       - path: "x/prog"

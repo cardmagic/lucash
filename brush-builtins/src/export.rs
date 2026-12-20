@@ -256,6 +256,7 @@ impl ExportCommand {
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
             variables::ShellValueUnsetType::Untyped,
         ));
+        context.shell.note_variable_assignment(name);
         let existing = context.shell.env_mut().get_mut(name).map(|(_, v)| v);
         let is_new = existing.is_none();
         let var = existing.unwrap_or(&mut fresh);

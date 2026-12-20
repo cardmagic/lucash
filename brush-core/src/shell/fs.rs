@@ -155,6 +155,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
+    /// empties the table of hashed programs, as each program may now be found elsewhere.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable.
+    pub fn note_variable_assignment(&mut self, name: &str) {
+        if name == "PATH" {
+            self.program_location_cache.reset();
+        }
+    }
+
     /// Resolves a command name by searching the shell's current PATH.
     ///
     /// Unlike [`Self::find_first_executable_in_path`], a non-executable entry in the PATH

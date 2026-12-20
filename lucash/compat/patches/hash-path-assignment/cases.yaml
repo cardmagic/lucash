@@ -1,0 +1,29 @@
+name: "Compat patch hash-path-assignment"
+cases:
+  - name: "Assigning PATH empties the table"
+    ignore_stderr: true # How shells word what's not found differs
+    test_files:
+      - path: "x/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in x"
+      - path: "y/.keep"
+    stdin: |
+      PATH="${PWD}/x"
+      prog
+      PATH="${PWD}/y"
+      prog; echo "status: $?"
+
+  - name: "Each kind of assignment to PATH empties the table"
+    ignore_stderr: true
+    stdin: |
+      hash -p /x foo; PATH=$PATH; hash -t foo; echo "same value: $?"
+      hash -p /x foo; PATH+=; hash -t foo; echo "append nothing: $?"
+      hash -p /x foo; declare PATH=$PATH; hash -t foo; echo "declare: $?"
+      hash -p /x foo; export PATH=$PATH; hash -t foo; echo "export: $?"
+      hash -p /x foo; export PATH; hash -t foo; echo "export with no value: $?"
+      hash -p /x foo; f() { local PATH=/usr/bin:/bin; hash -t foo; echo "local: $?"; }; f; hash -t foo; echo "after local: $?"
+      hash -p /x foo; PATH=/usr/bin:/bin true; hash -t foo; echo "prefix assignment: $?"
+      hash -p /x foo; OTHER=/x; hash -t foo; echo "other variable: $?"
+      hash -p /x foo; unset PATH; hash -t foo; echo "unset: $?"

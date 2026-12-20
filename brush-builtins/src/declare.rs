@@ -156,6 +156,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
                         result = ExecutionResult::general_error();
                     }
                 } else {
+                    if let brush_core::CommandArg::Assignment(assignment) = declaration {
+                        context
+                            .shell
+                            .note_variable_assignment(assignment.name.base_name());
+                    }
                     let outcome = self
                         .process_declaration(&mut context, declaration, verb)
                         .await;

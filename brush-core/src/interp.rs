@@ -1736,6 +1736,7 @@ async fn apply_assignment(
         EnvironmentLookup::Anywhere,
         EnvironmentLookup::OnlyInCurrent,
     );
+    shell.note_variable_assignment(variable_name);
     let existing_value = shell
         .env_mut()
         .get_mut_using_policy(variable_name.as_str(), lookup);

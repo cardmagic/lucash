@@ -147,7 +147,6 @@ cases:
       hash | scrub; echo "rc=${PIPESTATUS[0]}"
 
   - name: "Assigning PATH empties the table"
-    known_failure: true # TODO(hash): assigning PATH doesn't empty the table, so a command keeps being run from a directory no longer in PATH
     ignore_stderr: true # How shells word what's not found differs
     test_files:
       - path: "x/prog"
