@@ -2,7 +2,7 @@
 
 **A regular old bash shell with modern gradual typing.**
 
-Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
 > **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
 
@@ -435,7 +435,7 @@ To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If
 Other projects add types to shell scripts. As far as we know, lucash is the first project that combines these three properties:
 
 1. **A real shell, not a compiler.** You run lucash as your shell and as your script interpreter. Typed projects such as Amber and Lash compile a new language to bash, and you then debug bash code that you did not write.
-2. **Plain bash is valid lucash.** Each bash script runs unchanged, the same way each JavaScript file is valid TypeScript. You add types to one function at a time. You do not rewrite the script in a new language.
+2. **Plain bash is valid lucash.** The lucash keywords change only lines that bash cannot run, so lucash reads a bash script as bash, the same way each JavaScript file is valid TypeScript. You add types to one function at a time. You do not rewrite the script in a new language. Bash compatibility is not complete yet: see [Bash compatibility](#bash-compatibility).
 3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
 
 | Project | What it is | The difference |
@@ -448,7 +448,9 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. `just compat` prints the current score. Each case runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status.
+The goal is that 95% of the bash test cases pass. Not all cases pass yet. Each case runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
+
+[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` prints the score of your checkout from the case files, and `just compat` runs the cases against real bash.
 
 ## Build and test
 
@@ -540,6 +542,12 @@ Homebrew installs four commands:
 - `lvx`, which runs a command of a package without an install.
 
 `lv` and `lvx` are other names of the `lucash` binary.
+
+Or, on macOS or Linux without Homebrew, run the install script. It downloads the newest release for your system, checks the SHA-256 hash of the archive, and installs the four commands in `~/.local/bin`:
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
+```
 
 Or build them from source with cargo. lucash needs a recent stable Rust, so update Rust first:
 
