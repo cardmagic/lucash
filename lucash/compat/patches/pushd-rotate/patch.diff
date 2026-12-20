@@ -1,0 +1,134 @@
+diff --git a/brush-builtins/src/dirs.rs b/brush-builtins/src/dirs.rs
+index 5ea53aa3aa52fee325677ae1b81a6db27b8e5dd2..174e709150abad952bf278705fa363609b2505ee 100644
+--- a/brush-builtins/src/dirs.rs
++++ b/brush-builtins/src/dirs.rs
+@@ -61,7 +61,7 @@ pub(crate) struct DirsCommand {
+ 
+ /// Returns the position that `index` refers to in a list of `len` directories,
+ /// or `None` if it's out of range.
+-const fn resolve(index: Signed<usize>, len: usize) -> Option<usize> {
++pub(crate) const fn resolve(index: Signed<usize>, len: usize) -> Option<usize> {
+     match index {
+         Signed::Plus(n) if n < len => Some(n),
+         Signed::Minus(n) if n < len => Some(len - 1 - n),
+@@ -69,6 +69,23 @@ const fn resolve(index: Signed<usize>, len: usize) -> Option<usize> {
+     }
+ }
+ 
++/// Reports that `index` is out of range of the directory stack.
++pub(crate) fn report_out_of_range<SE: brush_core::ShellExtensions>(
++    context: &brush_core::ExecutionContext<'_, SE>,
++    index: Signed<usize>,
++) -> Result<ExecutionResult, brush_core::Error> {
++    let (sign, n) = match index {
++        Signed::Plus(n) => ('+', n),
++        Signed::Minus(n) => ('-', n),
++    };
++    writeln!(
++        context.stderr(),
++        "{}: {sign}{n}: directory stack index out of range",
++        context.command_name
++    )?;
++    Ok(ExecutionResult::general_error())
++}
++
+ brush_winnow_args_adapter::impl_parse_args!(DirsCommand);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DirsCommand {
+@@ -96,16 +113,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DirsCommand {
+             // Like bash, only check the last index.
+             let shown = if let Some(&index) = self.indices.last() {
+                 let Some(i) = resolve(index, dirs.len()) else {
+-                    let (sign, n) = match index {
+-                        Signed::Plus(n) => ('+', n),
+-                        Signed::Minus(n) => ('-', n),
+-                    };
+-                    writeln!(
+-                        context.stderr(),
+-                        "{}: {sign}{n}: directory stack index out of range",
+-                        context.command_name
+-                    )?;
+-                    return Ok(ExecutionResult::general_error());
++                    return report_out_of_range(&context, index);
+                 };
+                 i..i + 1
+             } else {
+diff --git a/brush-builtins/src/pushd.rs b/brush-builtins/src/pushd.rs
+index 9ef02edbe3798192ed26764373feda38e75d77bc..70bdf7aad927dec0de02e34f7d49b09b659cca1e 100644
+--- a/brush-builtins/src/pushd.rs
++++ b/brush-builtins/src/pushd.rs
+@@ -1,4 +1,5 @@
+ use brush_core::{ExecutionResult, builtins};
++use winnow_args::value::Signed;
+ 
+ /// Push a path onto the current directory stack.
+ #[derive(winnow_args::Args)]
+@@ -8,15 +9,35 @@ pub(crate) struct PushdCommand {
+     #[arg(short = 'n')]
+     no_directory_change: bool,
+ 
++    /// Rotate the stack so that the `+N`th directory from the left of the
++    /// listing of `dirs`, or the `-N`th from the right, is at the top.
++    #[arg(positional, numeric, value_name = "INDEX")]
++    index: Option<Signed<usize>>,
++
+     /// Directory to push on the directory stack. Without one, the top two
+     /// directories on the stack are exchanged.
+     #[arg(positional)]
+     dir: Option<String>,
+-    // TODO(pushd): implement +N and -N
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(PushdCommand);
+ 
++/// Rotates the directories that `dirs` lists so that the one at `index` comes
++/// first, and leaves the others on the stack. Returns the first one, or `None`
++/// if `index` is out of range.
++fn rotate<SE: brush_core::ShellExtensions>(
++    shell: &mut brush_core::Shell<SE>,
++    index: Signed<usize>,
++) -> Option<std::path::PathBuf> {
++    let mut dirs: Vec<_> = shell.directory_stack().iter().rev().cloned().collect();
++    dirs.insert(0, shell.working_dir().to_path_buf());
++    let i = crate::dirs::resolve(index, dirs.len())?;
++    dirs.rotate_left(i);
++    let top = dirs.remove(0);
++    *shell.directory_stack_mut() = dirs.into_iter().rev().collect();
++    Some(top)
++}
++
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PushdCommand {
+     type Error = crate::dirs::DirError;
+ 
+@@ -24,7 +45,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PushdCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        if let Some(dir) = &self.dir {
++        if let Some(index) = self.index {
++            let Some(top) = rotate(context.shell, index) else {
++                if context.shell.directory_stack().is_empty() {
++                    return Err(crate::dirs::DirError::DirStackEmpty);
++                }
++                return Ok(crate::dirs::report_out_of_range(&context, index)?);
++            };
++            if self.no_directory_change {
++                return Ok(ExecutionResult::success());
++            }
++            context.shell.set_working_dir(&top)?;
++        } else if let Some(dir) = &self.dir {
+             if self.no_directory_change {
+                 context
+                     .shell
+diff --git a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+index d9caeec8187162285ee26da4f4ced608c06de171..5f207fcfe2806280726838b5b98fe5874e8571ed 100644
+--- a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+@@ -160,7 +160,6 @@ cases:
+       dirs -c foo; echo "rc=$?"; dirs
+ 
+   - name: "pushd takes +N and -N"
+-    known_failure: true # TODO(pushd): +N and -N are not implemented
+     ignore_stderr: true
+     stdin: |
+       cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null

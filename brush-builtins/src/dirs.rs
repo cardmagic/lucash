@@ -61,12 +61,29 @@ pub(crate) struct DirsCommand {
 
 /// Returns the position that `index` refers to in a list of `len` directories,
 /// or `None` if it's out of range.
-const fn resolve(index: Signed<usize>, len: usize) -> Option<usize> {
+pub(crate) const fn resolve(index: Signed<usize>, len: usize) -> Option<usize> {
     match index {
         Signed::Plus(n) if n < len => Some(n),
         Signed::Minus(n) if n < len => Some(len - 1 - n),
         _ => None,
     }
+}
+
+/// Reports that `index` is out of range of the directory stack.
+pub(crate) fn report_out_of_range<SE: brush_core::ShellExtensions>(
+    context: &brush_core::ExecutionContext<'_, SE>,
+    index: Signed<usize>,
+) -> Result<ExecutionResult, brush_core::Error> {
+    let (sign, n) = match index {
+        Signed::Plus(n) => ('+', n),
+        Signed::Minus(n) => ('-', n),
+    };
+    writeln!(
+        context.stderr(),
+        "{}: {sign}{n}: directory stack index out of range",
+        context.command_name
+    )?;
+    Ok(ExecutionResult::general_error())
 }
 
 brush_winnow_args_adapter::impl_parse_args!(DirsCommand);
@@ -96,16 +113,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DirsCommand {
             // Like bash, only check the last index.
             let shown = if let Some(&index) = self.indices.last() {
                 let Some(i) = resolve(index, dirs.len()) else {
-                    let (sign, n) = match index {
-                        Signed::Plus(n) => ('+', n),
-                        Signed::Minus(n) => ('-', n),
-                    };
-                    writeln!(
-                        context.stderr(),
-                        "{}: {sign}{n}: directory stack index out of range",
-                        context.command_name
-                    )?;
-                    return Ok(ExecutionResult::general_error());
+                    return report_out_of_range(&context, index);
                 };
                 i..i + 1
             } else {

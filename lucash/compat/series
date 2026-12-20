@@ -120,3 +120,4 @@ exec-ends-shell
 posix-prefix-readonly
 posix-special-redirect-error
 dirstack-working-dir
+pushd-rotate
