@@ -1159,7 +1159,10 @@ impl Execute for ast::ArithmeticCommand {
         let _ = shell
             .before_command(commands::arithmetic_text(self), params)
             .await;
-        let value = self.expr.eval(shell, params, true).await?;
+        let value = match self.expr.eval(shell, params, true).await {
+            Ok(value) => value,
+            Err(err) => return arithmetic_command_failure(shell, params, err),
+        };
         let result = if value != 0 {
             ExecutionResult::success()
         } else {
@@ -1170,6 +1173,22 @@ impl Execute for ast::ArithmeticCommand {
 
         Ok(result)
     }
+}
+
+/// Reports an error in the expression of an arithmetic command: as in bash, it fails the
+/// command alone. An expression that fails to expand stays an error of the shell.
+fn arithmetic_command_failure(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    err: arithmetic::EvalError,
+) -> Result<ExecutionResult, error::Error> {
+    if matches!(err, arithmetic::EvalError::FailedToExpandExpression(_)) {
+        return Err(err.into());
+    }
+    let _ = shell.display_error(&mut params.stderr(shell), &err.into());
+    let result = ExecutionResult::general_error();
+    shell.set_last_exit_status(result.exit_code.into());
+    Ok(result)
 }
 
 #[async_trait::async_trait]
@@ -1184,8 +1203,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
         let _ = shell
             .before_command(part_text(self.initializer.as_ref()), params)
             .await;
-        if let Some(initializer) = &self.initializer {
-            initializer.eval(shell, params, true).await?;
+        if let Some(initializer) = &self.initializer
+            && let Err(err) = initializer.eval(shell, params, true).await
+        {
+            return arithmetic_command_failure(shell, params, err);
         }
 
         let mut shell = shell.enter_loop();
@@ -1195,10 +1216,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
                 .await;
             if let Some(condition) = &self.condition {
                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
-                if !condition.value.is_empty()
-                    && condition.eval(&mut shell, params, true).await? == 0
-                {
-                    break;
+                if !condition.value.is_empty() {
+                    match condition.eval(&mut shell, params, true).await {
+                        Ok(0) => break,
+                        Ok(_) => (),
+                        Err(err) => return arithmetic_command_failure(&mut shell, params, err),
+                    }
                 }
             }
 
@@ -1218,8 +1241,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
             let _ = shell
                 .before_command(part_text(self.updater.as_ref()), params)
                 .await;
-            if let Some(updater) = &self.updater {
-                updater.eval(&mut shell, params, true).await?;
+            if let Some(updater) = &self.updater
+                && let Err(err) = updater.eval(&mut shell, params, true).await
+            {
+                return arithmetic_command_failure(&mut shell, params, err);
             }
         }
 

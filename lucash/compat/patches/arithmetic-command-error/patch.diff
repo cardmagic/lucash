@@ -1,0 +1,118 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 1b3745f4e06eb7b5ffa70ef780ffbcf401f27036..bbfdc4e1979d66ba02a0d292eef4298d6d2808c6 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1159,7 +1159,10 @@ impl Execute for ast::ArithmeticCommand {
+         let _ = shell
+             .before_command(commands::arithmetic_text(self), params)
+             .await;
+-        let value = self.expr.eval(shell, params, true).await?;
++        let value = match self.expr.eval(shell, params, true).await {
++            Ok(value) => value,
++            Err(err) => return arithmetic_command_failure(shell, params, err),
++        };
+         let result = if value != 0 {
+             ExecutionResult::success()
+         } else {
+@@ -1172,6 +1175,22 @@ impl Execute for ast::ArithmeticCommand {
+     }
+ }
+ 
++/// Reports an error in the expression of an arithmetic command: as in bash, it fails the
++/// command alone. An expression that fails to expand stays an error of the shell.
++fn arithmetic_command_failure(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    params: &ExecutionParameters,
++    err: arithmetic::EvalError,
++) -> Result<ExecutionResult, error::Error> {
++    if matches!(err, arithmetic::EvalError::FailedToExpandExpression(_)) {
++        return Err(err.into());
++    }
++    let _ = shell.display_error(&mut params.stderr(shell), &err.into());
++    let result = ExecutionResult::general_error();
++    shell.set_last_exit_status(result.exit_code.into());
++    Ok(result)
++}
++
+ #[async_trait::async_trait]
+ impl Execute for ast::ArithmeticForClauseCommand {
+     async fn execute(
+@@ -1184,8 +1203,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+         let _ = shell
+             .before_command(part_text(self.initializer.as_ref()), params)
+             .await;
+-        if let Some(initializer) = &self.initializer {
+-            initializer.eval(shell, params, true).await?;
++        if let Some(initializer) = &self.initializer
++            && let Err(err) = initializer.eval(shell, params, true).await
++        {
++            return arithmetic_command_failure(shell, params, err);
+         }
+ 
+         let mut shell = shell.enter_loop();
+@@ -1195,10 +1216,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
+                 .await;
+             if let Some(condition) = &self.condition {
+                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
+-                if !condition.value.is_empty()
+-                    && condition.eval(&mut shell, params, true).await? == 0
+-                {
+-                    break;
++                if !condition.value.is_empty() {
++                    match condition.eval(&mut shell, params, true).await {
++                        Ok(0) => break,
++                        Ok(_) => (),
++                        Err(err) => return arithmetic_command_failure(&mut shell, params, err),
++                    }
+                 }
+             }
+ 
+@@ -1218,8 +1241,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+             let _ = shell
+                 .before_command(part_text(self.updater.as_ref()), params)
+                 .await;
+-            if let Some(updater) = &self.updater {
+-                updater.eval(&mut shell, params, true).await?;
++            if let Some(updater) = &self.updater
++                && let Err(err) = updater.eval(&mut shell, params, true).await
++            {
++                return arithmetic_command_failure(&mut shell, params, err);
+             }
+         }
+ 
+diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
+index 1f125b268b681dce64462a46ec3221e20f6c3f0a..d2286bfe8c2fc776426acd22b66f9c0ca9cfc79d 100644
+--- a/brush-shell/tests/cases/compat/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/arithmetic.yaml
+@@ -511,7 +511,6 @@ cases:
+       echo end
+ 
+   - name: "The list goes on after an arithmetic command fails to parse"
+-    known_failure: true # TODO(arithmetic): brush abandons the rest of the list
+     ignore_stderr: true # error wording differs
+     stdin: |
+       (( 1 + )) || echo "or-ran"
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
+index 84305f8b10017c79a68cb0107be94b398f9fbfa1..409cf6a70db2419758f9d8196a44ce20345d5178 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
+@@ -34,7 +34,6 @@ cases:
+       rm script.sh
+ 
+   - name: "An error in an arithmetic command fails only that command"
+-    known_failure: true # TODO(arithmetic): an error in (( )) drops the rest of the line
+     ignore_stderr: true
+     stdin: |
+       x=2
+diff --git a/brush-shell/tests/cases/compat/options/set-e.yaml b/brush-shell/tests/cases/compat/options/set-e.yaml
+index 7becb9e2a347d31cbd53a9c131dfd2c11b5c04b7..0ffc076ea99749e138409f6431ff7b54010cb86a 100644
+--- a/brush-shell/tests/cases/compat/options/set-e.yaml
++++ b/brush-shell/tests/cases/compat/options/set-e.yaml
+@@ -1059,7 +1059,6 @@ cases:
+ 
+   - name: "Division by zero in (( ))"
+     ignore_stderr: true
+-    known_failure: true # TODO(arithmetic): Division by zero should trigger errexit
+     stdin: |
+       set -e
+       echo "before"
