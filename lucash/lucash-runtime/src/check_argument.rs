@@ -127,24 +127,25 @@ impl CheckArgument {
 
     /// Checks a block argument: it names a function that a call in the
     /// current file runs.
-    /// Checks a `block` argument. A name that an import of the calling file
-    /// binds becomes the name of the function that it calls, so that the
-    /// callee can run it from its own module.
+    /// Checks a `block` argument: it must run a function in the calling
+    /// file. A name that the calling file binds, or that the callee hides
+    /// with its own function, becomes a name that runs the function of the
+    /// caller from the module of the callee.
     fn check_block<SE: ShellExtensions>(
         &self,
         context: &mut ExecutionContext<'_, SE>,
         place: &Place<'_>,
         argument: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let imported = crate::modules::resolve_in(context.shell, &self.file, argument)
-            .filter(|function| context.shell.funcs().get(function).is_some());
-        if let Some(function) = imported {
-            return self.bind_function(context, function);
-        }
-        if crate::modules::names_function(context.shell, argument) {
+        let Some(function) =
+            crate::function_lookup::function_in(context.shell, &self.file, argument)
+        else {
+            return fail(context, place, &self.message(&Type::Block, argument));
+        };
+        if function == argument {
             return Ok(ExecutionResult::new(0));
         }
-        fail(context, place, &self.message(&Type::Block, argument))
+        self.bind_function(context, function)
     }
 
     fn bind_function<SE: ShellExtensions>(

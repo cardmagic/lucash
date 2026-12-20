@@ -332,6 +332,7 @@ export function retry(times: number, body: block): boolean {
 - A redirect or a pipe after the `done` or the `}` applies to the whole call.
 - A block on a call can be in the body of an `if (…)`, `while (…)`, `for (… of …)`, or `.each` block. A line in a quoted string over several lines or in a heredoc stays text, so a `do` or a `{` there opens no block.
 - The function of a block is global, also in a module, so that the callee can call it from its own module. Names in the body resolve in the file of the block, so a block in a module can call the private functions of that module.
+- A `block` argument can also be the name of a function. The name must call a function in the file of the caller. The runtime then gives the callee a name that calls that function from the module of the callee, also when the module has a function with the same name.
 - `return` ends the block with its status. In an `.each do` block, which is a real loop, `return` leaves the function around the loop.
 
 Limits:
@@ -1170,7 +1171,9 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
   - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
   - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
   - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
-  - `--` ends the options.
+  - `--` ends the options. A negative number, such as `-3` or `-2.5`, is a positional argument, so it needs no `--`. A lone `-` is also a positional argument. Another word that starts with `-`, such as `-x` or `--name`, is an option.
+  - A function with a `block` parameter cannot run from a command line. `run-cli` prints `PROGRAM: NAME takes a block, so run-cli cannot call it` and stops with status 2.
+  - FUNCTION is the function that the name calls in the file of the caller, also when `std:cli` has a function with the same name.
 - Each value gets the check of its parameter type before the call. A missing argument, an unexpected argument, an unknown option, and a value of the wrong type print `PROGRAM: message` and the usage line, and stop with status 2.
 - `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
 - The status of `run-cli` is the status of the function.

@@ -39,12 +39,12 @@ impl TypedLocal<'_> {
     /// type never lands, a declaration that runs again in a loop replaces an
     /// array or a record, and the value reads `$?` of the command before it,
     /// with no command between them. A declaration without a value, with an
-    /// array value in parentheses, or with `readonly` is the bash command,
-    /// then the call that attaches the type.
+    /// array value in parentheses, with a value of several words, or with
+    /// `readonly` is the bash command, then the call that attaches the type.
     pub fn to_bash(&self) -> String {
-        let text_value = self
-            .value
-            .filter(|value| self.keyword != "readonly" && !value.starts_with('('));
+        let text_value = self.value.filter(|value| {
+            self.keyword != "readonly" && !value.starts_with('(') && is_one_word(value)
+        });
         if let Some(value) = text_value {
             return format!(
                 "{}{VALUE_PREFIX}{}={value} {} value",
@@ -68,6 +68,13 @@ impl TypedLocal<'_> {
             single_quoted(self.type_text)
         )
     }
+}
+
+/// Returns `true` if bash reads the value as one word, so that it can be
+/// the value of a prefix assignment. An unquoted space makes more words:
+/// `local name=hello world` also declares `world`.
+fn is_one_word(value: &str) -> bool {
+    tokens::of(value).is_some_and(|tokens| matches!(tokens.as_slice(), [] | [Token::Word(..)]))
 }
 
 /// Parses a typed declaration command. Returns `None` for a bash form, such

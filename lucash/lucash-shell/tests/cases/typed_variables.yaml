@@ -323,3 +323,16 @@ cases:
           echo "status $? limit=$limit"
     expected_stdout: "declare -x region=\"us\"\nstatus 1 limit=1\n"
     expected_stderr: "error: declare: cannot mutate readonly variable\n"
+
+  - name: "A typed declaration with an unquoted value of several words keeps the bash meaning"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          greet() {
+            local greeting: string = hello world
+            echo "greeting=$greeting status=$?"
+          }
+          greet
+    expected_stdout: "greeting=hello status=0\n"
+    expected_stderr: ""

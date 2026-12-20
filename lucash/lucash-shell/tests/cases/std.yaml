@@ -176,3 +176,34 @@ cases:
           eval 'function deploy(host: string): boolean { echo "deploy $host"; }'
           run-cli deploy web2
     expected_stdout: "main web1 2\ndeploy web2\n"
+
+  - name: "run-cli and run-commands call a script function with the name of a std:cli helper"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { run-cli, run-commands } from "std:cli"
+          function cli-check(count: number): boolean {
+            echo "user cli-check $count"
+          }
+          run-cli cli-check 5
+          run-commands cli-check -- cli-check 6
+    expected_stdout: "user cli-check 5\nuser cli-check 6\n"
+
+  - name: "run-cli stops with the error of a parameter type that does not resolve"
+    args: ["main.lsh", "x"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          function check(level: Missing): boolean {
+            echo "level $level"
+          }
+          run-cli check "$@"
+          echo "status $?"
+    expected_stdout: "status 2\n"
+    expected_stderr: "unknown type `Missing`\n"
