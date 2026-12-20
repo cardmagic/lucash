@@ -315,7 +315,6 @@ cases:
       echo **/c.txt
 
   - name: "Globstar recursive matching"
-    known_failure: true
     test_files:
       - path: "a/b/c.txt"
       - path: "a/d.txt"

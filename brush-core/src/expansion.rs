@@ -1194,6 +1194,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 .filter(|pattern| !pattern.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            enable_globstar: self.shell.options().enable_star_star_glob,
         };
 
         // On error (e.g. malformed pattern), default to NoGlob so the field

@@ -72,3 +72,4 @@ return-trap
 procsub-trap-reset
 extdebug-debug-trap-status
 globignore
+globstar

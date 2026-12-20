@@ -1,7 +1,11 @@
 //! Shell patterns
 
 use crate::{error, regex, sys, trace_categories};
-use std::{borrow::Cow, collections::VecDeque, path::Path};
+use std::{
+    borrow::Cow,
+    collections::VecDeque,
+    path::{Path, PathBuf},
+};
 
 /// Represents a piece of a shell pattern.
 #[derive(Clone, Debug)]
@@ -39,6 +43,41 @@ pub(crate) struct FilenameExpansionOptions {
     /// Patterns (from `GLOBIGNORE`) that remove a matching path from the results. Each one
     /// matches a whole path, one component at a time, so a `*` stops at a `/`.
     pub ignore_patterns: Vec<String>,
+    /// Whether a `**` component matches any number of directories (`globstar`).
+    pub enable_globstar: bool,
+}
+
+/// What a `**` component lists below a directory.
+struct GlobstarListing {
+    /// Lists files too, not only directories, for a `**` at the end of the pattern.
+    with_files: bool,
+    /// Leaves out names that start with a dot.
+    skip_dot_files: bool,
+}
+
+/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning.
+fn is_globstar(component: &PatternWord) -> bool {
+    matches!(component.as_slice(), [PatternPiece::Pattern(s)] if s == "**")
+}
+
+/// Adds each entry below `dir` that `listing` asks for. It descends into directories, but not
+/// into symbolic links to them.
+fn add_globstar_entries(dir: &Path, listing: &GlobstarListing, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = dir.read_dir() else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if listing.skip_dot_files && entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let is_dir = entry.file_type().is_ok_and(|file_type| file_type.is_dir());
+        if listing.with_files || is_dir {
+            found.push(entry.path());
+        }
+        if is_dir {
+            add_globstar_entries(&entry.path(), listing, found);
+        }
+    }
 }
 
 /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
@@ -268,7 +307,34 @@ impl Pattern {
             vec![working_dir.to_path_buf()]
         };
 
-        for component in components {
+        let last_nonempty = components
+            .iter()
+            .rposition(|component| component.iter().any(|piece| !piece.as_str().is_empty()));
+        let mut glob_before = false;
+        let mut used_globstar = false;
+        for (index, component) in components.into_iter().enumerate() {
+            if options.enable_globstar && is_globstar(&component) {
+                let listing = GlobstarListing {
+                    with_files: last_nonempty == Some(index),
+                    skip_dot_files: options.require_dot_in_pattern_to_match_dot_files,
+                };
+                let at_start = index == 0 && prefix_to_remove.is_some();
+                let mut found = vec![];
+                for mut base in std::mem::take(&mut paths_so_far) {
+                    if base.is_dir() && !(listing.with_files && at_start) {
+                        if listing.with_files && !glob_before {
+                            sys::fs::push_path_for_pattern(&mut base, "");
+                        }
+                        found.push(base.clone());
+                    }
+                    add_globstar_entries(&base, &listing, &mut found);
+                }
+                paths_so_far = found;
+                glob_before = true;
+                used_globstar = true;
+                continue;
+            }
+
             if !component.iter().any(|piece| {
                 matches!(piece, PatternPiece::Pattern(_))
                     && requires_expansion(piece.as_str(), self.enable_extended_globbing)
@@ -292,6 +358,7 @@ impl Pattern {
                 continue;
             }
 
+            glob_before = true;
             let current_paths = std::mem::take(&mut paths_so_far);
             for current_path in current_paths {
                 let subpattern = Self::from(&component)
@@ -336,7 +403,7 @@ impl Pattern {
             }
         }
 
-        let results: Vec<_> = paths_so_far
+        let mut results: Vec<_> = paths_so_far
             .into_iter()
             .filter_map(|path| {
                 if let Some(filter) = path_filter
@@ -363,6 +430,11 @@ impl Pattern {
             })
             .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
             .collect();
+
+        if used_globstar {
+            results.sort();
+            results.dedup();
+        }
 
         tracing::debug!(target: trace_categories::PATTERN, "  => results: {results:?}");
 
