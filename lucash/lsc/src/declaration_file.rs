@@ -127,14 +127,21 @@ impl Sides<'_> {
             .iter()
             .find(|contract| contract.name == declared.name)
             .map_or(&[][..], |contract| contract.clauses.as_slice());
-        let here = clause_list(clauses);
         let there = clause_list(in_module);
-        (here != there).then(|| {
-            format!(
-                "`{}` has the clauses {there} in {}, but {here} here",
+        let here = clause_list(clauses);
+        if there == here {
+            return None;
+        }
+        if in_module.is_empty() {
+            return Some(format!(
+                "`{}` has no clauses in {}, but the clauses {here} here",
                 declared.name, self.module_name
-            )
-        })
+            ));
+        }
+        Some(format!(
+            "`{}` has the clauses {there} in {}, but {here} here",
+            declared.name, self.module_name
+        ))
     }
 
     fn alias_disagreement(&self, name: &str, export: &Export) -> Option<String> {

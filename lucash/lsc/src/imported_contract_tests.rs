@@ -101,6 +101,111 @@ fn a_declaration_file_compares_the_types_that_its_module_imports() {
 }
 
 #[test]
+fn an_imported_contract_resolves_an_alias_through_a_deep_chain() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("m0.lsh"), "export type T0 = number\n").unwrap();
+    for index in 1..18 {
+        fs::write(
+            directory.path().join(format!("m{index}.lsh")),
+            format!(
+                "import {{ T{} }} from \"./m{}.lsh\"\nexport type T{index} = T{}\n",
+                index - 1,
+                index - 1,
+                index - 1
+            ),
+        )
+        .unwrap();
+    }
+    fs::write(
+        directory.path().join("m18.lsh"),
+        "import { T17 } from \"./m17.lsh\"\nexport type T18 = T17\nexport function open(port: T18): boolean\n  requires port > 0\n{\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("main.lsh"),
+        "import { open } from \"./m18.lsh\"\nopen 0\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        messages_for(directory.path(), "main.lsh"),
+        [format!(
+            "main.lsh:2:1: error: call of `open` breaks `requires port > 0` ({}:4)",
+            file_at(directory.path(), "m18.lsh")
+        )]
+    );
+}
+
+#[test]
+fn an_imported_contract_resolves_shared_aliases_from_two_imports() {
+    let directory = directory_with(&[
+        ("ports.lsh", "export type Port = number\n"),
+        (
+            "a.lsh",
+            "import { Port } from \"./ports.lsh\"\nexport function open(port: Port): boolean\n  requires port > 0\n{\n}\n",
+        ),
+        (
+            "b.lsh",
+            "import { Port } from \"./ports.lsh\"\nexport function close(port: Port): boolean\n  requires port > 0\n{\n}\n",
+        ),
+        (
+            "main.lsh",
+            "import { open } from \"./a.lsh\"\nimport { close } from \"./b.lsh\"\nopen 0\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "main.lsh"),
+        [format!(
+            "main.lsh:3:1: error: call of `open` breaks `requires port > 0` ({}:3)",
+            file_at(directory.path(), "a.lsh")
+        )]
+    );
+}
+
+#[test]
+fn an_imported_contract_resolves_an_alias_across_an_import_cycle() {
+    let directory = directory_with(&[
+        (
+            "a.lsh",
+            "import { Port } from \"./b.lsh\"\nexport type Limit = Port\nexport function open(limit: Limit): boolean\n  requires limit > 0\n{\n}\n",
+        ),
+        (
+            "b.lsh",
+            "import { Limit } from \"./a.lsh\"\nexport type Port = number\n",
+        ),
+        ("main.lsh", "import { open } from \"./a.lsh\"\nopen 0\n"),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "main.lsh"),
+        [format!(
+            "main.lsh:2:1: error: call of `open` breaks `requires limit > 0` ({}:4)",
+            file_at(directory.path(), "a.lsh")
+        )]
+    );
+}
+
+#[test]
+fn a_zero_argument_contract_is_checked_with_windows_line_endings() {
+    let directory = directory_with(&[
+        (
+            "ok.lsh",
+            "export function ok(): boolean\n  requires 1 == 2\n{\n}\n",
+        ),
+        ("main.lsh", "import { ok } from \"./ok.lsh\"\r\nok\r\n"),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "main.lsh"),
+        [format!(
+            "main.lsh:2:1: error: call of `ok` breaks `requires 1 == 2` ({}:2)",
+            file_at(directory.path(), "ok.lsh")
+        )]
+    );
+}
+
+#[test]
 fn a_call_in_a_file_with_windows_line_endings_breaks_the_imported_contract() {
     let directory = directory_with(&[
         ("deploy.lsh", DEPLOY),

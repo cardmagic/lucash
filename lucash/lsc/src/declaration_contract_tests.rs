@@ -64,6 +64,27 @@ fn a_declaration_that_omits_clauses_is_an_error() {
 }
 
 #[test]
+fn a_declaration_that_adds_clauses_to_a_module_without_clauses_is_an_error() {
+    let directory = directory_with(&[
+        (
+            "deploy.lsh",
+            "export function deploy(host: string, replicas: number): boolean\n{\n  echo \"$host\"\n}\n",
+        ),
+        (
+            "deploy.d.lsh",
+            "export function deploy(host: string, replicas: number): boolean\n  requires replicas >= 1\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "deploy.d.lsh"),
+        [
+            "deploy.d.lsh:1:1: error: `deploy` has no clauses in deploy.lsh, but the clauses `requires replicas >= 1` here"
+        ]
+    );
+}
+
+#[test]
 fn a_declared_clause_that_differs_from_the_module_is_an_error() {
     let directory = declaration_with(
         "export function deploy(host: string, replicas: number): boolean\n  requires replicas >= 2 && replicas <= 20\n  ensures status == 0\n",

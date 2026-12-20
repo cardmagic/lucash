@@ -69,9 +69,10 @@ pub fn check(
     let Some(name) = &command.word_or_name else {
         return Vec::new();
     };
+    let called = name.value.trim_end_matches('\r');
     let Some(located) = contracts
         .iter()
-        .find(|located| located.contract.name == name.value)
+        .find(|located| located.contract.name == called)
     else {
         return Vec::new();
     };
