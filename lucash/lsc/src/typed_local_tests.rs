@@ -99,3 +99,16 @@ fn a_const_value_with_a_command_substitution_and_quotes_is_allowed() {
         none()
     );
 }
+
+#[test]
+fn a_later_literal_assignment_to_a_typed_var_of_the_wrong_type_is_an_error() {
+    assert_eq!(
+        messages("var retries: number = 3\nretries=5\nretries=many\n"),
+        ["deploy.lsh:3:1: error: `retries` must be a number, but \"many\" is not a number"]
+    );
+}
+
+#[test]
+fn a_later_assignment_to_an_untyped_var_gets_no_check() {
+    assert_eq!(messages("var retries = 3\nretries=many\n"), none());
+}

@@ -41,6 +41,34 @@ pub fn typed_names<'program>(found: &Found<'program>) -> Vec<TypedName<'program>
         .collect()
 }
 
+/// Returns each name that `var` declares with a type. A `var` becomes
+/// `__lucash_declare var NAME TYPE …`, and bash can assign to it later. A
+/// `const` is read-only, so it gets no later assignment.
+fn typed_vars<'program>(found: &Found<'program>) -> Vec<TypedName<'program>> {
+    found
+        .commands
+        .iter()
+        .filter_map(|command| {
+            let command_name = command.word_or_name.as_ref()?;
+            if command_name.value != "__lucash_declare" {
+                return None;
+            }
+            let mut words = crate::arguments(command);
+            if words.next()?.value != "var" {
+                return None;
+            }
+            let name = words.next()?;
+            let type_text = brush_parser::unquote_str(&words.next()?.value);
+            let line = command_name.loc.as_ref()?.start.line;
+            (!type_text.is_empty()).then_some(TypedName {
+                name: name.value.as_str(),
+                type_text,
+                line,
+            })
+        })
+        .collect()
+}
+
 /// Returns `true` if a typed declaration on the line types the name.
 pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
     typed
@@ -49,12 +77,13 @@ pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
 }
 
 /// Returns an error for each literal value of the wrong type: in a typed
-/// declaration, or in a later assignment to a typed name. The output of a
+/// declaration, or in a later assignment to a typed name or a typed `var`. The output of a
 /// typed function has its return type, so `$(f …)` counts as a value of
 /// that type. `return_types` holds the name and the resolved return type
 /// of each typed function.
 pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> Vec<Diagnostic> {
-    let typed = typed_names(found);
+    let mut typed = typed_names(found);
+    typed.extend(typed_vars(found));
     found
         .commands
         .iter()
