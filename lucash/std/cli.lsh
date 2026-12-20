@@ -1,5 +1,5 @@
 # typed: strong
-import { cli-choices, cli-commands-fail, cli-commands-usage, cli-fail, cli-help, cli-option-name, cli-upper-name } from "./cli/help.lsh"
+import { cli-choices, cli-commands-fail, cli-commands-usage, cli-fail, cli-help, cli-mismatch, cli-option-name, cli-upper-name } from "./cli/help.lsh"
 import { cli-long-word, cli-short-problem } from "./cli/short.lsh"
 
 type CliParameter = { name: string; type: string; kind: string; default: string }
@@ -168,7 +168,7 @@ function cli-check(): boolean {
     reason="$(__lucash_check "${__cli_types[index]}" "${__cli_values[index]}" "$__cli_file")"
     case "$?" in
       0) ;;
-      1) cli-fail "$(cli-label "$index") $reason" || return ;;
+      1) cli-fail "$(cli-label "$index") $(cli-mismatch "$index" "$reason")" || return ;;
       *) return 2 ;;
     esac
   done

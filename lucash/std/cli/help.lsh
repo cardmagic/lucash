@@ -122,6 +122,18 @@ export function cli-choices(...names: string[]): string {
   echo "${text}or ${names[last]}"
 }
 
+export function cli-mismatch(index: number, reason: string): string {
+  local type: string = "${__cli_types[index]}"
+  if [[ "$type" != '"'* ]]; then
+    printf '%s\n' "$reason"
+    return 0
+  fi
+  local choices: string = "${type//\"/}"
+  local -a members=()
+  IFS='|' read -ra members <<< "${choices// | /|}"
+  printf 'must be %s, not "%s"\n' "$(cli-choices "${members[@]}")" "${__cli_values[index]}"
+}
+
 export function cli-commands-usage(...commands: string[]): boolean {
   printf 'usage: %s COMMAND [ARGUMENT...]\n\ncommands:\n' "$(cli-program)"
   printf '  %s\n' "${commands[@]}"

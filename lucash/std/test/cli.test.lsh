@@ -26,6 +26,10 @@ function move-by(delta: number): boolean {
   echo "delta=$delta"
 }
 
+function paint(color: "red" | "green" | "blue" = "red"): boolean {
+  echo "color=$color"
+}
+
 function with-body(name: string, body: block): boolean {
   "$body" "$name"
 }
@@ -120,7 +124,9 @@ describe "mistakes" do
 
   it "shows the members of a literal union" do
     run -2 { run-cli main web1 --stage test }
-    expect "$stderr" to-start-with 'cli.test.lsh: --stage must be "build" | "deploy", but "test" is not "build" | "deploy"'
+    expect "$stderr" to-start-with $'cli.test.lsh: --stage must be build or deploy, not "test"\nusage:'
+    run -2 { run-cli paint --color pink }
+    expect "$stderr" to-start-with $'cli.test.lsh: --color must be red, green, or blue, not "pink"\nusage:'
   done
 
   it "checks a positional argument against its type" do
