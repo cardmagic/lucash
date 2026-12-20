@@ -1,0 +1,29 @@
+name: "quoted_text"
+cases:
+  - name: "An awk program in single quotes keeps its if and while lines"
+    stdin: |
+      printf '%s\n' web1 '#db1' web2 | awk '{
+        if (substr($1, 1, 1) != "#") {
+          print $1
+        }
+        n = 0
+        while (n < 1) {
+          n++
+        }
+      }'
+    expected_stdout: "web1\nweb2\n"
+    expected_stderr: ""
+    expected_exit_code: 0
+
+  - name: "A heredoc keeps the lucash forms in its body as text"
+    stdin: |
+      cat <<EOF
+      const port = 80
+      if (port > 2) {
+      }
+      EOF
+      const after = 2
+      echo "after $after"
+    expected_stdout: "const port = 80\nif (port > 2) {\n}\nafter 2\n"
+    expected_stderr: ""
+    expected_exit_code: 0
