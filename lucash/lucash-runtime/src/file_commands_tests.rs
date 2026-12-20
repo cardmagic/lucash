@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::file_commands::{parse_folder_words, parse_remove_words};
+use crate::file_commands::{parse_folder_words, parse_paths, parse_remove_words};
 use crate::file_operations::Removal;
 use crate::temporary_command::{parse_temporary, temporary_template};
 use crate::time_commands::{parse_duration, total_duration};
@@ -166,4 +166,21 @@ fn mktemp_reports_a_template_with_a_slash_after_p_or_t() {
         message
     );
     assert!(parse_temporary(&words("sub/run.XXX"), tmpdir).is_ok());
+}
+
+#[test]
+fn touch_and_rmdir_read_double_dash_and_report_an_option() {
+    assert_eq!(
+        parse_paths(&words("-- -name")),
+        Ok(vec![String::from("-name")])
+    );
+    assert_eq!(parse_paths(&words("-- dir")), Ok(vec![String::from("dir")]));
+    assert_eq!(
+        parse_paths(&words("- a")),
+        Ok(vec![String::from("-"), String::from("a")])
+    );
+    assert_eq!(
+        parse_paths(&words("-c a")),
+        Err(String::from("unknown option \"-c\""))
+    );
 }

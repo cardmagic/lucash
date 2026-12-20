@@ -114,6 +114,38 @@ pub fn parse_remove_words(words: &[String]) -> Result<(Removal, Vec<String>), St
     Ok((removal, paths))
 }
 
+/// Reads the words of a command without options, such as `touch` and
+/// `rmdir`. Each word is a path, and `--` ends the options, so a path after
+/// it can start with `-`. An option before `--` is an error.
+pub fn parse_paths(words: &[String]) -> Result<Vec<String>, String> {
+    let mut paths = Vec::new();
+    let mut options = true;
+    for word in words {
+        match (options, word.as_str()) {
+            (true, "--") => options = false,
+            (true, option) if option.starts_with('-') && option != "-" => {
+                return Err(format!("unknown option \"{option}\""));
+            }
+            _ => paths.push(word.clone()),
+        }
+    }
+    Ok(paths)
+}
+
+/// Runs `operation` on each path of a command without options, or reports
+/// an option.
+fn each_operand<SE: ShellExtensions>(
+    context: &ExecutionContext<'_, SE>,
+    name: &str,
+    words: &[String],
+    operation: impl Fn(&Path) -> Result<(), String>,
+) -> u8 {
+    match parse_paths(words) {
+        Ok(paths) => each_path(context, name, &paths, operation),
+        Err(message) => report(context, &format!("{name}: {message}")),
+    }
+}
+
 /// The words of `mkdir`: `-p` for each missing parent, and the paths.
 pub struct FolderRequest {
     /// `true` if `mkdir` makes each missing parent.
@@ -179,7 +211,7 @@ impl FileCommand for RemoveFolder {
     const SUMMARY: &'static str = "removes empty folders";
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        each_path(context, Self::NAME, words, file_operations::remove_folder)
+        each_operand(context, Self::NAME, words, file_operations::remove_folder)
     }
 }
 
@@ -207,7 +239,7 @@ impl FileCommand for Touch {
     const SUMMARY: &'static str = "makes empty files";
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        each_path(context, Self::NAME, words, file_operations::touch)
+        each_operand(context, Self::NAME, words, file_operations::touch)
     }
 }
 
