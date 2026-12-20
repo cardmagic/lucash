@@ -112,7 +112,6 @@ cases:
       echo "status=${PIPESTATUS[0]}"
 
   - name: "SIGPIPE from a builtin's write ends a loop writing to a pipeline"
-    skip: true # TODO(signals): hangs: the loop's failed writes don't end it
     stdin: |
       while :; do echo y; done | head -n 1
       echo "status=${PIPESTATUS[*]}"
@@ -121,7 +120,6 @@ cases:
   # what `head` and the pipe can hold between them, so that only the first write succeeds,
   # however soon `head` exits.
   - name: "SIGPIPE from a builtin's write runs the stage's PIPE trap"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       { trap 'echo t >> log' PIPE; i=0; while [ "$i" -lt 3 ]; do printf '%0262144d\n' 0; echo "printf=$?" >> log; i=$((i + 1)); done; } 2>/dev/null | head -n 1 > /dev/null
       echo "status=${PIPESTATUS[0]}"
@@ -129,7 +127,6 @@ cases:
 
   # As above.
   - name: "trap '' PIPE leaves a builtin's write failing"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap '' PIPE
       { i=0; while [ "$i" -lt 3 ]; do printf '%0262144d\n' 0; echo "printf=$?" >> log; i=$((i + 1)); done; } 2>/dev/null | head -n 1 > /dev/null

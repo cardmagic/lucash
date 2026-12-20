@@ -272,6 +272,11 @@ impl TrapHandlerConfig {
         self.update_process_signal(signal)
     }
 
+    /// Returns whether a signal that ends the shell runs the `EXIT` trap first.
+    pub(crate) const fn runs_exit_trap_on_signals(&self) -> bool {
+        self.exit_trap_on_signal && self.observe_process_signals
+    }
+
     /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
     pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
         let interrupt = TrapSignal::try_from("SIGINT").ok()?;

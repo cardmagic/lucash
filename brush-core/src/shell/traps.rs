@@ -145,6 +145,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         signals
     }
 
+    /// Acts on a write of a builtin that failed for a pipe without a reader, as on SIGPIPE: the
+    /// write fails with status 1 after the trap of SIGPIPE, or when the shell ignores it.
+    /// Otherwise a subshell ends with the status of SIGPIPE, and a non-interactive shell dies
+    /// of SIGPIPE after its `EXIT` trap.
+    pub(crate) async fn on_broken_pipe(&mut self) -> Result<ExecutionResult, error::Error> {
+        let broken_pipe = ExecutionResult::from(crate::ExecutionExitCode::BrokenPipe);
+        let Ok(pipe) = TrapSignal::try_from("SIGPIPE") else {
+            return Ok(broken_pipe);
+        };
+        if let Some(handler) = self
+            .traps
+            .get_handler(pipe)
+            .filter(|_| self.traps.runs_handler(pipe))
+        {
+            if !handler.command.is_empty() {
+                let params = self.default_exec_params();
+                let trap = self.invoke_trap_handler(pipe, &params).await?;
+                if !trap.is_normal_flow() {
+                    return Ok(trap);
+                }
+            }
+            return Ok(ExecutionResult::general_error());
+        }
+        if self.is_subshell() {
+            let mut result = broken_pipe;
+            result.next_control_flow = crate::ExecutionControlFlow::ExitShell;
+            return Ok(result);
+        }
+        if self.traps.runs_exit_trap_on_signals() {
+            return self.end_for_signal(pipe).await;
+        }
+        Ok(broken_pipe)
+    }
+
     /// Ends the shell for a signal that it caught: runs the `EXIT` trap, then the process dies
     /// of the signal.
     pub(crate) async fn end_for_signal(

@@ -1,0 +1,40 @@
+name: "Compat patch builtin-broken-pipe"
+cases:
+  # Each line is longer than a pipe holds: `head` must read all of the first before it exits,
+  # and the second can't be written without a reader, so it fails however the two are timed.
+  - name: "SIGPIPE from a builtin's write ends a pipeline stage"
+    stdin: |
+      i=0; while [ "$i" -lt 3 ]; do printf '%065536d\n' 0; i=$((i + 1)); done | head -n 1 > /dev/null
+      echo "status=${PIPESTATUS[0]}"
+
+  - name: "SIGPIPE from a builtin's write ends a loop writing to a pipeline"
+    stdin: |
+      while :; do echo y; done | head -n 1
+      echo "status=${PIPESTATUS[*]}"
+
+  # The write errors go to /dev/null: brush words them differently. Each line is longer than
+  # what `head` and the pipe can hold between them, so that only the first write succeeds,
+  # however soon `head` exits.
+  - name: "SIGPIPE from a builtin's write runs the stage's PIPE trap"
+    stdin: |
+      { trap 'echo t >> log' PIPE; i=0; while [ "$i" -lt 3 ]; do printf '%0262144d\n' 0; echo "printf=$?" >> log; i=$((i + 1)); done; } 2>/dev/null | head -n 1 > /dev/null
+      echo "status=${PIPESTATUS[0]}"
+      cat log; rm log
+
+  # As above.
+  - name: "trap '' PIPE leaves a builtin's write failing"
+    stdin: |
+      trap '' PIPE
+      { i=0; while [ "$i" -lt 3 ]; do printf '%0262144d\n' 0; echo "printf=$?" >> log; i=$((i + 1)); done; } 2>/dev/null | head -n 1 > /dev/null
+      echo "status=${PIPESTATUS[0]}"
+      cat log; rm log
+
+  - name: "SIGPIPE from a builtin's write ends the shell"
+    stdin: |
+      "$BASH" -c 'i=0; while [ $i -lt 100000 ]; do echo y; i=$((i + 1)); done; echo "end i=$i" >&2' | head -n 1
+      echo "status=${PIPESTATUS[*]}"
+
+  - name: "Endless producer into head"
+    timeout_in_seconds: 3
+    stdin: |
+      while true; do echo y; done | head -n 1

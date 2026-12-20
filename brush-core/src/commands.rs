@@ -526,6 +526,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
             let cmd_context = ExecutionContext::new(&mut shell, command_name, params);
 
             let result = execute_builtin_command(&builtin, cmd_context, args).await;
+            let result = match result {
+                Err(error) if is_broken_pipe(&error) => shell.on_broken_pipe().await,
+                result => result,
+            };
             let result = shell.end_subshell(result, || stderr);
 
             // Update $_ after command execution.
@@ -548,6 +552,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
 
         let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
+        let result = match result {
+            Err(error) if is_broken_pipe(&error) => shell.on_broken_pipe().await,
+            result => result,
+        };
 
         // Update $_ after command execution.
         shell.update_last_arg_variable(last_arg);
@@ -795,21 +803,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
 ) -> Result<ExecutionResult, error::Error> {
     // In POSIX mode, special builtins that return errors are to be treated as fatal.
     let mark_errors_fatal = builtin.is_special() && context.shell.options().posix_mode;
-    let in_subshell = context.shell.is_subshell();
 
     match builtin.execute(context, args).await {
         Ok(result) => Ok(result),
         Err(e) => {
-            // Broken pipe errors should silently return the appropriate exit code
-            if let Some(io_err) = e.as_io_error() {
-                if io_err.kind() == std::io::ErrorKind::BrokenPipe {
-                    // Like a subshell that SIGPIPE ends, a subshell ends on a broken pipe.
-                    let mut result = ExecutionResult::from(ExecutionExitCode::from(io_err));
-                    if in_subshell {
-                        result.next_control_flow = ExecutionControlFlow::ExitShell;
-                    }
-                    return Ok(result);
-                }
+            // The caller acts on a broken pipe as on SIGPIPE.
+            if is_broken_pipe(&e) {
+                return Err(e);
             }
 
             // Like bash, an error that is fatal where the builtin met it (e.g. an unset
@@ -818,6 +818,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
             Err(if fatal { e.into_fatal() } else { e })
         }
     }
+}
+
+/// Returns whether `error` is a write to a pipe without a reader.
+fn is_broken_pipe(error: &error::Error) -> bool {
+    error
+        .as_io_error()
+        .is_some_and(|io_err| io_err.kind() == std::io::ErrorKind::BrokenPipe)
 }
 
 /// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
