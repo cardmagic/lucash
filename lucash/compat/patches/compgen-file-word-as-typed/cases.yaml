@@ -1,0 +1,64 @@
+name: "Compat patch compgen-file-word-as-typed"
+cases:
+  - name: "compgen -f with quoted var"
+    stdin: |
+      touch item1
+      HOME=$(pwd)
+
+      echo "[0]"
+      for p in $(compgen -f '$HOME/'); do
+        echo ${p//$HOME/HOME}
+      done
+
+  - name: "compgen -f with quoted + escaped var"
+    stdin: |
+      touch item1
+      HOME=$(pwd)
+
+      echo "[0]"
+      for p in $(compgen -f '\$HOME/'); do
+        echo ${p//$HOME/HOME}
+      done
+
+  - name: "compgen keeps the directory part of a file word as typed"
+    home_dir: "."
+    stdin: |
+      mkdir sub
+      touch item1 sub/x
+      compgen -f '~/it'
+      compgen -f '${HOME}/it'
+      compgen -f '"sub"/'
+      compgen -f '"$HOME"/it'
+      compgen -f "~/sub/../it"
+      compgen -d '~/'
+      compgen -A directory '$HOME/s'
+      compgen -o dirnames '~/'
+      compgen -o default '$HOME/it'
+      compgen -o plusdirs -W zz '~/'
+
+  - name: "compgen matches the rest of a file word as typed"
+    home_dir: "."
+    stdin: |
+      touch item1
+      compgen -f '"it'; echo "rc=$?"
+      compgen -f 'i\t'; echo "rc=$?"
+      compgen -f '~'; echo "rc=$?"
+      compgen -f '$HO'; echo "rc=$?"
+      compgen -f '~/"i"'; echo "rc=$?"
+      compgen -f '"~/"'; echo "rc=$?"
+      compgen -f it; echo "rc=$?"
+
+  - name: "compgen -f in a completion function dequotes the word, and keeps its directory part"
+    pty: true
+    home_dir: "."
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; mkdir sub; touch item1 sub/x; _f() { for w in '"sub"/' '~/it' '\$HOME/it' '"it' 's\ub/'; do printf '[%s] ' "$w"; compgen -f -- "$w" | tr '\n' '|'; echo; done >out; COMPREPLY=(); }; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz x
+      #send:Tab
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D

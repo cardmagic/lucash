@@ -205,7 +205,6 @@ cases:
       done
 
   - name: "compgen -f with quoted var"
-    known_failure: true
     stdin: |
       touch item1
       HOME=$(pwd)
@@ -216,7 +215,6 @@ cases:
       done
 
   - name: "compgen -f with quoted + escaped var"
-    known_failure: true
     stdin: |
       touch item1
       HOME=$(pwd)
