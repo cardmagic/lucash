@@ -32,10 +32,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
-    /// Runs the steps before a simple command: sets `BASH_COMMAND` to the command's
-    /// `text`, then invokes the `DEBUG` trap handler, if any. A trap handler, and each
+    /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
+    /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
-    pub(crate) async fn before_simple_command(
+    pub(crate) async fn before_command(
         &mut self,
         text: String,
         params: &ExecutionParameters,

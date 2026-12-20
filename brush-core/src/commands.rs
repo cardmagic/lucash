@@ -22,7 +22,10 @@ use crate::{
 
 mod text;
 
-pub(crate) use text::simple_command_text;
+pub(crate) use text::{
+    arithmetic_for_part_text, arithmetic_text, case_text, extended_test_text, for_text,
+    simple_command_text,
+};
 
 /// Encapsulates the result of waiting for a command to complete.
 pub enum CommandWaitResult {

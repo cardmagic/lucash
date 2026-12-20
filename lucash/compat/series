@@ -58,3 +58,4 @@ compgen-v-array
 debug-trap-command-text
 debug-trap-function-entry
 debug-trap-pipeline-stages
+debug-trap-compound-commands

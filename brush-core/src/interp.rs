@@ -525,7 +525,7 @@ async fn spawn_pipeline_processes(
         // A simple command in a shell of its own has its DEBUG trap run in this shell first.
         if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
             let text = simple_command_text(shell, simple);
-            let _ = shell.before_simple_command(text, params).await;
+            let _ = shell.before_command(text, params).await;
         }
 
         // Set up parameters appropriate for this command.
@@ -749,6 +749,9 @@ impl Execute for ast::CompoundCommand {
             Self::ArithmeticForClause(a) => a.execute(shell, params).await,
             Self::Coprocess(c) => c.execute(shell, params).await,
             Self::ExtendedTest(e) => {
+                let _ = shell
+                    .before_command(commands::extended_test_text(e), params)
+                    .await;
                 let result =
                     if extendedtests::eval_extended_test_expr(&e.expr, shell, params).await? {
                         0
@@ -865,7 +868,10 @@ impl Execute for ast::ForClauseCommand {
         };
 
         let mut shell = shell.enter_loop();
+        let text = commands::for_text(self);
         for value in expanded_values {
+            let _ = shell.before_command(text.clone(), params).await;
+
             if shell.options().print_commands_and_arguments {
                 if let Some(unexpanded_values) = &self.values {
                     shell
@@ -928,6 +934,10 @@ impl Execute for ast::CaseClauseCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
+        let _ = shell
+            .before_command(commands::case_text(self), params)
+            .await;
+
         // N.B. One would think it makes sense to trace the expanded value being switched
         // on, but that's not it.
         if shell.options().print_commands_and_arguments {
@@ -1109,6 +1119,9 @@ impl Execute for ast::ArithmeticCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
+        let _ = shell
+            .before_command(commands::arithmetic_text(self), params)
+            .await;
         let value = self.expr.eval(shell, params, true).await?;
         let result = if value != 0 {
             ExecutionResult::success()
@@ -1130,12 +1143,19 @@ impl Execute for ast::ArithmeticForClauseCommand {
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
         let mut result = ExecutionResult::success();
+        let part_text = commands::arithmetic_for_part_text;
+        let _ = shell
+            .before_command(part_text(self.initializer.as_ref()), params)
+            .await;
         if let Some(initializer) = &self.initializer {
             initializer.eval(shell, params, true).await?;
         }
 
         let mut shell = shell.enter_loop();
         loop {
+            let _ = shell
+                .before_command(part_text(self.condition.as_ref()), params)
+                .await;
             if let Some(condition) = &self.condition {
                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                 if !condition.value.is_empty()
@@ -1158,6 +1178,9 @@ impl Execute for ast::ArithmeticForClauseCommand {
                 break;
             }
 
+            let _ = shell
+                .before_command(part_text(self.updater.as_ref()), params)
+                .await;
             if let Some(updater) = &self.updater {
                 updater.eval(&mut shell, params, true).await?;
             }
@@ -1222,7 +1245,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
             let text = simple_command_text(shell, self);
-            let _ = shell.before_simple_command(text, &params).await;
+            let _ = shell.before_command(text, &params).await;
         }
 
         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();

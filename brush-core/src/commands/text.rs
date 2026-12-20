@@ -107,3 +107,42 @@ fn unquoted(here_end: &str) -> String {
         .filter(|c| !matches!(c, '\'' | '"' | '\\'))
         .collect()
 }
+
+/// Returns the text of an iteration of a `for` loop.
+pub(crate) fn for_text(command: &ast::ForClauseCommand) -> String {
+    let values = command.values.as_ref().map_or_else(
+        || String::from("\"$@\""),
+        |values| {
+            values
+                .iter()
+                .map(|value| value.value.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        },
+    );
+    std::format!("for {} in {values}", command.variable_name)
+}
+
+/// Returns the text of a `case` command.
+pub(crate) fn case_text(command: &ast::CaseClauseCommand) -> String {
+    std::format!("case {} in ", command.value)
+}
+
+/// Returns the text of an arithmetic command.
+pub(crate) fn arithmetic_text(command: &ast::ArithmeticCommand) -> String {
+    std::format!("(({}))", command.expr.value)
+}
+
+/// Returns the text of a part of an arithmetic `for` loop. An empty part shows as `1`.
+pub(crate) fn arithmetic_for_part_text(part: Option<&ast::UnexpandedArithmeticExpr>) -> String {
+    let expr = part
+        .map(|part| part.value.trim_start())
+        .filter(|value| !value.is_empty())
+        .unwrap_or("1");
+    std::format!("(({expr}))")
+}
+
+/// Returns the text of a conditional command.
+pub(crate) fn extended_test_text(command: &ast::ExtendedTestExprCommand) -> String {
+    std::format!("[[ {} ]]", command.expr)
+}

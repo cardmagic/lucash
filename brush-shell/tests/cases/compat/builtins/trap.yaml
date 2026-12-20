@@ -761,7 +761,6 @@ cases:
       echo "count: $count"
 
   - name: "DEBUG trap - in loop"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       for i in 1 2; do

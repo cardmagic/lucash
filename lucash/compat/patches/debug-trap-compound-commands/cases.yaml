@@ -1,0 +1,44 @@
+name: "Compat patch debug-trap-compound-commands"
+cases:
+  - name: "DEBUG trap - in loop"
+    stdin: |
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      for i in 1 2; do
+        echo "iter $i"
+      done
+
+  - name: "The DEBUG trap runs before each iteration of a for loop, after the words expand"
+    stdin: |
+      x=1
+      trap 'echo "[$BASH_COMMAND] i=${i-} x=$x"; x=2' DEBUG
+      for i in $x b; do :; done
+      for i in; do :; done
+      set -- p q
+      for i; do :; done
+      trap - DEBUG
+
+  - name: "The DEBUG trap runs before a case command expands its word"
+    stdin: |
+      x=1
+      trap 'echo "[$BASH_COMMAND]"; x=$((x + 1))' DEBUG
+      case $x in 1) echo one;; 2) echo two;; esac
+      case "$x" in esac
+      trap - DEBUG
+
+  - name: "The DEBUG trap runs before arithmetic and conditional commands"
+    stdin: |
+      x=3
+      trap 'echo "[$BASH_COMMAND]"' DEBUG
+      ((x++))
+      ((x > 0 && x < 9))
+      [[ $x == 4 ]]
+      [[ -n "$x" && ! -z $x || $x =~ ^[0-9]+$ ]]
+      [[ $x ]]
+      trap - DEBUG
+
+  - name: "The DEBUG trap runs before each part of an arithmetic for loop"
+    stdin: |
+      trap 'echo "[$BASH_COMMAND] n=${n-}"' DEBUG
+      for ((n = 0; n < 2; n++)); do :; done
+      for ((;;)); do break; done
+      trap - DEBUG
