@@ -9,6 +9,10 @@ pub(crate) struct ShiftCommand {
     /// Number of positions to shift the arguments by (defaults to 1).
     #[arg(positional, allow_negative_numbers)]
     n: Option<String>,
+
+    /// Words after the count, which are too many.
+    #[arg(positional)]
+    extra: Vec<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(ShiftCommand);
@@ -26,6 +30,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
             writeln!(stderr, "{name}: {text}: numeric argument required")?;
             return Ok(ExecutionExitCode::InvalidUsage.into());
         };
+        // Like bash, too many operands drop the rest of the line.
+        if !self.extra.is_empty() {
+            let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
+            return Err(error.into_line_abandoning());
+        }
 
         if n < 0 {
             writeln!(
