@@ -93,3 +93,43 @@ fn children_of_an_access_are_its_object_and_its_index() {
     );
     assert_eq!(parse("a.b").unwrap().children(), vec![&name("a")]);
 }
+
+fn call(function: &str, arguments: &[&str]) -> Expression {
+    Expression::FunctionCall {
+        name: String::from(function),
+        arguments: arguments.iter().map(|text| parse(text).unwrap()).collect(),
+    }
+}
+
+#[test]
+fn a_name_and_parentheses_call_a_function() {
+    assert_eq!(
+        parse("port_of(\"https\", n + 1)"),
+        Ok(call("port_of", &["\"https\"", "n + 1"]))
+    );
+    assert_eq!(parse("now ()"), Ok(call("now", &[])));
+    assert_eq!(
+        parse("now().length"),
+        Ok(member(call("now", &[]), "length"))
+    );
+}
+
+#[test]
+fn a_call_after_a_namespace_is_a_method_call_of_the_name() {
+    assert_eq!(
+        parse("hosts.check(\"web1\")"),
+        Ok(Expression::Call {
+            receiver: Box::new(name("hosts")),
+            method: String::from("check"),
+            arguments: vec![Expression::Text(String::from("web1"))],
+        })
+    );
+}
+
+#[test]
+fn children_of_a_function_call_are_its_arguments() {
+    assert_eq!(
+        parse("f(a, b)").unwrap().children(),
+        vec![&name("a"), &name("b")]
+    );
+}

@@ -8,6 +8,7 @@ pub mod contract;
 pub mod exports;
 pub mod expression;
 pub mod operators;
+pub mod session;
 pub mod types;
 
 mod binary;
@@ -79,6 +80,7 @@ pub fn translate(source: &str) -> String {
 /// that reads its input in parts uses this form.
 pub fn translate_in_session(source: &str) -> String {
     static DECLARED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    session::record_return_types(source);
     let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
     let mut translator = Translator {
         declared: std::mem::take(&mut *declared),

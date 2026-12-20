@@ -1,5 +1,5 @@
 //! Reads the accesses and calls after a value: `value.key`, `value[index]`,
-//! `value?.key`, and `value.method(arguments)`.
+//! `value?.key`, `value.method(arguments)`, and `name(arguments)`.
 
 use crate::{
     expression::{Expression, Parser},
@@ -10,6 +10,14 @@ impl Parser<'_> {
     /// Reads a value with each access and call after it.
     pub(crate) fn postfix(&mut self) -> Result<Expression, ParseError> {
         let mut value = self.primary()?;
+        if let Expression::Name(name) = &value
+            && self.operator_follows("(")
+        {
+            value = Expression::FunctionCall {
+                name: name.clone(),
+                arguments: self.arguments()?,
+            };
+        }
         loop {
             value = if self.operator_follows("?.") {
                 self.optional(value)?

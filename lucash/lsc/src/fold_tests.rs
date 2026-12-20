@@ -124,3 +124,15 @@ fn a_clause_with_a_string_method_folds_at_a_literal_call() {
         ]
     );
 }
+
+#[test]
+fn a_call_or_a_command_substitution_in_a_clause_is_an_error() {
+    assert_eq!(
+        messages(&deploy_with("valid(host)", "")),
+        ["deploy.lsh:2:12: error: a call of `valid` can run only in the value of a const or var"]
+    );
+    assert_eq!(
+        messages(&deploy_with("host != \"${\"$(date)\"}\"", "")),
+        ["deploy.lsh:2:12: error: `$(date)` can run only in the value of a const or var"]
+    );
+}

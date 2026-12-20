@@ -50,6 +50,13 @@ pub enum Expression {
         /// The arguments, in source order.
         arguments: Vec<Self>,
     },
+    /// `name(arguments)`: a call of a shell function or a command.
+    FunctionCall {
+        /// The name of the function or the command.
+        name: String,
+        /// The arguments, in source order.
+        arguments: Vec<Self>,
+    },
     /// An arrow function: `x => body`, `(a, b) => body`, or `() => body`.
     Arrow {
         /// The names of the parameters, in order.
@@ -98,7 +105,11 @@ impl Expression {
             Self::Text(_) | Self::Number(_) | Self::Boolean(_) | Self::Null | Self::Name(_) => {
                 Vec::new()
             }
-            Self::Array(elements) => elements.iter().collect(),
+            Self::Array(elements)
+            | Self::FunctionCall {
+                arguments: elements,
+                ..
+            } => elements.iter().collect(),
             Self::Record(entries) => entries.iter().map(|(_key, value)| value).collect(),
             Self::Call {
                 receiver,

@@ -6,11 +6,11 @@ use brush_core::{
     env::EnvironmentScope,
 };
 
+use lucash_syntax::expression::Expression;
+
 use crate::{
-    evaluate::evaluate,
     place::{Place, fail},
-    shell_names::ShellNames,
-    substitutions::CommandNames,
+    shell_run::{Evaluated, evaluate_in_shell},
     tags::Tag,
     type_check::accepts,
     value::Value,
@@ -59,46 +59,23 @@ impl<SE: ShellExtensions> Builtin<SE> for Declare {
         self,
         mut context: ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
-        let outputs = self.command_outputs(&mut context).await?;
-        self.declare(&mut context, outputs)
+        let expression = match self.parsed() {
+            Ok(expression) => expression,
+            Err(message) => return fail(&context, &self.place(), &message),
+        };
+        let checked = match evaluate_in_shell(&mut context, &expression).await? {
+            Evaluated::Value(value) => self.checked(value),
+            Evaluated::Failed(message) => Err(message),
+            Evaluated::Stopped(result) => return Ok(result),
+        };
+        match checked {
+            Ok(value) => self.store(&mut context, &value),
+            Err(message) => fail(&context, &self.place(), &message),
+        }
     }
 }
 
 impl Declare {
-    /// Runs each command substitution of the value in a subshell, and
-    /// returns each command with its output, without the last newlines.
-    async fn command_outputs<SE: ShellExtensions>(
-        &self,
-        context: &mut ExecutionContext<'_, SE>,
-    ) -> Result<Vec<(String, String)>, brush_core::Error> {
-        let Ok(expression) = lucash_syntax::expression::parse(&self.expression) else {
-            return Ok(Vec::new());
-        };
-        let mut outputs = Vec::new();
-        for command in crate::substitutions::commands(&expression) {
-            let output =
-                brush_core::command_output(context.shell, &context.params, command.to_owned())
-                    .await?;
-            outputs.push((command.to_owned(), output.trim_end_matches('\n').to_owned()));
-        }
-        Ok(outputs)
-    }
-
-    fn declare<SE: ShellExtensions>(
-        &self,
-        context: &mut ExecutionContext<'_, SE>,
-        outputs: Vec<(String, String)>,
-    ) -> Result<ExecutionResult, brush_core::Error> {
-        let checked = {
-            let shell_names = ShellNames::new(context.shell);
-            self.checked_value(&CommandNames::new(outputs, &shell_names))
-        };
-        match checked {
-            Ok(value) => self.store(context, &value),
-            Err(message) => fail(context, &self.place(), &message),
-        }
-    }
-
     fn place(&self) -> Place<'_> {
         Place {
             file: &self.file,
@@ -106,15 +83,19 @@ impl Declare {
         }
     }
 
-    fn checked_value(&self, names: &dyn crate::evaluate::Names) -> Result<Value, String> {
-        let expression = lucash_syntax::expression::parse(&self.expression)
-            .map_err(|error| error.to_string())?;
-        let value = evaluate(&expression, names).map_err(|error| error.to_string())?;
-        if self.type_text.is_empty() {
-            return Ok(value);
-        }
-        let expected =
+    /// Parses the expression, and the type if the declaration has one, so
+    /// that no command runs for a declaration that cannot hold its value.
+    fn parsed(&self) -> Result<Expression, String> {
+        if !self.type_text.is_empty() {
             lucash_syntax::types::parse(&self.type_text).map_err(|error| error.to_string())?;
+        }
+        lucash_syntax::expression::parse(&self.expression).map_err(|error| error.to_string())
+    }
+
+    fn checked(&self, value: Value) -> Result<Value, String> {
+        let Ok(expected) = lucash_syntax::types::parse(&self.type_text) else {
+            return Ok(value);
+        };
         if accepts(&expected, &value) {
             return Ok(value);
         }

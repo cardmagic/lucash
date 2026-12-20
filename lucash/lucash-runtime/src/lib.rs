@@ -9,10 +9,13 @@ mod array_methods;
 mod array_order;
 mod arrows;
 pub mod boundary;
+mod call_value;
+mod calls;
 mod capture;
 mod check_argument;
 mod contract;
 mod declare;
+mod effects;
 mod ensure;
 mod evaluate;
 mod import;
@@ -26,7 +29,7 @@ mod packages;
 mod place;
 mod require;
 mod shell_names;
-mod substitutions;
+mod shell_run;
 pub mod tags;
 mod template;
 mod text_methods;
@@ -39,6 +42,8 @@ pub mod value;
 mod access_tests;
 #[cfg(test)]
 mod array_method_tests;
+#[cfg(test)]
+mod call_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -55,8 +60,6 @@ mod operator_tests;
 mod place_tests;
 #[cfg(test)]
 mod string_method_tests;
-#[cfg(test)]
-mod substitution_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]

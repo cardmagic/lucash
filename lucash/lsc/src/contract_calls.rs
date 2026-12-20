@@ -151,7 +151,8 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
         | Expression::Record(_)
         | Expression::Arrow { .. }
         | Expression::Index { .. }
-        | Expression::Optional(_) => None,
+        | Expression::Optional(_)
+        | Expression::FunctionCall { .. } => None,
     }
 }
 

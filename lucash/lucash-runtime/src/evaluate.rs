@@ -4,17 +4,17 @@ use std::fmt;
 
 use lucash_syntax::expression::Expression;
 
-use crate::{access, operators, template, value::Value};
+use crate::{access, calls, effects::Effect, operators, template, value::Value};
 
 /// Looks up the value of a name.
 pub trait Names {
     /// Returns the value of the name, or `None` if nothing declared it.
     fn value_of(&self, name: &str) -> Option<Value>;
 
-    /// Returns the output of a command substitution, without its last
-    /// newlines, or `None` if the command did not run.
-    fn command_output(&self, _command: &str) -> Option<String> {
-        None
+    /// Returns the value of a command substitution or a call. Names that
+    /// cannot run it give an error.
+    fn outcome(&self, effect: &Effect) -> Result<Value, EvaluationError> {
+        Err(effect.cannot_run())
     }
 }
 
@@ -22,12 +22,30 @@ pub trait Names {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvaluationError {
     message: String,
+    pending: Option<Effect>,
 }
 
 impl EvaluationError {
     /// Returns an error with the message.
     pub const fn new(message: String) -> Self {
-        Self { message }
+        Self {
+            message,
+            pending: None,
+        }
+    }
+
+    /// Returns the error that stops an evaluation at an effect that did
+    /// not run yet.
+    pub fn waiting_for(effect: Effect) -> Self {
+        Self {
+            message: String::from("the evaluation waits for a command"),
+            pending: Some(effect),
+        }
+    }
+
+    /// Returns the effect that the evaluation waits for, if any.
+    pub const fn pending(&self) -> Option<&Effect> {
+        self.pending.as_ref()
     }
 }
 
@@ -64,6 +82,7 @@ pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, Eva
         | Expression::Index { .. }
         | Expression::Optional(_)
         | Expression::Call { .. } => access::chain(expression, names),
+        Expression::FunctionCall { name, arguments } => calls::call(name, arguments, names),
         Expression::Arrow { .. } => Err(EvaluationError::new(String::from(
             "an arrow function can only be the argument of a method",
         ))),

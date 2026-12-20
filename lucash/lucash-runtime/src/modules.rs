@@ -139,7 +139,9 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
     }
 }
 
-fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String> {
+/// Returns the function that a call to `name` in the current file calls,
+/// if an import binds the name.
+pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String> {
     let modules = shell.builtin_state::<Modules>()?;
     modules
         .resolve(current_file(shell), name)

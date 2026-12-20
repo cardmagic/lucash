@@ -205,6 +205,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - If each `ensures` clause is true, the call returns the status of the body.
 - `lsc` reports these errors before a run, at each level except `off`:
   - A clause that is not a valid expression.
+  - A call or a command substitution in a clause.
   - A name that the clause cannot use.
   - `result` in a function without a return type.
   - `status` or `result` in a `requires` clause.
@@ -283,6 +284,16 @@ Expressions occur:
   - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
   - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.
   - `$(command)` in a string runs the command in a subshell and puts its output there, without the last newlines, as in bash. The command ends at its matching `)` by the bash rules, so quotes and a nested `$( … )` in it work: `"$(printf "%s" "$name")"`. A command substitution runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
+- `name(arguments)` calls a shell function, a builtin, or a command:
+  - Each argument gives its words, as `"${x[@]}"` gives them (section 5.1): one word for a string, a number, or a boolean, one word for each element of an array or each value of a record, and no word for `null`. A nested value gives its JSON text.
+  - The call runs in the current shell, as a command on its own line does, so its changes to variables stay. Its standard error goes to the standard error of the shell.
+  - The return type `boolean` gives `true` for the exit status 0 and `false` for each other status. The output of the call goes to the standard output of the shell.
+  - Another return type gives the standard output without its last newlines, converted to the type (section 5.3). Output that the type does not accept is an error.
+  - A function without a return type, a builtin, and a command give their output without its last newlines, as a `string`. Their exit status does not change the value.
+  - `name.function(arguments)` calls a function of an `import * as name` namespace (section 9.2).
+  - A function name with `-` cannot be a call in an expression, because `-` is an operator there. Use `"$(deploy-web "$host")"`.
+  - Like a command substitution, a call runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
+- Order of side effects: lucash evaluates an expression from left to right. Each call and each `$( … )` runs once, when the evaluation reaches it. `&&`, `||`, `??`, `? :`, and `?.` skip the parts that they do not evaluate, and the calls in those parts do not run. A call in an arrow function runs once for each element that the method gives to the function, in the order of the elements.
   - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
 - `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.
 - `-` before a value gives the number with the other sign.

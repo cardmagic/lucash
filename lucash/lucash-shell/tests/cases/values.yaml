@@ -66,3 +66,65 @@ cases:
       printenv ports
       printenv words || echo "no words"
     expected_stdout: "[\"web1\",\"web2\"]\n{\"web\":80}\nno words\n"
+
+  - name: "A call in an expression gives the output of a function, converted to its return type"
+    stdin: |
+      function port_of(name: string): number {
+        case $name in https) echo 443 ;; *) echo 80 ;; esac
+      }
+      function healthy(host: string): boolean {
+        [[ $host == web* ]]
+      }
+      count=0
+      function bump(): number {
+        count=$((count + 1))
+        echo "$count"
+      }
+      const port = port_of("https") + 1
+      const ok = healthy("web1") && !healthy("db1")
+      const words = printf("%s-", ["a", "b"])
+      const first = bump()
+      const second = bump()
+      echo "$port $ok $words $first $second $count"
+    expected_stdout: "444 true a-b- 1 2 2\n"
+
+  - name: "Calls and command substitutions run once, from left to right, where the evaluation reaches them"
+    stdin: |
+      trail=""
+      function mark(name: string): string {
+        trail="$trail$name"
+        echo "$name"
+      }
+      const picked = false ? mark("a") : mark("b")
+      const both = [mark("c"), "$(echo d)", mark("e")].join("")
+      echo "$picked $both $trail"
+    expected_stdout: "b cde bce\n"
+
+  - name: "Output that the return type does not accept stops the script with an error"
+    args: ["ports"]
+    test_files:
+      - path: "ports"
+        contents: |
+          function port_of(name: string): number {
+            echo "none"
+          }
+          const port = port_of("x")
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "ports:4: error: `port_of` must give a number, but its output \"none\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A call in a requires clause stops the script with an error"
+    args: ["check"]
+    test_files:
+      - path: "check"
+        contents: |
+          function check(host: string): boolean
+            requires valid(host)
+          {
+            echo ok
+          }
+          check web1
+    expected_stdout: ""
+    expected_stderr: "check:2: error: `check` cannot check `requires valid(host)`: a call of `valid` can run only in the value of a const or var\n"
+    expected_exit_code: 2

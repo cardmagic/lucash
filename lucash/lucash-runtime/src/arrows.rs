@@ -4,6 +4,7 @@
 use lucash_syntax::expression::Expression;
 
 use crate::{
+    effects::Effect,
     evaluate::{EvaluationError, Names, evaluate},
     value::Value,
 };
@@ -93,7 +94,7 @@ impl Names for Scope<'_> {
             )
     }
 
-    fn command_output(&self, command: &str) -> Option<String> {
-        self.outer.command_output(command)
+    fn outcome(&self, effect: &Effect) -> Result<Value, EvaluationError> {
+        self.outer.outcome(effect)
     }
 }

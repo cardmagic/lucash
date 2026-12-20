@@ -5,6 +5,7 @@
 use lucash_syntax::expression::Expression;
 
 use crate::{
+    calls,
     evaluate::{EvaluationError, Names, evaluate},
     methods,
     value::Value,
@@ -32,9 +33,7 @@ fn link(expression: &Expression, names: &dyn Names) -> Result<Option<Value>, Eva
             receiver,
             method,
             arguments,
-        } => link(receiver, names)?
-            .map(|value| methods::call(value, method, arguments, names))
-            .transpose(),
+        } => method_call(receiver, method, arguments, names),
         Expression::Text(_)
         | Expression::Template(_)
         | Expression::Number(_)
@@ -43,12 +42,41 @@ fn link(expression: &Expression, names: &dyn Names) -> Result<Option<Value>, Eva
         | Expression::Array(_)
         | Expression::Record(_)
         | Expression::Name(_)
+        | Expression::FunctionCall { .. }
         | Expression::Arrow { .. }
         | Expression::Not(_)
         | Expression::Negate(_)
         | Expression::Binary { .. }
         | Expression::Conditional { .. } => evaluate(expression, names).map(Some),
     }
+}
+
+/// Calls a method of a value. On a name that nothing declared, such as
+/// the name of an `import * as` namespace, `name.function(arguments)` calls
+/// the function `name.function`.
+fn method_call(
+    receiver: &Expression,
+    method: &str,
+    arguments: &[Expression],
+    names: &dyn Names,
+) -> Result<Option<Value>, EvaluationError> {
+    if let Some(namespace) = undeclared(receiver, names) {
+        return calls::call(&format!("{namespace}.{method}"), arguments, names).map(Some);
+    }
+    link(receiver, names)?
+        .map(|value| methods::call(value, method, arguments, names))
+        .transpose()
+}
+
+/// Returns the name of an expression that is a name without a value.
+fn undeclared<'expression>(
+    expression: &'expression Expression,
+    names: &dyn Names,
+) -> Option<&'expression str> {
+    let Expression::Name(name) = expression else {
+        return None;
+    };
+    names.value_of(name).is_none().then_some(name.as_str())
 }
 
 /// Returns `value.key`: a value of a record, or `null` for a key that the

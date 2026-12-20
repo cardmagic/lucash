@@ -110,7 +110,8 @@ fn clause_error<'clause>(
     let message = match expression::parse(&clause.expression) {
         Ok(parsed) => free_names(&parsed, &[])
             .iter()
-            .find_map(|name| name_error(contract, clause.kind, name))?,
+            .find_map(|name| name_error(contract, clause.kind, name))
+            .or_else(|| effect_error(&parsed))?,
         Err(error) => format!("cannot read the clause: {error}"),
     };
     Some(ClauseError { clause, message })
@@ -138,6 +139,28 @@ fn name_error(contract: &Contract, kind: ClauseKind, name: &str) -> Option<Strin
             contract.name
         )),
     }
+}
+
+/// Returns the error for the first call or command substitution in a
+/// clause. Only the value of a `const` or `var` can run them.
+fn effect_error(expression: &Expression) -> Option<String> {
+    if let Expression::FunctionCall { name, .. } = expression {
+        return Some(format!(
+            "a call of `{name}` can run only in the value of a const or var"
+        ));
+    }
+    if let Expression::Template(parts) = expression {
+        let command = parts.iter().find_map(|part| match part {
+            TemplatePart::Command(command) => Some(command),
+            TemplatePart::Text(_) | TemplatePart::Name(_) | TemplatePart::Expression(_) => None,
+        });
+        if let Some(command) = command {
+            return Some(format!(
+                "`$({command})` can run only in the value of a const or var"
+            ));
+        }
+    }
+    expression.children().into_iter().find_map(effect_error)
 }
 
 /// Returns each name that the expression uses and does not bind, in
