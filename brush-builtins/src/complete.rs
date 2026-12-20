@@ -575,16 +575,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
 )]
 pub(crate) struct CompOptCommand {
     /// Update the default completion settings.
-    #[arg(short = 'D')]
-    update_default: bool,
+    // Like bash, `+D`, `+E`, and `+I` are the same as `-D`, `-E`, and `-I`.
+    #[arg(short = 'D', plus = 'D')]
+    update_default: Option<bool>,
 
     /// Update the completion settings for empty lines.
-    #[arg(short = 'E')]
-    update_empty: bool,
+    #[arg(short = 'E', plus = 'E')]
+    update_empty: Option<bool>,
 
     /// Update the completion settings for the initial word of the input line.
-    #[arg(short = 'I')]
-    update_initial_word: bool,
+    #[arg(short = 'I', plus = 'I')]
+    update_initial_word: Option<bool>,
 
     /// Enable the specified option for selected completion scenarios.
     #[arg(
@@ -656,7 +657,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
             (self.update_initial_word, SpecialSpec::InitialWord),
         ]
         .into_iter()
-        .find_map(|(selected, special)| selected.then_some(special));
+        .find_map(|(selected, special)| selected.is_some().then_some(special));
         let names: Vec<SpecName<'_>> = match special {
             Some(special) => vec![SpecName::Special(special)],
             None => self

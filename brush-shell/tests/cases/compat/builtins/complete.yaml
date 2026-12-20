@@ -401,7 +401,6 @@ cases:
 
   - name: "compopt takes +D, +E, and +I as -D, -E, and -I"
     min_oracle_version: "5.3" # not checked against older versions
-    known_failure: true # TODO(compopt): brush rejects +D, +E, and +I as unknown options
     stdin: |
       complete -D -W x; complete -E -W y; complete -I -W z
       compopt +D -o nospace; echo "rc=$?"
