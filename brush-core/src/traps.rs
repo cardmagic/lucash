@@ -196,6 +196,9 @@ pub struct TrapHandlerConfig {
     /// Signals whose inherited handlers a subshell lists but doesn't run.
     #[cfg_attr(feature = "serde", serde(default))]
     inactive: HashSet<TrapSignal>,
+    /// The status from before the `return` builtin that last ran, for the `RETURN` trap.
+    #[cfg_attr(feature = "serde", serde(default))]
+    status_before_return: u8,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -251,6 +254,16 @@ impl TrapHandlerConfig {
             handler,
             runs,
         })
+    }
+
+    /// Records the status from before a `return` builtin, for the `RETURN` trap handler.
+    pub(crate) const fn set_status_before_return(&mut self, status: u8) {
+        self.status_before_return = status;
+    }
+
+    /// Returns the status from before the `return` builtin that last ran.
+    pub(crate) const fn status_before_return(&self) -> u8 {
+        self.status_before_return
     }
 
     /// Puts back a hidden handler, unless a new handler for its signal is registered.

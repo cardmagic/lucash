@@ -1,0 +1,196 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index f1069a1958a8e1a13fd3f62bdecdd5bb03cba705..63b4cb3f45837b27ab0f57cb67989ced5dd23dc9 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -503,6 +503,7 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+         let mut shell = self.shell;
+         let last_arg = Self::take_last_arg(&self.args);
+ 
++        let status_before = shell.last_exit_status();
+         let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
+ 
+         let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
+@@ -512,6 +513,14 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+ 
+         let result = result?;
+ 
++        // The RETURN trap sees the status from before a `return`.
++        if matches!(
++            result.next_control_flow,
++            ExecutionControlFlow::ReturnFromFunctionOrScript
++        ) {
++            shell.traps_mut().set_status_before_return(status_before);
++        }
++
+         Ok(result.into())
+     }
+ 
+@@ -773,12 +782,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+         .is_some_and(holds_fatal_error)
+ }
+ 
++/// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.
++struct FunctionBodyRunner<'a>(&'a ast::CompoundCommand);
++
++impl FunctionBodyRunner<'_> {
++    async fn execute(
++        &self,
++        shell: &mut Shell<impl extensions::ShellExtensions>,
++        params: &ExecutionParameters,
++    ) -> Result<ExecutionResult, error::Error> {
++        let result = self.0.execute(shell, params).await?;
++        shell.run_return_trap(result, params).await
++    }
++}
++
+ pub(crate) async fn invoke_shell_function(
+     function: functions::Registration,
+     mut context: ExecutionContext<'_, impl extensions::ShellExtensions>,
+     args: &[CommandArg],
+ ) -> Result<ExecutionSpawnResult, error::Error> {
+     let ast::FunctionBody(body, redirects) = &function.definition().body;
++    let body = FunctionBodyRunner(body);
+ 
+     // Apply any redirects specified at function definition-time.
+     if let Some(redirects) = redirects {
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 3fe01545fad7dd1aca4be69b47af10075cd52e83..74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -164,11 +164,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         parse_result: Result<P, brush_parser::ParseError>,
+         params: &ExecutionParameters,
+     ) -> Result<ExecutionResult, error::Error> {
+-        let mut result = self
+-            .enter_script(call_type, source_info, args.map(Into::into))
++        let mut script = self.enter_script(call_type, source_info, args.map(Into::into));
++        let mut result = script
+             .run_parsed_result(parse_result, source_info, params)
+             .await?;
+ 
++        // A sourced script runs the RETURN trap as it ends, in its own frame.
++        if matches!(call_type, callstack::ScriptCallType::Source) {
++            result = script.run_return_trap(result, params).await?;
++        }
++        drop(script);
++
+         // A `return` that ended the script has been used up at the script's boundary. All
+         // other control flow is preserved.
+         if matches!(
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index bf09daabc8fcf84f7624ea96c56b2eb7c9ea4139..dcc80c2e873e2a6014511540e240098de2874b0f 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -56,6 +56,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         })
+     }
+ 
++    /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
++    /// with `result`. An `exit` in the handler takes the place of the result.
++    pub(crate) async fn run_return_trap(
++        &mut self,
++        result: ExecutionResult,
++        params: &ExecutionParameters,
++    ) -> Result<ExecutionResult, error::Error> {
++        if !self.traps.runs_handler(TrapSignal::Return) {
++            return Ok(result);
++        }
++
++        // The handler sees the status from before a `return` that ended the function.
++        if matches!(
++            result.next_control_flow,
++            crate::ExecutionControlFlow::ReturnFromFunctionOrScript
++        ) {
++            self.set_last_exit_status(self.traps.status_before_return());
++        }
++
++        let trap_result = self.invoke_trap_handler(TrapSignal::Return, params).await?;
++        Ok(if trap_result.is_exit() {
++            trap_result
++        } else {
++            result
++        })
++    }
++
+     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
+     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
+     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 6ad3e7bc28530c0dd96455541341f72dfe02af35..15f2f059b4be697495a99e8d329f40b727732d49 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -196,6 +196,9 @@ pub struct TrapHandlerConfig {
+     /// Signals whose inherited handlers a subshell lists but doesn't run.
+     #[cfg_attr(feature = "serde", serde(default))]
+     inactive: HashSet<TrapSignal>,
++    /// The status from before the `return` builtin that last ran, for the `RETURN` trap.
++    #[cfg_attr(feature = "serde", serde(default))]
++    status_before_return: u8,
+ }
+ 
+ /// A handler that a function doesn't inherit, kept until the function returns.
+@@ -253,6 +256,16 @@ impl TrapHandlerConfig {
+         })
+     }
+ 
++    /// Records the status from before a `return` builtin, for the `RETURN` trap handler.
++    pub(crate) const fn set_status_before_return(&mut self, status: u8) {
++        self.status_before_return = status;
++    }
++
++    /// Returns the status from before the `return` builtin that last ran.
++    pub(crate) const fn status_before_return(&self) -> u8 {
++        self.status_before_return
++    }
++
+     /// Puts back a hidden handler, unless a new handler for its signal is registered.
+     pub(crate) fn restore(&mut self, hidden: HiddenHandler) {
+         if self.handles(hidden.signal) {
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index af832e7e28fe2dfc4d86af991898d0c0a4b978a8..5415a6bc58d5ecba70ebd39ca2907a244a19d7ec 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -528,7 +528,6 @@ cases:
+       echo "after func"
+ 
+   - name: "RETURN trap - fires on sourced script completion"
+-    known_failure: true # TODO(traps): RETURN trap not firing for sourced scripts
+     test_files:
+       - path: "sourced.sh"
+         contents: |
+@@ -553,7 +552,6 @@ cases:
+       echo "done"
+ 
+   - name: "RETURN trap - inherited with functrace"
+-    known_failure: true # TODO(traps): RETURN trap inheritance with functrace not implemented
+     stdin: |
+       set -T
+       trap 'echo "[return: ${FUNCNAME[0]:-main}]"' RETURN
+diff --git a/brush-shell/tests/cases/compat/options/functrace.yaml b/brush-shell/tests/cases/compat/options/functrace.yaml
+index e0337bc34e90caa7ffe67224bf6b9f910a640ca5..3dadddedf6ff29ed75491cc7f89372cadc193e82 100644
+--- a/brush-shell/tests/cases/compat/options/functrace.yaml
++++ b/brush-shell/tests/cases/compat/options/functrace.yaml
+@@ -106,7 +106,6 @@ cases:
+       echo "after"
+ 
+   - name: "RETURN trap - fires in called function with set -T"
+-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
+     stdin: |
+       set -T
+       trap 'echo "[return: ${FUNCNAME:-main}]"' RETURN
+@@ -122,7 +121,6 @@ cases:
+       echo "after"
+ 
+   - name: "RETURN trap - fires for each nested function return with set -T"
+-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
+     stdin: |
+       set -T
+       trap 'echo "[return: ${FUNCNAME:-main} -> $?]"' RETURN
+@@ -270,7 +268,6 @@ cases:
+   # RETURN trap with sourced scripts and set -T
+   #
+   - name: "RETURN trap - fires for function in sourced script with set -T"
+-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
+     test_files:
+       - path: "sourced.sh"
+         contents: |

@@ -56,6 +56,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         })
     }
 
+    /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
+    /// with `result`. An `exit` in the handler takes the place of the result.
+    pub(crate) async fn run_return_trap(
+        &mut self,
+        result: ExecutionResult,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        if !self.traps.runs_handler(TrapSignal::Return) {
+            return Ok(result);
+        }
+
+        // The handler sees the status from before a `return` that ended the function.
+        if matches!(
+            result.next_control_flow,
+            crate::ExecutionControlFlow::ReturnFromFunctionOrScript
+        ) {
+            self.set_last_exit_status(self.traps.status_before_return());
+        }
+
+        let trap_result = self.invoke_trap_handler(TrapSignal::Return, params).await?;
+        Ok(if trap_result.is_exit() {
+            trap_result
+        } else {
+            result
+        })
+    }
+
     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.

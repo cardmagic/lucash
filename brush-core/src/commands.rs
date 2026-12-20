@@ -505,6 +505,7 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         let mut shell = self.shell;
         let last_arg = Self::take_last_arg(&self.args);
 
+        let status_before = shell.last_exit_status();
         let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
 
         let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
@@ -513,6 +514,14 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         shell.update_last_arg_variable(last_arg);
 
         let result = result?;
+
+        // The RETURN trap sees the status from before a `return`.
+        if matches!(
+            result.next_control_flow,
+            ExecutionControlFlow::ReturnFromFunctionOrScript
+        ) {
+            shell.traps_mut().set_status_before_return(status_before);
+        }
 
         Ok(result.into())
     }
@@ -775,12 +784,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
         .is_some_and(holds_fatal_error)
 }
 
+/// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.
+struct FunctionBodyRunner<'a>(&'a ast::CompoundCommand);
+
+impl FunctionBodyRunner<'_> {
+    async fn execute(
+        &self,
+        shell: &mut Shell<impl extensions::ShellExtensions>,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        let result = self.0.execute(shell, params).await?;
+        shell.run_return_trap(result, params).await
+    }
+}
+
 pub(crate) async fn invoke_shell_function(
     function: functions::Registration,
     mut context: ExecutionContext<'_, impl extensions::ShellExtensions>,
     args: &[CommandArg],
 ) -> Result<ExecutionSpawnResult, error::Error> {
     let ast::FunctionBody(body, redirects) = &function.definition().body;
+    let body = FunctionBodyRunner(body);
 
     // Apply any redirects specified at function definition-time.
     if let Some(redirects) = redirects {

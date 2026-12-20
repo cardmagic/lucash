@@ -1,0 +1,67 @@
+name: "Compat patch return-trap"
+cases:
+  - name: "RETURN trap - fires on sourced script completion"
+    test_files:
+      - path: "sourced.sh"
+        contents: |
+          echo "in sourced"
+    stdin: |
+      trap 'echo "[return]"' RETURN
+      . ./sourced.sh
+      echo "after source"
+
+  - name: "RETURN trap - inherited with functrace"
+    stdin: |
+      set -T
+      trap 'echo "[return: ${FUNCNAME[0]:-main}]"' RETURN
+      outer() {
+        inner() {
+          echo "in inner"
+        }
+        inner
+        echo "after inner"
+      }
+      outer
+      echo "done"
+
+  - name: "RETURN trap - fires for each nested function return with set -T"
+    stdin: |
+      set -T
+      trap 'echo "[return: ${FUNCNAME:-main} -> $?]"' RETURN
+      level3() { echo "level3"; return 3; }
+      level2() { echo "level2"; level3; return 2; }
+      level1() { echo "level1"; level2; return 1; }
+      level1
+      echo "done"
+
+  - name: "RETURN trap - fires for function in sourced script with set -T"
+    test_files:
+      - path: "sourced.sh"
+        contents: |
+          sourced_func() {
+            echo "in sourced_func"
+          }
+          sourced_func
+    stdin: |
+      set -T
+      trap 'echo "[return: ${FUNCNAME:-main}]"' RETURN
+      . ./sourced.sh
+      echo "after source"
+
+  - name: "A RETURN trap set in a function runs as it returns, and sees its locals"
+    stdin: |
+      f() { local x=loc; trap 'echo "r ${FUNCNAME[0]} $? $x"' RETURN; echo in-f; return 4; }
+      f
+      echo "f: $?"
+      g() { echo g; }
+      g
+      trap -p RETURN
+      trap - RETURN
+
+  - name: "An exit in the RETURN trap handler ends the shell"
+    stdin: |
+      set -T
+      trap 'echo "r ${FUNCNAME[0]:-main} $?"; exit 9' RETURN
+      f() { echo in-f; false; }
+      f
+      echo never
