@@ -1379,14 +1379,19 @@ impl Execute for ast::ArithmeticCommand {
 }
 
 /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
-/// command alone. An expression that fails to expand stays an error of the shell.
+/// command alone. An expression that fails to expand, or that names an unset variable under
+/// `set -u`, is a fatal error of the shell.
 fn arithmetic_command_failure(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
     err: arithmetic::EvalError,
 ) -> Result<ExecutionResult, error::Error> {
-    if matches!(err, arithmetic::EvalError::FailedToExpandExpression(_)) {
-        return Err(err.into());
+    if matches!(
+        err,
+        arithmetic::EvalError::FailedToExpandExpression(_)
+            | arithmetic::EvalError::ExpandingUnsetVariable(_)
+    ) {
+        return Err(error::Error::from(err).into_fatal());
     }
     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
     let result = ExecutionResult::general_error();

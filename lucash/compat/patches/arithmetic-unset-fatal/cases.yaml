@@ -1,0 +1,23 @@
+name: "Compat patch arithmetic-unset-fatal"
+cases:
+  - name: "let with an unset variable under set -u ends the shell"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      let 'y = nope + 1'; echo "rc=$?"
+      echo next
+
+  - name: "A failed expansion in an arithmetic command ends a script"
+    ignore_stderr: true
+    stdin: |
+      echo '(( ${u:?gone} )) || echo "or-ran"' > script.sh
+      echo 'echo "not reached"' >> script.sh
+      "$0" script.sh; echo "rc=$?"
+      rm script.sh
+
+  - name: "An unset variable under set -u in an arithmetic command ends the shell"
+    ignore_stderr: true
+    stdin: |
+      (set -u; (( nope + 1 )) || echo "or-ran"; echo "not reached"); echo "subshell: $?"
+      (set -u; let 'x = nope' || echo "or-ran"; echo "not reached"); echo "let: $?"
+      (( nope + 1 )); echo "without set -u: $?"

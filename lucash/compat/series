@@ -199,3 +199,4 @@ mapfile-origin-wrap
 mapfile-callback
 read-invalid-count-status
 shift-too-many-arguments
+arithmetic-unset-fatal
