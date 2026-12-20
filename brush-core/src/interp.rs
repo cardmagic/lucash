@@ -1684,6 +1684,17 @@ async fn apply_assignment(
         }
     }
 
+    // A variable with the integer attribute evaluates its new value as arithmetic.
+    let new_value = if shell
+        .env()
+        .get(variable_name)
+        .is_some_and(|(_, var)| var.is_treated_as_integer())
+    {
+        arithmetic::eval_integer_literal(shell, new_value)?
+    } else {
+        new_value
+    };
+
     // Read option before taking mutable borrow on env.
     let export_variables_on_modification = shell.options().export_variables_on_modification;
 

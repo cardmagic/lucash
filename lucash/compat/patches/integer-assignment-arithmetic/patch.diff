@@ -1,0 +1,175 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 7cde4c62fcde2a18b2b1549a316f67534584e9f2..7355adced5325e8318d4596f8f8f6cd0d6751617 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -312,6 +312,7 @@ impl DeclareCommand {
+         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+             return Ok(false);
+         };
++        let initial_value = self.integer_initial_value(context, &name, initial_value, lookup)?;
+ 
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+@@ -488,6 +489,34 @@ impl DeclareCommand {
+         Ok(Some(name))
+     }
+ 
++    /// Evaluates the initial value as arithmetic when the variable has or gets the integer
++    /// attribute.
++    fn integer_initial_value(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        initial_value: Option<ShellValueLiteral>,
++        lookup: EnvironmentLookup,
++    ) -> Result<Option<ShellValueLiteral>, brush_core::Error> {
++        let Some(value) = initial_value else {
++            return Ok(None);
++        };
++        let integer = change(&self.make_integer).unwrap_or_else(|| {
++            context
++                .shell
++                .env()
++                .get_unresolved_using_policy(name, lookup)
++                .is_some_and(ShellVariable::is_treated_as_integer)
++        });
++        if !integer {
++            return Ok(Some(value));
++        }
++        Ok(Some(brush_core::arithmetic::eval_integer_literal(
++            context.shell,
++            value,
++        )?))
++    }
++
+     /// Returns the declaration of an array element, such as `arr[1]`, for a declaration
+     /// through a name reference to that element. The `readonly` builtin does not act on
+     /// an element.
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index 088d54cbe5aa40937da66a6e50a4a99604dafe01..2464f2096be4f110a4a9db4aeecffbc9acf106eb 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -113,6 +113,45 @@ pub(crate) async fn expand_and_eval(
+     expr.eval(shell)
+ }
+ 
++/// Evaluates each value of a literal as an arithmetic expression, as an assignment to a
++/// variable with the integer attribute does. An empty value is 0.
++///
++/// # Arguments
++///
++/// * `shell` - The shell to use for evaluation.
++/// * `literal` - The values to evaluate.
++pub fn eval_integer_literal(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    literal: variables::ShellValueLiteral,
++) -> Result<variables::ShellValueLiteral, EvalError> {
++    match literal {
++        variables::ShellValueLiteral::Scalar(value) => Ok(variables::ShellValueLiteral::Scalar(
++            eval_integer_value(shell, &value)?,
++        )),
++        variables::ShellValueLiteral::Array(variables::ArrayLiteral(elements)) => {
++            let elements = elements
++                .into_iter()
++                .map(|(key, value)| Ok((key, eval_integer_value(shell, &value)?)))
++                .collect::<Result<_, EvalError>>()?;
++            Ok(variables::ShellValueLiteral::Array(
++                variables::ArrayLiteral(elements),
++            ))
++        }
++    }
++}
++
++fn eval_integer_value(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    value: &str,
++) -> Result<String, EvalError> {
++    if value.trim().is_empty() {
++        return Ok(String::from("0"));
++    }
++    let expr = brush_parser::arithmetic::parse(value)
++        .map_err(|_err| EvalError::ParseError(value.to_owned()))?;
++    Ok(expr.eval(shell)?.to_string())
++}
++
+ /// Trait implemented by evaluatable arithmetic expressions.
+ pub trait Evaluatable {
+     /// Evaluate the given arithmetic expression, returning the resulting numeric value.
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 602e0c5848eb66a481851f679ab4bd0bc2be0f92..c47045b260aa0ba6a1661b830e3da528747933da 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1683,6 +1683,17 @@ async fn apply_assignment(
+         }
+     }
+ 
++    // A variable with the integer attribute evaluates its new value as arithmetic.
++    let new_value = if shell
++        .env()
++        .get(variable_name)
++        .is_some_and(|(_, var)| var.is_treated_as_integer())
++    {
++        arithmetic::eval_integer_literal(shell, new_value)?
++    } else {
++        new_value
++    };
++
+     // Read option before taking mutable borrow on env.
+     let export_variables_on_modification = shell.options().export_variables_on_modification;
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 11a33fa243e96d25ed330e72a77355f787d17396..b94f5d768dc37011138968c4f4524d5673da7327 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1450,7 +1450,6 @@ cases:
+       f
+ 
+   - name: "the integer attribute evaluates an arithmetic value on assignment"
+-    known_failure: true # TODO: integer-attributed assignments are not evaluated arithmetically
+     stdin: |
+       declare -i x=1+1
+       declare -p x
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index eb32ceecb46b9fcfc78e96c824e5f92ab7b847cb..14a63a235e475e4c86bb7e7cb66efb66b18d7b1f 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -1622,7 +1622,6 @@ cases:
+       rm "$tmp"
+ 
+   - name: "Nameref to integer variable - arithmetic coercion"
+-    known_failure: true
+     stdin: |
+       declare -i num=10
+       declare -n ref=num
+@@ -1705,7 +1704,6 @@ cases:
+   #
+ 
+   - name: "Integer variable evaluates arithmetic on assignment"
+-    known_failure: true
+     stdin: |
+       declare -i x
+       x=20+5
+@@ -1718,7 +1716,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable with variable references in expression"
+-    known_failure: true
+     stdin: |
+       declare -i x
+       y=10
+@@ -1728,7 +1725,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable += with arithmetic"
+-    known_failure: true
+     stdin: |
+       declare -i x=10
+       x+=5
+@@ -1737,7 +1733,6 @@ cases:
+       echo "x: $x"
+ 
+   - name: "Integer variable through nameref evaluates arithmetic"
+-    known_failure: true
+     stdin: |
+       declare -i num=10
+       declare -n ref=num
