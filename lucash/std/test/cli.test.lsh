@@ -49,6 +49,12 @@ describe "positional arguments" do
     expect "$stderr" to-be "cli.test.lsh: with-body takes a block, so run-cli cannot call it"
   done
 
+  it "stops at a word that starts with a minus and a digit but is not a number" do
+    run -2 { run-cli copy -3oops }
+    expect "$output" to-be-empty
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "-3oops"'
+  done
+
   it "stops with the usage when a required argument is missing" do
     run -2 { run-cli main }
     expect "$output" to-be-empty

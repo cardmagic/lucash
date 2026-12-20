@@ -108,7 +108,13 @@ function cli-parse(...arguments: string[]): boolean {
           *) return 2 ;;
         esac
         ;;
-      -[0-9]*) __cli_positionals+=("$word") ;;
+      -[0-9]*)
+        if [[ "$word" =~ ^-[0-9]+(\.[0-9]+)?$ ]]; then
+          __cli_positionals+=("$word")
+        else
+          cli-fail "unknown option \"$word\"" || return
+        fi
+        ;;
       -?*) cli-fail "unknown option \"$word\"" || return ;;
       *) __cli_positionals+=("$word") ;;
     esac

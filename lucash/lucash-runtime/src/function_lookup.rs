@@ -17,7 +17,8 @@ pub const GLOBAL_PREFIX: &str = "__lucash_global::";
 
 /// Returns a name that runs, from any file, the function that a call of
 /// `name` in `file` runs: the function that `file` binds to the name, else
-/// the global function. A global function that the current file hides with
+/// the global function. A name that `file` binds to a function that is
+/// gone runs no function, as a call of it in `file` does. A global function that the current file hides with
 /// its own function gets [`GLOBAL_PREFIX`]. Returns `None` if the call in
 /// `file` runs no function.
 pub fn function_in<SE: ShellExtensions>(
@@ -25,10 +26,8 @@ pub fn function_in<SE: ShellExtensions>(
     file: &str,
     name: &str,
 ) -> Option<String> {
-    let bound = crate::modules::resolve_in(shell, file, name)
-        .filter(|function| shell.funcs().get(function).is_some());
-    if bound.is_some() {
-        return bound;
+    if let Some(bound) = crate::modules::resolve_in(shell, file, name) {
+        return shell.funcs().get(&bound).is_some().then_some(bound);
     }
     let global = name.strip_prefix(GLOBAL_PREFIX).unwrap_or(name);
     shell.funcs().get(global)?;

@@ -479,3 +479,25 @@ cases:
           echo "status $?"
     expected_stdout: "main helper\nmain helper\nstatus 2\n"
     expected_stderr: "main.lsh:6: error: argument 1 of `twice` must be a block, but \"inner\" names no function\n"
+
+  - name: "A block argument does not run a global function when the import of its name has no function"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function helper(): boolean {
+            echo "lib helper"
+          }
+          export function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { twice, helper } from "./lib.lsh"
+          helper() { echo "global helper"; }
+          unset -f "$(__lucash_function helper "${BASH_SOURCE[0]}")"
+          ( twice helper )
+          echo "block $?"
+    expected_stdout: "block 2\n"
+    expected_stderr: "main.lsh:4: error: argument 1 of `twice` must be a block, but \"helper\" names no function\n"
