@@ -541,6 +541,37 @@ lucash reads `~/.bashrc`, then `~/.lucashrc`. Aliases, functions, `PS1`, `PROMPT
 
 Some bash features are still missing, including `select`, `wait -n`, `disown`, and some traps.
 
+## Build with the engine
+
+Lucash is a regular old bash shell with modern gradual typing. A program can embed the same engine, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
+
+```rust
+let mut shell = brush_core::Shell::builder().build().await?;
+
+let result = shell
+    .run_string(
+        r#"greet() { echo "Hello, $1!"; }; greet world"#,
+        &brush_core::SourceInfo::default(),
+        &shell.default_exec_params(),
+    )
+    .await?;
+
+assert!(result.is_success());
+```
+
+| Crate | What it provides |
+|---|---|
+| `lucash-shell` | The `lucash` binary. `lv` and `lvx` are other names of that binary. |
+| `lsc` | The lucash type checker. |
+| `lucash-syntax` | Translates lucash forms into bash before the parser reads the text. |
+| `lucash-runtime` | Runtime type checks and the lucash builtins. |
+| `lucash-lv` | Package imports, the cache, `lucash.lock`, and the `lv` commands. |
+| `brush-core` | The shell runtime: expansion, execution, jobs, and the `Shell` API. |
+| `brush-parser` | Tokenizer and parser for bash and lucash syntax. |
+| `brush-builtins` | The standard builtins. |
+| `brush-interactive` | Line editing, highlighting, suggestions, and completion. |
+| `brush-shell` | The shell entry point that `lucash-shell` starts. |
+
 ## The bash engine
 
 The bash engine of lucash comes from [brush](https://github.com/reubeno/brush), an independent bash-compatible shell written in Rust and released under the MIT license. Lucash is built on brush. Lucash is a separate project: it is not affiliated with the brush project or with GNU Bash, and this page does not speak for either.
