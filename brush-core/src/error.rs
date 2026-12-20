@@ -515,7 +515,21 @@ impl Error {
         shell: &Shell<impl extensions::ShellExtensions>,
     ) -> results::ExecutionResult {
         let next_control_flow = self.to_control_flow(shell);
-        let exit_code = results::ExecutionExitCode::from(&self);
+        // Like bash, a fatal parameter error ends a `-c` command string with status 127.
+        let exit_code = if self.fatal
+            && matches!(
+                *self.kind,
+                ErrorKind::CheckedExpansionError(_) | ErrorKind::ExpandingUnsetVariable(_)
+            )
+            && shell
+                .call_stack()
+                .iter()
+                .any(|f| f.frame_type.is_command_string())
+        {
+            results::ExecutionExitCode::NotFound
+        } else {
+            results::ExecutionExitCode::from(&self)
+        };
 
         results::ExecutionResult {
             next_control_flow,

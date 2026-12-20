@@ -1,0 +1,27 @@
+name: "Compat patch command-string-expansion-status"
+cases:
+  - name: "Expansion error (command line)"
+    ignore_stderr: true
+    args:
+      - "-c"
+      - |
+        echo "before expansion"
+        echo "${non_existent_var:?missing parameter}"
+        echo "after expansion"
+
+  - name: "Unset variable in a -c string exits with status 127"
+    ignore_stderr: true
+    args: ["-c", "set -u; echo \"$unset_var\"; echo after"]
+
+  - name: "A parameter error in a function or eval of a -c string exits with status 127"
+    ignore_stderr: true
+    args: ["-c", "f() { echo ${x:?}; }; (f); echo \"subshell: $?\"; eval 'f'; echo after"]
+
+  - name: "A parameter error in a file sourced by a -c string exits with status 127"
+    ignore_stderr: true
+    test_files:
+      - path: "s.sh"
+        contents: |
+          set -u
+          echo "$unset_var"
+    args: ["-c", ". ./s.sh; echo after"]

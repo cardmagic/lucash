@@ -108,3 +108,4 @@ set-option-words
 syntax-error-eval-source
 assignment-error-leaves-function
 exit-return-operands
+command-string-expansion-status

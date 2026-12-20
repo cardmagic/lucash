@@ -1,0 +1,50 @@
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index 3f7a8cbed3de52fba0196573ad1268d892406078..783e64696eb87fb16253ace095bc252e26c8f281 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -506,7 +506,21 @@ impl Error {
+         shell: &Shell<impl extensions::ShellExtensions>,
+     ) -> results::ExecutionResult {
+         let next_control_flow = self.to_control_flow(shell);
+-        let exit_code = results::ExecutionExitCode::from(&self);
++        // Like bash, a fatal parameter error ends a `-c` command string with status 127.
++        let exit_code = if self.fatal
++            && matches!(
++                *self.kind,
++                ErrorKind::CheckedExpansionError(_) | ErrorKind::ExpandingUnsetVariable(_)
++            )
++            && shell
++                .call_stack()
++                .iter()
++                .any(|f| f.frame_type.is_command_string())
++        {
++            results::ExecutionExitCode::NotFound
++        } else {
++            results::ExecutionExitCode::from(&self)
++        };
+ 
+         results::ExecutionResult {
+             next_control_flow,
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index a7c5eb19f9412dd2390cdba091358a43cba8fa00..5cae69fcd39876178d7f40206bfa000dbc65e4eb 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -301,7 +301,6 @@ cases:
+       echo "after readonly assignment"
+ 
+   - name: "Expansion error (command line)"
+-    known_failure: true # Needs investigation
+     ignore_stderr: true
+     args:
+       - "-c"
+diff --git a/brush-shell/tests/cases/compat/options/set-u.yaml b/brush-shell/tests/cases/compat/options/set-u.yaml
+index 22dceb409f9ea8e45a215765394c9d1c451dfc6e..bfe874ff54f1fceefb583e633c23e9fef974ae0c 100644
+--- a/brush-shell/tests/cases/compat/options/set-u.yaml
++++ b/brush-shell/tests/cases/compat/options/set-u.yaml
+@@ -532,6 +532,5 @@ cases:
+       echo "should not print"
+ 
+   - name: "Unset variable in a -c string exits with status 127"
+-    known_failure: true # TODO(options): exits with status 1; bash's -c exits with 127 on a fatal expansion error
+     ignore_stderr: true
+     args: ["-c", "set -u; echo \"$unset_var\"; echo after"]
