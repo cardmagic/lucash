@@ -86,3 +86,4 @@ replace-empty-pattern
 checked-expansion-message
 tilde-assignment-argument
 tilde-prefix-end
+tilde-assigned-default

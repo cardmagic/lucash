@@ -1550,8 +1550,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        let expanded_default =
-                            self.expand_inheriting_word(default_value, context).await?;
+                        // As in bash, a tilde after a colon in this word stays as written,
+                        // also in the value of an assignment.
+                        let default_context = WordContext {
+                            tilde_after_colon: false,
+                            ..context
+                        };
+                        let expanded_default = self
+                            .expand_inheriting_word(default_value, default_context)
+                            .await?;
                         let expanded_default_value = self.fields_to_string(expanded_default);
                         self.assign_to_parameter(
                             &parameter,

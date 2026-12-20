@@ -1,0 +1,34 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 1398cdb98285eada9906d40a831bb9b5a0bcf01f..201380394540e52908dde56d8216e7834a2b4cbd 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1550,8 +1550,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                         ParameterState::DefinedEmptyString,
+                     ) => Ok(expanded_parameter),
+                     _ => {
+-                        let expanded_default =
+-                            self.expand_inheriting_word(default_value, context).await?;
++                        // As in bash, a tilde after a colon in this word stays as written,
++                        // also in the value of an assignment.
++                        let default_context = WordContext {
++                            tilde_after_colon: false,
++                            ..context
++                        };
++                        let expanded_default = self
++                            .expand_inheriting_word(default_value, default_context)
++                            .await?;
+                         let expanded_default_value = self.fields_to_string(expanded_default);
+                         self.assign_to_parameter(
+                             &parameter,
+diff --git a/brush-shell/tests/cases/compat/word_expansion/tilde.yaml b/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
+index 90d0a8088a2503fc5b45cbbc3701237a1413cb7c..62e49cacecaabe8e0d1f7309aebf513159b7e732 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
+@@ -231,7 +231,6 @@ cases:
+       v=${y/a/${u:-x:~}}; echo "[$v]"
+ 
+   - name: "Tilde after a colon in the word of an assigned default in an assignment's value"
+-    known_failure: true # bash doesn't expand a tilde after a colon in the word of `:=`, though it does in the word of `:-`; brush expands it
+     env:
+       HOME: /home/user
+     stdin: |
