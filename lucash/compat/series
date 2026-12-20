@@ -155,3 +155,4 @@ export-f-lists-functions
 shift-numeric-argument
 exec-full-path
 startup-option-order
+startup-option-names

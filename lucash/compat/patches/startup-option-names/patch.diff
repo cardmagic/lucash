@@ -1,0 +1,626 @@
+diff --git a/brush-builtins/src/lib.rs b/brush-builtins/src/lib.rs
+index 86114ac5bd85936bcdf4ca419addefe4279b2f2d..a50b32fa881751840a0b21a1f6a92e0720364c3d 100644
+--- a/brush-builtins/src/lib.rs
++++ b/brush-builtins/src/lib.rs
+@@ -77,6 +77,8 @@ mod let_;
+ mod loop_count;
+ #[cfg(feature = "builtin.mapfile")]
+ mod mapfile;
++mod option_listing;
++pub use option_listing::write_shell_option_settings;
+ #[cfg(feature = "builtin.popd")]
+ mod popd;
+ #[cfg(all(feature = "builtin.printf", any(unix, windows, target_os = "wasi")))]
+diff --git a/brush-builtins/src/option_listing.rs b/brush-builtins/src/option_listing.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4fecd05bc1b8432c399fee94b9211817d9b50f00
+--- /dev/null
++++ b/brush-builtins/src/option_listing.rs
+@@ -0,0 +1,43 @@
++use std::io::{self, Write};
++
++use brush_core::{
++    namedoptions::{self, ShellOptionKind},
++    options::RuntimeOptions,
++};
++use itertools::Itertools as _;
++
++/// Writes the options in one namespace as a table or as commands that restore their values.
++pub fn write_shell_option_settings(
++    options: &RuntimeOptions,
++    kind: ShellOptionKind,
++    table: bool,
++    output: &mut impl Write,
++) -> io::Result<()> {
++    for option in namedoptions::options(kind)
++        .iter()
++        .sorted_by_key(|option| option.name)
++    {
++        let enabled = option.definition.get(options);
++        let name = option.name;
++        if table {
++            let width = if matches!(kind, ShellOptionKind::Shopt) {
++                20
++            } else {
++                15
++            };
++            let value = if enabled { "on" } else { "off" };
++            writeln!(output, "{name:width$}\t{value}")?;
++        } else {
++            let sign = if enabled { '-' } else { '+' };
++            match kind {
++                ShellOptionKind::Set => writeln!(output, "set {sign}{name}")?,
++                ShellOptionKind::SetO => writeln!(output, "set {sign}o {name}")?,
++                ShellOptionKind::Shopt => {
++                    let action = if enabled { "-s" } else { "-u" };
++                    writeln!(output, "shopt {action} {name}")?;
++                }
++            }
++        }
++    }
++    Ok(())
++}
+diff --git a/brush-builtins/src/set.rs b/brush-builtins/src/set.rs
+index e98389289f88882343ae7c83d602937a22878dd9..e0659dfa6fad2039950433cde028bc2f0a448b29 100644
+--- a/brush-builtins/src/set.rs
++++ b/brush-builtins/src/set.rs
+@@ -226,7 +226,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
+                     options.shell_functions_inherit_debug_and_return_traps = *on;
+                 }
+                 SetOption::Named(on, name) if name.is_empty() => {
+-                    list_named_options(&context, *on, &mut stdout)?;
++                    crate::write_shell_option_settings(
++                        options,
++                        brush_core::namedoptions::ShellOptionKind::SetO,
++                        *on,
++                        &mut stdout,
++                    )?;
+                 }
+                 SetOption::Named(on, name) => {
+                     let named = brush_core::namedoptions::options(
+@@ -292,36 +297,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
+     }
+ }
+ 
+-/// `set -o` (`on`) or `set +o`: every option, as a table or as the commands restoring it.
+-fn list_named_options(
+-    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+-    on: bool,
+-    output: &mut impl Write,
+-) -> Result<(), brush_core::Error> {
+-    for option in brush_core::namedoptions::options(brush_core::namedoptions::ShellOptionKind::SetO)
+-        .iter()
+-        .sorted_by_key(|option| option.name)
+-    {
+-        let value = option.definition.get(context.shell.options());
+-        if on {
+-            writeln!(
+-                output,
+-                "{:15}\t{}",
+-                option.name,
+-                if value { "on" } else { "off" }
+-            )?;
+-        } else {
+-            writeln!(
+-                output,
+-                "set {} {}",
+-                if value { "-o" } else { "+o" },
+-                option.name
+-            )?;
+-        }
+-    }
+-    Ok(())
+-}
+-
+ fn display_all(
+     context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+ ) -> Result<Vec<u8>, brush_core::Error> {
+diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
+index 0343949721ec6505eb8f1965e3757a69160ca444..27799d7c893432ce304df18e846395197596d2d9 100644
+--- a/brush-shell/src/args.rs
++++ b/brush-shell/src/args.rs
+@@ -296,10 +296,15 @@ pub(crate) enum StartupOption {
+     #[arg(short = 'x', plus = 'x')]
+     Xtrace(bool),
+     /// Set a named shell option, or list them if no name is supplied.
+-    #[arg(short = 'o', plus = 'o', value_name = "OPTION")]
++    #[arg(short = 'o', plus = 'o', value_name = "OPTION", allow_hyphen_values)]
+     Named(bool, String),
+     /// Set a shopt option, or list them if no name is supplied.
+-    #[arg(short = 'O', plus = 'O', value_name = "SHOPT_OPTION")]
++    #[arg(
++        short = 'O',
++        plus = 'O',
++        value_name = "SHOPT_OPTION",
++        allow_hyphen_values
++    )]
+     Shopt(bool, String),
+     /// Disable non-POSIX extensions.
+     #[arg(long = "posix")]
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 34036cfdd97649fd36df24379b963f9294c757a7..8fb664c746c4659851f49d37309fd10dfefee915 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -20,14 +20,15 @@ use std::{path::Path, sync::Arc};
+ use tokio::sync::Mutex;
+ use winnow_args::Args as _;
+ 
++mod argv;
++
+ static TRACE_EVENT_CONFIG: LazyLock<Arc<tokio::sync::Mutex<Option<events::TraceEventConfig>>>> =
+     LazyLock::new(|| Arc::new(tokio::sync::Mutex::new(None)));
+ 
+ type BrushShellExtensions = brush_core::extensions::ShellExtensionsImpl<error_formatter::Formatter>;
+ type BrushShell = brush_core::Shell<BrushShellExtensions>;
+ 
+-/// A command-line failure, already rendered. Help and version requests use
+-/// exit code 0; every other failure uses 2.
++/// A rendered command-line diagnostic and its process exit code.
+ #[derive(Debug)]
+ pub(crate) struct ParseError {
+     pub(crate) message: String,
+@@ -42,47 +43,8 @@ impl std::fmt::Display for ParseError {
+ 
+ impl std::error::Error for ParseError {}
+ 
+-/// Parses `args`, splitting off `--` and everything after it first.
+-///
+-/// Returns the parsed value plus the `--` separator and the words that followed
+-/// it, or `None` if no separator was present. The first word is the program name
+-/// and is not an argument.
+-fn try_parse_known(
+-    args: impl IntoIterator<Item = String>,
+-) -> Result<(CommandLineArgs, Option<Vec<String>>), ParseError> {
+-    let args: Vec<String> = args.into_iter().collect();
+-    let words = args.split_first().map_or(&[][..], |(_, rest)| rest);
+-
+-    let mut before = Vec::new();
+-    let mut hyphen = None;
+-    let mut after = Vec::new();
+-    for word in words {
+-        if hyphen.is_none() && word == "--" {
+-            hyphen = Some(word.clone());
+-            continue;
+-        }
+-        if hyphen.is_some() {
+-            after.push(word.clone());
+-        } else {
+-            before.push(word.clone());
+-        }
+-    }
+-
+-    let parsed = parse_words(&before)?;
+-    let raw = hyphen.map(|marker| {
+-        let mut tail = vec![marker];
+-        tail.extend(after);
+-        tail
+-    });
+-    Ok((parsed, raw))
+-}
+-
+-fn parse_words(words: &[String]) -> Result<CommandLineArgs, ParseError> {
+-    CommandLineArgs::parse_words(&winnow_args::words(words)).map_err(|err| render_parse_error(&err))
+-}
+-
+-fn render_parse_error(err: &winnow_args::Error) -> ParseError {
+-    // Help goes to stdout with status 0; every other failure to stderr with 2.
++fn render_parse_error(err: &winnow_args::Error, usage_error_status: u8) -> ParseError {
++    // Help goes to stdout with status 0. Usage errors go to stderr.
+     // Colored when the stream each goes to is a terminal that shows color.
+     use std::io::IsTerminal as _;
+     use winnow_args::{color::Theme, help::Style};
+@@ -97,17 +59,20 @@ fn render_parse_error(err: &winnow_args::Error) -> ParseError {
+         },
+         None => ParseError {
+             message: err.render(Style::themed(&THEME, std::io::stderr().is_terminal())),
+-            exit_code: 2,
++            exit_code: usage_error_status,
+         },
+     }
+ }
+ 
+ impl CommandLineArgs {
+-    /// Parses the shell command line, including brush's `--` handling.
++    /// Parses the shell command line, with the program name as the first word.
+     pub(crate) fn parse_shell_args(
+         itr: impl IntoIterator<Item = String>,
+     ) -> Result<Self, ParseError> {
+-        let (mut this, script_args) = try_parse_known(itr)?;
++        let args = argv::normalize(itr.into_iter().skip(1))?;
++        let words = winnow_args::words(&args.words);
++        let mut this = Self::parse_words(&words)
++            .map_err(|err| render_parse_error(&err, args.usage_error_status))?;
+ 
+         if this.version {
+             return Err(ParseError {
+@@ -121,21 +86,6 @@ impl CommandLineArgs {
+         this.sh_mode =
+             (this.startup_options.iter()).any(|option| matches!(option, StartupOption::Sh));
+ 
+-        // Collect any args from after `--` (handled by try_parse_known) into
+-        // script_args, which become positional parameters ($0, $1, ...).
+-        if let Some(args) = script_args {
+-            let mut args = args.into_iter().peekable();
+-
+-            // Bash stops option parsing at the first non-option word: a script path
+-            // or the `-c` command string. A `--` seen before either is the option
+-            // terminator and is dropped (`bash -s -- a`, `bash -- script.sh`); one
+-            // seen after is an ordinary positional (`bash script.sh -- a`).
+-            if this.script_args.is_empty() {
+-                args.next_if(|a| a == "--");
+-            }
+-            this.script_args.extend(args);
+-        }
+-
+         // With `-c`, bash takes the command string from the first operand; the
+         // operands after it keep their usual meaning, so the next one sets `$0`
+         // and the rest become positional parameters.
+@@ -143,7 +93,7 @@ impl CommandLineArgs {
+             if this.script_args.is_empty() {
+                 return Err(ParseError {
+                     message: "brush: -c: option requires an argument".to_owned(),
+-                    exit_code: 2,
++                    exit_code: args.usage_error_status,
+                 });
+             }
+             this.command = Some(this.script_args.remove(0));
+@@ -613,18 +563,29 @@ async fn instantiate_shell_from_args(
+     let shell = shell.experimental_builtins();
+ 
+     // Build the shell.
++    let mut listings = Ok(());
+     let mut shell = shell
+         .build_with_runtime_options(|options| {
+             for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
+-                if let Some(definition) = named_options(kind).get(name) {
++                if name == argv::LIST_OPTIONS {
++                    if listings.is_ok() {
++                        listings = brush_builtins::write_shell_option_settings(
++                            options,
++                            kind,
++                            on,
++                            &mut std::io::stdout().lock(),
++                        );
++                    }
++                } else if let Some(definition) = named_options(kind).get(name) {
+                     definition.set(options, on);
+                 }
+             }
+         })
+         .await?;
++    listings?;
+ 
+     // Noninteractive startup can enable monitor mode only with a controlling
+-    // terminal on stderr.
++    // terminal on stderr. Option listings above still show the requested setting.
+     #[cfg(unix)]
+     if !args.is_interactive()
+         && shell.options().enable_job_control
+@@ -1018,27 +979,41 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn parse_o_with_double_dash_is_not_transformed() {
+-        // Unlike -c, bash's -o consumes -- as its literal value (invalid option
+-        // name), not as an option terminator.
+-        let result = CommandLineArgs::parse_shell_args(args(&["brush", "-o", "--"]));
+-        // try_parse_known splits at --, so -o ends up
+-        // without a value and parsing correctly fails. The key assertion is
+-        // that we MUST NOT reinterpret -- as an option terminator for -o and
+-        // then take any later argument as its value.
+-        assert!(result.is_err());
++    fn invalid_startup_option_names_are_rejected() -> Result<()> {
++        // Named flags consume the following word even when it looks like a
++        // switch or the end-of-options marker.
++        for value in ["-c", "+e", "--", "", "nosuch"] {
++            for (flag, diagnostic) in [
++                ("-o", "invalid option name"),
++                ("+o", "invalid option name"),
++                ("-O", "invalid shell option name"),
++                ("+O", "invalid shell option name"),
++            ] {
++                let result =
++                    CommandLineArgs::parse_shell_args(args(&["brush", flag, value, "-c", ":"]));
++                let error = result
++                    .err()
++                    .ok_or_else(|| anyhow::anyhow!("{flag} unexpectedly accepted {value:?}"))?;
++                assert_eq!(error.exit_code, 2);
++                assert_eq!(error.message, format!("brush: {value}: {diagnostic}"));
++            }
++        }
++        Ok(())
+     }
+ 
+     #[test]
+-    fn parse_oc_is_o_with_an_attached_value() -> Result<()> {
+-        // To brush's parser, -oc is -o with attached value "c", not -o flag + -c
+-        // flag, so the -- is an ordinary option terminator here. NOTE: bash instead
+-        // takes the *next* word as -o's option name; see the known-failure compat
+-        // case "-oc with -- takes its option name from the next word".
+-        let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "--", "echo"]))?;
+-        // -o consumed "c" as its value; -- ended the options; no -c command.
+-        assert!(parsed_args.command.is_none());
+-        assert_eq!(parsed_args.script_args, ["echo"]);
++    fn parse_o_in_a_short_option_bundle() -> Result<()> {
++        let parsed_args =
++            CommandLineArgs::parse_shell_args(args(&["brush", "-eo", "errexit", "-c", ":"]))?;
++        assert_eq!(
++            startup_settings(&parsed_args),
++            [("e", true), ("errexit", true)]
++        );
++        assert_eq!(parsed_args.command.as_deref(), Some(":"));
++
++        // An option name always occupies its own argument, even inside a bundle.
++        let error = CommandLineArgs::parse_shell_args(args(&["brush", "-oerrexit", "--", "echo"]));
++        assert!(matches!(error, Err(ParseError { exit_code: 2, .. })));
+         Ok(())
+     }
+ 
+@@ -1073,8 +1048,8 @@ mod tests {
+ 
+     #[test]
+     fn parse_c_with_double_dash_and_later_double_dash() -> Result<()> {
+-        // After removing the first --, -c gets "echo". The second -- is
+-        // handled by try_parse_known and appears in script_args.
++        // The first -- ends option parsing. The second reaches the command
++        // as a literal argument.
+         let parsed_args =
+             CommandLineArgs::parse_shell_args(args(&["brush", "-c", "--", "echo", "--", "more"]))?;
+         assert_eq!(parsed_args.command, Some("echo".to_string()));
+@@ -1084,15 +1059,15 @@ mod tests {
+ 
+     #[test]
+     fn parse_c_flag_group_edge_cases() -> Result<()> {
+-        // `-C` is a different flag, and `-oc` is `-o` with the value "c", so
+-        // neither puts the shell in command mode.
++        // `-C` is a different flag.
+         let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-C", "script.sh"]))?;
+         assert!(!parsed_args.command_string_mode);
+         assert!(parsed_args.command.is_none());
+ 
+-        let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
+-        assert!(!parsed_args.command_string_mode);
+-        assert_eq!(startup_settings(&parsed_args), [("c", true)]);
++        // `-oc` is `-o` with an invalid option name, so it fails instead of
++        // enabling command-string mode.
++        let result = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]));
++        assert!(matches!(result, Err(ParseError { exit_code: 2, .. })));
+         Ok(())
+     }
+ 
+diff --git a/brush-shell/src/entry/argv.rs b/brush-shell/src/entry/argv.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad9a3bb3e3587df346866192873f4c660daf1e4f
+--- /dev/null
++++ b/brush-shell/src/entry/argv.rs
+@@ -0,0 +1,161 @@
++use super::ParseError;
++use crate::args::CommandLineArgs;
++use brush_core::namedoptions::{ShellOptionKind, options as named_options};
++use winnow_args::Args as _;
++
++// A process argument cannot contain NUL. An explicitly empty option name still fails.
++pub(super) const LIST_OPTIONS: &str = "\0";
++
++pub(super) struct Normalized {
++    pub(super) words: Vec<String>,
++    pub(super) usage_error_status: u8,
++}
++
++/// Keep the operand boundary intact while separating short options. In a short
++/// bundle, each o or O takes its name from the next argument, never from the bundle.
++pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Normalized, ParseError> {
++    let help = CommandLineArgs::help_data();
++    let mut normalized = Vec::new();
++    let mut short_seen = false;
++    let mut show_version = false;
++    let mut show_help = false;
++    let mut errexit = false;
++    while let Some(word) = words.next() {
++        if word == "--" || word == "-" {
++            if !show_help && !show_version {
++                normalized.push("--".into());
++                normalized.extend(words);
++            }
++            break;
++        }
++        if let Some(long) = word.strip_prefix("--") {
++            let (name, attached) = long
++                .split_once('=')
++                .map_or((long, false), |(name, _)| (name, true));
++            let definition = help.items.iter().find(|flag| {
++                flag.long == Some(name)
++                    || flag.aliases.contains(&name)
++                    || flag.visible_aliases.contains(&name)
++            });
++            if short_seen && is_bash_long_option(name) {
++                return Err(ParseError {
++                    message: format!("brush: {word}: invalid option after a short option"),
++                    exit_code: usage_error_status(errexit),
++                });
++            }
++            if attached && matches!(name, "rcfile" | "init-file" | "help") {
++                return Err(ParseError {
++                    message: format!("brush: {word}: invalid option"),
++                    exit_code: 2,
++                });
++            }
++            let takes_value = definition.is_some_and(|flag| flag.value_name.is_some());
++            show_version |= name == "version";
++            if name == "help" {
++                show_help = true;
++                continue;
++            }
++            let value = if takes_value && !attached {
++                Some(words.next().ok_or_else(|| ParseError {
++                    message: format!("brush: --{name}: option requires an argument"),
++                    exit_code: usage_error_status(errexit),
++                })?)
++            } else {
++                None
++            };
++            normalized.push(word);
++            normalized.extend(value);
++        } else if let Some(sign) = word.chars().next().filter(|&c| c == '-' || c == '+')
++            && word.len() > 1
++        {
++            if show_help || show_version {
++                break;
++            }
++            short_seen = true;
++            for flag in word.chars().skip(1) {
++                if !help.items.iter().any(|option| {
++                    let spelling = if sign == '-' {
++                        option.short
++                    } else {
++                        option.plus
++                    };
++                    spelling == Some(flag)
++                }) {
++                    return Err(ParseError {
++                        message: format!("brush: {sign}{flag}: invalid option"),
++                        exit_code: usage_error_status(errexit),
++                    });
++                }
++                normalized.push(format!("{sign}{flag}"));
++                if matches!(flag, 'o' | 'O') {
++                    let name = words.next().unwrap_or_else(|| LIST_OPTIONS.into());
++                    validate_option_name(flag, &name)?;
++                    if flag == 'o' && name == "errexit" {
++                        errexit = sign == '-';
++                    }
++                    normalized.push(name);
++                } else if flag == 'e' {
++                    errexit = sign == '-';
++                }
++            }
++        } else {
++            if !show_help && !show_version {
++                normalized.push(word);
++                normalized.extend(words);
++            }
++            break;
++        }
++    }
++    // Winnow prints help as soon as it sees the flag. Bash first validates all
++    // leading long options, then prints help before processing any short options.
++    if show_help {
++        normalized.push("--help".into());
++    }
++    Ok(Normalized {
++        words: normalized,
++        usage_error_status: usage_error_status(errexit),
++    })
++}
++
++// Bash reports usage errors after errexit as status 1. Invalid named
++// settings have their own status and are checked as they are encountered.
++const fn usage_error_status(errexit: bool) -> u8 {
++    if errexit { 1 } else { 2 }
++}
++
++fn validate_option_name(flag: char, name: &str) -> Result<(), ParseError> {
++    let (kind, diagnostic) = if flag == 'o' {
++        (ShellOptionKind::SetO, "invalid option name")
++    } else {
++        (ShellOptionKind::Shopt, "invalid shell option name")
++    };
++    if name == LIST_OPTIONS || named_options(kind).get(name).is_some() {
++        return Ok(());
++    }
++    Err(ParseError {
++        message: format!("brush: {name}: {diagnostic}"),
++        exit_code: 2,
++    })
++}
++
++// Brush-specific long flags remain available up to the first operand.
++fn is_bash_long_option(name: &str) -> bool {
++    matches!(
++        name,
++        "debugger"
++            | "dump-po-strings"
++            | "dump-strings"
++            | "help"
++            | "init-file"
++            | "login"
++            | "noediting"
++            | "noprofile"
++            | "norc"
++            | "posix"
++            | "pretty-print"
++            | "rcfile"
++            | "restricted"
++            | "verbose"
++            | "version"
++    )
++}
+diff --git a/brush-shell/tests/cases/brush/cli.yaml b/brush-shell/tests/cases/brush/cli.yaml
+index 45af41cf314d09676b1b463c6f43b3e484c932bf..8f6fd9a7b968a86894c2d5b2db2810c9a037a62d 100644
+--- a/brush-shell/tests/cases/brush/cli.yaml
++++ b/brush-shell/tests/cases/brush/cli.yaml
+@@ -320,7 +320,6 @@ cases:
+     incompatible_platforms: ["wasi"]
+ 
+   - name: "--version wins over a later short option missing its value"
+-    known_failure: true # brush fails with "`-o` needs a value" (exit 2) instead of printing its version
+     stdin: |
+       out=$("$BASH" --version -o 2>/dev/null)
+       echo "status=$?"
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index a2cd75f077fda9fe4a72c278796438a0576aed55..4e06d3ff90c86463ae2e467e15e41f6e6fb4d8ca 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -227,7 +227,6 @@ cases:
+   # option name, so this fails with "--: invalid option name" (exit 2). brush's parser
+   # instead accepts "c" as the attached value, then treats `echo` as a script path.
+   - name: "-oc with -- takes its option name from the next word"
+-    known_failure: true
+     ignore_stderr: true
+     args:
+       - "-oc"
+@@ -453,7 +452,6 @@ cases:
+       echo "count=[$#] one=[$1] all=[$@]"
+ 
+   - name: "-s with a lone -"
+-    known_failure: true
+     args: ["-s", "-"]
+     stdin: |
+       echo "count=[$#] one=[$1] all=[$@]"
+@@ -466,7 +464,6 @@ cases:
+     args: ["--", "script.sh", "--", "x"]
+ 
+   - name: "- before a script path"
+-    known_failure: true
+     ignore_stderr: true
+     args: ["-", "announce.sh"]
+ 
+@@ -518,7 +515,6 @@ cases:
+     args: ["--rcfile"]
+ 
+   - name: "--rcfile does not take an attached file name"
+-    known_failure: true # brush accepts `--rcfile=FILE` and runs the command; bash rejects it (exit 2)
+     ignore_stderr: true
+     args: ["--rcfile=testrc", "-c", "echo hi"]
+ 
+@@ -550,12 +546,10 @@ cases:
+     args: ["--debug", "-c", "echo hi"]
+ 
+   - name: "-o with an unknown option name"
+-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
+     ignore_stderr: true
+     args: ["-o", "nosuch", "-c", "echo after"]
+ 
+   - name: "-O with an unknown option name"
+-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
+     ignore_stderr: true
+     args: ["-O", "nosuch", "-c", "echo after"]
+ 
+@@ -576,7 +570,6 @@ cases:
+     args: ["-O", "-c", "echo hi"]
+ 
+   - name: "-O takes its option name from the next word"
+-    known_failure: true # brush takes the attached `nullglob` as the option name; bash takes none attached (exit 2)
+     ignore_stderr: true
+     args: ["-Onullglob", "-c", "shopt nullglob"]
+ 

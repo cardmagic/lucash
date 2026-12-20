@@ -296,10 +296,15 @@ pub(crate) enum StartupOption {
     #[arg(short = 'x', plus = 'x')]
     Xtrace(bool),
     /// Set a named shell option, or list them if no name is supplied.
-    #[arg(short = 'o', plus = 'o', value_name = "OPTION")]
+    #[arg(short = 'o', plus = 'o', value_name = "OPTION", allow_hyphen_values)]
     Named(bool, String),
     /// Set a shopt option, or list them if no name is supplied.
-    #[arg(short = 'O', plus = 'O', value_name = "SHOPT_OPTION")]
+    #[arg(
+        short = 'O',
+        plus = 'O',
+        value_name = "SHOPT_OPTION",
+        allow_hyphen_values
+    )]
     Shopt(bool, String),
     /// Disable non-POSIX extensions.
     #[arg(long = "posix")]

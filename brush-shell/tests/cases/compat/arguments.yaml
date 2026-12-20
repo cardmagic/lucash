@@ -227,7 +227,6 @@ cases:
   # option name, so this fails with "--: invalid option name" (exit 2). brush's parser
   # instead accepts "c" as the attached value, then treats `echo` as a script path.
   - name: "-oc with -- takes its option name from the next word"
-    known_failure: true
     ignore_stderr: true
     args:
       - "-oc"
@@ -453,7 +452,6 @@ cases:
       echo "count=[$#] one=[$1] all=[$@]"
 
   - name: "-s with a lone -"
-    known_failure: true
     args: ["-s", "-"]
     stdin: |
       echo "count=[$#] one=[$1] all=[$@]"
@@ -466,7 +464,6 @@ cases:
     args: ["--", "script.sh", "--", "x"]
 
   - name: "- before a script path"
-    known_failure: true
     ignore_stderr: true
     args: ["-", "announce.sh"]
 
@@ -518,7 +515,6 @@ cases:
     args: ["--rcfile"]
 
   - name: "--rcfile does not take an attached file name"
-    known_failure: true # brush accepts `--rcfile=FILE` and runs the command; bash rejects it (exit 2)
     ignore_stderr: true
     args: ["--rcfile=testrc", "-c", "echo hi"]
 
@@ -550,12 +546,10 @@ cases:
     args: ["--debug", "-c", "echo hi"]
 
   - name: "-o with an unknown option name"
-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
     ignore_stderr: true
     args: ["-o", "nosuch", "-c", "echo after"]
 
   - name: "-O with an unknown option name"
-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
     ignore_stderr: true
     args: ["-O", "nosuch", "-c", "echo after"]
 
@@ -576,7 +570,6 @@ cases:
     args: ["-O", "-c", "echo hi"]
 
   - name: "-O takes its option name from the next word"
-    known_failure: true # brush takes the attached `nullglob` as the option name; bash takes none attached (exit 2)
     ignore_stderr: true
     args: ["-Onullglob", "-c", "shopt nullglob"]
 
