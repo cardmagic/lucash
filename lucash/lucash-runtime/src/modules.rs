@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use brush_core::{FunctionHooks, Shell, ShellExtensions};
-use lucash_syntax::contract::BODY_PREFIX;
+use lucash_syntax::{BLOCK_PREFIX, contract::BODY_PREFIX};
 
 /// The modules of a shell: the prefix of each module, the function that a
 /// name calls in each file, and the names that each module exports.
@@ -139,6 +139,12 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
     }
 }
 
+/// Returns `true` if a call of `name` in the current file runs a function.
+pub fn names_function<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> bool {
+    let function = resolve(shell, name).unwrap_or_else(|| name.to_owned());
+    !name.is_empty() && shell.funcs().get(&function).is_some()
+}
+
 fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String> {
     let modules = shell.builtin_state::<Modules>()?;
     modules
@@ -146,11 +152,14 @@ fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String>
         .map(str::to_owned)
 }
 
+/// Returns the name that a function gets when `file` defines it. A module
+/// gives each function its prefix, except a block on a call: a block stays
+/// global, so that the module that gets it can call it by its name.
 fn define<SE: ShellExtensions>(shell: &mut Shell<SE>, name: String, file: &str) -> String {
     let Some(modules) = shell.builtin_state::<Modules>() else {
         return name;
     };
-    if !modules.prefixes.contains_key(file) {
+    if name.starts_with(BLOCK_PREFIX) || !modules.prefixes.contains_key(file) {
         return name;
     }
     let mut modules = modules.clone();

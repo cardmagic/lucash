@@ -1,7 +1,8 @@
 //! Typed function signatures: `function name(param: type, …): type {`.
 
-/// The only type that a rest parameter can have: each argument is text.
-const REST_TYPE: &str = "string[]";
+use crate::parameter::{Binding, Parameter, bind_block_after_rest, parse_parameter};
+
+pub use crate::parameter::BLOCK_TYPE;
 
 /// The words that start a contract clause. A clause has its own line, so a
 /// return type with one of these words is not a return type.
@@ -15,49 +16,6 @@ pub struct Signature<'source> {
     parameters: Vec<Parameter<'source>>,
     return_type: &'source str,
     body: &'source str,
-}
-
-/// One typed parameter of a signature.
-pub struct Parameter<'source> {
-    name: &'source str,
-    type_name: &'source str,
-    binding: Binding<'source>,
-}
-
-/// How a parameter gets its value from the arguments.
-enum Binding<'source> {
-    /// The argument at the position of the parameter.
-    Required,
-    /// The argument at the position, or this text if the argument is missing.
-    Default(&'source str),
-    /// Each argument from the position to the end, as an array.
-    Rest,
-}
-
-impl Parameter<'_> {
-    const fn is_rest(&self) -> bool {
-        matches!(self.binding, Binding::Rest)
-    }
-
-    fn to_binding(&self, position: usize) -> String {
-        match self.binding {
-            Binding::Required => format!("{}=\"${position}\"", self.name),
-            Binding::Default(default) => {
-                format!("{}=\"${{{position}-{default}}}\"", self.name)
-            }
-            Binding::Rest => format!("{}=(\"${{@:{position}}}\")", self.name),
-        }
-    }
-
-    fn to_check(&self, function: &str, position: usize) -> Option<String> {
-        (self.type_name == "number").then(|| {
-            format!(
-                " __lucash_check_argument {function} {position} number \"${}\" \
-                 \"${{BASH_SOURCE[1]:-$0}}\" \"${{BASH_LINENO[0]}}\" || return 2;",
-                self.name
-            )
-        })
-    }
 }
 
 impl Signature<'_> {
@@ -103,7 +61,9 @@ impl Signature<'_> {
                 rest: parameter.is_rest(),
                 default: match parameter.binding {
                     Binding::Default(text) => Some(text.to_owned()),
-                    Binding::Required | Binding::Rest => None,
+                    Binding::Required | Binding::Rest | Binding::RestBeforeLast | Binding::Last => {
+                        None
+                    }
                 },
             })
             .collect()
@@ -223,34 +183,17 @@ fn parameters<'source>(list: &'source str, return_type: &str) -> Option<Vec<Para
     if list.trim().is_empty() {
         return (!return_type.is_empty()).then(Vec::new);
     }
-    let parameters = list
+    let mut parameters = list
         .split(',')
         .map(parse_parameter)
         .collect::<Option<Vec<_>>>()?;
-    let rest_before_end = parameters.iter().rev().skip(1).any(Parameter::is_rest);
+    bind_block_after_rest(&mut parameters);
+    let rest_before_end = parameters
+        .iter()
+        .rev()
+        .skip(1)
+        .any(|parameter| matches!(parameter.binding, Binding::Rest));
     (!rest_before_end).then_some(parameters)
-}
-
-fn parse_parameter(text: &str) -> Option<Parameter<'_>> {
-    let (name, annotation) = text.split_once(':')?;
-    if let Some(rest_name) = name.trim().strip_prefix("...") {
-        let type_name = annotation.trim();
-        return (type_name == REST_TYPE).then_some(Parameter {
-            name: identifier(rest_name)?,
-            type_name,
-            binding: Binding::Rest,
-        });
-    }
-    let (type_name, binding) = annotation
-        .split_once('=')
-        .map_or((annotation, Binding::Required), |(type_name, default)| {
-            (type_name, Binding::Default(default.trim()))
-        });
-    Some(Parameter {
-        name: identifier(name.trim())?,
-        type_name: type_name.trim(),
-        binding,
-    })
 }
 
 /// Returns the text if it is a valid name for a typed function: a bash

@@ -1,11 +1,11 @@
 //! The `__lucash_check_argument` builtin.
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, Shell, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
-use lucash_syntax::types::is_number;
+use lucash_syntax::{BLOCK_TYPE, types::is_number};
 
 use crate::place::{Place, fail};
 
@@ -24,14 +24,28 @@ pub struct CheckArgument {
 impl CheckArgument {
     /// Returns the error message for an argument of the wrong type.
     pub fn message(&self) -> String {
+        if self.type_name == BLOCK_TYPE && self.value.is_empty() {
+            return format!("`{}` needs a block: add `do … done`", self.function);
+        }
+        let problem = if self.type_name == BLOCK_TYPE {
+            format!("\"{}\" names no function", self.value)
+        } else {
+            format!("\"{}\" is not a {}", self.value, self.type_name)
+        };
         format!(
-            "argument {} of `{}` must be a {}, but \"{}\" is not a {}",
-            self.position, self.function, self.type_name, self.value, self.type_name
+            "argument {} of `{}` must be a {}, but {problem}",
+            self.position, self.function, self.type_name
         )
     }
 
-    fn accepts_value(&self) -> bool {
-        self.type_name != "number" || is_number(&self.value)
+    /// Returns `true` if the argument has the type of the parameter. A
+    /// block names a function that the callee can call.
+    fn accepts<SE: ShellExtensions>(&self, shell: &Shell<SE>) -> bool {
+        match self.type_name.as_str() {
+            "number" => is_number(&self.value),
+            BLOCK_TYPE => crate::modules::names_function(shell, &self.value),
+            _ => true,
+        }
     }
 }
 
@@ -77,7 +91,7 @@ impl CheckArgument {
         &self,
         context: &ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        if self.accepts_value() {
+        if self.accepts(context.shell) {
             return Ok(ExecutionResult::new(0));
         }
         let place = Place {

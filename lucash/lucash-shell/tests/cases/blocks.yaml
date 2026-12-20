@@ -1,0 +1,340 @@
+name: "blocks on calls"
+cases:
+  - name: "A do block on an imported function runs as a function that the call gets as its last argument"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around one do
+            echo "inside one"
+          done
+    expected_stdout: "before one\ninside one\nafter one\n"
+
+  - name: "A one-line brace block on an imported function runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around two { echo "inside two" }
+    expected_stdout: "before two\ninside two\nafter two\n"
+
+  - name: "A one-line do block on an imported function runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around three do echo "inside three"; done
+    expected_stdout: "before three\ninside three\nafter three\n"
+
+  - name: "A brace block over several lines on an imported function runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around four {
+            echo "inside four"
+          }
+    expected_stdout: "before four\ninside four\nafter four\n"
+
+  - name: "A block on a namespace import runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import * as lib from "./lib.lsh"
+          lib.around five do
+            echo "inside five"
+          done
+    expected_stdout: "before five\ninside five\nafter five\n"
+
+  - name: "The callee finds the file and line of the do in BASH_SOURCE and BASH_LINENO"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          where() {
+            echo "${BASH_SOURCE[1]}:${BASH_LINENO[0]}"
+            "$1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { where } from "./lib.lsh"
+          echo start
+          where do
+            echo "body line $LINENO"
+          done
+    expected_stdout: "start\nmain.lsh:3\nbody line 4\n"
+
+  - name: "Nested blocks and a block in a bash for loop close at their own done"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          for n in 1 2; do
+            around "outer $n" do
+              around inner do
+                echo "body $n"
+              done
+            done
+          done
+    expected_stdout: "before outer 1\nbefore inner\nbody 1\nafter inner\nafter outer 1\nbefore outer 2\nbefore inner\nbody 2\nafter inner\nafter outer 2\n"
+
+  - name: "A done in quotes, a comment, or a heredoc does not close a block"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around one do
+            echo "done"
+            # done
+            cat <<EOF
+          done
+          EOF
+          done
+    expected_stdout: "before one\ndone\ndone\nafter one\n"
+
+  - name: "A block sees the loop variable of the each block around it"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            "$2"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          const hosts = ["web1", "web2"]
+          hosts.each do |h|
+            around "$h" do
+              echo "deploy $h"
+            done
+          done
+    expected_stdout: "deploy web1\ndeploy web2\n"
+
+  - name: "return in a block ends the block with its status"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          status-of() {
+            "$1"
+            echo "status $?"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { status-of } from "./lib.lsh"
+          status-of do
+            return 3
+            echo "not here"
+          done
+    expected_stdout: "status 3\n"
+
+  - name: "A redirect after the done of a block applies to the whole call"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          around six do
+            echo "inside six"
+          done > out.txt
+          cat out.txt
+    expected_stdout: "before six\ninside six\nafter six\n"
+
+  - name: "A name that no import bound keeps a last word do as an argument"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          for x in a; do
+            echo step do
+          done
+    expected_stdout: "step do\n"
+
+  - name: "A block in a helper module calls the private functions of that module"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function around(label: string, body: string) {
+            echo "before $label"
+            "$body"
+            echo "after $label"
+          }
+      - path: "helper.lsh"
+        contents: |
+          import { around } from "./lib.lsh"
+          secret() {
+            echo "secret"
+          }
+          export function show(): boolean {
+            around helper do
+              secret
+            done
+          }
+      - path: "main.lsh"
+        contents: |
+          import { show } from "./helper.lsh"
+          show
+    expected_stdout: "before helper\nsecret\nafter helper\n"
+
+  - name: "An interactive shell waits for the done of a block"
+    ignore_stderr: true
+    removed_default_args: ["--norc"]
+    args: ["-i"]
+    home_dir: "home"
+    env:
+      PS1: ""
+      PS2: ""
+    test_files:
+      - path: "home/.bashrc"
+        contents: ""
+      - path: "home/lib.lsh"
+        contents: |
+          around() {
+            echo "before $1"
+            "$2"
+            echo "after $1"
+          }
+      - path: "home/.lucashrc"
+        contents: |
+          import { around } from "./lib.lsh"
+    stdin: |
+      around prompt do
+        echo "inside prompt"
+      done
+    expected_stdout: "before prompt\ninside prompt\nafter prompt\n"
+
+  - name: "A typed function with a block parameter takes a block in its own file"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+          twice do
+            echo "hi"
+          done
+    expected_stdout: "hi\nhi\n"
+
+  - name: "A block parameter after a rest parameter gets the last argument"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function with-options(label: string, ...options: string[], body: block): boolean {
+            echo "$label ${#options[@]} ${options[*]}"
+            "$body"
+          }
+          with-options one --timeout 2s do
+            echo "inside one"
+          done
+          with-options two { echo "inside two" }
+    expected_stdout: "one 2 --timeout 2s\ninside one\ntwo 0 \ninside two\n"
+
+  - name: "An argument that names no function at a block parameter stops the script with status 2"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function run-block(body: block): boolean {
+            "$body"
+          }
+          run-block nothing-here
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4: error: argument 1 of `run-block` must be a block, but \"nothing-here\" names no function\n"
+    expected_exit_code: 2
+
+  - name: "A call without a block at a block parameter stops the script with status 2"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function it-once(name: string, body: block): boolean {
+            "$body"
+          }
+          it-once "first"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4: error: `it-once` needs a block: add `do … done`\n"
+    expected_exit_code: 2
+
+  - name: "A block parameter accepts the name of a function"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function run-block(body: block): boolean {
+            "$body"
+          }
+          greet() {
+            echo "hello"
+          }
+          run-block greet
+    expected_stdout: "hello\n"

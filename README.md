@@ -19,6 +19,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
 | `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
+| An imported function | A block on a call: the function gets the block and decides when it runs | `retry 3 do … done`, or `retry 3 { ./deploy.sh web1 }` on one line |
 | `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
 
 Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
