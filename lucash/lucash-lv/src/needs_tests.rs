@@ -1,7 +1,11 @@
-use std::{fs, path::Path};
+#[cfg(unix)]
+use std::fs;
+use std::path::Path;
 
+#[cfg(unix)]
+use crate::needs::find;
 use crate::{
-    needs::{Need, Search, find, version_in},
+    needs::{Need, Search, version_in},
     version::Version,
 };
 

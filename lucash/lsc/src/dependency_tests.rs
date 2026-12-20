@@ -2,8 +2,11 @@ use std::{fs, path::PathBuf};
 
 use crate::{Level, Mode, Script, dependencies};
 
+/// Writes the script into the folder, so that its real path exists, as
+/// it does for the gate, and returns its dependencies.
 fn dependencies_of(directory: &std::path::Path, source: &str) -> Vec<PathBuf> {
     let path = directory.join("main.lsh");
+    fs::write(&path, source).unwrap();
     let script = Script {
         name: "main.lsh",
         path: &path,

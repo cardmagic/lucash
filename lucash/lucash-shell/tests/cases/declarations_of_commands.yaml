@@ -11,7 +11,7 @@ cases:
         contents: |
           import "./tools.d.lsh"
           echo "status $?"
-          type nproc > /dev/null 2>&1 || echo "no function nproc"
+          declare -F nproc > /dev/null || echo "no function nproc"
     expected_stdout: "status 0\nno function nproc\n"
     expected_stderr: ""
 

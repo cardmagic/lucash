@@ -1,14 +1,14 @@
+#[cfg(unix)]
 use std::{fs, path::Path, process::Command};
 
 use crate::{
     cli::Dispatch,
     cli_tests::{Run, run_with},
-    release::target,
     resolve_tests::World,
-    sha256,
     test_server::Server,
-    tree_tests::write_files,
 };
+#[cfg(unix)]
+use crate::{release::target, sha256, tree_tests::write_files};
 
 /// A release server with the archive of one version, and the folders of
 /// the world.
@@ -27,12 +27,14 @@ impl Releases {
         }
     }
 
+    #[cfg(unix)]
     fn archive_name() -> String {
         format!("lucash-{}", target().unwrap())
     }
 
     /// Serves the archive of a version and its `.sha256` file. A sum of
     /// `None` is the sum of the archive.
+    #[cfg(unix)]
     fn publish(&self, version: &str, sum: Option<&str>) {
         let folder = tempfile::tempdir().unwrap();
         let files = folder.path().join("files");
@@ -81,10 +83,12 @@ impl Releases {
         )
     }
 
+    #[cfg(unix)]
     fn version_folder(&self, version: &str) -> std::path::PathBuf {
         self.data.path().join("lucash/versions").join(version)
     }
 
+    #[cfg(unix)]
     fn bin(&self) -> std::path::PathBuf {
         self.world.project.path().join("bin")
     }
@@ -95,9 +99,6 @@ fn make_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
-
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) {}
 
 #[cfg(unix)]
 #[test]
