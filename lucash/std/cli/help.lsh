@@ -122,14 +122,15 @@ export function cli-choices(...names: string[]): string {
   echo "${text}or ${names[last]}"
 }
 
-function cli-literal-members(type: string): string {
+var __cli_members: string[] = []
+
+function cli-literal-members(type: string): boolean {
   local rest: string = "$type"
   local pattern: string = '^"([^"]*)"( *\| *(.*))?$'
-  local -a members=()
+  __cli_members=()
   while [[ "$rest" =~ $pattern ]]; do
-    members+=("${BASH_REMATCH[1]}")
+    __cli_members+=("${BASH_REMATCH[1]:-\"\"}")
     if [[ -z "${BASH_REMATCH[2]}" ]]; then
-      printf '%s\n' "${members[@]}"
       return 0
     fi
     rest="${BASH_REMATCH[3]}"
@@ -138,14 +139,11 @@ function cli-literal-members(type: string): string {
 }
 
 export function cli-mismatch(index: number, reason: string): string {
-  local text: string = ""
-  if ! text="$(cli-literal-members "${__cli_types[index]}")"; then
+  if ! cli-literal-members "${__cli_types[index]}"; then
     printf '%s\n' "$reason"
     return 0
   fi
-  local -a members=()
-  mapfile -t members <<< "$text"
-  printf 'must be %s, not "%s"\n' "$(cli-choices "${members[@]}")" "${__cli_values[index]}"
+  printf 'must be %s, not "%s"\n' "$(cli-choices "${__cli_members[@]}")" "${__cli_values[index]}"
 }
 
 export function cli-commands-usage(...commands: string[]): boolean {

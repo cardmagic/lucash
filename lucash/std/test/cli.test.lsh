@@ -34,6 +34,10 @@ function pick(mode: "a | b" | "c" = "c"): boolean {
   echo "mode=$mode"
 }
 
+function tint(shade: "a" | "" = "a"): boolean {
+  echo "shade=$shade"
+}
+
 function nested(host: string): boolean {
   run-cli rollback "$host"
 }
@@ -137,6 +141,8 @@ describe "mistakes" do
     expect "$stderr" to-start-with $'cli.test.lsh: --color must be red, green, or blue, not "pink"\nusage:'
     run -2 { run-cli pick --mode d }
     expect "$stderr" to-start-with $'cli.test.lsh: --mode must be a | b or c, not "d"\nusage:'
+    run -2 { run-cli tint --shade b }
+    expect "$stderr" to-start-with $'cli.test.lsh: --shade must be a or "", not "b"\nusage:'
   done
 
   it "checks a positional argument against its type" do
