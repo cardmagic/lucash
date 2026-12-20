@@ -379,6 +379,19 @@ impl DeclareCommand {
         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
             return Ok(false);
         };
+
+        // Like bash, a local variable can't shadow a readonly global one.
+        if create_var_local
+            && context
+                .shell
+                .env()
+                .get_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
+                .is_some_and(ShellVariable::is_readonly)
+        {
+            let command = &context.command_name;
+            writeln!(context.stderr(), "{command}: {name}: readonly variable")?;
+            return Ok(false);
+        }
         if let (DeclareVerb::Readonly, Some(value)) = (verb, &initial_value) {
             crate::export::trace_assignment(context, &name, value, append).await;
         }

@@ -110,3 +110,4 @@ assignment-error-leaves-function
 exit-return-operands
 command-string-expansion-status
 errexit-compound-status
+local-readonly-global

@@ -1,0 +1,20 @@
+name: "Compat patch local-readonly-global"
+cases:
+  - name: "local of a readonly variable fails"
+    ignore_stderr: true
+    stdin: |
+      readonly r=1
+      f() { local r=2; echo "in f: $r"; }
+      f
+      echo "f: $?"
+
+  - name: "local and declare in a function can't shadow a readonly global"
+    ignore_stderr: true
+    stdin: |
+      readonly r=1
+      g() { local r; echo "g: $r $?"; }; g
+      h() { declare r=3; echo "h: $r $?"; }; h
+      m() { local x r=4 y=5; echo "m: $? $r $y"; }; m
+      n() { readonly q=1; }; n
+      p() { local q=2; echo "p: $q $?"; }; p
+      o() { local -r s=1; t() { local s=2; echo "t: $s $?"; }; t; }; o
