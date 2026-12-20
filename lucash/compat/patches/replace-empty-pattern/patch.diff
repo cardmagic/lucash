@@ -1,0 +1,34 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 2e1887f20198ab5b2d8fbc7928dca185b230e7e2..b1910ff72f3a18ba7a0a95f40edd45a1033a12ba 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1981,6 +1981,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     .set_extended_globbing(self.parser_options.enable_extended_globbing)
+                     .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
+ 
++                // As in bash, an empty pattern matches only when it is anchored, and an unset
++                // value is left alone.
++                let unanchored = matches!(
++                    match_kind,
++                    brush_parser::word::SubstringMatchKind::FirstOccurrence
++                        | brush_parser::word::SubstringMatchKind::Anywhere
++                );
++                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
++                    return Ok(expanded_parameter);
++                }
++
+                 // If no replacement was provided, then we replace with an empty string.
+                 let replacement = replacement.unwrap_or(String::new());
+                 let expanded_replacement = self.expand_own_word(&replacement, context).await?;
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 30d5f280fa98355efa44f60554129bd1e98e65f8..f243081daa7af3536fa2618c5504ac0dccd0a4fd 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -579,7 +579,6 @@ cases:
+       echo "\${arr[*]//world/WORLD}: ${arr[*]//world/WORLD}"
+ 
+   - name: "Substring replacement with an empty pattern or an empty value"
+-    known_failure: true # an empty pattern matches nothing unless anchored, and an empty value is left alone; brush matches at every position and anchors in an empty value
+     stdin: |
+       var="a  b"
+       empty=

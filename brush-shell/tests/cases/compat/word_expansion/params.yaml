@@ -579,7 +579,6 @@ cases:
       echo "\${arr[*]//world/WORLD}: ${arr[*]//world/WORLD}"
 
   - name: "Substring replacement with an empty pattern or an empty value"
-    known_failure: true # an empty pattern matches nothing unless anchored, and an empty value is left alone; brush matches at every position and anchors in an empty value
     stdin: |
       var="a  b"
       empty=

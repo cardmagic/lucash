@@ -1,0 +1,20 @@
+name: "Compat patch replace-empty-pattern"
+cases:
+  - name: "Substring replacement with an empty pattern or an empty value"
+    stdin: |
+      var="a  b"
+      empty=
+      echo "[${var///Z}] [${var//''/Z}] [${var/''/Z}] [${var//$empty/Z}] [${var/$empty/Z}]"
+      echo "[${var/#/Z}] [${var/%/Z}] [${empty/#/Z}] [${empty/%/Z}]"
+
+      arr=("foo" "boo")
+      echo "[${arr[@]///Z}]"
+
+  - name: "An empty pattern matches only when anchored, and an unset value is left alone"
+    stdin: |
+      var="a  b"
+      empty=
+      echo "[${empty/x/Z}] [${empty//*/Z}] [${empty/*/Z}] [${empty/#*/Z}]"
+      echo "[${u/#/Z}] [${u/%/Z}] [${u//*/Z}] [${var/#''/Z}] [${var/%''/Z}]"
+      ea=("" x)
+      echo "[${ea[@]/#/Z}] [${ea[@]//$empty/Z}]"

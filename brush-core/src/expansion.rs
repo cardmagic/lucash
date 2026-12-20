@@ -1996,6 +1996,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     .set_extended_globbing(self.parser_options.enable_extended_globbing)
                     .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
 
+                // As in bash, an empty pattern matches only when it is anchored, and an unset
+                // value is left alone.
+                let unanchored = matches!(
+                    match_kind,
+                    brush_parser::word::SubstringMatchKind::FirstOccurrence
+                        | brush_parser::word::SubstringMatchKind::Anywhere
+                );
+                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
+                    return Ok(expanded_parameter);
+                }
+
                 // If no replacement was provided, then we replace with an empty string.
                 let replacement = replacement.unwrap_or(String::new());
                 let expanded_replacement = self.expand_own_word(&replacement, context).await?;

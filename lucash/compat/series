@@ -82,3 +82,4 @@ arithmetic-subscript-blanks
 here-doc-tag-closes-substitution
 regex-invalid-status
 case-pattern-per-char
+replace-empty-pattern
