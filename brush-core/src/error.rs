@@ -86,6 +86,10 @@ pub enum ErrorKind {
     #[error("command not found: {0}")]
     CommandNotFound(String),
 
+    /// The program to run is not at the path the shell runs it by.
+    #[error("{}: No such file or directory", .0.display())]
+    ProgramNotFound(PathBuf),
+
     /// Not a builtin.
     #[error("not a shell builtin: {0}")]
     BuiltinNotFound(String),
@@ -387,7 +391,7 @@ where
 impl From<&ErrorKind> for results::ExecutionExitCode {
     fn from(value: &ErrorKind) -> Self {
         match value {
-            ErrorKind::CommandNotFound(..) => Self::NotFound,
+            ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
             ErrorKind::Unimplemented(..) => Self::Unimplemented,
             ErrorKind::ParseError(..) => Self::InvalidUsage,
             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,

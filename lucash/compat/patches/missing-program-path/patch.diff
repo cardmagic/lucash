@@ -1,0 +1,66 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index d30dbdea9b9781dd81eaa92a531fa21d754b6208..8bbe476cf13347f56d8bd4087312458e17f018da 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -751,7 +751,7 @@ pub(crate) fn execute_external_command(
+                 sys::terminal::move_self_to_foreground()?;
+             }
+ 
+-            Err(spawn_error(context, spawn_err))
++            Err(spawn_error(context, executable_path, spawn_err))
+         }
+     }
+ }
+@@ -759,11 +759,16 @@ pub(crate) fn execute_external_command(
+ /// Translates an error from starting an external command into a shell error.
+ fn spawn_error(
+     context: ExecutionContext<'_, impl extensions::ShellExtensions>,
++    executable_path: &Path,
+     spawn_err: std::io::Error,
+ ) -> error::Error {
+     if spawn_err.kind() == std::io::ErrorKind::NotFound {
+         if !context.shell.working_dir().exists() {
+             error::ErrorKind::WorkingDirMissing(context.shell.working_dir().to_owned()).into()
++        } else if sys::fs::contains_path_separator(&context.command_name) {
++            error::ErrorKind::ProgramNotFound(context.command_name.into()).into()
++        } else if executable_path.is_absolute() {
++            error::ErrorKind::ProgramNotFound(executable_path.to_owned()).into()
+         } else {
+             error::ErrorKind::CommandNotFound(context.command_name).into()
+         }
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index bb0690e17666376c7c0f61c3e51ed96e600da499..f43d8bdb9c554325d8ccb279dbc25ae0ee5ae4e5 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -70,6 +70,10 @@ pub enum ErrorKind {
+     #[error("command not found: {0}")]
+     CommandNotFound(String),
+ 
++    /// The program to run is not at the path the shell runs it by.
++    #[error("{}: No such file or directory", .0.display())]
++    ProgramNotFound(PathBuf),
++
+     /// Not a builtin.
+     #[error("not a shell builtin: {0}")]
+     BuiltinNotFound(String),
+@@ -367,7 +371,7 @@ where
+ impl From<&ErrorKind> for results::ExecutionExitCode {
+     fn from(value: &ErrorKind) -> Self {
+         match value {
+-            ErrorKind::CommandNotFound(..) => Self::NotFound,
++            ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
+             ErrorKind::Unimplemented(..) => Self::Unimplemented,
+             ErrorKind::ParseError(..) => Self::InvalidUsage,
+             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index f9eac353ee7836f30b72c1a48dc195293476856d..a1857ac07e5f84120ab219b7cc33d7a5c54d2d4a 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -198,7 +198,6 @@ cases:
+       hash -t cat; echo "status: $?"
+ 
+   - name: "Run a hashed path that doesn't exist"
+-    known_failure: true # TODO(hash): running a hashed path that doesn't exist reports the command as not found, not the path as missing
+     ignore_stderr: true
+     stdin: |
+       hash -p /no/such/prog prog

@@ -753,7 +753,7 @@ pub(crate) fn execute_external_command(
                 sys::terminal::move_self_to_foreground()?;
             }
 
-            Err(spawn_error(context, spawn_err))
+            Err(spawn_error(context, executable_path, spawn_err))
         }
     }
 }
@@ -761,11 +761,16 @@ pub(crate) fn execute_external_command(
 /// Translates an error from starting an external command into a shell error.
 fn spawn_error(
     context: ExecutionContext<'_, impl extensions::ShellExtensions>,
+    executable_path: &Path,
     spawn_err: std::io::Error,
 ) -> error::Error {
     if spawn_err.kind() == std::io::ErrorKind::NotFound {
         if !context.shell.working_dir().exists() {
             error::ErrorKind::WorkingDirMissing(context.shell.working_dir().to_owned()).into()
+        } else if sys::fs::contains_path_separator(&context.command_name) {
+            error::ErrorKind::ProgramNotFound(context.command_name.into()).into()
+        } else if executable_path.is_absolute() {
+            error::ErrorKind::ProgramNotFound(executable_path.to_owned()).into()
         } else {
             error::ErrorKind::CommandNotFound(context.command_name).into()
         }

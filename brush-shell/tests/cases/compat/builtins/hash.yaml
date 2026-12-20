@@ -198,7 +198,6 @@ cases:
       hash -t cat; echo "status: $?"
 
   - name: "Run a hashed path that doesn't exist"
-    known_failure: true # TODO(hash): running a hashed path that doesn't exist reports the command as not found, not the path as missing
     ignore_stderr: true
     stdin: |
       hash -p /no/such/prog prog

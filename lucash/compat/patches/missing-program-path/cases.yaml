@@ -1,0 +1,17 @@
+name: "Compat patch missing-program-path"
+cases:
+  - name: "Run a hashed path that doesn't exist"
+    ignore_stderr: true
+    stdin: |
+      hash -p /no/such/prog prog
+      prog; echo "status: $?"
+      prog 2>&1 | grep -q 'No such file' && echo "says no such file" || echo "says something else"
+
+  - name: "A program missing at its path is reported by that path"
+    stdin: |
+      hash -p /no/such/prog prog
+      prog 2>&1 | sed 's/^.*\/no\/such/\/no\/such/'; echo "hashed: ${PIPESTATUS[0]}"
+      ./nosuch 2>&1 | sed 's/^.*\.\/nosuch:/.\/nosuch:/'; echo "relative: ${PIPESTATUS[0]}"
+      /no/such/other 2>&1 | sed 's/^.*\/no\/such/\/no\/such/'; echo "absolute: ${PIPESTATUS[0]}"
+      hash -p ./nosuch-rel yy; yy 2>/dev/null; echo "relative hashed: $?"
+      yy 2>&1 | grep -c 'No such file'
