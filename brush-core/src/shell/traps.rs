@@ -36,6 +36,60 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
+    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
+        self.subshell_process.as_ref().map_or_else(
+            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
+            crate::subshells::SubshellProcess::pid,
+        )
+    }
+
+    /// Gives `$BASHPID` the process ID of the shell.
+    pub(crate) fn update_bash_pid(&mut self) {
+        let pid = self.bash_pid().to_string();
+        let _ = self.env_mut().update_or_add(
+            "BASHPID",
+            crate::variables::ShellValueLiteral::Scalar(pid),
+            |_| Ok(()),
+            crate::env::EnvironmentLookup::Anywhere,
+            crate::env::EnvironmentScope::Global,
+        );
+    }
+
+    /// Acts on each signal that `kill` sent to this subshell: runs its trap, or ignores it, or
+    /// ends the subshell with the status of the signal. Returns the result that ends it.
+    async fn run_subshell_signals(
+        &mut self,
+        params: &ExecutionParameters,
+    ) -> Result<Option<ExecutionResult>, error::Error> {
+        while let Some(signal) = self
+            .subshell_process
+            .as_ref()
+            .and_then(crate::subshells::SubshellProcess::take_signal)
+        {
+            if self.traps.runs_handler(signal) {
+                if self
+                    .traps
+                    .get_handler(signal)
+                    .is_some_and(|h| !h.command.is_empty())
+                {
+                    let result = self.invoke_trap_handler(signal, params).await?;
+                    if !result.is_normal_flow() {
+                        return Ok(Some(result));
+                    }
+                }
+                continue;
+            }
+            if crate::sys::signal::ends_subshell(signal) {
+                let status = i32::try_from(signal).map_or(1, |number| 128 + number);
+                let mut result = ExecutionResult::new(u8::try_from(status).unwrap_or(1));
+                result.next_control_flow = crate::ExecutionControlFlow::ExitShell;
+                return Ok(Some(result));
+            }
+        }
+        Ok(None)
+    }
+
     /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
     /// command, ignore it while the trap is empty, and gives the signal back its action
     /// otherwise. A subshell leaves the process as it is.
@@ -60,7 +114,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         params: &ExecutionParameters,
     ) -> Result<Option<ExecutionResult>, error::Error> {
         if self.is_subshell() {
-            return Ok(None);
+            return self.run_subshell_signals(params).await;
         }
         for signal in self.traps.caught_signals() {
             let TrapSignal::Signal(native) = signal else {

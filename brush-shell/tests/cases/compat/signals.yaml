@@ -210,7 +210,6 @@ cases:
       echo "after=$?"
 
   - name: "a subshell resets the signal traps it inherits"
-    known_failure: true # TODO(signals): a subshell's own process isn't addressable apart from its parent's
     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
     stdin: |
       trap 'echo T' USR1
@@ -218,7 +217,6 @@ cases:
       echo "after=$?"
 
   - name: "a subshell's own trap handles a signal sent to it"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       ( trap 'echo sub' USR1; kill -USR1 $BASHPID )
       echo "after=$?"
@@ -246,7 +244,6 @@ cases:
   # The inner subshell writes to a file, shown once it's there: bash's outer subshell dies at
   # once, and the shell's report would otherwise race the orphaned inner one's output.
   - name: "a signal sent to a subshell waits for the subshell it runs"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
     stdin: |
       ( x=$BASHPID; ( kill -TERM $x; echo inner-after > inner.txt ); echo mid-after )
@@ -257,7 +254,6 @@ cases:
 
   # bash ignores SIGQUIT, and an interactive bash SIGTERM; its subshells don't.
   - name: "SIGQUIT ends a subshell, though the shell ignores it"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
     stdin: |
       ( kill -QUIT $BASHPID; echo not-reached )
@@ -273,7 +269,6 @@ cases:
   # A stage runs on a thread of its own, and the kernel may run the process's handler on
   # another, after `kill` returns.
   - name: "kill 0 in a pipeline stage ends the stage at once"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     ignore_stderr: true # bash may report the death of `cat`, which the signal reaches too, or not
     stdin: |
       trap 'echo T' USR1
@@ -294,7 +289,6 @@ cases:
         echo "status=${PIPESTATUS[*]}"
 
   - name: "SIGTERM ends an interactive shell's subshell, though the shell ignores it"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
     args:
       - "-i"
@@ -308,7 +302,6 @@ cases:
         echo "shell survives"
 
   - name: "a subshell has a BASHPID of its own"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       [ "$BASHPID" = "$$" ] && echo same
       ( [ "$BASHPID" != "$$" ] && echo differ )

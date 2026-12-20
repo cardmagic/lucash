@@ -114,6 +114,10 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
     false
 }
 
+pub(crate) const fn ends_subshell(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
 pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
     false
 }

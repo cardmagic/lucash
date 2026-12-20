@@ -278,6 +278,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
             last_pipeline_statuses: vec![0],
             depth: 0,
             command_number: 1,
+            subshell_process: None,
             name: None,
             args: vec![],
             version: None,

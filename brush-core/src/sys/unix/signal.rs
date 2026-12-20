@@ -186,6 +186,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
     ))
 }
 
+/// Returns whether the default action of the signal ends a subshell.
+pub(crate) const fn ends_subshell(trap: traps::TrapSignal) -> bool {
+    ends_background_job(trap)
+        || matches!(
+            trap,
+            traps::TrapSignal::Signal(Signal::SIGINT | Signal::SIGQUIT)
+        )
+}
+
 /// Returns whether the signal ends a non-interactive shell after its `EXIT` trap, when the
 /// signal has no trap.
 pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {

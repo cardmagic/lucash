@@ -221,3 +221,4 @@ sigint-ends-script
 shell-ignores-quit
 builtin-broken-pipe
 subshell-resets-signal-traps
+subshell-own-pid

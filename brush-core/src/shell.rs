@@ -117,6 +117,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
     /// interactive loop has run.
     command_number: usize,
 
+    /// The process ID of a subshell, and the signals that `kill` sent to it.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    subshell_process: Option<crate::subshells::SubshellProcess>,
+
     /// Shell name
     name: Option<String>,
 
@@ -165,7 +169,7 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
 
 impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
     fn clone(&self) -> Self {
-        Self {
+        let mut subshell = Self {
             error_formatter: self.error_formatter.clone(),
             process_launcher: self.process_launcher.clone(),
             task_spawner: self.task_spawner.clone(),
@@ -215,7 +219,10 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             history: self.history.clone(),
             depth: self.depth + 1,
             command_number: self.command_number,
-        }
+            subshell_process: Some(crate::subshells::SubshellProcess::new()),
+        };
+        subshell.update_bash_pid();
+        subshell
     }
 }
 
