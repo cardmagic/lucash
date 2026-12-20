@@ -7,12 +7,7 @@ use std::{
 /// Query or manipulate the shell's command history.
 // TODO(history): Evaluate which of the options conflict with each other.
 #[derive(winnow_args::Args)]
-#[arg(
-    group("anrw", message = "cannot use more than one of -anrw"),
-    disable_help_short,
-    disable_version_flag,
-    disable_help_subcommand
-)]
+#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct HistoryCommand {
     /// Clears all history.
     #[arg(short = 'c')]
@@ -21,26 +16,26 @@ pub(crate) struct HistoryCommand {
     /// Deletes the history entry at the given offset. Positive offsets are relative to the
     /// beginning of the history, while negative offsets are relative to the end of the history.
     #[arg(short = 'd', value_name = "OFFSET", allow_negative_numbers)]
-    delete_offset: Option<i64>,
+    delete_offset: Option<String>,
 
     /// Appends the history from the current session to the history file. The
     /// first argument names the file, if given.
-    #[arg(short = 'a', group = "anrw")]
+    #[arg(short = 'a')]
     append_session_to_file: bool,
 
     /// Appends any remaining history from the history file to the current session. The
     /// first argument names the file, if given.
-    #[arg(short = 'n', group = "anrw")]
+    #[arg(short = 'n')]
     append_rest_of_file_to_session: bool,
 
     /// Appends the history from the history file to the current session. The first
     /// argument names the file, if given.
-    #[arg(short = 'r', group = "anrw")]
+    #[arg(short = 'r')]
     append_file_to_session: bool,
 
     /// Replaces the history file with the current session history. The first
     /// argument names the file, if given.
-    #[arg(short = 'w', group = "anrw")]
+    #[arg(short = 'w')]
     write_session_to_file: bool,
 
     /// History-expands positional arguments and displays them.
@@ -52,7 +47,7 @@ pub(crate) struct HistoryCommand {
     append: bool,
 
     /// Arguments.
-    #[arg(positional, double_dash = "automatic", allow_negative_numbers)]
+    #[arg(positional, double_dash = "automatic")]
     args: Vec<String>,
 }
 
@@ -77,7 +72,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
         };
 
         let stdout = context.stdout();
-        let stderr = context.stderr();
+        let mut stderr = context.stderr();
+
+        let anrw = [
+            self.append_session_to_file,
+            self.append_rest_of_file_to_session,
+            self.append_file_to_session,
+            self.write_session_to_file,
+        ];
+        if anrw.into_iter().filter(|given| *given).count() > 1 {
+            writeln!(stderr, "history: cannot use more than one of -anrw")?;
+            return Ok(ExecutionResult::general_error());
+        }
 
         if let Some(history) = context.shell.history_mut() {
             self.execute_with_history(history, &config, stdout, stderr)
@@ -102,7 +108,11 @@ impl HistoryCommand {
             history.clear()?;
         }
 
-        if let Some(offset) = self.delete_offset {
+        if let Some(offset) = &self.delete_offset {
+            let Ok(offset) = offset.trim().parse::<i64>() else {
+                writeln!(stderr, "history: {offset}: invalid number")?;
+                return Ok(ExecutionResult::general_error());
+            };
             if offset == 0 {
                 writeln!(stderr, "cannot delete history item at offset 0")?;
                 return Ok(ExecutionExitCode::InvalidUsage.into());
@@ -178,7 +188,11 @@ impl HistoryCommand {
         }
 
         let max_entries: Option<usize> = if let Some(arg) = self.args.first() {
-            Some(brush_core::int_utils::parse(arg.as_str(), 10)?)
+            let Ok(count) = brush_core::int_utils::parse(arg.as_str(), 10) else {
+                writeln!(stderr, "history: {arg}: numeric argument required")?;
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            };
+            Some(count)
         } else {
             None
         };
