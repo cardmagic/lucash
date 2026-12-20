@@ -624,3 +624,18 @@ index a2cd75f077fda9fe4a72c278796438a0576aed55..4e06d3ff90c86463ae2e467e15e41f6e
      ignore_stderr: true
      args: ["-Onullglob", "-c", "shopt nullglob"]
  
+diff --git a/brush-shell/tests/pty_startup_tests.rs b/brush-shell/tests/pty_startup_tests.rs
+index 8990a89a419078df85fdf976fad469724fbb5695..80c422b4d3e2cff908bc4e0bb7b55837bbe97e40 100644
+--- a/brush-shell/tests/pty_startup_tests.rs
++++ b/brush-shell/tests/pty_startup_tests.rs
+@@ -115,8 +115,8 @@ fn login_shell_as_grandchild_starts_promptly() -> anyhow::Result<()> {
+     // `sh` implementations drop it from the environment of non-interactive shells.
+     cmd.args([
+         "-c",
+-        "PS1='brush> ' \"$BRUSH_BIN\" -l --norc --noprofile --no-config \
+-         --disable-bracketed-paste --disable-color; exit $?",
++        "PS1='brush> ' \"$BRUSH_BIN\" --norc --noprofile --no-config \
++         --disable-bracketed-paste --disable-color -l; exit $?",
+     ]);
+     cmd.env("BRUSH_BIN", shell_path);
+     cmd.env("TERM", "linux");
