@@ -513,7 +513,6 @@ cases:
       compgen -W "\$(echo \$'\\x41') \`echo \$'\\x42'\`"
 
   - name: "compgen -W with an expansion error"
-    known_failure: true # brush's compgen fails with status 1, and the line carries on
     ignore_stderr: true
     stdin: |
       w='a $(echo b'; compgen -W "$w"; echo "rc=$?"

@@ -202,3 +202,4 @@ shift-too-many-arguments
 arithmetic-unset-fatal
 substitution-syntax-error-fatal
 unset-call-stack-variables
+compgen-word-list-error-drops-line
