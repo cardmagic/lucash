@@ -181,6 +181,8 @@ pub enum OutputFormat {
     Junit,
     /// Minimal output.
     Terse,
+    /// One line for each case with the outcome of its comparison, for lucash.
+    Outcomes,
 }
 
 /// Command-line options for the test harness.

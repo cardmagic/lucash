@@ -24,6 +24,7 @@ mod child;
 mod comparison;
 mod config;
 mod execution;
+mod lucash;
 mod reporting;
 mod runner;
 mod testcase;
