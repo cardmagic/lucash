@@ -18,3 +18,4 @@ compound-indexed-key-arithmetic
 declare-display-diagnostics
 declare-filter-unset-arrays
 declare-plus-mode-options
+declare-function-attributes

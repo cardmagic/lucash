@@ -1,0 +1,181 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index a2c9d1caa9280e301ab04b4ad5ebdcf3e8ae2c82..a40948c28b0e1b3c179549d6dc331f59ea20c6dc 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -207,12 +207,10 @@ impl DeclareCommand {
+ 
+         if self.function_names_only() || self.function_names_or_defs_only() {
+             if let Some(func_registration) = context.shell.funcs().get(name) {
+-                if self.function_names_only() {
+-                    if self.print() {
+-                        writeln!(context.stdout(), "declare -f {name}")?;
+-                    } else {
+-                        writeln!(context.stdout(), "{name}")?;
+-                    }
++                if self.print() {
++                    self.display_function(context, name, func_registration)?;
++                } else if self.function_names_only() {
++                    writeln!(context.stdout(), "{name}")?;
+                 } else {
+                     writeln!(context.stdout(), "{}", func_registration.definition())?;
+                 }
+@@ -274,8 +272,10 @@ impl DeclareCommand {
+             Some(false) => func.unexport(),
+             None => (),
+         }
++        if let Some(traced) = change(&self.make_traced) {
++            func.set_traced(traced);
++        }
+ 
+-        // TODO(declare): function tracing (-t) isn't tracked; it's accepted silently.
+         true
+     }
+ 
+@@ -793,16 +793,58 @@ impl DeclareCommand {
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+     ) -> Result<(), brush_core::Error> {
+         for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
+-            if self.function_names_only() {
+-                writeln!(context.stdout(), "declare -f {name}")?;
+-            } else {
+-                writeln!(context.stdout(), "{}", registration.definition())?;
++            if self.lists_function(registration) {
++                self.display_function(context, name, registration)?;
+             }
+         }
+ 
+         Ok(())
+     }
+ 
++    /// Displays a function: `declare -F` shows its name with its attributes, and `declare -f`
++    /// shows its definition, then its attributes if it has any.
++    fn display_function(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        registration: &brush_core::functions::Registration,
++    ) -> Result<(), brush_core::Error> {
++        let flags = registration.attribute_flags();
++        if self.function_names_only() {
++            writeln!(context.stdout(), "declare -{flags} {name}")?;
++            return Ok(());
++        }
++        writeln!(context.stdout(), "{}", registration.definition())?;
++        if self.function_names_or_defs_only() && flags != "f" {
++            writeln!(context.stdout(), "declare -{flags} {name}")?;
++        }
++        Ok(())
++    }
++
++    /// With `-f` or `-F`, an attribute option lists only the functions with any of the
++    /// attributes that are given. A function has only `-t` and `-x`.
++    fn lists_function(&self, registration: &brush_core::functions::Registration) -> bool {
++        let filters = [
++            &self.make_indexed_array,
++            &self.make_associative_array,
++            &self.capitalize_value_on_assignment,
++            &self.make_integer,
++            &self.lowercase_value_on_assignment,
++            &self.make_nameref,
++            &self.make_readonly,
++            &self.make_traced,
++            &self.uppercase_value_on_assignment,
++            &self.make_exported,
++        ];
++        if !(self.function_names_only() || self.function_names_or_defs_only())
++            || !filters.iter().any(|options| given(options))
++        {
++            return true;
++        }
++        (given(&self.make_traced) && registration.is_traced())
++            || (given(&self.make_exported) && registration.is_exported())
++    }
++
+     #[expect(clippy::unnecessary_wraps)]
+     fn apply_attributes_before_update(
+         &self,
+diff --git a/brush-core/src/functions.rs b/brush-core/src/functions.rs
+index 3815cc1a38e2eff96ac37e4bcb7e9a0dfe8130e2..8e149c5cc98fcf863d83450718d29278604af800 100644
+--- a/brush-core/src/functions.rs
++++ b/brush-core/src/functions.rs
+@@ -69,6 +69,9 @@ pub struct Registration {
+     source_info: crate::SourceInfo,
+     /// Whether or not this function definition should be exported to children.
+     exported: bool,
++    /// Whether or not this function has the trace attribute (`declare -ft`).
++    #[cfg_attr(feature = "serde", serde(default))]
++    traced: bool,
+ }
+ 
+ impl From<brush_parser::ast::FunctionDefinition> for Registration {
+@@ -77,6 +80,7 @@ impl From<brush_parser::ast::FunctionDefinition> for Registration {
+             definition: Arc::new(definition),
+             source_info: crate::SourceInfo::default(),
+             exported: false,
++            traced: false,
+         }
+     }
+ }
+@@ -96,6 +100,7 @@ impl Registration {
+             definition: Arc::new(definition),
+             source_info: source_info.clone(),
+             exported: false,
++            traced: false,
+         }
+     }
+ 
+@@ -123,4 +128,26 @@ impl Registration {
+     pub const fn is_exported(&self) -> bool {
+         self.exported
+     }
++
++    /// Sets or clears the trace attribute of the function.
++    pub const fn set_traced(&mut self, traced: bool) {
++        self.traced = traced;
++    }
++
++    /// Returns whether this function has the trace attribute.
++    pub const fn is_traced(&self) -> bool {
++        self.traced
++    }
++
++    /// Returns the attribute options that display the function, such as `ftx`.
++    pub fn attribute_flags(&self) -> String {
++        let mut flags = String::from("f");
++        if self.traced {
++            flags.push('t');
++        }
++        if self.exported {
++            flags.push('x');
++        }
++        flags
++    }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index ec9aba0d1c37d187ed6c41569d369b5e4d171acc..0484c96777fddffd242b2234efa6c070f53ec4e8 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1300,7 +1300,6 @@ cases:
+       count_exported
+ 
+   - name: "declare -F -x lists only exported functions"
+-    known_failure: true # TODO(declare): brush lists every function
+     stdin: |
+       f() { :; }
+       g() { :; }
+@@ -1319,7 +1318,6 @@ cases:
+       declare -fx nosuchfn 2>&1; echo "rc=$?"
+ 
+   - name: "declare -ft records the trace attribute"
+-    known_failure: true # TODO(declare): brush accepts -t on functions but doesn't track it
+     stdin: |
+       f() { :; }
+       declare -ft f
+@@ -1490,7 +1488,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "declare +ft combines a mode option and an attribute option"
+-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
+     stdin: |
+       f() { :; }
+       declare -ft f

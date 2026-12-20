@@ -217,12 +217,10 @@ impl DeclareCommand {
 
         if self.function_names_only() || self.function_names_or_defs_only() {
             if let Some(func_registration) = context.shell.funcs().get(name) {
-                if self.function_names_only() {
-                    if self.print() {
-                        writeln!(context.stdout(), "declare -f {name}")?;
-                    } else {
-                        writeln!(context.stdout(), "{name}")?;
-                    }
+                if self.print() {
+                    self.display_function(context, name, func_registration)?;
+                } else if self.function_names_only() {
+                    writeln!(context.stdout(), "{name}")?;
                 } else {
                     writeln!(context.stdout(), "{}", func_registration.definition())?;
                 }
@@ -288,8 +286,10 @@ impl DeclareCommand {
             Some(false) => func.unexport(),
             None => (),
         }
+        if let Some(traced) = change(&self.make_traced) {
+            func.set_traced(traced);
+        }
 
-        // TODO(declare): function tracing (-t) isn't tracked; it's accepted silently.
         true
     }
 
@@ -940,14 +940,56 @@ impl DeclareCommand {
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
     ) -> Result<(), brush_core::Error> {
         for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
-            if self.function_names_only() {
-                writeln!(context.stdout(), "declare -f {name}")?;
-            } else {
-                writeln!(context.stdout(), "{}", registration.definition())?;
+            if self.lists_function(registration) {
+                self.display_function(context, name, registration)?;
             }
         }
 
         Ok(())
+    }
+
+    /// Displays a function: `declare -F` shows its name with its attributes, and `declare -f`
+    /// shows its definition, then its attributes if it has any.
+    fn display_function(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        registration: &brush_core::functions::Registration,
+    ) -> Result<(), brush_core::Error> {
+        let flags = registration.attribute_flags();
+        if self.function_names_only() {
+            writeln!(context.stdout(), "declare -{flags} {name}")?;
+            return Ok(());
+        }
+        writeln!(context.stdout(), "{}", registration.definition())?;
+        if self.function_names_or_defs_only() && flags != "f" {
+            writeln!(context.stdout(), "declare -{flags} {name}")?;
+        }
+        Ok(())
+    }
+
+    /// With `-f` or `-F`, an attribute option lists only the functions with any of the
+    /// attributes that are given. A function has only `-t` and `-x`.
+    fn lists_function(&self, registration: &brush_core::functions::Registration) -> bool {
+        let filters = [
+            &self.make_indexed_array,
+            &self.make_associative_array,
+            &self.capitalize_value_on_assignment,
+            &self.make_integer,
+            &self.lowercase_value_on_assignment,
+            &self.make_nameref,
+            &self.make_readonly,
+            &self.make_traced,
+            &self.uppercase_value_on_assignment,
+            &self.make_exported,
+        ];
+        if !(self.function_names_only() || self.function_names_or_defs_only())
+            || !filters.iter().any(|options| given(options))
+        {
+            return true;
+        }
+        (given(&self.make_traced) && registration.is_traced())
+            || (given(&self.make_exported) && registration.is_exported())
     }
 
     #[expect(clippy::unnecessary_wraps)]
