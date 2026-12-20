@@ -1,0 +1,151 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d58728cb0bc4b 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -55,6 +55,7 @@ struct HistoryConfig {
+     default_history_file_path: Option<PathBuf>,
+     time_format: Option<String>,
+     time_zone: Option<String>,
++    working_dir: PathBuf,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
+@@ -71,6 +72,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
+             default_history_file_path: context.shell.history_file_path(),
+             time_format: context.shell.history_time_format(),
+             time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
++            working_dir: context.shell.working_dir().to_path_buf(),
+         };
+ 
+         let stdout = context.stdout();
+@@ -173,12 +175,8 @@ impl HistoryCommand {
+             return Ok(ExecutionResult::success());
+         }
+ 
+-        if self.append_rest_of_file_to_session {
+-            return error::unimp("history -n is not yet implemented");
+-        }
+-
+-        if self.append_file_to_session {
+-            return error::unimp("history -r is not yet implemented");
++        if self.append_rest_of_file_to_session || self.append_file_to_session {
++            return self.read_history_file(history, config);
+         }
+ 
+         if self.write_session_to_file {
+@@ -223,6 +221,37 @@ impl HistoryCommand {
+         Ok(ExecutionResult::success())
+     }
+ 
++    /// Appends the entries of the history file to the history: with `-r`, all of them, and
++    /// with `-n`, those after the lines that the shell has read.
++    fn read_history_file(
++        &self,
++        history: &mut history::History,
++        config: &HistoryConfig,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        let path = self
++            .history_file_path(config)
++            .unwrap_or_else(|| Path::new(""));
++        let Ok(text) = std::fs::read_to_string(config.working_dir.join(path)) else {
++            return Ok(ExecutionResult::general_error());
++        };
++        let skipped = if self.append_file_to_session {
++            0
++        } else {
++            history.lines_read
++        };
++        let rest: String = text.split_inclusive('\n').skip(skipped).collect();
++        let read = history::History::import(rest.as_bytes())?;
++        for item in read.iter() {
++            let dirty = self.append_rest_of_file_to_session;
++            history.add(history::Item {
++                dirty,
++                ..item.clone()
++            })?;
++        }
++        history.lines_read = skipped + read.lines_read;
++        Ok(ExecutionResult::success())
++    }
++
+     /// The file named by the first argument, or else the shell's history file.
+     fn history_file_path<'a>(&'a self, config: &'a HistoryConfig) -> Option<&'a Path> {
+         self.args
+@@ -305,6 +334,7 @@ mod tests {
+             default_history_file_path: Some(PathBuf::from("default")),
+             time_format: None,
+             time_zone: None,
++            working_dir: PathBuf::new(),
+         };
+ 
+         let cmd = parse(&["5"])?;
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d733984441237b66 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -23,6 +23,9 @@ pub struct History {
+     /// Whether the newest item is the command line that runs now, which `history -s` and
+     /// `fc` replace.
+     pub has_current_line: bool,
++    /// The count of history file lines that the shell has read, or appended to the file.
++    /// `history -n` reads the lines after them.
++    pub lines_read: usize,
+ }
+ 
+ impl History {
+@@ -44,6 +47,7 @@ impl History {
+ 
+         let mut next_timestamp = None;
+         for line_result in buf_reader.lines() {
++            history.lines_read += 1;
+             let line = match line_result {
+                 Ok(line) => line,
+                 // If we couldn't decode the line due to invalid data (perhaps it wasn't
+@@ -70,6 +74,9 @@ impl History {
+ 
+                 continue;
+             }
++            if line.is_empty() {
++                continue;
++            }
+ 
+             let item = Item {
+                 id: history.next_id,
+@@ -165,6 +172,7 @@ impl History {
+ 
+         item.id = id;
+         self.next_id += 1;
++        self.has_current_line = false;
+ 
+         self.items.push_back_mut(item);
+ 
+@@ -220,6 +228,7 @@ impl History {
+             std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
+ 
+         let mut written = Vec::new();
++        let mut lines_written = 0;
+         for (index, item) in self.items.iter().enumerate() {
+             if unsaved_items_only && !item.dirty {
+                 continue;
+@@ -227,9 +236,11 @@ impl History {
+ 
+             if write_timestamps && let Some(timestamp) = item.timestamp {
+                 writeln!(file, "#{}", timestamp.as_unix_seconds())?;
++                lines_written += 1;
+             }
+ 
+             writeln!(file, "{}", item.command_line)?;
++            lines_written += 1;
+ 
+             if unsaved_items_only {
+                 written.push(index);
+@@ -245,6 +256,9 @@ impl History {
+                 item.dirty = false;
+             }
+         }
++        if append {
++            self.lines_read += lines_written;
++        }
+ 
+         Ok(())
+     }

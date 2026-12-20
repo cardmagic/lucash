@@ -55,6 +55,7 @@ struct HistoryConfig {
     default_history_file_path: Option<PathBuf>,
     time_format: Option<String>,
     time_zone: Option<String>,
+    working_dir: PathBuf,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
@@ -71,6 +72,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
             default_history_file_path: context.shell.history_file_path(),
             time_format: context.shell.history_time_format(),
             time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
+            working_dir: context.shell.working_dir().to_path_buf(),
         };
 
         let stdout = context.stdout();
@@ -173,12 +175,8 @@ impl HistoryCommand {
             return Ok(ExecutionResult::success());
         }
 
-        if self.append_rest_of_file_to_session {
-            return error::unimp("history -n is not yet implemented");
-        }
-
-        if self.append_file_to_session {
-            return error::unimp("history -r is not yet implemented");
+        if self.append_rest_of_file_to_session || self.append_file_to_session {
+            return self.read_history_file(history, config);
         }
 
         if self.write_session_to_file {
@@ -220,6 +218,37 @@ impl HistoryCommand {
 
         display_history(history, config, max_entries, stdout, stderr)?;
 
+        Ok(ExecutionResult::success())
+    }
+
+    /// Appends the entries of the history file to the history: with `-r`, all of them, and
+    /// with `-n`, those after the lines that the shell has read.
+    fn read_history_file(
+        &self,
+        history: &mut history::History,
+        config: &HistoryConfig,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let path = self
+            .history_file_path(config)
+            .unwrap_or_else(|| Path::new(""));
+        let Ok(text) = std::fs::read_to_string(config.working_dir.join(path)) else {
+            return Ok(ExecutionResult::general_error());
+        };
+        let skipped = if self.append_file_to_session {
+            0
+        } else {
+            history.lines_read
+        };
+        let rest: String = text.split_inclusive('\n').skip(skipped).collect();
+        let read = history::History::import(rest.as_bytes())?;
+        for item in read.iter() {
+            let dirty = self.append_rest_of_file_to_session;
+            history.add(history::Item {
+                dirty,
+                ..item.clone()
+            })?;
+        }
+        history.lines_read = skipped + read.lines_read;
         Ok(ExecutionResult::success())
     }
 
@@ -305,6 +334,7 @@ mod tests {
             default_history_file_path: Some(PathBuf::from("default")),
             time_format: None,
             time_zone: None,
+            working_dir: PathBuf::new(),
         };
 
         let cmd = parse(&["5"])?;

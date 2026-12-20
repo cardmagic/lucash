@@ -137,3 +137,4 @@ prompt-shell-name
 prompt-dir-meta-bytes
 fc-number-32-bits
 dirs-listing-write-error
+history-read-file

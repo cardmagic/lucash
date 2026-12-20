@@ -23,6 +23,9 @@ pub struct History {
     /// Whether the newest item is the command line that runs now, which `history -s` and
     /// `fc` replace.
     pub has_current_line: bool,
+    /// The count of history file lines that the shell has read, or appended to the file.
+    /// `history -n` reads the lines after them.
+    pub lines_read: usize,
 }
 
 impl History {
@@ -44,6 +47,7 @@ impl History {
 
         let mut next_timestamp = None;
         for line_result in buf_reader.lines() {
+            history.lines_read += 1;
             let line = match line_result {
                 Ok(line) => line,
                 // If we couldn't decode the line due to invalid data (perhaps it wasn't
@@ -68,6 +72,9 @@ impl History {
                     next_timestamp = None;
                 }
 
+                continue;
+            }
+            if line.is_empty() {
                 continue;
             }
 
@@ -165,6 +172,7 @@ impl History {
 
         item.id = id;
         self.next_id += 1;
+        self.has_current_line = false;
 
         self.items.push_back_mut(item);
 
@@ -220,6 +228,7 @@ impl History {
             std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
 
         let mut written = Vec::new();
+        let mut lines_written = 0;
         for (index, item) in self.items.iter().enumerate() {
             if unsaved_items_only && !item.dirty {
                 continue;
@@ -227,9 +236,11 @@ impl History {
 
             if write_timestamps && let Some(timestamp) = item.timestamp {
                 writeln!(file, "#{}", timestamp.as_unix_seconds())?;
+                lines_written += 1;
             }
 
             writeln!(file, "{}", item.command_line)?;
+            lines_written += 1;
 
             if unsaved_items_only {
                 written.push(index);
@@ -244,6 +255,9 @@ impl History {
             if let Some(item) = self.items.get_mut(index) {
                 item.dirty = false;
             }
+        }
+        if append {
+            self.lines_read += lines_written;
         }
 
         Ok(())
