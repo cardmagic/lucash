@@ -26,15 +26,16 @@ mod tests {
     };
 
     fn is_json_transform(text: &str) -> bool {
-        let pieces = parse(text, &ParserOptions::default()).unwrap();
-        pieces.iter().any(|piece| {
-            matches!(
-                &piece.piece,
-                WordPiece::ParameterExpansion(ParameterExpr::Transform {
-                    op: ParameterTransformOp::ToJson,
-                    ..
-                })
-            )
+        parse(text, &ParserOptions::default()).is_ok_and(|pieces| {
+            pieces.iter().any(|piece| {
+                matches!(
+                    &piece.piece,
+                    WordPiece::ParameterExpansion(ParameterExpr::Transform {
+                        op: ParameterTransformOp::ToJson,
+                        ..
+                    })
+                )
+            })
         })
     }
 
