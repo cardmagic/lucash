@@ -1,0 +1,35 @@
+diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
+index 298ec1fde543a21604d8a8b26bd8234bd04981db..8f1889ccc3683f777e9f7034e3837de7f7823b4c 100644
+--- a/brush-builtins/src/unset.rs
++++ b/brush-builtins/src/unset.rs
+@@ -92,6 +92,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+                     let result = match parameter {
+                         brush_parser::word::Parameter::Positional(_) => continue,
+                         brush_parser::word::Parameter::Special(_) => continue,
++                        // Like bash, the variables of the call stack can't be unset.
++                        Parameter::Named(name)
++                            if matches!(
++                                name.as_str(),
++                                "BASH_ARGC" | "BASH_ARGV" | "BASH_LINENO" | "BASH_SOURCE"
++                            ) =>
++                        {
++                            let command = &context.command_name;
++                            writeln!(context.stderr(), "{command}: {name}: cannot unset")?;
++                            result = ExecutionResult::general_error();
++                            continue;
++                        }
+                         brush_parser::word::Parameter::Named(name)
+                             if self.name_interpretation.name_references =>
+                         {
+diff --git a/brush-shell/tests/cases/compat/well_known_vars.yaml b/brush-shell/tests/cases/compat/well_known_vars.yaml
+index eb3ac241d2b9685be65132d9eb1853ea4d68b39a..d26be838e8d9c6ed3d1581440e6d973b0acef792 100644
+--- a/brush-shell/tests/cases/compat/well_known_vars.yaml
++++ b/brush-shell/tests/cases/compat/well_known_vars.yaml
+@@ -288,7 +288,6 @@ cases:
+       export -p | grep ' SECONDS=' | sed 's/=.*//'
+ 
+   - name: "BASH_SOURCE, BASH_LINENO, and BASH_ARGV can't be unset"
+-    known_failure: true # TODO(variables): unset removes them with status 0
+     ignore_stderr: true
+     stdin: |
+       unset BASH_SOURCE; echo "BASH_SOURCE: $?"

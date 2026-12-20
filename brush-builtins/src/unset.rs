@@ -92,6 +92,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
+                        // Like bash, the variables of the call stack can't be unset.
+                        Parameter::Named(name)
+                            if matches!(
+                                name.as_str(),
+                                "BASH_ARGC" | "BASH_ARGV" | "BASH_LINENO" | "BASH_SOURCE"
+                            ) =>
+                        {
+                            let command = &context.command_name;
+                            writeln!(context.stderr(), "{command}: {name}: cannot unset")?;
+                            result = ExecutionResult::general_error();
+                            continue;
+                        }
                         brush_parser::word::Parameter::Named(name)
                             if self.name_interpretation.name_references =>
                         {

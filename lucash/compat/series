@@ -201,3 +201,4 @@ read-invalid-count-status
 shift-too-many-arguments
 arithmetic-unset-fatal
 substitution-syntax-error-fatal
+unset-call-stack-variables

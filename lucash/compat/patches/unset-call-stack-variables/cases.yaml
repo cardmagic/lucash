@@ -1,0 +1,17 @@
+name: "Compat patch unset-call-stack-variables"
+cases:
+  - name: "BASH_SOURCE, BASH_LINENO, and BASH_ARGV can't be unset"
+    ignore_stderr: true
+    stdin: |
+      unset BASH_SOURCE; echo "BASH_SOURCE: $?"
+      unset BASH_LINENO; echo "BASH_LINENO: $?"
+      unset BASH_ARGV; echo "BASH_ARGV: $?"
+      unset FUNCNAME; echo "FUNCNAME: $?"
+
+  - name: "unset reports each call stack variable and goes on"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      x=1
+      { unset BASH_ARGC BASH_LINENO x; echo "unset: $? ${x-unset}"; } 2>&1 | strip
+      f() { unset -v BASH_SOURCE 2>/dev/null; echo "in f: $?"; }
+      f
