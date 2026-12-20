@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/options.rs b/brush-core/src/options.rs
-index d0a244abdf0b700d498223ef129f7e57c1eed55d..d86edbbcea2e11e45d6e044c12a2531496118652 100644
+index 185485c9c07e02e97782d6caaa0adafcaa686d99..538d05fe620cba6d5f591f2b5319c6f4735fdea7 100644
 --- a/brush-core/src/options.rs
 +++ b/brush-core/src/options.rs
 @@ -2,7 +2,7 @@
@@ -40,7 +40,7 @@ index 328ee40eaa2c20715014eb981cbe551367bdd1f6..27a5caea3d322a2047fd8a3978c1baa0
  ///
  /// This is a stub implementation that returns `None`.
 diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
-index 887e136d15891fc4681dc168eff99f21c6423174..3bde4c319497315d7c08a74a2b53c2a2aab69da5 100644
+index 61c1863937addc92ff64190c158e195849e733d9..d1ab3b3c5561aa89f56e6f0bda23a0d3f3b45a8d 100644
 --- a/brush-core/src/sys/unix/terminal.rs
 +++ b/brush-core/src/sys/unix/terminal.rs
 @@ -89,6 +89,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
@@ -56,7 +56,7 @@ index 887e136d15891fc4681dc168eff99f21c6423174..3bde4c319497315d7c08a74a2b53c2a2
  pub fn get_foreground_pid() -> Option<sys::process::ProcessId> {
      nix::unistd::tcgetpgrp(std::io::stdin())
 diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
-index 89dfd010e3be6ad5fe7f008ad8de8fbbc59147a3..7d876319ac847d7322c1c3d1d751ffe10dfad6c8 100644
+index f8f66a631caa87aec706ea770295b6aba518d210..d279c63729023ab437ed5c4ff4f927c698486936 100644
 --- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
 @@ -53,7 +53,6 @@ cases:

@@ -18,7 +18,7 @@ index d92b2b69a8dfbbe56d7f37f57ca95f5113778c30..c8202989b6f869e6b1341cf00d7c31e8
          }
  
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 0f0a2eee94b5c460b4a11561b1fe4bc10be28973..1990927304d8b7894395833a4f5880da227facbf 100644
+index 7280fc2a0b7c73eee93b6c12d503b71ae1bee57a..b07de5e6e900d3979659f863f124137f08555794 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -1,6 +1,8 @@
@@ -31,7 +31,7 @@ index 0f0a2eee94b5c460b4a11561b1fe4bc10be28973..1990927304d8b7894395833a4f5880da
  
  /// Wait for jobs to terminate.
  #[derive(winnow_args::Args)]
-@@ -91,6 +93,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
+@@ -132,6 +134,7 @@ impl WaitCommand {
                      // Take the job's status, but not its control flow: an `exit` in a
                      // background job ends only that job.
                      result = job.wait().await?.exit_code.into();
@@ -40,7 +40,7 @@ index 0f0a2eee94b5c460b4a11561b1fe4bc10be28973..1990927304d8b7894395833a4f5880da
                  }
                  Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index b091357ad8ee9f9117984a2168fb79d5dc3f5340..44dc197c49440d17cbfe9dd5f8edbee9936b4a11 100644
+index 038904d1e1797f7030955fd5b9a7e89003187e70..ce233fce45010f8c0cd5ce4f92979182517fbc1c 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -100,8 +100,7 @@ impl JobManager {
@@ -72,7 +72,7 @@ index 2ddb350aeac10e9ce9278034a69ca37370e8c3d0..61653f72339fb60c167ce37615d8ee1c
  
          if self.options.enable_job_control {
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index 57c2df728f7023be9df88be5178e6a4b4b364055..547d4112bb5903d608d9b1f7dcce5555b637e926 100644
+index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..cfd7177045510c6390e67ed5167f9c1a36a58e70 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
 @@ -34,7 +34,6 @@ cases:

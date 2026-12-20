@@ -273,10 +273,10 @@ index 4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7..4d7541c1da168afec5a746858f6b5bbf
      context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      signals: &[String],
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 7986df404a73c87ea2acacc215b2183c287fc437..a01daffcf0d67359fcef82917491ea87fff429b9 100644
+index d13dfe5248598200284abdf23fdbca6c3e30b33e..94846946ca241cb28f897bd6c84f05dc4fe35cb9 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -30,7 +30,7 @@ pub fn kill_process(
+@@ -33,7 +33,7 @@ pub fn kill_process(
      signal: traps::TrapSignal,
  ) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)

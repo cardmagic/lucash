@@ -40,7 +40,7 @@ index 8c0a91a4009aeb31bcbc28899e078864dc42fda4..fb559bd45163f21f290b3a2c47b44040
      pub fn as_io_error(&self) -> Option<&std::io::Error> {
          match &*self.kind {
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f83e8e337 100644
+index ccd1fca87a56f14891425f56521d64961ec71a82..94f4e433ce4e14e285df0ca06f56174b237da1be 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -250,6 +250,18 @@ impl Execute for ast::Program {
@@ -62,7 +62,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
                  Err(err) => {
                      // Display the error and convert to an execution result.
                      let _ = shell.display_error(&mut params.stderr(shell), &err);
-@@ -463,7 +475,7 @@ impl Execute for ast::Pipeline {
+@@ -467,7 +479,7 @@ impl Execute for ast::Pipeline {
          let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
  
          // Wait for the processes. This also has a side effect of updating pipeline status.
@@ -71,7 +71,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
              wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
                  .await?;
  
-@@ -505,6 +517,12 @@ impl Execute for ast::Pipeline {
+@@ -509,6 +521,12 @@ impl Execute for ast::Pipeline {
                  return Ok(trap);
              }
              shell.set_last_exit_status(result.exit_code.into());
@@ -84,7 +84,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
          }
  
          if result.is_normal_flow()
-@@ -750,13 +768,50 @@ async fn spawn_pipeline_processes(
+@@ -754,13 +772,50 @@ async fn spawn_pipeline_processes(
      Ok(spawn_results)
  }
  
@@ -136,7 +136,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
      let mut stopped_children = vec![];
      let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
  
-@@ -764,11 +819,19 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -768,11 +823,19 @@ async fn wait_for_pipeline_processes_and_update_status(
      shell.last_pipeline_statuses_mut().clear();
  
      while let Some(child) = process_spawn_results.pop_front() {
@@ -159,7 +159,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
-@@ -809,6 +872,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -813,6 +876,7 @@ async fn wait_for_pipeline_processes_and_update_status(
      // If there were stopped jobs, then encapsulate the pipeline as a managed job and hand it
      // off to the job manager.
      if !stopped_children.is_empty() {
@@ -167,7 +167,7 @@ index 4de0cb822933b5b75cb20c3c96a2190dc8a11565..c1f4f743e7c0e2b7bcff62648ec60f7f
          let job = shell.jobs_mut().add_as_current(jobs::Job::new(
              stopped_children,
              pipeline.to_string(),
-@@ -821,7 +885,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -825,7 +889,7 @@ async fn wait_for_pipeline_processes_and_update_status(
          writeln!(params.stderr(shell), "\r{formatted}")?;
      }
  

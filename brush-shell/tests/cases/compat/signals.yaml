@@ -386,7 +386,6 @@ cases:
       echo "after=$?"
 
   - name: "kill signals a background job running shell code"
-    known_failure: true # TODO(signals): a job running shell code can't be signalled
     stdin: |
       # Bounded, so that a shell that can't kill it doesn't wait forever.
       n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &

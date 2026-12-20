@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fe0b6f939d50b0a4da6a1ce93baa35cdd332f5a0..c99222e7f5c5828d0c0f08f350f3335eb55ef3e9 100644
+index f1937ee3f0a838135816af73f9dc7962a9ebb8a2..78e79e05b1b8974d334446fb5da5b7bae0c6820c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -401,6 +401,11 @@ impl Execute for ast::Pipeline {
+@@ -405,6 +405,11 @@ impl Execute for ast::Pipeline {
              .then(timing::start_timing)
              .transpose()?;
  
@@ -14,7 +14,7 @@ index fe0b6f939d50b0a4da6a1ce93baa35cdd332f5a0..c99222e7f5c5828d0c0f08f350f3335e
          let mut params = params.clone();
  
          // The ERR trap runs for the pipeline only if it was set when the pipeline started.
-@@ -442,6 +447,21 @@ impl Execute for ast::Pipeline {
+@@ -446,6 +451,21 @@ impl Execute for ast::Pipeline {
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  

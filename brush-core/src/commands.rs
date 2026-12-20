@@ -713,7 +713,9 @@ pub(crate) fn execute_external_command(
     );
 
     match context.shell.process_launcher().spawn(request) {
-        Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(child)),
+        Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(
+            child.join_job(context.params.job_processes.as_ref()),
+        )),
         Err(spawn_err) => {
             if context.shell.options().interactive {
                 sys::terminal::move_self_to_foreground()?;

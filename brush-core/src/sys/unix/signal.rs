@@ -63,6 +63,27 @@ pub(crate) const fn continue_stopped_on(signal: traps::TrapSignal) -> bool {
     )
 }
 
+/// Returns whether the signal ends a job in the background: its default action ends a process,
+/// and it is not SIGINT or SIGQUIT, which such a job ignores.
+pub(crate) const fn ends_background_job(signal: traps::TrapSignal) -> bool {
+    let traps::TrapSignal::Signal(signal) = signal else {
+        return false;
+    };
+    !matches!(
+        signal,
+        Signal::SIGINT
+            | Signal::SIGQUIT
+            | Signal::SIGCHLD
+            | Signal::SIGCONT
+            | Signal::SIGURG
+            | Signal::SIGWINCH
+            | Signal::SIGSTOP
+            | Signal::SIGTSTP
+            | Signal::SIGTTIN
+            | Signal::SIGTTOU
+    )
+}
+
 fn real_signal(signal: traps::TrapSignal) -> Result<Signal, error::Error> {
     match signal {
         traps::TrapSignal::Signal(signal) => Ok(signal),

@@ -22,6 +22,17 @@ pub struct ChildProcess {
     pid: Option<sys::process::ProcessId>,
     /// If available, the process group ID of the child.
     pgid: Option<sys::process::ProcessId>,
+    /// The running programs of the job in the background that the process belongs to.
+    job_processes: Option<crate::jobs::JobProcesses>,
+}
+
+impl Drop for ChildProcess {
+    fn drop(&mut self) {
+        if let (Some(processes), Some(pid)) = (&self.job_processes, self.pid) {
+            let mut processes = processes.lock().unwrap_or_else(PoisonError::into_inner);
+            processes.retain(|running| *running != pid);
+        }
+    }
 }
 
 impl ChildProcess {
@@ -45,7 +56,21 @@ impl ChildProcess {
             exec_future: std::sync::Mutex::new(Box::pin(future)),
             pid: None,
             pgid: None,
+            job_processes: None,
         }
+    }
+
+    /// Records the process as a program of a job in the background, for `kill`, until the
+    /// shell is done with it.
+    pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
+        if let (Some(processes), Some(pid)) = (processes, self.pid) {
+            processes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(pid);
+            self.job_processes = Some(processes.clone());
+        }
+        self
     }
 
     /// Marks the process as a native child of the shell's, with the given IDs: job

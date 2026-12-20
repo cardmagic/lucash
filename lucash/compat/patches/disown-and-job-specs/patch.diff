@@ -131,7 +131,7 @@ index 6a17dad3f1391666815cdd83c448f2236f144dc5..d92b2b69a8dfbbe56d7f37f57ca95f51
  }
  
 diff --git a/brush-builtins/src/lib.rs b/brush-builtins/src/lib.rs
-index 86114ac5bd85936bcdf4ca419addefe4279b2f2d..44352ef0a8290522dd0d35c94f45c605a2aa1e09 100644
+index a50b32fa881751840a0b21a1f6a92e0720364c3d..da124cbddbe576fd9d5690e05d89223134339ce6 100644
 --- a/brush-builtins/src/lib.rs
 +++ b/brush-builtins/src/lib.rs
 @@ -39,6 +39,8 @@ mod continue_;
@@ -156,7 +156,7 @@ index 86114ac5bd85936bcdf4ca419addefe4279b2f2d..44352ef0a8290522dd0d35c94f45c605
  mod loop_count;
  #[cfg(feature = "builtin.mapfile")]
  mod mapfile;
-@@ -125,6 +131,7 @@ mod builder;
+@@ -127,6 +133,7 @@ mod builder;
  mod factory;
  #[cfg(any(feature = "builtin.command", feature = "builtin.type"))]
  mod lookup;
@@ -165,7 +165,7 @@ index 86114ac5bd85936bcdf4ca419addefe4279b2f2d..44352ef0a8290522dd0d35c94f45c605
  
  pub use builder::ShellBuilderExt;
 diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
-index b9ab86b5909b4aa45f1e0a00485067c575f39e19..89dfd010e3be6ad5fe7f008ad8de8fbbc59147a3 100644
+index ef557ceb16357d21b9be50a4116c041b0359a4f1..f8f66a631caa87aec706ea770295b6aba518d210 100644
 --- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
 @@ -61,7 +61,6 @@ cases:

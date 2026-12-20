@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::fmt::Display;
+use std::sync::PoisonError;
 
 use futures::FutureExt;
 
@@ -16,6 +17,9 @@ use crate::trace_categories;
 use crate::traps;
 
 pub(crate) type JobResult = (Job, Result<ExecutionResult, error::Error>);
+
+/// The process IDs of the running programs of a job in the background.
+pub(crate) type JobProcesses = std::sync::Arc<std::sync::Mutex<Vec<sys::process::ProcessId>>>;
 
 /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
 /// highest process ID of each system, so that no process has one.
@@ -378,6 +382,16 @@ pub struct Job {
 
     /// The ID of the shell's own that `$!` gives for the job when it has no process.
     own_pid: Option<sys::process::ProcessId>,
+
+    /// Stops the shell code of a job in the background, which has no process to signal.
+    abort: Option<futures::future::AbortHandle>,
+
+    /// The running programs of a job in the background that runs only programs, which `kill`
+    /// signals.
+    processes: Option<JobProcesses>,
+
+    /// The status of the job once `kill` ended its shell code.
+    killed: Option<u8>,
 }
 
 impl Display for Job {
@@ -411,7 +425,21 @@ impl Job {
             final_status: None,
             wait_interrupted: false,
             own_pid: None,
+            abort: None,
+            processes: None,
+            killed: None,
         }
+    }
+
+    /// Lets `kill` end the job, whose shell code runs in a task that it can stop.
+    pub(crate) fn with_abort(
+        mut self,
+        abort: futures::future::AbortHandle,
+        processes: Option<JobProcesses>,
+    ) -> Self {
+        self.abort = Some(abort);
+        self.processes = processes;
+        self
     }
 
     /// Returns a pid-style string for the job.
@@ -504,7 +532,7 @@ impl Job {
         self.state = JobState::Done;
         self.final_status = Some(result.exit_code);
 
-        Ok(result)
+        Ok(self.killed.map_or(result, ExecutionResult::new))
     }
 
     /// Moves the job to execute in the background.
@@ -576,7 +604,7 @@ impl Job {
         } else if let Some(pid) = self.representative_pid() {
             sys::signal::kill_process(pid, signal)?;
         } else {
-            return Err(error::ErrorKind::FailedToSendSignal.into());
+            return self.kill_shell_code(signal);
         }
 
         // As bash does, continue a stopped job sent SIGTERM or SIGHUP, so that it acts on it;
@@ -585,6 +613,34 @@ impl Job {
             self.continue_job()?;
         }
 
+        Ok(())
+    }
+
+    /// Sends a signal that would end a process in the background to a job of shell code, which
+    /// has no process of its own. A job that runs only programs passes it to its running
+    /// programs; another job, or one with no running program yet, ends. Another signal changes
+    /// nothing.
+    fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
+        let Some(abort) = &self.abort else {
+            return Err(error::ErrorKind::FailedToSendSignal.into());
+        };
+        if !sys::signal::ends_background_job(signal) {
+            return Ok(());
+        }
+        let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
+            processes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        });
+        for pid in &programs {
+            let _ = sys::signal::kill_process(*pid, signal);
+        }
+        if programs.is_empty() {
+            abort.abort();
+            let number = i32::try_from(signal).unwrap_or_default();
+            self.killed = u8::try_from(128 + number).ok();
+        }
         Ok(())
     }
 

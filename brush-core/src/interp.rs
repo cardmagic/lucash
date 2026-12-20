@@ -42,6 +42,8 @@ pub struct ExecutionParameters {
     /// Whether `errexit` (exit on error) behavior should be
     /// suppressed in this execution context. Defaults to `false`.
     pub suppress_errexit: bool,
+    /// The running programs of the job in the background that this context belongs to.
+    pub(crate) job_processes: Option<jobs::JobProcesses>,
 }
 
 impl ExecutionParameters {
@@ -362,7 +364,11 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
     }
 
     // The job runs in a shell of its own, so only its status leaves it.
-    let join_handle = shell.task_spawner().spawn(async move {
+    let runs_programs = ao_list.additional.is_empty()
+        && (ao_list.first.seq.iter()).all(|command| matches!(command, ast::Command::Simple(_)));
+    let processes = runs_programs.then(jobs::JobProcesses::default);
+    cloned_params.job_processes.clone_from(&processes);
+    let job = async move {
         let result = cloned_ao_list
             .execute(&mut cloned_shell, &cloned_params)
             .await;
@@ -370,13 +376,23 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
             .run_subshell_exit_trap(result, &cloned_params)
             .await;
         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
+    };
+    let (abort, registration) = futures::future::AbortHandle::new_pair();
+    let join_handle = shell.task_spawner().spawn(async move {
+        let killed = Ok(ExecutionResult::success());
+        futures::future::Abortable::new(job, registration)
+            .await
+            .unwrap_or(killed)
     });
 
-    shell.jobs_mut().add_background(jobs::Job::new(
-        [jobs::JobTask::Internal(join_handle)],
-        ao_list.to_string(),
-        jobs::JobState::Running,
-    ))
+    shell.jobs_mut().add_background(
+        jobs::Job::new(
+            [jobs::JobTask::Internal(join_handle)],
+            ao_list.to_string(),
+            jobs::JobState::Running,
+        )
+        .with_abort(abort, processes),
+    )
 }
 
 #[async_trait::async_trait]

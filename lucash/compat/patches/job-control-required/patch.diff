@@ -105,7 +105,7 @@ index 07c11327fdf638d3ba8216304ea3645c7ce9d7ab..089cfe583b4c0ace77b12fe5b0c89261
          #[expect(clippy::cast_possible_wrap)]
          brush_core::sys::signal::kill_process(
 diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
-index 7fae6154a0cd419556a34bdce1f22aca25a5ca86..b9ab86b5909b4aa45f1e0a00485067c575f39e19 100644
+index afa96165c90eb530ce340372b9820cca26728a22..ef557ceb16357d21b9be50a4116c041b0359a4f1 100644
 --- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
 @@ -47,7 +47,6 @@ cases:

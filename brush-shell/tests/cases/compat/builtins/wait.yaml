@@ -83,7 +83,6 @@ cases:
       echo "wait -n: $?"
 
   - name: "kill and wait take a job's $!"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     stdin: |
       sleep 5 &
       kill $!
@@ -112,7 +111,6 @@ cases:
       echo "status: $?"
 
   - name: "wait %job for a job killed before it"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     stdin: |
       n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
       kill %1
@@ -144,7 +142,6 @@ cases:
 
   # The program notes each signal in a file; it's told to finish once it has noted one.
   - name: "a job's program gets a signal sent to its $! once, and the job goes on"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     stdin: |
       sh -c 'trap "echo got >> got.txt" USR1; echo ready > ready; until [ -e go ]; do sleep 0.05; done' &
       while [ ! -s ready ]; do sleep 0.05; done
