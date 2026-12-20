@@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
     ))
 }
 
+/// Returns whether the process ignores the signal. SIGPIPE doesn't count: the runtime of each
+/// Rust program ignores it.
+pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
+    let traps::TrapSignal::Signal(signal) = trap else {
+        return false;
+    };
+    signal != Signal::SIGPIPE && scoped::disposition_is_ignored(signal).unwrap_or(false)
+}
+
 /// Returns whether the shell's process can catch the signal for its trap: not a signal that
 /// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
 pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {

@@ -151,7 +151,6 @@ cases:
 
   # The inner shell starts with SIGUSR1 ignored, as programs of a shell that ignores it do.
   - name: "a signal ignored when a non-interactive shell started can't be trapped"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap '' USR1
       "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'

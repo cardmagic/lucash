@@ -114,6 +114,10 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
     false
 }
 
+pub(crate) const fn is_ignored(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
 pub(crate) const fn can_catch(_trap: traps::TrapSignal) -> bool {
     false
 }

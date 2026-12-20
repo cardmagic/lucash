@@ -208,6 +208,10 @@ pub struct TrapHandlerConfig {
     status_before_return: u8,
     #[cfg_attr(feature = "serde", serde(skip))]
     observe_process_signals: bool,
+    /// The signals that the process ignored as a non-interactive shell started. A trap
+    /// doesn't change them.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    ignored_at_start: HashSet<TrapSignal>,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -224,6 +228,18 @@ impl TrapHandlerConfig {
     /// that receive or route signals themselves can leave native observation disabled.
     pub const fn enable_process_signal_observation(&mut self) {
         self.observe_process_signals = true;
+    }
+
+    /// Keeps each signal that the process ignores now ignored: lists it with an empty handler,
+    /// and leaves it as it is for each later trap. A non-interactive shell calls this as it
+    /// starts.
+    pub fn keep_ignored_signals(&mut self) {
+        for signal in TrapSignal::iterator() {
+            if sys::signal::is_ignored(signal) {
+                self.ignored_at_start.insert(signal);
+                self.handlers.insert(signal, TrapHandler::default());
+            }
+        }
     }
 
     /// Iterates over the registered handlers for trap signals.
@@ -363,6 +379,9 @@ impl TrapHandlerConfig {
         command: String,
         source_info: crate::SourceInfo,
     ) {
+        if self.ignored_at_start.contains(&signal_type) {
+            return;
+        }
         self.inactive.remove(&signal_type);
         let _ = self.handlers.insert(
             signal_type,
@@ -379,6 +398,9 @@ impl TrapHandlerConfig {
     ///
     /// * `signal_type` - The type of signal to remove handlers for.
     pub fn remove_handlers(&mut self, signal_type: TrapSignal) {
+        if self.ignored_at_start.contains(&signal_type) {
+            return;
+        }
         self.inactive.remove(&signal_type);
         self.handlers.remove(&signal_type);
     }

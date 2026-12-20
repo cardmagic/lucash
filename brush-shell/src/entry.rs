@@ -434,6 +434,9 @@ async fn instantiate_shell(
     let mut shell = instantiate_shell_from_args(args, cli_args).await?;
 
     shell.traps_mut().enable_process_signal_observation();
+    if !shell.options().interactive {
+        shell.traps_mut().keep_ignored_signals();
+    }
 
     // Register shims for any bundled commands in the installed registry.
     // Done here (not inside the inner instantiators) so both paths are

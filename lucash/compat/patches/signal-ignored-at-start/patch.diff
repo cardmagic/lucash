@@ -1,0 +1,115 @@
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 8456ef51bd3b4dabf0bb935e35e81d14c9c46c85..765f132593e532d19d3b535e4aac2a11dc60b6b4 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -114,6 +114,10 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+ 
++pub(crate) const fn is_ignored(_trap: traps::TrapSignal) -> bool {
++    false
++}
++
+ pub(crate) const fn can_catch(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 4ad2298337ba35903b23f57c798dcc5101c32384..3496a113488b941f7ad170e2a347218d234381c0 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+     ))
+ }
+ 
++/// Returns whether the process ignores the signal. SIGPIPE doesn't count: the runtime of each
++/// Rust program ignores it.
++pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
++    let traps::TrapSignal::Signal(signal) = trap else {
++        return false;
++    };
++    signal != Signal::SIGPIPE && scoped::disposition_is_ignored(signal).unwrap_or(false)
++}
++
+ /// Returns whether the shell's process can catch the signal for its trap: not a signal that
+ /// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
+ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 83756c4384c618ec31dd6f0234df50a2c25c1f98..f3c3ef5f03bc61ffd23a1fb690cde1160e702a16 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -208,6 +208,10 @@ pub struct TrapHandlerConfig {
+     status_before_return: u8,
+     #[cfg_attr(feature = "serde", serde(skip))]
+     observe_process_signals: bool,
++    /// The signals that the process ignored as a non-interactive shell started. A trap
++    /// doesn't change them.
++    #[cfg_attr(feature = "serde", serde(skip))]
++    ignored_at_start: HashSet<TrapSignal>,
+ }
+ 
+ /// A handler that a function doesn't inherit, kept until the function returns.
+@@ -226,6 +230,18 @@ impl TrapHandlerConfig {
+         self.observe_process_signals = true;
+     }
+ 
++    /// Keeps each signal that the process ignores now ignored: lists it with an empty handler,
++    /// and leaves it as it is for each later trap. A non-interactive shell calls this as it
++    /// starts.
++    pub fn keep_ignored_signals(&mut self) {
++        for signal in TrapSignal::iterator() {
++            if sys::signal::is_ignored(signal) {
++                self.ignored_at_start.insert(signal);
++                self.handlers.insert(signal, TrapHandler::default());
++            }
++        }
++    }
++
+     /// Iterates over the registered handlers for trap signals.
+     pub fn iter_handlers(&self) -> impl Iterator<Item = (TrapSignal, &TrapHandler)> {
+         self.handlers
+@@ -363,6 +379,9 @@ impl TrapHandlerConfig {
+         command: String,
+         source_info: crate::SourceInfo,
+     ) {
++        if self.ignored_at_start.contains(&signal_type) {
++            return;
++        }
+         self.inactive.remove(&signal_type);
+         let _ = self.handlers.insert(
+             signal_type,
+@@ -379,6 +398,9 @@ impl TrapHandlerConfig {
+     ///
+     /// * `signal_type` - The type of signal to remove handlers for.
+     pub fn remove_handlers(&mut self, signal_type: TrapSignal) {
++        if self.ignored_at_start.contains(&signal_type) {
++            return;
++        }
+         self.inactive.remove(&signal_type);
+         self.handlers.remove(&signal_type);
+     }
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 3bc6770237ee2f351b6971473706824dfb488a0f..c1d6ab9bb409f77b60a418c067ebee84184fae8c 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -432,6 +432,9 @@ async fn instantiate_shell(
+     let mut shell = instantiate_shell_from_args(args, cli_args).await?;
+ 
+     shell.traps_mut().enable_process_signal_observation();
++    if !shell.options().interactive {
++        shell.traps_mut().keep_ignored_signals();
++    }
+ 
+     // Register shims for any bundled commands in the installed registry.
+     // Done here (not inside the inner instantiators) so both paths are
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index c154990fc3fcb1b0201061fe75d4f6cb53cb4ece..b76b9260f27622a268a2a1460ea1b157febedd83 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -152,7 +152,6 @@ cases:
+ 
+   # The inner shell starts with SIGUSR1 ignored, as programs of a shell that ignores it do.
+   - name: "a signal ignored when a non-interactive shell started can't be trapped"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap '' USR1
+       "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'
