@@ -383,7 +383,7 @@ Expressions occur:
 
 - An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
-  - It gives the JSON text of the whole variable, with the type of its tag (section 5.1). A bash variable gives a JSON string, an array of strings, or an object of strings.
+  - It gives the JSON text of the whole variable. A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.
   - `${x[index]@J}` gives the JSON text of one element. The index is a literal number or key.
   - A variable that is not set gives `null`.
   - The `brush` binary does not know the `J` operator.

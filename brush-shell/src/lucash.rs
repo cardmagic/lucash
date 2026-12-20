@@ -13,7 +13,7 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 static ARGUMENT_FILTER: OnceLock<fn(Vec<String>) -> Vec<String>> = OnceLock::new();
 
 /// Adds the lucash builtins to each shell that [`crate::entry::run`] builds,
-/// and checks each assignment to a variable with a lucash type.
+/// and sets the hooks of the runtime: type checks and `${name@J}`.
 pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
     lucash_runtime::set_hooks();
