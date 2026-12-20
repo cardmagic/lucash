@@ -1,0 +1,25 @@
+diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
+index b7cabf0b9a715f3fe13c576e45c5b6eb172dcdd6..244dc8d48a3a1e480771a58134b1fe170a372175 100644
+--- a/brush-builtins/src/printf.rs
++++ b/brush-builtins/src/printf.rs
+@@ -5,7 +5,7 @@ use brush_core::{Error, ErrorKind, ExecutionResult, builtins, escape, expansion}
+ 
+ /// Format a string.
+ #[derive(winnow_args::Args)]
+-#[arg(disable_help_flag, disable_version_flag, disable_help_subcommand)]
++#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct PrintfCommand {
+     /// If specified, the output of the command is assigned to this variable.
+     #[arg(short = 'v', allow_hyphen_values)]
+diff --git a/brush-shell/tests/cases/compat/builtins/printf.yaml b/brush-shell/tests/cases/compat/builtins/printf.yaml
+index 31f151d469ce19a93da2fe819f02a34982a9afbf..4b2a30e18f48f3790123ef3808898fecb242caea 100644
+--- a/brush-shell/tests/cases/compat/builtins/printf.yaml
++++ b/brush-shell/tests/cases/compat/builtins/printf.yaml
+@@ -535,7 +535,6 @@ cases:
+       printf -v 'a[*]' '%s' v; echo "rc=$? ${a[*]-unset}"
+ 
+   - name: "printf --help prints help on stdout"
+-    known_failure: true # TODO(printf): --help is taken for an invalid option
+     stdin: |
+       printf --help >/dev/null 2>&1; echo "rc=$?"
+       [[ -n $(printf --help 2>/dev/null) ]] && echo "help on stdout"

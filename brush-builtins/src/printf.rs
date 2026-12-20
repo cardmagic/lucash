@@ -5,7 +5,7 @@ use brush_core::{Error, ErrorKind, ExecutionResult, builtins, escape, expansion}
 
 /// Format a string.
 #[derive(winnow_args::Args)]
-#[arg(disable_help_flag, disable_version_flag, disable_help_subcommand)]
+#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct PrintfCommand {
     /// If specified, the output of the command is assigned to this variable.
     #[arg(short = 'v', allow_hyphen_values)]

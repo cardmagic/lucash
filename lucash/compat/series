@@ -149,3 +149,4 @@ mapfile-array-name
 echo-xpg-echo
 exec-in-subshell
 seconds-integer-attribute
+printf-help

@@ -535,7 +535,6 @@ cases:
       printf -v 'a[*]' '%s' v; echo "rc=$? ${a[*]-unset}"
 
   - name: "printf --help prints help on stdout"
-    known_failure: true # TODO(printf): --help is taken for an invalid option
     stdin: |
       printf --help >/dev/null 2>&1; echo "rc=$?"
       [[ -n $(printf --help 2>/dev/null) ]] && echo "help on stdout"
