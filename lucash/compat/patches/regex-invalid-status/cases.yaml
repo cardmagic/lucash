@@ -1,0 +1,28 @@
+name: "Compat patch regex-invalid-status"
+cases:
+  - name: "Regex with a reversed range"
+    ignore_stderr: true
+    stdin: |
+      [[ x =~ ^[9-0]$ ]]
+      echo "status=$?"
+
+  - name: "An invalid regex keeps BASH_REMATCH and gives status 2 through the operators"
+    ignore_stderr: true
+    stdin: |
+      BASH_REMATCH=(old)
+      [[ x =~ ^[9-0]$ ]]; echo "status=$? [${BASH_REMATCH[*]}]"
+      [[ x =~ ^[9-0]$ ]] || echo "or-ran $?"
+      [[ x =~ ^[9-0]$ && y == y ]]; echo "and=$?"
+      [[ y == y && x =~ ^[9-0]$ ]]; echo "and2=$?"
+      [[ x =~ ^[9-0]$ || y == y ]]; echo "or=$?"
+      [[ ! x =~ ^[9-0]$ ]]; echo "not=$?"
+      [[ ( x =~ ^[9-0]$ ) ]]; echo "paren=$?"
+      r="[b-a]"
+      [[ x =~ $r ]]; echo "var=$?"
+
+  - name: "An invalid regex fails a shell with errexit"
+    ignore_stderr: true
+    stdin: |
+      set -e
+      [[ x =~ ^[9-0]$ ]]
+      echo after

@@ -13,36 +13,54 @@ use crate::{
 
 #[allow(clippy::double_must_use)]
 #[async_recursion::async_recursion]
+/// Evaluates the expression of a `[[ ]]` command to its exit status: 0 when it is true, 1
+/// when it is false, and 2 when an `=~` operand is not a valid regular expression.
 pub(crate) async fn eval_extended_test_expr(
     expr: &ast::ExtendedTestExpr,
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
-) -> Result<bool, error::Error> {
+) -> Result<u8, error::Error> {
     match expr {
-        ast::ExtendedTestExpr::UnaryTest(op, operand) => {
-            apply_unary_predicate(op, operand, shell, params).await
-        }
+        ast::ExtendedTestExpr::UnaryTest(op, operand) => Ok(status(
+            apply_unary_predicate(op, operand, shell, params).await?,
+        )),
         ast::ExtendedTestExpr::BinaryTest(op, left, right) => {
-            apply_binary_predicate(op, left, right, shell, params).await
+            match apply_binary_predicate(op, left, right, shell, params).await {
+                Ok(result) => Ok(status(result)),
+                Err(err)
+                    if matches!(op, ast::BinaryPredicate::StringMatchesRegex)
+                        && matches!(err.kind(), error::ErrorKind::InvalidRegexError(..)) =>
+                {
+                    let _ = shell.display_error(&mut params.stderr(shell), &err);
+                    Ok(2)
+                }
+                Err(err) => Err(err),
+            }
         }
         ast::ExtendedTestExpr::And(left, right) => {
-            let result = eval_extended_test_expr(left, shell, params).await?
-                && eval_extended_test_expr(right, shell, params).await?;
-            Ok(result)
+            match eval_extended_test_expr(left, shell, params).await? {
+                0 => eval_extended_test_expr(right, shell, params).await,
+                left => Ok(left),
+            }
         }
         ast::ExtendedTestExpr::Or(left, right) => {
-            let result = eval_extended_test_expr(left, shell, params).await?
-                || eval_extended_test_expr(right, shell, params).await?;
-            Ok(result)
+            match eval_extended_test_expr(left, shell, params).await? {
+                0 => Ok(0),
+                _ => eval_extended_test_expr(right, shell, params).await,
+            }
         }
-        ast::ExtendedTestExpr::Not(expr) => {
-            let result = !eval_extended_test_expr(expr, shell, params).await?;
-            Ok(result)
-        }
+        ast::ExtendedTestExpr::Not(expr) => Ok(status(
+            eval_extended_test_expr(expr, shell, params).await? != 0,
+        )),
         ast::ExtendedTestExpr::Parenthesized(expr) => {
             eval_extended_test_expr(expr, shell, params).await
         }
     }
+}
+
+/// Returns the exit status of a test result.
+const fn status(result: bool) -> u8 {
+    if result { 0 } else { 1 }
 }
 
 async fn apply_unary_predicate(
@@ -261,9 +279,10 @@ async fn apply_binary_predicate(
             let (matches, captures) = match regex.matches(s.as_str()) {
                 Ok(Some(captures)) => (true, captures),
                 Ok(None) => (false, vec![]),
-                // If we can't compile the regex, don't abort the whole operation but make sure to
-                // report it.
-                // TODO(test): Docs indicate we should yield 2 on an invalid regex (not 1).
+                // The caller reports an invalid regex, and gives the command status 2.
+                Err(e) if matches!(e.kind(), error::ErrorKind::InvalidRegexError(..)) => {
+                    return Err(e);
+                }
                 Err(e) => {
                     tracing::warn!("error using regex: {}", e);
                     (false, vec![])

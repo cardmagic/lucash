@@ -1,0 +1,120 @@
+diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
+index bde244455820ecde0f4345b2998c0052f4292213..caaaa42d74d026d2575c3d89923e83be4210ebb5 100644
+--- a/brush-core/src/extendedtests.rs
++++ b/brush-core/src/extendedtests.rs
+@@ -13,38 +13,56 @@ use crate::{
+ 
+ #[allow(clippy::double_must_use)]
+ #[async_recursion::async_recursion]
++/// Evaluates the expression of a `[[ ]]` command to its exit status: 0 when it is true, 1
++/// when it is false, and 2 when an `=~` operand is not a valid regular expression.
+ pub(crate) async fn eval_extended_test_expr(
+     expr: &ast::ExtendedTestExpr,
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+-) -> Result<bool, error::Error> {
++) -> Result<u8, error::Error> {
+     match expr {
+-        ast::ExtendedTestExpr::UnaryTest(op, operand) => {
+-            apply_unary_predicate(op, operand, shell, params).await
+-        }
++        ast::ExtendedTestExpr::UnaryTest(op, operand) => Ok(status(
++            apply_unary_predicate(op, operand, shell, params).await?,
++        )),
+         ast::ExtendedTestExpr::BinaryTest(op, left, right) => {
+-            apply_binary_predicate(op, left, right, shell, params).await
++            match apply_binary_predicate(op, left, right, shell, params).await {
++                Ok(result) => Ok(status(result)),
++                Err(err)
++                    if matches!(op, ast::BinaryPredicate::StringMatchesRegex)
++                        && matches!(err.kind(), error::ErrorKind::InvalidRegexError(..)) =>
++                {
++                    let _ = shell.display_error(&mut params.stderr(shell), &err);
++                    Ok(2)
++                }
++                Err(err) => Err(err),
++            }
+         }
+         ast::ExtendedTestExpr::And(left, right) => {
+-            let result = eval_extended_test_expr(left, shell, params).await?
+-                && eval_extended_test_expr(right, shell, params).await?;
+-            Ok(result)
++            match eval_extended_test_expr(left, shell, params).await? {
++                0 => eval_extended_test_expr(right, shell, params).await,
++                left => Ok(left),
++            }
+         }
+         ast::ExtendedTestExpr::Or(left, right) => {
+-            let result = eval_extended_test_expr(left, shell, params).await?
+-                || eval_extended_test_expr(right, shell, params).await?;
+-            Ok(result)
+-        }
+-        ast::ExtendedTestExpr::Not(expr) => {
+-            let result = !eval_extended_test_expr(expr, shell, params).await?;
+-            Ok(result)
++            match eval_extended_test_expr(left, shell, params).await? {
++                0 => Ok(0),
++                _ => eval_extended_test_expr(right, shell, params).await,
++            }
+         }
++        ast::ExtendedTestExpr::Not(expr) => Ok(status(
++            eval_extended_test_expr(expr, shell, params).await? != 0,
++        )),
+         ast::ExtendedTestExpr::Parenthesized(expr) => {
+             eval_extended_test_expr(expr, shell, params).await
+         }
+     }
+ }
+ 
++/// Returns the exit status of a test result.
++const fn status(result: bool) -> u8 {
++    if result { 0 } else { 1 }
++}
++
+ async fn apply_unary_predicate(
+     op: &ast::UnaryPredicate,
+     operand: &ast::Word,
+@@ -261,9 +279,10 @@ async fn apply_binary_predicate(
+             let (matches, captures) = match regex.matches(s.as_str()) {
+                 Ok(Some(captures)) => (true, captures),
+                 Ok(None) => (false, vec![]),
+-                // If we can't compile the regex, don't abort the whole operation but make sure to
+-                // report it.
+-                // TODO(test): Docs indicate we should yield 2 on an invalid regex (not 1).
++                // The caller reports an invalid regex, and gives the command status 2.
++                Err(e) if matches!(e.kind(), error::ErrorKind::InvalidRegexError(..)) => {
++                    return Err(e);
++                }
+                 Err(e) => {
+                     tracing::warn!("error using regex: {}", e);
+                     (false, vec![])
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index bbfdc4e1979d66ba02a0d292eef4298d6d2808c6..d4f6ccb4285e87bef46d732997608ddc2a2a1b3c 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -789,12 +789,7 @@ impl Execute for ast::CompoundCommand {
+                 let _ = shell
+                     .before_command(commands::extended_test_text(e), params)
+                     .await;
+-                let result =
+-                    if extendedtests::eval_extended_test_expr(&e.expr, shell, params).await? {
+-                        0
+-                    } else {
+-                        1
+-                    };
++                let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
+                 Ok(ExecutionResult::new(result))
+             }
+         }
+diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
+index 942d6c15f12d12d72aac9c22e52a26677a40711a..f54f87db473304cfd3670cfb68b37de868497087 100644
+--- a/brush-shell/tests/cases/compat/extended_tests.yaml
++++ b/brush-shell/tests/cases/compat/extended_tests.yaml
+@@ -274,7 +274,6 @@ cases:
+   # A reversed range is rejected by both shells, but bash reports a bad regex as
+   # a usage error (status 2) while brush treats it as a failed match (status 1).
+   - name: "Regex with a reversed range"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       [[ x =~ ^[9-0]$ ]]

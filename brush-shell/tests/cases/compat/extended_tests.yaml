@@ -274,7 +274,6 @@ cases:
   # A reversed range is rejected by both shells, but bash reports a bad regex as
   # a usage error (status 2) while brush treats it as a failed match (status 1).
   - name: "Regex with a reversed range"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       [[ x =~ ^[9-0]$ ]]

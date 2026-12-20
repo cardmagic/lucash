@@ -789,12 +789,7 @@ impl Execute for ast::CompoundCommand {
                 let _ = shell
                     .before_command(commands::extended_test_text(e), params)
                     .await;
-                let result =
-                    if extendedtests::eval_extended_test_expr(&e.expr, shell, params).await? {
-                        0
-                    } else {
-                        1
-                    };
+                let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                 Ok(ExecutionResult::new(result))
             }
         }
