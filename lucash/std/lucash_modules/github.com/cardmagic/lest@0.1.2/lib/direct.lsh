@@ -1,0 +1,52 @@
+# typed: strong
+import "./state.lsh"
+
+var __lest_direct_failed: number = 0
+var __lest_direct_passed: number = 0
+var __lest_direct_other: number = 0
+var __lest_direct_message: string = ""
+
+function lest-direct-event(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  case "${event[event]}" in
+    test:start) __lest_direct_message="" ;;
+    assert:fail | error)
+      __lest_direct_message="${event[file]}:${event[line]}: ${event[message]}"
+      if [[ "${event[event]}" == error ]]; then
+        printf '✗ %s\n' "$__lest_direct_message"
+        __lest_direct_failed=$((__lest_direct_failed + 1))
+      fi
+      ;;
+    test:end) lest-direct-test "${event[status]}" "${event[path]}" "${event[file]}:${event[line]}: ${event[reason]}" ;;
+  esac
+}
+
+function lest-direct-test(status: string, path: string, reason: string): boolean {
+  case "$status" in
+    pass | xfail)
+      __lest_direct_passed=$((__lest_direct_passed + 1))
+      printf '✓ %s\n' "$path"
+      ;;
+    fail)
+      __lest_direct_failed=$((__lest_direct_failed + 1))
+      printf '✗ %s\n  %s\n' "$path" "${__lest_direct_message:-$reason}"
+      ;;
+    *)
+      __lest_direct_other=$((__lest_direct_other + 1))
+      printf -- '- %s (%s)\n' "$path" "$status"
+      ;;
+  esac
+  __lest_direct_message=""
+}
+
+export function lest-end-direct(code: number): boolean {
+  local text: string = ""
+  while IFS= read -r text; do
+    lest-direct-event "$text"
+  done < "$__lest_events_file"
+  rm -rf "$__lest_tmp_dir"
+  printf '\n%s passed, %s failed, %s skipped\n' "$__lest_direct_passed" "$__lest_direct_failed" "$__lest_direct_other"
+  if ((__lest_direct_failed > 0 || code != 0)); then
+    exit 1
+  fi
+}

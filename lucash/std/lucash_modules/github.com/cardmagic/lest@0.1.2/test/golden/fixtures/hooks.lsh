@@ -1,0 +1,25 @@
+# typed: strong
+import { describe, it, expect, before-all, after-all, before-each, after-each, cleanup } from "../../../mod.lsh"
+
+before-each { echo "outer before-each" }
+after-each { echo "outer after-each" }
+
+describe "hooks" do
+  before-all { echo "before-all" }
+  after-all { echo "after-all" }
+  before-each { echo "inner before-each" }
+  after-each { echo "inner after-each" }
+
+  it "runs the hooks in order" do
+    cleanup { echo "cleanup 1" }
+    cleanup { echo "cleanup 2" }
+    echo "body"
+  done
+
+  it "runs the teardown after a failed expect" do
+    cleanup { echo "cleanup" }
+    expect 1 to-be 2
+  done
+done
+
+after-all { echo "file after-all" }

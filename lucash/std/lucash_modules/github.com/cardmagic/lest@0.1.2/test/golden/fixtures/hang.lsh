@@ -1,0 +1,10 @@
+# typed: strong
+import { it, expect } from "../../../mod.lsh"
+
+it "loops in shell code" --timeout 300ms do
+  while true; do
+    :
+  done
+done
+
+it "does not run" { expect 1 to-be 1 }

@@ -12,6 +12,7 @@ fn function(name: &str, parameter_types: &[&str]) -> Export {
                 .iter()
                 .map(|&text| text.to_owned())
                 .collect(),
+            takes_empty: vec![false; parameter_types.len()],
         }),
         alias: None,
     }
@@ -75,11 +76,20 @@ fn exports_lists_each_exported_function_and_value_in_order() {
     assert_eq!(
         exports(source),
         [
-            function("check", &["string", "number"]),
+            with_default_last(function("check", &["string", "number"])),
             value("port"),
             value("count")
         ]
     );
+}
+
+fn with_default_last(mut export: Export) -> Export {
+    if let Some(function) = export.function.as_mut()
+        && let Some(last) = function.takes_empty.last_mut()
+    {
+        *last = true;
+    }
+    export
 }
 
 #[test]
@@ -126,6 +136,7 @@ fn commands_lists_each_declared_command_with_its_return_type() {
                     function: TypedFunction {
                         name: String::from("nproc"),
                         parameter_types: Vec::new(),
+                        takes_empty: Vec::new(),
                     },
                     return_type: String::from("number"),
                 }
@@ -136,6 +147,7 @@ fn commands_lists_each_declared_command_with_its_return_type() {
                     function: TypedFunction {
                         name: String::from("sleep"),
                         parameter_types: vec![String::from("number")],
+                        takes_empty: vec![false],
                     },
                     return_type: String::from("boolean"),
                 }
@@ -146,6 +158,7 @@ fn commands_lists_each_declared_command_with_its_return_type() {
                     function: TypedFunction {
                         name: String::from("jq"),
                         parameter_types: vec![String::from("...string[]")],
+                        takes_empty: vec![false],
                     },
                     return_type: String::new(),
                 }

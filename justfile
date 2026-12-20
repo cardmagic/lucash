@@ -11,7 +11,7 @@ default:
     @just --list
 
 # The fast gate. Work is not done until this passes.
-check: fmt-check lint test guardrails
+check: fmt-check lint test guardrails std
 
 # The full gate for lucash code: the fast gate, coverage, and the compat run.
 ci: check coverage compat
@@ -35,6 +35,13 @@ guardrails:
     scripts/lucash/check-lint-tables.sh
     scripts/lucash/check-fork-diff.sh
     scripts/lucash/compat.sh check
+
+# Check the standard library in lucash/std at the strong level, then run its lest tests with no network.
+std:
+    cargo build -q -p lucash-shell -p lsc
+    target/debug/lsc --level strong $(find lucash/std -name '*.lsh' -not -path '*/lucash_modules/*')
+    if grep -rn --include='*.lsh' --exclude-dir=lucash_modules 'lsc-expect-error' lucash/std; then echo "std: the standard library has no escape hatch; remove each lsc-expect-error line" >&2; exit 1; fi
+    cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/cardmagic/lest@*/bin/lest.lsh test
 
 # Measure line coverage of the lucash crates. The minimum is 90%.
 coverage:

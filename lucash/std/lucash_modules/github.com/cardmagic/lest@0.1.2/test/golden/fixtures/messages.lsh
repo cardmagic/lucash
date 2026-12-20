@@ -1,0 +1,17 @@
+# typed: strong
+import { it, expect, run } from "../../../mod.lsh"
+
+it "unknown matcher" { expect 1 to-bee 1 }
+it "missing value" { expect 1 to-be }
+it "extra value" { expect "" to-be-empty extra }
+it "not a number" { expect abc to-be-greater-than 1 }
+it "length" { expect abc to-have-length 2 }
+it "empty" { expect x not to-be-empty }
+it "bad run option" do
+  run --nope { true }
+done
+it "a run that must fail" do
+  run ! { true }
+done
+it "a bad timeout" --timeout soon { true }
+it "an unknown option" --retry 2 { true }

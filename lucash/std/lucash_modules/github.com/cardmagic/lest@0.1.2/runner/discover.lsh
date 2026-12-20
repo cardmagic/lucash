@@ -1,0 +1,54 @@
+# typed: strong
+var __lest_files: string[] = []
+var __lest_file_lines: string[] = []
+
+function lest-add-file(path: string, line: string): boolean {
+  __lest_files+=("${path#./}")
+  __lest_file_lines+=("$line")
+}
+
+function lest-add-folder(folder: string): boolean {
+  local path: string = ""
+  while IFS= read -r path; do
+    lest-add-file "$path" ""
+  done < <(find "$folder" -type f -name '*.test.lsh' ! -path '*/.git/*' ! -path '*/lucash_modules/*' ! -path '*/node_modules/*' | LC_ALL=C sort)
+}
+
+function lest-add-target(target: string): boolean {
+  if [[ -f "$target" ]]; then
+    lest-add-file "$target" ""
+    return 0
+  fi
+  if [[ -d "$target" ]]; then
+    lest-add-folder "$target"
+    return 0
+  fi
+  if [[ "$target" =~ ^(.+):([0-9]+)$ ]]; then
+    local path: string = "${BASH_REMATCH[1]}"
+    local line: string = "${BASH_REMATCH[2]}"
+    if [[ -f "$path" ]]; then
+      lest-add-file "$path" "$line"
+      return 0
+    fi
+  fi
+  printf 'lest: no file or folder named "%s"\n' "$target" >&2
+  return 2
+}
+
+export function lest-has-only(file: string): boolean {
+  grep -qE '^[[:space:]]*(it|describe)-only[[:space:]]' "$file"
+}
+
+export function lest-discover(...targets: string[]): boolean {
+  if ((${#targets[@]} == 0)); then
+    targets=(.)
+  fi
+  local target: string = ""
+  for target in "${targets[@]}"; do
+    lest-add-target "$target" || return
+  done
+  if ((${#__lest_files[@]} == 0)); then
+    printf 'lest: no test files in %s\n' "${targets[*]}" >&2
+    return 1
+  fi
+}

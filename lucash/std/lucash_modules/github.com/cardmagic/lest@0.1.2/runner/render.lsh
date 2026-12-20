@@ -1,0 +1,70 @@
+# typed: strong
+import "./style.lsh"
+import { lest-indent } from "./style.lsh"
+
+function lest-code-frame(file: string, line: number): boolean {
+  if [[ ! -f "$file" ]] || ((line < 1)); then
+    return 0
+  fi
+  local number: number = "$((line > 2 ? line - 2 : 1))"
+  local text: string = ""
+  echo
+  while IFS= read -r text; do
+    if ((number == line)); then
+      printf '   %s> %3s |%s%s\n' "$__lest_red" "$number" "$__lest_plain" "${text:+ $text}"
+    else
+      printf '   %s  %3s |%s%s\n' "$__lest_dim" "$number" "$__lest_plain" "${text:+ $text}"
+    fi
+    number=$((number + 1))
+  done < <(sed -n "${number},$((line + 2))p" "$file")
+}
+
+function lest-values(matcher: string, expected: string, actual: string): boolean {
+  if [[ "$matcher" == *to-be-empty || "$matcher" == run ]]; then
+    printf '\n   received: %s\n' "$actual"
+    return 0
+  fi
+  if [[ "$expected" == *$'\n'* || "$actual" == *$'\n'* ]]; then
+    printf '\n   %s- expected%s\n   %s+ received%s\n\n' "$__lest_green" "$__lest_plain" "$__lest_red" "$__lest_plain"
+    lest-indent "   " "$(diff -U 1000 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") | tail -n +4)"
+    return 0
+  fi
+  printf '\n   %sexpected:%s %s\n   %sreceived:%s %s\n' "$__lest_green" "$__lest_plain" "$expected" "$__lest_red" "$__lest_plain" "$actual"
+}
+
+export function lest-render-assert(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  printf ' %s:%s\n %s\n' "${event[file]}" "${event[line]}" "${event[message]}"
+  lest-values "${event[matcher]}" "${event[expected]}" "${event[actual]}"
+  lest-code-frame "${event[file]}" "${event[line]}"
+  echo
+}
+
+export function lest-render-output(name: string, text: string): boolean {
+  if [[ -z "$text" ]]; then
+    return 0
+  fi
+  printf '   %s%s:%s\n' "$__lest_dim" "$name" "$__lest_plain"
+  lest-indent "   │ " "$text"
+  echo
+}
+
+export function lest-render-header(path: string): boolean {
+  printf '%s%s FAIL %s %s%s%s\n' "$__lest_red" "$__lest_bold" "$__lest_plain" "$__lest_bold" "$path" "$__lest_plain"
+}
+
+export function lest-render-test(text: string, asserts: number): boolean {
+  local event: Record<string, string | number> = "$text"
+  lest-render-header "${event[file]} > ${event[path]}"
+  if ((asserts == 0)); then
+    printf ' %s:%s\n %s\n' "${event[file]}" "${event[line]}" "${event[reason]}"
+    lest-code-frame "${event[file]}" "${event[line]}"
+    echo
+  fi
+}
+
+export function lest-render-tail(text: string): boolean {
+  local event: Record<string, string | number> = "$text"
+  lest-render-output stdout "${event[stdout]}"
+  lest-render-output stderr "${event[stderr]}"
+}

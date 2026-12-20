@@ -1,0 +1,21 @@
+...s*ss.F.
+
+Failed tests
+
+ FAIL  test/golden/fixtures/run.lsh > checks the status with -N
+ test/golden/fixtures/run.lsh:14
+ expected the status 1, but the status is 0
+
+   expected: 1
+   received: 0
+
+      12 |
+      13 | it "checks the status with -N" do
+   >  14 |   run -1 { true }
+      15 | done
+      16 |
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 5 passed | 3 skipped | 1 todo (10)
+   Duration  [TIME]
+exit 1

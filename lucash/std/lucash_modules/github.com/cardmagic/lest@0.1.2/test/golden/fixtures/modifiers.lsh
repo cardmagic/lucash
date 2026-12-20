@@ -1,0 +1,15 @@
+# typed: strong
+import { describe, describe-skip, it, it-skip, it-todo, skip, expect } from "../../../mod.lsh"
+
+it-skip "is skipped" { expect 1 to-be 2 }
+
+it-todo "is a todo"
+
+it "skips from the body" do
+  skip "not on this system"
+  expect 1 to-be 2
+done
+
+describe-skip "a skipped suite" do
+  it "is skipped too" { expect 1 to-be 2 }
+done

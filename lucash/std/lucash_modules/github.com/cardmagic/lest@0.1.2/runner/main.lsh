@@ -1,0 +1,27 @@
+# typed: strong
+import "./options.lsh"
+import { lest-parse } from "./options.lsh"
+import { lest-discover } from "./discover.lsh"
+import { lest-use-color } from "./style.lsh"
+import { lest-run-files } from "./execute.lsh"
+import { lest-report-start, lest-report-finish } from "./report.lsh"
+import { lest-summary-ok } from "./summary.lsh"
+
+export function lest-main(...arguments: string[]): boolean {
+  lest-parse "${arguments[@]}"
+  local parsed: number = "$?"
+  if ((parsed == 3)); then
+    return 0
+  fi
+  if ((parsed != 0)); then
+    return "$parsed"
+  fi
+  lest-discover "${__lest_targets[@]}" || return
+  lest-use-color
+  lest-report-start
+  local start: number = "${EPOCHREALTIME/./}"
+  lest-run-files
+  local finish: number = "${EPOCHREALTIME/./}"
+  lest-report-finish "$(((finish - start) / 1000))"
+  lest-summary-ok || return 1
+}

@@ -30,10 +30,10 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Returns the path of an import without names, if it is a `./` or `../`
-/// path to a `.lsh` file, or a `gh:` or `git:` package. Thus
-/// `import "shot.png"` stays a command.
+/// path to a `.lsh` file, a `gh:` or `git:` package, or a `std:` module.
+/// Thus `import "shot.png"` stays a command.
 fn module_file(path: &str) -> Option<&str> {
-    if path.starts_with("gh:") || path.starts_with("git:") {
+    if path.starts_with("gh:") || path.starts_with("git:") || path.starts_with("std:") {
         return Some(path);
     }
     let relative = path.starts_with("./") || path.starts_with("../");

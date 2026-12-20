@@ -1,0 +1,5 @@
+{"event":"file:start","file":"test/golden/fixtures/slow.lsh","protocol":1}
+{"event":"test:start","file":"test/golden/fixtures/slow.lsh","line":4,"name":"sleeps","path":"sleeps"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/slow.lsh","line":4,"name":"sleeps","path":"sleeps","reason":"the test timed out after 300 ms","status":"fail","stderr":"","stdout":""}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/slow.lsh","status":0,"stderr":"","stdout":""}
+exit 1

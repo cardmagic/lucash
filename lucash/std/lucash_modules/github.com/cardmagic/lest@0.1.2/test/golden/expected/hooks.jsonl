@@ -1,0 +1,10 @@
+{"event":"file:start","file":"test/golden/fixtures/hooks.lsh","protocol":1}
+{"event":"suite:start","file":"test/golden/fixtures/hooks.lsh","line":7,"name":"hooks","path":"hooks"}
+{"event":"test:start","file":"test/golden/fixtures/hooks.lsh","line":13,"name":"runs the hooks in order","path":"hooks > runs the hooks in order"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/hooks.lsh","line":13,"name":"runs the hooks in order","path":"hooks > runs the hooks in order","reason":"","status":"pass","stderr":"","stdout":"outer before-each\ninner before-each\nbody\ninner after-each\nouter after-each\ncleanup 2\ncleanup 1"}
+{"event":"test:start","file":"test/golden/fixtures/hooks.lsh","line":19,"name":"runs the teardown after a failed expect","path":"hooks > runs the teardown after a failed expect"}
+{"actual":"1","event":"assert:fail","expected":"2","file":"test/golden/fixtures/hooks.lsh","line":21,"matcher":"to-be","message":"expected \"1\" to be \"2\"","path":"hooks > runs the teardown after a failed expect"}
+{"duration":0,"event":"test:end","file":"test/golden/fixtures/hooks.lsh","line":19,"name":"runs the teardown after a failed expect","path":"hooks > runs the teardown after a failed expect","reason":"","status":"fail","stderr":"","stdout":"outer before-each\ninner before-each\ninner after-each\nouter after-each\ncleanup"}
+{"event":"suite:end","file":"test/golden/fixtures/hooks.lsh","line":7,"name":"hooks","path":"hooks"}
+{"duration":0,"event":"file:end","file":"test/golden/fixtures/hooks.lsh","status":0,"stderr":"","stdout":"before-all\nafter-all\nfile after-all"}
+exit 1

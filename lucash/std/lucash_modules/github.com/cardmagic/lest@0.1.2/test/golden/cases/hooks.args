@@ -1,0 +1,3 @@
+--reporter
+json
+test/golden/fixtures/hooks.lsh

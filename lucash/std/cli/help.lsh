@@ -1,0 +1,116 @@
+# typed: strong
+
+export function cli-program(): string {
+  echo "${0##*/}"
+}
+
+export function cli-upper-name(index: number): string {
+  local name: string = "${__cli_names[index]^^}"
+  echo "${name//_/-}"
+}
+
+export function cli-option-name(index: number): string {
+  echo "--${__cli_names[index]//_/-}"
+}
+
+function cli-placeholder(index: number): string {
+  local type: string = "${__cli_types[index]}"
+  if [[ "$type" == number ]]; then
+    echo NUMBER
+  elif [[ "$type" == '"'* ]]; then
+    local choices: string = "${type//\"/}"
+    echo "${choices// | /|}"
+  else
+    cli-upper-name "$index"
+  fi
+}
+
+function cli-usage-word(index: number): string {
+  case "${__cli_kinds[index]}" in
+    required) cli-upper-name "$index" ;;
+    rest) echo "[$(cli-upper-name "$index")...]" ;;
+    default | optional) echo "[$(cli-option-text "$index")]" ;;
+  esac
+}
+
+export function cli-usage(): string {
+  local line: string = "usage: $(cli-program)"
+  if [[ -n "$__cli_command" ]]; then
+    line+=" $__cli_command"
+  fi
+  local -i index=0
+  for ((index = 0; index < ${#__cli_names[@]}; index++)); do
+    line+=" $(cli-usage-word "$index")"
+  done
+  echo "$line"
+}
+
+export function cli-fail(message: string): boolean {
+  printf '%s: %s\n%s\n' "$(cli-program)" "$message" "$(cli-usage)" >&2
+  return 2
+}
+
+function cli-option-text(index: number): string {
+  if [[ "${__cli_types[index]}" == boolean ]]; then
+    cli-option-name "$index"
+    return 0
+  fi
+  echo "$(cli-option-name "$index") $(cli-placeholder "$index")"
+}
+
+function cli-default-text(index: number): string {
+  local text: string = "${__cli_defaults[index]}"
+  text="${text#[\"\']}"
+  echo "${text%[\"\']}"
+}
+
+export function cli-help(): boolean {
+  cli-usage
+  printf '\noptions:\n'
+  local -a labels=()
+  local -a defaults=()
+  local -i width=10
+  local -i index=0
+  for ((index = 0; index < ${#__cli_names[@]}; index++)); do
+    if [[ "${__cli_kinds[index]}" == default || "${__cli_kinds[index]}" == optional ]]; then
+      labels+=("$(cli-option-text "$index")")
+      defaults+=("$(cli-default-text "$index")")
+      width=$((${#labels[-1]} > width ? ${#labels[-1]} : width))
+    fi
+  done
+  for ((index = 0; index < ${#labels[@]}; index++)); do
+    if [[ -n "${defaults[index]}" ]]; then
+      printf '  %-*s  default: %s\n' "$width" "${labels[index]}" "${defaults[index]}"
+    else
+      printf '  %s\n' "${labels[index]}"
+    fi
+  done
+  printf '  %s\n' "-h, --help"
+}
+
+export function cli-choices(...names: string[]): string {
+  local -i last=$((${#names[@]} - 1))
+  if ((last < 1)); then
+    echo "${names[*]}"
+    return 0
+  fi
+  local text: string = ""
+  local name: string = ""
+  for name in "${names[@]:0:last}"; do
+    text+="$name, "
+  done
+  if ((last == 1)); then
+    text="${text%, } "
+  fi
+  echo "${text}or ${names[last]}"
+}
+
+export function cli-commands-usage(...commands: string[]): boolean {
+  printf 'usage: %s COMMAND [ARGUMENT...]\n\ncommands:\n' "$(cli-program)"
+  printf '  %s\n' "${commands[@]}"
+}
+
+export function cli-commands-fail(message: string): boolean {
+  printf '%s: %s\nusage: %s COMMAND [ARGUMENT...]\n' "$(cli-program)" "$message" "$(cli-program)" >&2
+  return 2
+}

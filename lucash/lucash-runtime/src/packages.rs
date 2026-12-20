@@ -85,6 +85,18 @@ pub fn locate<SE: ShellExtensions>(
     Ok(Located { path, lock })
 }
 
+/// Returns the file of a standard module, `std:NAME`. The runtime writes
+/// the modules into the cache that the shell variables name.
+pub fn locate_std<SE: ShellExtensions>(
+    shell: &Shell<SE>,
+    specifier: &str,
+) -> Result<PathBuf, String> {
+    let name = lucash_lv::std_library::module_name(specifier)?;
+    let settings =
+        Settings::from_variables(|variable| shell.env_str(variable).map(Cow::into_owned))?;
+    lucash_lv::std_library::module_path(&settings.cache, name)
+}
+
 /// The folder where the search for a project starts: the folder of the
 /// importing file, or the current folder at the prompt.
 fn start<SE: ShellExtensions>(shell: &Shell<SE>, importer: &str) -> PathBuf {

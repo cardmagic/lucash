@@ -117,3 +117,16 @@ fn a_later_assignment_to_an_untyped_var_gets_no_check() {
 fn a_number_with_space_around_it_is_a_number() {
     assert_eq!(messages("declare count: number = '  42 '\n"), none());
 }
+
+#[test]
+fn an_element_assignment_gets_the_check_of_the_element_type() {
+    assert_eq!(
+        messages(
+            "var flags: string[] = []\nflags[0]=true\nvar counts: number[] = []\ncounts[1]=many\nvar ports: Record<string, number> = {}\nports[web]=8080\nports[db]=none\n"
+        ),
+        [
+            "deploy.lsh:4:1: error: `counts` must be a number, but \"many\" is not a number",
+            "deploy.lsh:7:1: error: `ports` must be a number, but \"none\" is not a number",
+        ]
+    );
+}

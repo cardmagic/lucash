@@ -110,6 +110,7 @@ use std::sync::{Mutex, PoisonError};
 
 pub use condition::{ConditionSite, conditions};
 pub use functions::{TypedFunction, return_types, typed_functions};
+pub use signature::ParameterRecord;
 use translated::Translated;
 use translator::{Session, Translator};
 pub use types::BLOCK_TYPE;

@@ -1,0 +1,67 @@
+# typed: strong
+import "./state.lsh"
+import { lest-write } from "./events.lsh"
+
+export function lest-call(__lest_block: block): boolean {
+  "$__lest_block"
+}
+
+export function lest-teardown(): boolean {
+  local -i __lest_index=0
+  for ((__lest_index = ${#__lest_after_each[@]} - 1; __lest_index >= 0; __lest_index--)); do
+    (lest-call "${__lest_after_each[__lest_index]}")
+  done
+  for ((__lest_index = ${#__lest_cleanups[@]} - 1; __lest_index >= 0; __lest_index--)); do
+    (lest-call "${__lest_cleanups[__lest_index]}")
+  done
+}
+
+export function lest-stop(__lest_code: number): boolean {
+  if ((BASH_SUBSHELL == __lest_test_level)); then
+    lest-teardown
+  fi
+  exit $__lest_code
+}
+
+export function lest-fail(file: string, line: number, matcher: string, actual: string, expected: string, message: string): boolean {
+  const event = { event: "assert:fail", file: file, line: line, path: __lest_test_dir == "" ? __lest_suite_path : __lest_test_path, matcher: matcher, actual: actual, expected: expected, message: message }
+  lest-write "${event@J}"
+  if [[ -z "$__lest_test_dir" ]]; then
+    printf '%s:%s: %s\n' "$file" "$line" "$message" >&2
+    exit 1
+  fi
+  : > "$__lest_test_dir/failed"
+  lest-stop 1
+}
+
+export function lest-before-all(__lest_body: block): boolean {
+  if [[ -n "$__lest_list_mode" || -n "$__lest_in_skip" ]]; then
+    return 0
+  fi
+  lest-call "$__lest_body"
+}
+
+export function lest-after-all(): boolean {
+  if [[ -n "$__lest_list_mode" || -n "$__lest_in_skip" ]]; then
+    return 0
+  fi
+  local -i __lest_index=0
+  for ((__lest_index = ${#__lest_after_all[@]} - 1; __lest_index >= 0; __lest_index--)); do
+    (lest-call "${__lest_after_all[__lest_index]}")
+  done
+}
+
+export function lest-error(file: string, line: number, message: string): boolean {
+  const event = { event: "error", file: file, line: line, message: message }
+  lest-write "${event@J}"
+  printf '%s:%s: %s\n' "$file" "$line" "$message" >&2
+  exit 1
+}
+
+export function lest-skip(file: string, line: number, reason: string): boolean {
+  if [[ -z "$__lest_test_dir" ]]; then
+    lest-error "$file" "$line" "skip works only in a test"
+  fi
+  printf '%s' "$reason" > "$__lest_test_dir/skipped"
+  lest-stop 0
+}

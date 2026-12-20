@@ -17,6 +17,29 @@ cases:
       check web1
     expected_stdout: "host=web1 port=80\n"
 
+  - name: "An empty argument takes the default value of the parameter"
+    stdin: |
+      function check(host: string, port: number = 80, stage: string = "deploy"): boolean {
+        echo "host=$host port=$port stage=$stage"
+      }
+      check web1 "" build
+      check web1 8080 ""
+    expected_stdout: "host=web1 port=80 stage=build\nhost=web1 port=8080 stage=deploy\n"
+
+  - name: "An empty argument for an optional parameter gets no check"
+    args: ["check.lsh"]
+    test_files:
+      - path: "check.lsh"
+        contents: |
+          function check(host: string, verbose?: boolean, port: number = 80) {
+            echo "host=$host verbose=[$verbose] port=$port"
+          }
+          check web1 "" 8080
+          check web1 maybe
+    expected_stdout: "host=web1 verbose=[] port=8080\n"
+    expected_stderr: "check.lsh:5: error: argument 2 of `check` must be a boolean, but \"maybe\" is not a boolean\n"
+    expected_exit_code: 2
+
   - name: "The exit status of a function with the return type boolean is the status of the call"
     stdin: |
       function is_web(host: string): boolean {
@@ -148,3 +171,62 @@ cases:
       next_id web; echo
       echo "counter $counter"
     expected_stdout: "web-1\nweb-2\ncounter 2\n"
+
+  - name: "The signature lookup gives the parameters of a typed function as JSON"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          function deploy(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean, ...files: string[]): boolean {
+            :
+          }
+          function each(...hosts: string[], body: block): boolean {
+            :
+          }
+          __lucash_signature deploy
+          __lucash_signature each
+    expected_stdout: |
+      {"file":"deploy.lsh","parameters":[{"default":"","kind":"required","name":"host","type":"string"},{"default":"3","kind":"default","name":"replicas","type":"number"},{"default":"\"deploy\"","kind":"default","name":"stage","type":"\"build\" | \"deploy\""},{"default":"","kind":"optional","name":"dry_run","type":"boolean"},{"default":"","kind":"rest","name":"files","type":"string[]"}]}
+      {"file":"deploy.lsh","parameters":[{"default":"","kind":"rest","name":"hosts","type":"string[]"},{"default":"","kind":"block","name":"body","type":"block"}]}
+
+  - name: "The signature lookup finds a function of a module through an import"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function greet(name: string, times: number = 1): boolean {
+            :
+          }
+      - path: "main.lsh"
+        contents: |
+          import { greet } from "./lib.lsh"
+          const signature: Record<string, any> = "$(__lucash_signature greet)"
+          [[ ${signature[file]} == *lib.lsh ]] && echo "file ok"
+          echo "${signature[parameters]}"
+    expected_stdout: |
+      file ok
+      [{"default":"","kind":"required","name":"name","type":"string"},{"default":"1","kind":"default","name":"times","type":"number"}]
+
+  - name: "The signature lookup fails for a bash function"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          plain() { :; }
+          __lucash_signature plain; echo "status $?"
+          __lucash_signature missing; echo "status $?"
+    expected_stdout: "status 1\nstatus 1\n"
+    expected_stderr: "`plain` has no typed signature\n`missing` has no typed signature\n"
+
+  - name: "The signature lookup fails for a bash function that replaces a typed function"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          function deploy(host: string): boolean {
+            echo "$host"
+          }
+          deploy() { :; }
+          __lucash_signature deploy; echo "status $?"
+    expected_stdout: "status 1\n"
+    expected_stderr: "`deploy` has no typed signature\n"

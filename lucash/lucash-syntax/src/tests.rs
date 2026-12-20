@@ -13,7 +13,7 @@ fn a_typed_signature_becomes_a_bash_function_that_binds_each_parameter() {
 
     assert_eq!(
         translate(source),
-        "function greet { local name=\"$1\" place=\"$2\";\n  echo \"$name\"\n}\n"
+        "__lucash_signature_define greet name 'string' required '' place 'string' required ''; function greet { local name=\"$1\" place=\"$2\";\n  echo \"$name\"\n}\n"
     );
 }
 
@@ -25,12 +25,16 @@ fn an_untyped_bash_function_with_the_function_keyword_stays_the_same() {
 }
 
 #[test]
-fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing() {
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the text is bash, where `${2:-home}` is a positional parameter"
+)]
+fn a_parameter_with_a_default_binds_the_default_when_the_argument_is_missing_or_empty() {
     let source = "function greet(name: string, place: string = home) {\n";
 
     assert_eq!(
         translate(source),
-        "function greet { local name=\"$1\" place=\"${2-home}\";\n"
+        "__lucash_signature_define greet name 'string' required '' place 'string' default 'home'; function greet { local name=\"$1\" place=\"${2:-home}\";\n"
     );
 }
 
@@ -40,7 +44,7 @@ fn a_number_parameter_checks_its_argument_at_the_call() {
 
     assert_eq!(
         translate(source),
-        "function wait { local seconds=\"$1\"; \
+        "__lucash_signature_define wait seconds 'number' required ''; function wait { local seconds=\"$1\"; \
          __lucash_check_argument wait 1 seconds 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }
@@ -82,6 +86,7 @@ fn typed_functions_lists_each_typed_signature_with_its_parameter_types() {
         vec![crate::TypedFunction {
             name: String::from("check"),
             parameter_types: vec![String::from("string"), String::from("number")],
+            takes_empty: vec![false, true],
         }]
     );
 }
@@ -95,6 +100,7 @@ fn typed_functions_lists_an_exported_typed_signature() {
         vec![crate::TypedFunction {
             name: String::from("greet"),
             parameter_types: vec![String::from("string")],
+            takes_empty: vec![false],
         }]
     );
 }

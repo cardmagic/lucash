@@ -6,7 +6,7 @@ use crate::{
 
 const HEAD: &str = "function deploy(host: string, replicas: number): boolean\n";
 
-const HEAD_BASH: &str = "function deploy { local host=\"$1\" replicas=\"$2\"; __lucash_check_argument deploy 2 replicas 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n";
+const HEAD_BASH: &str = "__lucash_signature_define deploy host 'string' required '' replicas 'number' required ''; function deploy { local host=\"$1\" replicas=\"$2\"; __lucash_check_argument deploy 2 replicas 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n";
 
 const BODY: &str = "  ./restart-app \"$host\" \"$replicas\"\n}\n";
 
@@ -129,6 +129,7 @@ fn typed_functions_lists_a_function_with_a_contract() {
         vec![TypedFunction {
             name: String::from("deploy"),
             parameter_types: vec![String::from("string"), String::from("number")],
+            takes_empty: vec![false, false],
         }]
     );
 }

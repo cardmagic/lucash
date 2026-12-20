@@ -1,0 +1,122 @@
+ ✓ test/golden/fixtures/pass.lsh (3 tests) [TIME]
+ ✗ test/golden/fixtures/fail.lsh (6 tests | 5 failed) [TIME]
+   ✗ failures > stops at the first failed expect
+   ✗ failures > fails when the body returns a status
+   ✗ failures > fails when the body calls exit
+   ✗ failures > checks with not
+   ✗ failures > fails when the body passes
+ ✗ test/golden/fixtures/hooks.lsh (2 tests | 1 failed) [TIME]
+   ✗ hooks > runs the teardown after a failed expect
+ ✓ test/golden/fixtures/modifiers.lsh (4 tests) [TIME]
+ ✗ test/golden/fixtures/run.lsh (3 tests | 1 failed) [TIME]
+   ✗ checks the status with -N
+ ✗ test/golden/fixtures/timeout.lsh (2 tests | 1 failed) [TIME]
+   ✗ stops a stuck command
+
+Failed tests
+
+ FAIL  test/golden/fixtures/fail.lsh > failures > stops at the first failed expect
+ test/golden/fixtures/fail.lsh:7
+ expected "5" to be "6"
+
+   expected: 6
+   received: 5
+
+       5 |   it "stops at the first failed expect" do
+       6 |     echo "before"
+   >   7 |     expect "$((2 + 3))" to-be 6
+       8 |     echo "not reached"
+       9 |   done
+
+   stdout:
+   │ before
+
+ FAIL  test/golden/fixtures/fail.lsh > failures > fails when the body returns a status
+ test/golden/fixtures/fail.lsh:11
+ the body returned status 1
+
+       9 |   done
+      10 |
+   >  11 |   it "fails when the body returns a status" do
+      12 |     [[ -d /no/such/folder ]]
+      13 |   done
+
+ FAIL  test/golden/fixtures/fail.lsh > failures > fails when the body calls exit
+ test/golden/fixtures/fail.lsh:15
+ the test stopped with status 0 before its end
+
+      13 |   done
+      14 |
+   >  15 |   it "fails when the body calls exit" do
+      16 |     exit 0
+      17 |   done
+
+ FAIL  test/golden/fixtures/fail.lsh > failures > checks with not
+ test/golden/fixtures/fail.lsh:19
+ expected "abc" not to contain "b"
+
+   expected: b
+   received: abc
+
+      17 |   done
+      18 |
+   >  19 |   it "checks with not" { expect "abc" not to-contain "b" }
+      20 |
+      21 |   it-fails "passes when the body fails" { expect 1 to-be 2 }
+
+ FAIL  test/golden/fixtures/fail.lsh > failures > fails when the body passes
+ test/golden/fixtures/fail.lsh:23
+ the test passed, but it-fails expects a failure
+
+      21 |   it-fails "passes when the body fails" { expect 1 to-be 2 }
+      22 |
+   >  23 |   it-fails "fails when the body passes" { expect 1 to-be 1 }
+      24 | done
+
+ FAIL  test/golden/fixtures/hooks.lsh > hooks > runs the teardown after a failed expect
+ test/golden/fixtures/hooks.lsh:21
+ expected "1" to be "2"
+
+   expected: 2
+   received: 1
+
+      19 |   it "runs the teardown after a failed expect" do
+      20 |     cleanup { echo "cleanup" }
+   >  21 |     expect 1 to-be 2
+      22 |   done
+      23 | done
+
+   stdout:
+   │ outer before-each
+   │ inner before-each
+   │ inner after-each
+   │ outer after-each
+   │ cleanup
+
+ FAIL  test/golden/fixtures/run.lsh > checks the status with -N
+ test/golden/fixtures/run.lsh:14
+ expected the status 1, but the status is 0
+
+   expected: 1
+   received: 0
+
+      12 |
+      13 | it "checks the status with -N" do
+   >  14 |   run -1 { true }
+      15 | done
+      16 |
+
+ FAIL  test/golden/fixtures/timeout.lsh > stops a stuck command
+ test/golden/fixtures/timeout.lsh:4
+ the test timed out after 300 ms
+
+       2 | import { it, expect } from "../../../mod.lsh"
+       3 |
+   >   4 | it "stops a stuck command" --timeout 300ms do
+       5 |   sleep 5
+       6 | done
+
+ Test Files  4 failed | 2 passed (6)
+      Tests  8 failed | 7 passed | 1 expected to fail | 3 skipped | 1 todo (20)
+   Duration  [TIME]
+exit 1

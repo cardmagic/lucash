@@ -24,6 +24,18 @@ fn a_literal_that_is_not_a_number_for_a_number_parameter_is_an_error_at_its_word
 }
 
 #[test]
+fn empty_text_is_allowed_only_for_a_parameter_with_a_default_value_or_a_question_mark() {
+    let source = "function check(host: string, port: number = 80, verbose?: boolean, count: number): boolean {\n  true\n}\ncheck web1 \"\" '' 1\ncheck web1 80 true \"\"\n";
+
+    assert_eq!(
+        messages("check-hosts", source),
+        [
+            "check-hosts:5:20: error: argument 4 of `check` must be a number, but \"\" is not a number"
+        ]
+    );
+}
+
+#[test]
 fn a_plain_bash_script_has_no_type_errors() {
     assert_eq!(messages("check-hosts", STEP_1), Vec::<String>::new());
 }

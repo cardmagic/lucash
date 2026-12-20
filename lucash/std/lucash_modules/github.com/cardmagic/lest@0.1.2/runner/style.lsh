@@ -1,0 +1,35 @@
+# typed: strong
+var __lest_red: string = ""
+var __lest_green: string = ""
+var __lest_yellow: string = ""
+var __lest_dim: string = ""
+var __lest_bold: string = ""
+var __lest_plain: string = ""
+
+export function lest-use-color(): boolean {
+  local no_color: string = "$NO_COLOR"
+  if [[ ! -t 1 || -n "$no_color" ]]; then
+    return 0
+  fi
+  __lest_red=$'\e[31m'
+  __lest_green=$'\e[32m'
+  __lest_yellow=$'\e[33m'
+  __lest_dim=$'\e[2m'
+  __lest_bold=$'\e[1m'
+  __lest_plain=$'\e[0m'
+}
+
+export function lest-format-time(milliseconds: number): string {
+  if ((milliseconds < 1000)); then
+    printf '%sms' "$milliseconds"
+    return 0
+  fi
+  printf '%s.%02ds' "$((milliseconds / 1000))" "$((milliseconds % 1000 / 10))"
+}
+
+export function lest-indent(prefix: string, text: string): boolean {
+  local line: string = ""
+  while IFS= read -r line; do
+    printf '%s%s\n' "$prefix" "$line"
+  done <<< "$text"
+}

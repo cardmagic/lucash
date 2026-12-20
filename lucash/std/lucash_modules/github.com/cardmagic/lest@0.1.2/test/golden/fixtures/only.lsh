@@ -1,0 +1,14 @@
+# typed: strong
+import { describe, describe-only, it, it-only, expect } from "../../../mod.lsh"
+
+it "does not run" { expect 1 to-be 2 }
+
+it-only "runs" { expect 1 to-be 1 }
+
+describe-only "a focused suite" do
+  it "runs too" { expect 1 to-be 1 }
+done
+
+describe "another suite" do
+  it "does not run either" { expect 1 to-be 2 }
+done

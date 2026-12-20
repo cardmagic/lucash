@@ -1,0 +1,2 @@
+# typed: strong
+import { it } from "../../../mod.lsh"

@@ -251,3 +251,29 @@ cases:
           declare region: string = "$REGION"
           echo "$count $REGION $region"
     expected_stdout: "2 eu eu\n"
+
+  - name: "A strict file assigns a literal to an element of a typed array or record"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          var flags: string[] = ["", ""]
+          flags[1]=true
+          var ports: Record<string, number> = { db: 5432 }
+          ports[web]=8080
+          echo "${flags[1]} ${ports[web]}"
+    expected_stdout: "true 8080\n"
+
+  - name: "A strict file passes empty text to a parameter with a default value or ?"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          function check(host: string, port: number = 80, verbose?: boolean): boolean {
+            echo "host=$host port=$port verbose=[$verbose]"
+          }
+          check web1 "" ""
+          check web1 '' true
+    expected_stdout: "host=web1 port=80 verbose=[]\nhost=web1 port=80 verbose=[true]\n"

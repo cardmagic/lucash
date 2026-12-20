@@ -431,3 +431,24 @@ cases:
           }
     expected_stdout: "hi\nnext\n"
     expected_stderr: ""
+
+  - name: "A block parameter takes the name of a function that the caller imported"
+    args: ["main.lsh"]
+    test_files:
+      - path: "twice.lsh"
+        contents: |
+          export function twice(body: block): boolean {
+            "$body"
+            "$body"
+          }
+      - path: "greet.lsh"
+        contents: |
+          export function greet(): boolean {
+            echo "hi"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { twice } from "./twice.lsh"
+          import { greet } from "./greet.lsh"
+          twice greet
+    expected_stdout: "hi\nhi\n"

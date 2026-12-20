@@ -1,0 +1,20 @@
+# typed: strong
+import { it, expect, run } from "../../../mod.lsh"
+
+it "keeps the status and the output" do
+  run { printf 'one\ntwo\n'; echo "oops" >&2; return 3 }
+  expect "$status" to-be 3
+  expect "$output" to-be $'one\ntwo'
+  expect "$stderr" to-be "oops"
+  expect "${#lines[@]}" to-be 2
+  expect "${lines[1]}" to-be "two"
+done
+
+it "checks the status with -N" do
+  run -1 { true }
+done
+
+it "checks a failure with !" do
+  run ! { false }
+  expect "$status" to-be 1
+done
