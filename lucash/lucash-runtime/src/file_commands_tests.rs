@@ -47,7 +47,7 @@ fn sleep_reads_seconds_with_a_fraction_and_a_unit() {
     assert_eq!(parse_duration("2"), Ok(Duration::from_secs(2)));
     assert_eq!(parse_duration("3s"), Ok(Duration::from_secs(3)));
     assert_eq!(parse_duration("1m"), Ok(Duration::from_secs(60)));
-    assert_eq!(parse_duration("1.5h"), Ok(Duration::from_secs(5400)));
+    assert_eq!(parse_duration("1.5h"), Ok(Duration::from_mins(90)));
 }
 
 #[test]
