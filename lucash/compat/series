@@ -174,3 +174,4 @@ wait-operands
 finished-jobs-kept
 job-shell-pids
 background-job-kill
+background-stops-on-output

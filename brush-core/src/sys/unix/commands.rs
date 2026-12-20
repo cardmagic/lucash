@@ -71,6 +71,10 @@ pub trait CommandFgControlExt {
     fn take_foreground(&mut self);
     /// Arranges for the command to become a session leader when it is executed.
     fn lead_session(&mut self);
+    /// Arranges for the command to take the default action for SIGTTOU, which the shell
+    /// ignores while it controls the terminal, so that it stops on writing to the terminal
+    /// from the background, with `tostop` set.
+    fn restore_sigttou(&mut self);
 }
 
 impl CommandFgControlExt for std::process::Command {
@@ -93,6 +97,24 @@ impl CommandFgControlExt for std::process::Command {
             self.pre_exec(pre_exec_lead_session);
         }
     }
+
+    fn restore_sigttou(&mut self) {
+        // SAFETY:
+        // The function only sets the action of a signal to its default.
+        unsafe {
+            self.pre_exec(pre_exec_restore_sigttou);
+        }
+    }
+}
+
+fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+
+    let default = SigAction::new(SigHandler::SigDfl, SaFlags::empty(), SigSet::empty());
+    // SAFETY:
+    // The default action runs no handler in the process.
+    unsafe { sigaction(Signal::SIGTTOU, &default) }?;
+    Ok(())
 }
 
 fn pre_exec_take_foreground() -> Result<(), std::io::Error> {

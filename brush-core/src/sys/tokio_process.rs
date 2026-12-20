@@ -100,6 +100,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
             if take_foreground {
                 cmd.take_foreground();
             }
+            cmd.restore_sigttou();
         }
         // setsid() makes a new process group too.
         ProcessGroup::NewSession => cmd.lead_session(),

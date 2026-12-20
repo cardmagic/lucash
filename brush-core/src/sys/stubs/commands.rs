@@ -107,6 +107,8 @@ pub trait CommandFgControlExt {
     fn take_foreground(&mut self);
     /// Arranges for the command to become a session leader when it is executed.
     fn lead_session(&mut self);
+    /// Arranges for the command to take the default action for SIGTTOU.
+    fn restore_sigttou(&mut self);
 }
 
 impl CommandFgControlExt for std::process::Command {
@@ -117,4 +119,6 @@ impl CommandFgControlExt for std::process::Command {
     fn lead_session(&mut self) {
         // NOTE: This is a no-op.
     }
+
+    fn restore_sigttou(&mut self) {}
 }

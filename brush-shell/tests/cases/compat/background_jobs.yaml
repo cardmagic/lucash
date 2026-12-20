@@ -110,7 +110,6 @@ cases:
       echo "done"
 
   - name: "A background program stops on writing to the terminal, with tostop set"
-    known_failure: true # TODO(jobs): programs inherit the ignored SIGTTOU an interactive shell sets for itself, so the program writes instead
     pty: true
     ignore_stdout: true # Prompts and job notices don't line up
     stdin: |
