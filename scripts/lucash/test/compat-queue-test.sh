@@ -303,6 +303,46 @@ test_record_refuses_a_change_on_a_glue_line() {
   assert_contains "${output}" "glue"
 }
 
+test_refresh_rewrites_patches_that_were_recorded_apart() {
+  git switch -q -c one
+  add_patch alpha 20
+  git switch -q -c two main
+  add_patch beta 22
+  git switch -q one
+  git merge -q --no-edit two >/dev/null 2>&1 || true
+  printf 'alpha\nbeta\n' >lucash/compat/series
+  git add lucash/compat/series
+  git commit -q --no-edit
+  run queue check
+  assert_status 1
+  assert_contains "${output}" "beta"
+  run queue refresh
+  assert_status 0
+  run queue check
+  assert_status 0
+}
+
+test_refresh_stops_on_a_patch_that_conflicts_with_an_earlier_one() {
+  git switch -q -c one
+  add_patch alpha 20
+  git switch -q -c two main
+  replace_line brush-core/src/lib.rs "line 20" "line 20 other"
+  mkdir -p lucash/compat/patches/beta
+  git diff --full-index HEAD -- brush-core >lucash/compat/patches/beta/patch.diff
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 20 is other"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  git config -f lucash/compat/patches/beta/patch.ini patch.base "${pin}"
+  write_cases beta 20
+  cp -R lucash/compat/patches/beta "${work}/beta"
+  git checkout -q -- brush-core
+  git switch -q one
+  cp -R "${work}/beta" lucash/compat/patches/beta
+  printf 'alpha\nbeta\n' >lucash/compat/series
+  run queue refresh
+  assert_status 1
+  assert_contains "${output}" "the patch beta conflicts"
+}
+
 test_test_runs_the_cases_of_a_patch_on_the_tree() {
   add_patch beta 10
   run queue test beta
