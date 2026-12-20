@@ -1,0 +1,80 @@
+name: "Compat patch kill-operands"
+cases:
+  - name: "kill -SIG -- pid"
+    stdin: |
+      kill -9 -- $$
+
+  - name: "kill -s without a signal fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      kill -s
+      echo "missing signal: $?"
+
+  - name: "kill with a bad or missing signal fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      kill -s BOGUS $$
+      echo "unknown signal: $?"
+      kill -s
+      echo "missing signal: $?"
+
+  - name: "kill takes -- before a process group, and -s 0"
+    ignore_stderr: true
+    stdin: |
+      kill -0 -- $$; echo "a=$?"
+      kill -s 0 $$; echo "b=$?"
+      kill -0 -- -$(ps -o pgid= -p $$ | tr -d ' '); echo "c=$?"
+      # An exited process's ID names no process or group, so nothing else is signaled.
+      dead=$(sh -c 'echo $$')
+      kill -- -$dead; echo "d=$?"
+      kill -s TERM -- -$dead; echo "e=$?"
+
+  - name: "kill takes -N after a signal as a process group"
+    ignore_stderr: true
+    stdin: |
+      # Signal 0 checks this shell's own group without signaling it.
+      kill -0 -$(ps -o pgid= -p $$ | tr -d ' '); echo "a=$?"
+      # An exited process's ID names no process or group, so nothing else is
+      # signaled; only the reason kill gives for failing is compared.
+      dead=$(sh -c 'echo $$')
+      kill -TERM -$dead 2>&1 | grep -c 'invalid signal'; echo "b=${PIPESTATUS[0]}"
+
+  - name: "kill takes options after a -SIG shorthand"
+    ignore_stderr: true
+    stdin: |
+      # Each sends signal 0 to this shell, which only checks that it exists.
+      kill -0 -n 0 $$; echo "a=$?"
+      kill -TERM -s 0 $$; echo "b=$?"
+
+  - name: "kill takes -- after a signal"
+    ignore_stderr: true
+    stdin: |
+      # An exited process's ID names no process or group, so nothing else is
+      # signaled; only the reason kill gives for failing is compared.
+      dead=$(sh -c 'echo $$')
+      kill -9 -- $dead 2>&1 | grep -c 'invalid signal'; echo "a=${PIPESTATUS[0]}"
+      kill -s HUP -- -$dead 2>&1 | grep -c 'invalid signal'; echo "b=${PIPESTATUS[0]}"
+
+  - name: "kill -s takes a signal number"
+    ignore_stderr: true
+    stdin: |
+      # The shell's termination status shows which signal it was sent.
+      kill -s 15 $$
+      echo "survived: $?"
+
+  - name: "kill signals each operand, and fails only when each one fails"
+    stdin: |
+      # An exited process's ID names no process or group, so nothing else is signaled.
+      dead=$(sh -c 'echo $$')
+      kill -0 $dead $$ 2>/dev/null; echo "a=$?"
+      kill -0 abc $$ 2>/dev/null; echo "b=$?"
+      kill -0 abc 2>&1 | grep -c 'not a pid'; echo "c=${PIPESTATUS[0]}"
+      kill -0 -TERM $dead 2>&1 | grep -c 'not a pid'; echo "d=${PIPESTATUS[0]}"
+      kill -0 %9 2>/dev/null; echo "e=$?"
+      kill -0 2>/dev/null; echo "f=$?"
+
+  - name: "kill -n takes a signal name, and -l comes after a signal"
+    stdin: |
+      kill -n 2>/dev/null; echo "g=$?"
+      kill -n BOGUS $$ 2>/dev/null; echo "h=$?"
+      kill -s 0 -l 15; echo "i=$?"
