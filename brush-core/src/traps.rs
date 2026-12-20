@@ -256,6 +256,16 @@ impl TrapHandlerConfig {
         })
     }
 
+    /// Removes the `EXIT` handler and the handlers of caught signals, but keeps the signals
+    /// that are ignored (with an empty handler).
+    pub(crate) fn remove_caught_signal_handlers(&mut self) {
+        self.handlers.retain(|signal, handler| match signal {
+            TrapSignal::Exit => false,
+            TrapSignal::Signal(_) => handler.command.is_empty(),
+            TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => true,
+        });
+    }
+
     /// Records the status from before a `return` builtin, for the `RETURN` trap handler.
     pub(crate) const fn set_status_before_return(&mut self, status: u8) {
         self.status_before_return = status;

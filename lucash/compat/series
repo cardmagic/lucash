@@ -69,3 +69,4 @@ trap-builtin-output
 debug-trap-exit
 declare-f-extdebug
 return-trap
+procsub-trap-reset

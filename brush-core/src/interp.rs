@@ -2219,8 +2219,9 @@ fn setup_process_substitution(
     subshell_cmd: &ast::SubshellCommand,
 ) -> Result<(ShellFd, OpenFile), error::Error> {
     // TODO(execute): Don't execute synchronously!
-    // Execute in a subshell.
+    // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
     let mut subshell = shell.clone();
+    subshell.traps_mut().remove_caught_signal_handlers();
 
     // Set up execution parameters for the child execution.
     let mut child_params = params.clone();

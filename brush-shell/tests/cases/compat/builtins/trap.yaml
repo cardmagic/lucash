@@ -410,7 +410,6 @@ cases:
   # Subshell trap inheritance in process substitution
   #
   - name: "process substitution inherits signal trap"
-    known_failure: true # TODO: process substitution trap inheritance
     stdin: |
       trap 'echo "[int]"' INT
       cat <(trap -p INT)
