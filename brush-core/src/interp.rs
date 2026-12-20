@@ -1868,6 +1868,10 @@ async fn apply_assignment(
             .is_some_and(|(_, var)| var.is_readonly())
     {
         let err = error::Error::from(error::ErrorKind::ReadonlyVariable);
+        // In POSIX mode, the error drops the rest of the line, and the command doesn't run.
+        if shell.options().posix_mode {
+            return Err(err.into_line_abandoning());
+        }
         let _ = shell.display_error(&mut params.stderr(shell), &err);
         return Ok(());
     }

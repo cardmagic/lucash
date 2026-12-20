@@ -117,3 +117,4 @@ error-color-terminal
 builtin-diagnostic-wording
 logout-builtin
 exec-ends-shell
+posix-prefix-readonly
