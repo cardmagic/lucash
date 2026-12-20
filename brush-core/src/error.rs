@@ -58,6 +58,14 @@ pub enum ErrorKind {
     #[error("cannot assign in this way")]
     CannotAssignToSpecialParameter,
 
+    /// A chain of name references leads back to the variable it starts at.
+    #[error("warning: {0}: circular name reference")]
+    CircularNameReference(String),
+
+    /// A chain of name references is longer than the shell follows.
+    #[error("warning: {0}: maximum nameref depth (8) exceeded")]
+    NamerefDepthExceeded(String),
+
     /// Checked expansion error.
     #[error("expansion error: {0}")]
     CheckedExpansionError(String),

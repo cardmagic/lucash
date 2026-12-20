@@ -1,0 +1,1589 @@
+name: "Compat patch nameref-basic"
+cases:
+  - name: "Declare through a function nameref makes a local of the target"
+    stdin: |
+      g=1
+      f() {
+          local -n ref=g
+          declare ref=5
+          echo "in f: g=$g"
+          declare -p ref
+      }
+      f
+      echo "after f: g=$g"
+
+  - name: "Local in a function does not follow a global nameref"
+    stdin: |
+      declare -n ref=g
+      g=1
+      f() {
+          local ref=5
+          declare -p ref g
+      }
+      f
+      declare -p ref g
+
+  - name: "Nameref -R still tests the nameref itself"
+    stdin: |
+      target=1
+      declare -n ref=target
+      [[ -R ref ]] && echo "ref is a nameref"
+      [[ -R target ]] || echo "target is not a nameref"
+
+  - name: "A global nameref to itself is rejected and not created"
+    ignore_stderr: true
+    stdin: |
+      declare -n self=self
+      echo "exit: $?"
+      declare -p self 2>/dev/null || echo "self not created"
+
+  - name: "A for loop retargets a nameref loop variable"
+    stdin: |
+      a=1 b=2
+      declare -n ref
+      for ref in a b; do
+          ref=$(( ref * 10 ))
+      done
+      echo "a=$a b=$b"
+      declare -p ref
+
+  - name: "Arithmetic reads an array element through a nameref"
+    stdin: |
+      arr=(5 7 9)
+      declare -n ref='arr[1]'
+      echo "sum: $(( ref + 1 ))"
+
+  - name: "Nameref chain of 8 works and of 9 is too deep"
+    ignore_stderr: true
+    stdin: |
+      v=deep
+      declare -n n8=v n7=n8 n6=n7 n5=n6 n4=n5 n3=n4 n2=n3 n1=n2
+      echo "n1: $n1"
+      declare -n n0=n1
+      echo "n0: '$n0'"
+
+  - name: "Arithmetic with nameref variable"
+    stdin: |
+      counter=10
+      declare -n ref=counter
+      echo "before: $counter"
+      (( ref++ ))
+      echo "after ++: $counter"
+      (( ref += 5 ))
+      echo "after +=5: $counter"
+      echo "expr: $(( ref * 2 ))"
+
+  - name: "Nameref declare -n with initial value"
+    stdin: |
+      target="original"
+      declare -n ref=target
+      echo "ref: $ref"
+      echo "target: $target"
+
+  - name: "Nameref remove attribute with +n"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "as nameref: $ref"
+      declare +n ref
+      echo "after +n: ref=$ref"
+      declare -p ref
+
+  - name: "Nameref to array via declare"
+    stdin: |
+      arr=(one two three)
+      declare -n ref=arr
+      echo "ref[0]: ${ref[0]}"
+      echo "ref[1]: ${ref[1]}"
+      echo "ref[@]: ${ref[@]}"
+      echo "ref[*]: ${ref[*]}"
+
+  - name: "Nameref array modification via declare"
+    stdin: |
+      arr=(a b c)
+      declare -n ref=arr
+      ref[1]="modified"
+      echo "arr[1]: ${arr[1]}"
+      echo "ref[1]: ${ref[1]}"
+
+  - name: "Nameref to associative array via declare"
+    stdin: |
+      declare -A assoc=(["key1"]="val1" ["key2"]="val2")
+      declare -n ref=assoc
+      echo "ref[key1]: ${ref[key1]}"
+      echo "ref[key2]: ${ref[key2]}"
+
+  - name: "Nameref array iteration in function via local -n"
+    stdin: |
+      print_array() {
+          local -n arr=$1
+          echo "count: ${#arr[@]}"
+          for elem in "${arr[@]}"; do
+              echo "elem: $elem"
+          done
+      }
+
+      myarr=(first second third)
+      print_array myarr
+
+  - name: "Nameref get keys via declare"
+    stdin: |
+      declare -A assoc=(["a"]=1 ["b"]=2 ["c"]=3)
+      declare -n ref=assoc
+      echo "keys (sorted): $(printf '%s\n' ${!ref[@]} | sort | tr '\n' ' ')"
+      echo "count: ${#ref[@]}"
+
+  - name: "Nameref array length via declare"
+    stdin: |
+      arr=(one two three four five)
+      declare -n ref=arr
+      echo "length: ${#ref[@]}"
+      echo "first element length: ${#ref[0]}"
+
+  - name: "declare assigns through a nameref"
+    stdin: |
+      declare -n nr=tgt
+      declare nr=hello
+      declare -p tgt nr
+
+  - name: "getopts writes through nameref"
+    stdin: |
+      declare -n ref=result
+      getopts "a:b" ref -a value
+      echo "Result: $?"
+      echo "result: ${result}"
+      echo "ref: ${ref}"
+      echo "OPTARG: ${OPTARG}"
+
+  - name: "let assignment through nameref"
+    stdin: |
+      target=0
+      declare -n ref=target
+      let ref=42
+      echo "target: $target"
+      let ref+=8
+      echo "target: $target"
+      let ref++
+      echo "target: $target"
+
+  - name: "mapfile into nameref variable"
+    stdin: |
+      declare -a target
+      declare -n ref=target
+      mapfile -t ref < <(echo -e "a\nb\nc")
+      declare -p target
+
+  - name: "mapfile -O into nameref variable"
+    stdin: |
+      target=(x y)
+      declare -n ref=target
+      mapfile -t -O 2 ref < <(echo -e "a\nb")
+      declare -p target
+
+  - name: "printf -v through nameref"
+    stdin: |
+      declare -n ref=target
+      printf -v ref "formatted %d" 42
+      echo "target: $target"
+      echo "ref: $ref"
+
+  - name: "read into nameref variable"
+    stdin: |
+      declare -n ref=result
+      read ref <<< "input_value"
+      echo "result: $result"
+      echo "ref: $ref"
+
+  - name: "read -a into nameref array"
+    stdin: |
+      declare -n ref=myarr
+      read -a ref <<< "one two three"
+      echo "myarr[0]: ${myarr[0]}"
+      echo "myarr[1]: ${myarr[1]}"
+      echo "myarr[2]: ${myarr[2]}"
+      echo "ref[1]: ${ref[1]}"
+
+  - name: "readonly on nameref makes nameref readonly"
+    ignore_stderr: true
+    stdin: |
+      target="value"
+      declare -n ref=target
+      readonly ref
+      declare -p ref
+      declare -p target
+      # Changing what ref points to should fail
+      declare -n ref=other 2>/dev/null
+      echo "exit: $?"
+      # But target should still be writable
+      target="new_value"
+      echo "target: $target"
+
+  - name: "readonly target through nameref assignment"
+    ignore_stderr: true
+    stdin: |
+      target="value"
+      readonly target
+      declare -n ref=target
+      ref="new_value" 2>/dev/null
+      echo "exit: $?"
+      echo "target: $target"
+
+  - name: "Unset array element through nameref"
+    stdin: |
+      target=(a b c d e)
+      declare -n ref=target
+      unset 'ref[2]'
+      declare -p target
+      unset 'ref[0]'
+      declare -p target
+
+  - name: "Arithmetic for loop with nameref"
+    stdin: |
+      target=0
+      declare -n ref=target
+      for ((ref=1; ref<=3; ref++)); do
+        echo "ref=$ref target=$target"
+      done
+      echo "final target=$target"
+
+  - name: "Nameref -v follows nameref"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      [[ -v ref ]] && echo "ref is set (via target)"
+      unset target
+      [[ -v ref ]] && echo "ref still set" || echo "ref not set (target gone)"
+
+  - name: "Nameref -v to array element treats resolved name literally"
+    stdin: |
+      arr=(a b c d)
+      declare -n ref='arr[2]'
+      [[ -v ref ]] && echo "set" || echo "unset"
+
+  - name: "Nameref -v to nonexistent array index"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[5]'
+      [[ -v ref ]] && echo "set" || echo "unset"
+
+  - name: "Nameref basic read"
+    stdin: |
+      target="hello world"
+      declare -n ref=target
+      echo "ref: $ref"
+      echo "target: $target"
+
+  - name: "Nameref write through reference"
+    stdin: |
+      target="original"
+      declare -n ref=target
+      echo "before: $target"
+      ref="modified"
+      echo "after: $target"
+      echo "ref: $ref"
+
+  - name: "Nameref append with +="
+    stdin: |
+      target="hello"
+      declare -n ref=target
+      ref+=" world"
+      echo "target: $target"
+      echo "ref: $ref"
+
+  - name: "Nameref to unset variable"
+    stdin: |
+      declare -n ref=nonexistent
+      echo "ref: '${ref}'"
+      echo "ref set: '${ref+SET}'"
+      ref="now exists"
+      echo "ref: $ref"
+      echo "nonexistent: $nonexistent"
+
+  - name: "Nameref reassignment - change target"
+    stdin: |
+      var1="first"
+      var2="second"
+      declare -n ref=var1
+      echo "ref -> var1: $ref"
+      ref=var2
+      echo "var1 after: $var1"
+      # To change what a nameref points to, use declare -n again
+      declare -n ref=var2
+      echo "ref -> var2: $ref"
+
+  - name: "Nameref chained (A -> B -> C)"
+    stdin: |
+      ultimate="final_value"
+      declare -n middle=ultimate
+      declare -n top=middle
+      echo "top: $top"
+      echo "middle: $middle"
+      top="changed"
+      echo "ultimate: $ultimate"
+
+  - name: "Nameref circular reference"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=b
+      declare -n b=a
+      echo "a: '${a}'"
+      echo "done"
+
+  - name: "Nameref self-reference"
+    ignore_stderr: true
+    stdin: |
+      declare -n self=self
+      echo "self: '${self}'"
+      echo "done"
+
+  - name: "Nameref in function - pass by reference"
+    stdin: |
+      modify_var() {
+          local -n ref=$1
+          ref="modified by function"
+      }
+
+      myvar="original"
+      echo "before: $myvar"
+      modify_var myvar
+      echo "after: $myvar"
+
+  - name: "Nameref in function scope - local nameref to outer var"
+    stdin: |
+      outer="outer_value"
+      inner_func() {
+          local -n ref=outer
+          echo "inside func: $ref"
+          ref="modified_by_func"
+      }
+      echo "before: $outer"
+      inner_func
+      echo "after: $outer"
+
+  - name: "Nameref in function - multiple namerefs (swap)"
+    stdin: |
+      swap() {
+          local -n x=$1
+          local -n y=$2
+          local tmp="$x"
+          x="$y"
+          y="$tmp"
+      }
+      a="alpha"
+      b="beta"
+      echo "before: a=$a b=$b"
+      swap a b
+      echo "after: a=$a b=$b"
+
+  - name: "Nameref unset target directly"
+    stdin: |
+      target="exists"
+      declare -n ref=target
+      echo "ref: $ref"
+      unset target
+      echo "ref after unset: '${ref}'"
+
+  - name: "Nameref array append with +="
+    stdin: |
+      target=(a b)
+      declare -n ref=target
+      ref+=(c d)
+      echo "target: ${target[@]}"
+      echo "count: ${#target[@]}"
+      declare -p target
+
+  - name: "Nameref array element unset"
+    stdin: |
+      target=(a b c d)
+      declare -n ref=target
+      unset 'ref[2]'
+      declare -p target
+
+  - name: "Nameref array slicing"
+    stdin: |
+      target=(a b c d e)
+      declare -n ref=target
+      echo "slice: ${ref[@]:1:2}"
+      echo "all: ${ref[@]}"
+      echo "count: ${#ref[@]}"
+
+  - name: "Nameref in subshell"
+    stdin: |
+      target="original"
+      declare -n ref=target
+      (ref="subshell_value"; echo "inside: $target")
+      echo "outside: $target"
+
+  - name: "Nameref in command substitution"
+    stdin: |
+      target="original"
+      declare -n ref=target
+      result=$(ref="cmd_sub_value"; echo "$target")
+      echo "result: $result"
+      echo "target: $target"
+
+  - name: "Nameref with set -u and unset target"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      declare -n ref=unset_target
+      echo "$ref"
+      echo "should not print"
+
+  - name: "Multiple namerefs to same target"
+    stdin: |
+      target="initial"
+      declare -n ref1=target
+      declare -n ref2=target
+      ref1="from_ref1"
+      echo "ref2: $ref2"
+      echo "target: $target"
+      ref2="from_ref2"
+      echo "ref1: $ref1"
+      echo "target: $target"
+
+  - name: "Circular reference in assignment context"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=b
+      declare -n b=a
+      a="value" 2>/dev/null
+      echo "exit: $?"
+      echo "done"
+
+  - name: "Nameref with local in nested functions"
+    stdin: |
+      outer() {
+          local myval="outer_value"
+          inner
+          echo "after inner: $myval"
+      }
+      inner() {
+          local -n ref=myval
+          echo "ref sees: $ref"
+          ref="modified_by_inner"
+      }
+      outer
+
+  - name: "Nameref for-in loop changes target"
+    stdin: |
+      var1="a"
+      var2="b"
+      var3="c"
+      declare -n ref
+      for ref in var1 var2 var3; do
+          echo "ref=$ref"
+      done
+      echo "var1=$var1 var2=$var2 var3=$var3"
+
+  - name: "Nameref to array element - default value"
+    stdin: |
+      arr=("" "val")
+      declare -n ref='arr[0]'
+      echo "default: ${ref:-fallback}"
+
+  - name: "Nameref chain 4 levels"
+    stdin: |
+      final="deep"
+      declare -n c=final
+      declare -n b=c
+      declare -n a=b
+      echo "a: $a"
+      a="changed"
+      echo "final: $final"
+
+  - name: "Nameref to associative array - keys and values"
+    stdin: |
+      declare -A map=([x]=1 [y]=2)
+      declare -n ref=map
+      echo "x: ${ref[x]}"
+      ref[z]=3
+      echo "z: ${map[z]}"
+      for k in "${!ref[@]}"; do echo "key=$k"; done | sort
+
+  - name: "Nameref - test -v follows nameref"
+    stdin: |
+      declare -n ref=nonesuch
+      [[ -v ref ]] && echo "set" || echo "unset"
+      nonesuch="now"
+      [[ -v ref ]] && echo "set" || echo "unset"
+
+  - name: "Nameref to array - length and keys"
+    stdin: |
+      arr=(a b c d e)
+      declare -n ref=arr
+      echo "len: ${#ref[@]}"
+      echo "keys: ${!ref[@]}"
+      echo "elem0len: ${#ref}"
+
+  - name: "Nameref with printf -v"
+    stdin: |
+      declare -n ref=formatted
+      printf -v ref "num=%d" 42
+      echo "formatted: $formatted"
+
+  - name: "Nameref - declare +n removes attribute"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      echo "before: $ref"
+      declare +n ref
+      echo "after: $ref"
+      declare -p ref
+
+  - name: "Nameref to IFS"
+    stdin: |
+      declare -n ref=IFS
+      saved="$IFS"
+      ref=":"
+      echo "ifs: '$IFS'"
+      IFS="$saved"
+
+  - name: "Nameref to array - whole array assignment"
+    stdin: |
+      declare -n ref=myarr
+      ref=(x y z)
+      declare -p myarr
+
+  - name: "Nameref local -n recursive function"
+    stdin: |
+      count_down() {
+          local v=$1
+          if (( v <= 0 )); then return; fi
+          local -n o=result
+          o+="$v "
+          count_down $((v - 1))
+      }
+      result=""
+      count_down 3
+      echo "result: $result"
+
+  - name: "Nameref to array - negative index access"
+    stdin: |
+      arr=(a b c d e)
+      declare -n ref=arr
+      echo "last: ${ref[-1]}"
+
+  - name: "Nameref in eval"
+    stdin: |
+      target="eval_val"
+      declare -n ref=target
+      eval 'echo "eval: $ref"'
+
+  - name: "Nameref in here-string"
+    stdin: |
+      target="here_data"
+      declare -n ref=target
+      cat <<< "$ref"
+
+  - name: "Nameref in extended test operators"
+    stdin: |
+      target="abc"
+      declare -n ref=target
+      [[ $ref == abc ]] && echo "eq ok"
+      [[ $ref =~ ^a.c$ ]] && echo "regex ok"
+      [[ $ref < bcd ]] && echo "lt ok"
+
+  - name: "Nameref to sparse array"
+    stdin: |
+      declare -a arr
+      arr[5]=five
+      arr[10]=ten
+      declare -n ref=arr
+      echo "keys: ${!ref[@]}"
+      echo "len: ${#ref[@]}"
+      echo "elem5: ${ref[5]}"
+
+  - name: "Nameref concurrent writes through two refs"
+    stdin: |
+      target="init"
+      declare -n r1=target
+      declare -n r2=target
+      r1+="_one"
+      r2+="_two"
+      echo "target: $target"
+
+  - name: "Nameref local -n overrides outer nameref"
+    stdin: |
+      a="A"
+      b="B"
+      declare -n ref=a
+      f() {
+          local -n ref=b
+          echo "inner: $ref"
+      }
+      f
+      echo "outer: $ref"
+
+  - name: "Nameref target lowercase transform"
+    stdin: |
+      declare -l target=""
+      declare -n ref=target
+      ref="HELLO"
+      echo "target: $target"
+
+  - name: "Nameref export -n unexports target"
+    stdin: |
+      export target="val"
+      declare -n ref=target
+      export -n ref
+      env | grep "^target=" | head -1 || echo "not exported"
+
+  - name: "Nameref to array - push via index"
+    stdin: |
+      arr=(a b)
+      declare -n ref=arr
+      ref[${#ref[@]}]="c"
+      echo "arr: ${ref[@]}"
+      echo "len: ${#ref[@]}"
+
+  - name: "Nameref - declare -a through nameref applies to target"
+    stdin: |
+      declare -n ref=myarr
+      declare -a ref
+      ref=(1 2 3)
+      declare -p myarr 2>/dev/null || echo "not found"
+
+  - name: "Nameref - declare -A through nameref applies to target"
+    stdin: |
+      declare -n ref=mymap
+      declare -A ref
+      ref=([a]=1 [b]=2)
+      echo "a: ${mymap[a]}"
+      echo "b: ${mymap[b]}"
+
+  - name: "Nameref to array element - test -v with nonexistent index"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[5]'
+      [[ -v ref ]] && echo "set" || echo "unset"
+
+  - name: "Nameref circular with 3 nodes"
+    ignore_stderr: true
+    stdin: |
+      declare -n c1=c2
+      declare -n c2=c3
+      declare -n c3=c1
+      echo "c1: '${c1}'"
+      echo "exit: $?"
+
+  - name: "Nameref in case pattern"
+    stdin: |
+      target="hello"
+      declare -n ref=target
+      case $ref in
+        hello) echo "matched hello" ;;
+        *) echo "no match" ;;
+      esac
+
+  - name: "Nameref local shadowing in nested functions"
+    stdin: |
+      a="A"
+      b="B"
+      f() {
+          local -n ref=a
+          g
+          echo "f ref: $ref"
+      }
+      g() {
+          local -n ref=b
+          echo "g ref: $ref"
+          ref="modified_B"
+      }
+      f
+      echo "a=$a b=$b"
+
+  - name: "Nameref to special variable RANDOM"
+    stdin: |
+      declare -n ref=RANDOM
+      r1=$ref
+      r2=$ref
+      [[ "$r1" != "$r2" ]] && echo "different (dynamic)" || echo "same"
+
+  - name: "Nameref for-in loop retargets through iteration"
+    stdin: |
+      var1="A"
+      var2="B"
+      var3="C"
+      declare -n ref
+      for ref in var1 var2 var3; do
+          echo "ref=$ref"
+      done
+      echo "var1=$var1 var2=$var2 var3=$var3"
+
+  - name: "Nameref declared without value - bare declare -n"
+    stdin: |
+      declare -n ref
+      echo "ref: '${ref}'"
+      declare -p ref 2>/dev/null
+      ref="value"
+      echo "ref after assign: '${ref}'"
+      declare -p ref 2>/dev/null
+
+  - name: "Nameref assignment writes to target not retargets"
+    stdin: |
+      var1="first"
+      var2="second"
+      declare -n ref=var1
+      ref=var2
+      echo "var1: $var1"
+      echo "ref: $ref"
+      declare -p ref
+      declare -p var1
+
+  - name: "Nameref with uppercase attribute -u"
+    stdin: |
+      declare -u target
+      declare -n ref=target
+      ref="hello world"
+      echo "target: $target"
+      echo "ref: $ref"
+
+  - name: "Nameref combined -nx export"
+    ignore_stderr: true
+    stdin: |
+      declare -nx ref=MYVAR
+      ref="exported_value"
+      echo "MYVAR: $MYVAR"
+      declare -p ref
+      declare -p MYVAR 2>/dev/null
+
+  - name: "Make target readonly through nameref"
+    ignore_stderr: true
+    stdin: |
+      target="value"
+      declare -n ref=target
+      readonly ref
+      declare -p target
+      target="new" 2>/dev/null
+      echo "target write exit: $?"
+
+  - name: "Export through nameref - child sees it"
+    stdin: |
+      declare -n ref=MY_EXPORT
+      ref="exported_value"
+      export ref
+      bash -c 'echo "child: $MY_EXPORT"'
+
+  - name: "Unexport through nameref with declare +x"
+    stdin: |
+      export target="was_exported"
+      declare -n ref=target
+      declare +x ref
+      env | grep "^target=" || echo "not exported"
+      echo "target: $target"
+
+  - name: "Nameref with := assign default creates target"
+    stdin: |
+      declare -n ref=brand_new
+      echo "before: '${brand_new}'"
+      echo "assign: ${ref:=created}"
+      echo "after: $brand_new"
+      declare -p brand_new
+
+  - name: "Nameref with @E escape"
+    stdin: |
+      target='hello\tworld\n'
+      declare -n ref=target
+      echo "E: ${ref@E}"
+
+  - name: "Nameref substring with negatives"
+    stdin: |
+      target="abcdefghij"
+      declare -n ref=target
+      echo "offset 3: ${ref:3}"
+      echo "offset 3 len 4: ${ref:3:4}"
+      echo "negative offset: ${ref: -3}"
+      echo "negative offset len: ${ref: -3:2}"
+
+  - name: "Nameref with case modification operators"
+    stdin: |
+      target="hello world"
+      declare -n ref=target
+      echo "^: ${ref^}"
+      echo "^^: ${ref^^}"
+      echo ",: ${ref,}"
+      echo ",,: ${ref,,}"
+
+  - name: "Nameref with pattern removal prefix and suffix anchors"
+    stdin: |
+      target="hello hello hello"
+      declare -n ref=target
+      echo "prefix: ${ref/#hello/bye}"
+      echo "suffix: ${ref/%hello/bye}"
+
+  - name: "Nameref indirection with array nameref keys"
+    stdin: |
+      arr=(a b c)
+      declare -n ref=arr
+      echo "!ref[@]: ${!ref[@]}"
+
+  - name: "Nameref in arithmetic assignment chain"
+    stdin: |
+      a=0
+      b=0
+      declare -n refa=a
+      declare -n refb=b
+      (( refa = refb = 42 ))
+      echo "a=$a b=$b"
+
+  - name: "Nameref in pipe components"
+    stdin: |
+      target="pipe_test"
+      declare -n ref=target
+      echo "$ref" | cat
+      echo "$ref" | { read line; echo "pipe read: $line"; }
+
+  - name: "Nameref in trap handler"
+    stdin: |
+      target="before_trap"
+      declare -n ref=target
+      trap 'echo "trap: ref=$ref target=$target"' EXIT
+      ref="after_trap"
+
+  - name: "Nameref in brace group"
+    stdin: |
+      target="brace"
+      declare -n ref=target
+      { ref="modified"; echo "inside: $target"; }
+      echo "outside: $target"
+
+  - name: "Nameref in while loop"
+    stdin: |
+      target=0
+      declare -n ref=target
+      while (( ref < 3 )); do
+          echo "loop: ref=$ref"
+          (( ref++ ))
+      done
+      echo "final target: $target"
+
+  - name: "Nameref in until loop"
+    stdin: |
+      target=3
+      declare -n ref=target
+      until (( ref <= 0 )); do
+          echo "until: ref=$ref"
+          (( ref-- ))
+      done
+      echo "final target: $target"
+
+  - name: "Nameref in here-doc"
+    stdin: |
+      target="heredoc_value"
+      declare -n ref=target
+      cat <<EOF
+      ref is: $ref
+      target is: $target
+      EOF
+
+  - name: "Nameref in condition of if statement"
+    stdin: |
+      target=5
+      declare -n ref=target
+      if (( ref > 3 )); then
+          echo "greater"
+      fi
+      if [[ "$ref" == "5" ]]; then
+          echo "string match"
+      fi
+
+  - name: "Nameref in background job"
+    stdin: |
+      target="bg_test"
+      declare -n ref=target
+      { echo "bg ref: $ref"; } &
+      wait
+      echo "main target: $target"
+
+  - name: "Nameref in function - target name same as local in caller"
+    stdin: |
+      f() {
+          local val="inner"
+          g val
+          echo "after g: val=$val"
+      }
+      g() {
+          local -n ref=$1
+          ref="modified"
+      }
+      f
+
+  - name: "Nameref scope - same name different targets in nested calls"
+    stdin: |
+      a="A"
+      b="B"
+      outer() {
+          local -n ref=a
+          echo "outer before: $ref"
+          inner
+          echo "outer after: $ref"
+      }
+      inner() {
+          local -n ref=b
+          echo "inner: $ref"
+          ref="B_modified"
+      }
+      outer
+      echo "a=$a b=$b"
+
+  - name: "Nameref in function - ref to caller local"
+    stdin: |
+      wrapper() {
+          local secret="hidden"
+          revealer secret
+          echo "after: secret=$secret"
+      }
+      revealer() {
+          local -n ref=$1
+          echo "revealed: $ref"
+          ref="exposed"
+      }
+      wrapper
+
+  - name: "Nameref in function - local var shadows nameref target"
+    stdin: |
+      target="global_target"
+      f() {
+          local target="local_target"
+          local -n ref=target
+          echo "ref: $ref"
+          ref="modified"
+          echo "local target: $target"
+      }
+      f
+      echo "global target: $target"
+
+  - name: "Nameref - return value pattern via nameref"
+    stdin: |
+      compute() {
+          local -n _result=$1
+          _result=$(( 6 * 7 ))
+      }
+      answer=0
+      compute answer
+      echo "answer: $answer"
+
+  - name: "Nameref - multiple out params via namerefs"
+    stdin: |
+      divide() {
+          local -n _quotient=$1
+          local -n _remainder=$2
+          _quotient=$(( $3 / $4 ))
+          _remainder=$(( $3 % $4 ))
+      }
+      q=0
+      r=0
+      divide q r 17 5
+      echo "17/5 = $q remainder $r"
+
+  - name: "Nameref with declare -g in function"
+    stdin: |
+      f() {
+          declare -gn ref=global_target
+          ref="from_function"
+      }
+      f
+      echo "global_target: $global_target"
+      declare -p ref 2>/dev/null && echo "ref exists globally"
+
+  - name: "Nameref global pointing to local"
+    stdin: |
+      declare -n gref=local_var
+      f() {
+          local local_var="local_value"
+          echo "gref in f: $gref"
+      }
+      f
+      echo "gref outside: '${gref}'"
+
+  - name: "Circular nameref - 4 node cycle"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=b
+      declare -n b=c
+      declare -n c=d
+      declare -n d=a
+      echo "a: '${a}'"
+      echo "done"
+
+  - name: "Nameref self-reference - declare -p"
+    ignore_stderr: true
+    stdin: |
+      declare -n self=self
+      declare -p self
+
+  - name: "Circular nameref - write attempt"
+    ignore_stderr: true
+    stdin: |
+      declare -n x=y
+      declare -n y=x
+      x="value" 2>/dev/null
+      echo "write exit: $?"
+      echo "done"
+
+  - name: "Nameref to FUNCNAME in function"
+    stdin: |
+      f() {
+          local -n ref=FUNCNAME
+          echo "funcname[0]: ${ref[0]}"
+      }
+      f
+
+  - name: "Nameref to BASH_REMATCH"
+    stdin: |
+      [[ "hello123world" =~ ([0-9]+) ]]
+      declare -n ref=BASH_REMATCH
+      echo "match: ${ref[0]}"
+      echo "group1: ${ref[1]}"
+
+  - name: "Nameref to REPLY"
+    stdin: |
+      declare -n ref=REPLY
+      read ref <<< "input_data"
+      echo "REPLY: $REPLY"
+
+  - name: "Nameref to OPTIND"
+    stdin: |
+      OPTIND=1
+      declare -n ref=OPTIND
+      echo "optind: $ref"
+      ref=5
+      echo "OPTIND: $OPTIND"
+
+  - name: "Nameref -v with nameref chain"
+    stdin: |
+      val="exists"
+      declare -n mid=val
+      declare -n top=mid
+      [[ -v top ]] && echo "set" || echo "unset"
+      unset val
+      [[ -v top ]] && echo "set" || echo "unset"
+
+  - name: "Nameref in test -z / -n"
+    stdin: |
+      target=""
+      declare -n ref=target
+      [[ -z "$ref" ]] && echo "empty: yes"
+      [[ -n "$ref" ]] && echo "nonempty: yes" || echo "nonempty: no"
+      target="data"
+      [[ -z "$ref" ]] && echo "empty: yes" || echo "empty: no"
+      [[ -n "$ref" ]] && echo "nonempty: yes"
+
+  - name: "Nameref compound array assignment to nonexistent"
+    stdin: |
+      declare -n ref=newarray
+      ref=(alpha beta gamma)
+      declare -p newarray
+
+  - name: "Nameref compound assignment replaces"
+    stdin: |
+      target=(old1 old2 old3)
+      declare -n ref=target
+      ref=(new1 new2)
+      declare -p target
+
+  - name: "Nameref += integer append on integer var"
+    stdin: |
+      declare -i target=10
+      declare -n ref=target
+      ref+=5
+      echo "target: $target"
+      ref+=3
+      echo "target: $target"
+
+  - name: "Nameref to array - copy array"
+    stdin: |
+      src=(1 2 3)
+      declare -n ref=src
+      dst=("${ref[@]}")
+      declare -p dst
+
+  - name: "Nameref to array - string operations on element 0"
+    stdin: |
+      arr=("hello world" "foo")
+      declare -n ref=arr
+      echo "upper: ${ref^^}"
+      echo "length: ${#ref}"
+      echo "sub: ${ref:0:5}"
+
+  - name: "Nameref to array - append to specific index"
+    stdin: |
+      arr=(a b c)
+      declare -n ref=arr
+      ref[1]+="X"
+      declare -p arr
+
+  - name: "Nameref to associative array - delete key"
+    stdin: |
+      declare -A map=([x]=1 [y]=2 [z]=3)
+      declare -n ref=map
+      unset 'ref[y]'
+      for k in "${!ref[@]}"; do echo "$k=${ref[$k]}"; done | sort
+
+  - name: "Nameref to associative array - key existence"
+    stdin: |
+      declare -A map=([x]=1 [y]="")
+      declare -n ref=map
+      echo "x set: ${ref[x]+yes}"
+      echo "y set: ${ref[y]+yes}"
+      echo "z set: ${ref[z]+yes}"
+
+  - name: "Declare -i through nameref adds integer to target"
+    stdin: |
+      declare -n ref=myvar
+      declare -i ref
+      ref="hello"
+      echo "myvar: $myvar"
+      ref=42
+      echo "myvar: $myvar"
+      declare -p myvar
+
+  - name: "Declare -u through nameref adds uppercase to target"
+    stdin: |
+      declare -n ref=myvar
+      declare -u ref
+      ref="hello"
+      echo "myvar: $myvar"
+      declare -p myvar
+
+  - name: "Declare -x through nameref exports target"
+    stdin: |
+      target="value"
+      declare -n ref=target
+      declare -x ref
+      declare -p target
+
+  - name: "Typeset -n creates nameref"
+    stdin: |
+      target="typeset_val"
+      typeset -n ref=target
+      echo "ref: $ref"
+      declare -p ref
+
+  - name: "Typeset +n removes nameref attribute"
+    stdin: |
+      target="value"
+      typeset -n ref=target
+      echo "before: $ref"
+      typeset +n ref
+      echo "after: $ref"
+      declare -p ref
+
+  - name: "For loop nameref - modify each target"
+    stdin: |
+      a=1
+      b=2
+      c=3
+      declare -n ref
+      for ref in a b c; do
+          ref=$(( ref * 10 ))
+      done
+      echo "a=$a b=$b c=$c"
+
+  - name: "Nameref to variable with empty string value"
+    stdin: |
+      target=""
+      declare -n ref=target
+      echo "ref: '$ref'"
+      echo "set: ${ref+SET}"
+      echo "default: ${ref:-DEFAULT}"
+      echo "nocolon default: ${ref-NOCOLON}"
+
+  - name: "Nameref to variable with newline value"
+    stdin: |
+      target=$'line1\nline2'
+      declare -n ref=target
+      echo "ref: $ref"
+      echo "---"
+      echo "$ref" | wc -l
+
+  - name: "Nameref to set empty var with set -u"
+    stdin: |
+      set -u
+      target=""
+      declare -n ref=target
+      echo "ref: '$ref'"
+      echo "survived"
+
+  - name: "Nameref with set -u and default expansion"
+    stdin: |
+      set -u
+      declare -n ref=missing
+      echo "default: ${ref:-safe}"
+      echo "survived"
+
+  - name: "Nameref with set -u - ${ref+x} does not error"
+    stdin: |
+      set -u
+      declare -n ref=missing
+      echo "set test: ${ref+SET}"
+      echo "survived"
+
+  - name: "Nameref multiple declare -n retargets"
+    stdin: |
+      a="A"
+      b="B"
+      declare -n ref=a
+      echo "first: $ref"
+      declare -n ref=b
+      echo "second: $ref"
+
+  - name: "Nameref with word splitting"
+    stdin: |
+      target="one two three"
+      declare -n ref=target
+      for word in $ref; do echo "word: $word"; done
+      echo "---"
+      for word in "$ref"; do echo "word: $word"; done
+
+  - name: "Nameref to _ (underscore variable)"
+    stdin: |
+      _="test_value"
+      declare -n ref=_
+      echo "ref: $ref"
+
+  - name: "Nameref preserves target type across reassignment"
+    stdin: |
+      declare -a arr=(x y)
+      declare -n ref=arr
+      ref=(a b c)
+      declare -p arr
+
+  - name: "Nameref with command in value is literal"
+    stdin: |
+      target='$(echo injected)'
+      declare -n ref=target
+      echo "ref: $ref"
+
+  - name: "Nameref target created by assignment"
+    stdin: |
+      declare -n ref=brand_new_var
+      ref="created"
+      echo "brand_new_var: $brand_new_var"
+      declare -p brand_new_var
+
+  - name: "Nameref array index assignment"
+    stdin: |
+      declare -a arr=(a b c)
+      declare -n ref=arr
+      ref[0]="X"
+      ref[2]="Z"
+      declare -p arr
+
+  - name: "Nameref assoc array assignment"
+    stdin: |
+      declare -A map
+      declare -n ref=map
+      ref[key1]="val1"
+      ref[key2]="val2"
+      for k in "${!map[@]}"; do echo "$k=${map[$k]}"; done | sort
+
+  - name: "Nameref in source command"
+    stdin: |
+      tmp=$(mktemp)
+      echo 'declare -n ref=target; ref="from_source"' > "$tmp"
+      target="original"
+      source "$tmp"
+      echo "target: $target"
+      rm "$tmp"
+
+  - name: "Nameref with declare giving value"
+    stdin: |
+      declare -n ref=target
+      declare ref="value"
+      echo "target: ${target}"
+      declare -p target 2>/dev/null
+      declare -p ref
+
+  - name: "Read -r into nameref"
+    stdin: |
+      declare -n ref=result
+      read -r ref <<< 'hello\tworld'
+      echo "result: $result"
+
+  - name: "Nameref in process substitution"
+    stdin: |
+      target="proc_sub"
+      declare -n ref=target
+      cat <(echo "$ref")
+
+  - name: "Nameref in environment prefix assignment"
+    stdin: |
+      target="old"
+      declare -n ref=target
+      ref=new printenv target 2>/dev/null || echo "ref=new as prefix"
+      echo "target after: $target"
+
+  - name: "Local non-nameref shadows outer nameref"
+    stdin: |
+      f() {
+          local -n ref=target
+          g
+          echo "f ref: $ref"
+      }
+      g() {
+          local ref="plain"
+          echo "g ref: $ref"
+      }
+      target="T"
+      f
+      echo "target: $target"
+
+  - name: "Local -n referencing same-scope local"
+    stdin: |
+      f() {
+          local target="local_val"
+          local -n ref=target
+          echo "ref: $ref"
+          ref="changed"
+          echo "target: $target"
+      }
+      f
+
+  - name: "Nameref with array slice reassignment"
+    stdin: |
+      arr=(1 2 3)
+      declare -n ref=arr
+      echo "before: ${ref[@]}"
+      ref=("${ref[@]:1}")
+      echo "after: ${ref[@]}"
+
+  - name: "Nameref retarget to self after creation is rejected"
+    ignore_stderr: true
+    stdin: |
+      target="val"
+      declare -n ref=target
+      echo "ref: $ref"
+      declare -n ref=ref
+      echo "exit: $?"
+      echo "ref: $ref"
+      declare -p ref
+
+  - name: "Circular via retarget"
+    ignore_stderr: true
+    stdin: |
+      declare -n a=b
+      declare -n b=c
+      c="value"
+      echo "a: $a"
+      # Now make it circular
+      declare -n c=a
+      echo "a after: '${a}'"
+      echo "done"
+
+  - name: "Self-reference by adding -n to existing var"
+    ignore_stderr: true
+    stdin: |
+      x=x
+      declare -n x
+      echo "exit: $?"
+      declare -p x
+      echo "val: '${x}'"
+
+  - name: "Nameref to LINENO"
+    stdin: |
+      declare -n ref=LINENO
+      echo "ref: $ref"
+
+  - name: "Nameref to BASH_SOURCE"
+    stdin: |
+      declare -n ref=BASH_SOURCE
+      echo "ref0: '${ref[0]}'"
+
+  - name: "Readonly propagates through 2-level nameref chain"
+    ignore_stderr: true
+    stdin: |
+      target="original"
+      declare -n middle=target
+      declare -n top=middle
+      readonly top
+      declare -p target
+      top="new" 2>/dev/null
+      echo "exit: $?"
+      middle="new" 2>/dev/null
+      echo "exit: $?"
+      target="new" 2>/dev/null
+      echo "exit: $?"
+      echo "target: $target"
+
+  - name: "Export -n (remove export) through nameref"
+    stdin: |
+      target="exported_value"
+      export target
+      declare -n ref=target
+      env | grep '^target=' | head -1
+      export -n ref
+      env | grep '^target=' || echo "target no longer exported"
+
+  - name: "Subscripted nameref with [@] returns empty"
+    stdin: |
+      arr=(zero one two three)
+      declare -n ref='arr[2]'
+      echo "ref[@]: ${ref[@]}"
+      echo "count: ${#ref[@]}"
+
+  - name: "Subscripted nameref with explicit subscript returns empty"
+    stdin: |
+      arr=(zero one two three)
+      declare -n ref='arr[2]'
+      echo "ref[0]: '${ref[0]}'"
+      echo "ref[1]: '${ref[1]}'"
+
+  - name: "Subscripted nameref - member keys returns empty"
+    stdin: |
+      arr=(zero one two three)
+      declare -n ref='arr[2]'
+      echo "keys: '${!ref[@]}'"
+
+  - name: "Long nameref chain (8 levels - at bash max)"
+    stdin: |
+      final_target="deep_value"
+      declare -n c8=final_target
+      declare -n c7=c8
+      declare -n c6=c7
+      declare -n c5=c6
+      declare -n c4=c5
+      declare -n c3=c4
+      declare -n c2=c3
+      declare -n c1=c2
+      echo "c1: $c1"
+      c1="changed"
+      echo "final_target: $final_target"
+
+  - name: "Nameref chain exceeds max depth"
+    ignore_stderr: true
+    stdin: |
+      final_target="deep_value"
+      declare -n c9=final_target
+      declare -n c8=c9
+      declare -n c7=c8
+      declare -n c6=c7
+      declare -n c5=c6
+      declare -n c4=c5
+      declare -n c3=c4
+      declare -n c2=c3
+      declare -n c1=c2
+      echo "c1: '$c1'"
+      echo "done"
+
+  - name: "Subscripted nameref with set -u when element is unset"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      arr=(a b c)
+      declare -n ref='arr[5]'
+      echo "$ref"
+      echo "should not print"
+
+  - name: "Nameref with := default creates target through nameref"
+    stdin: |
+      declare -n ref=new_var
+      echo "before: '${new_var:-}'"
+      result="${ref:=hello}"
+      echo "result: $result"
+      echo "new_var: $new_var"
+
+  - name: "Nameref with := default when target exists but is empty"
+    stdin: |
+      target=""
+      declare -n ref=target
+      result="${ref:=fallback}"
+      echo "result: $result"
+      echo "target: $target"
+
+  - name: "Readonly nameref in for-in loop fails"
+    ignore_stderr: true
+    stdin: |
+      declare -n ref=var1
+      readonly ref
+      for ref in a b c; do
+          echo "should not print: $ref"
+      done
+      echo "exit: $?"
+      echo "done"
+
+  - name: "Circular nameref with set -e does not abort script"
+    ignore_stderr: true
+    stdin: |
+      set -e
+      declare -n a=b
+      declare -n b=a
+      echo "val: '${a}'"
+      echo "script continues"
+
+  - name: "Nameref to unset variable with set -eu errors and exits"
+    ignore_stderr: true
+    stdin: |
+      set -eu
+      declare -n ref=nonexistent
+      echo "$ref"
+      echo "should not print"
+
+  - name: "Nameref to set variable with set -u"
+    stdin: |
+      set -u
+      target="value"
+      declare -n ref=target
+      echo "$ref"
+
+  - name: "Nameref to unset variable with set -u errors"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      declare -n ref=unset_target
+      echo "$ref"
+      echo "should not print"
+
+  - name: "Parameter transformation @a through nameref"
+    stdin: |
+      declare -i target=42
+      declare -n ref=target
+      echo "ref @a: ${ref@a}"
+      echo "target @a: ${target@a}"
+
+  - name: "Parameter transformation @Q through nameref"
+    stdin: |
+      target="hello world"
+      declare -n ref=target
+      echo "ref @Q: ${ref@Q}"
+
+  - name: "Nameref with string operations"
+    stdin: |
+      target="Hello World"
+      declare -n ref=target
+      echo "upper: ${ref^^}"
+      echo "lower: ${ref,,}"
+      echo "length: ${#ref}"
+      echo "substring: ${ref:0:5}"
+      echo "replace: ${ref/World/Bash}"
+
+  - name: "Nameref with default value expansion"
+    stdin: |
+      declare -n ref=unset_var
+      echo "default: ${ref:-default_value}"
+      echo "assign default: ${ref:=assigned}"
+      echo "unset_var: $unset_var"
+
+  - name: "Nameref with error expansion"
+    ignore_stderr: true
+    stdin: |
+      declare -n ref=unset_var
+      echo "${ref:?should error}" 2>/dev/null || echo "caught error"
+
+  - name: "Nameref with alternative expansion"
+    stdin: |
+      target="exists"
+      declare -n ref=target
+      echo "${ref:+alternative}"
+      unset target
+      echo "'${ref:+alternative}'"
+
+  - name: "Nameref with pattern removal"
+    stdin: |
+      target="/usr/local/bin/bash"
+      declare -n ref=target
+      echo "## */: ${ref##*/}"
+      echo "%% /*: ${ref%%/*}"
+      echo "# */: ${ref#*/}"
+      echo "% /*: ${ref%/*}"
