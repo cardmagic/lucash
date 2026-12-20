@@ -459,9 +459,13 @@ impl CompleteCommand {
                 write!(s, " {flag} {arg}")?;
             }
         }
+        // Like bash, an empty function name is shown as it is, unquoted.
         if let Some(function_name) = &spec.function_name {
-            let function_name =
-                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote);
+            let function_name = if function_name.is_empty() {
+                Cow::Borrowed("")
+            } else {
+                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote)
+            };
             write!(s, " -F {function_name}")?;
         }
 

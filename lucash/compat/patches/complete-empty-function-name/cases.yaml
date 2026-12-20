@@ -1,0 +1,17 @@
+name: "Compat patch complete-empty-function-name"
+cases:
+  - name: "complete -p shows an empty -F function name unquoted"
+    min_oracle_version: "5.3" # not checked against older versions
+    stdin: |
+      complete -F '' c
+      complete -p c
+
+  - name: "complete -p shows only an empty -F function name unquoted"
+    min_oracle_version: "5.3"
+    stdin: |
+      complete -F '' -W '' c
+      complete -p c
+      complete -C '' -X '' d
+      complete -p d
+      complete -F '' -D
+      complete -p -D
