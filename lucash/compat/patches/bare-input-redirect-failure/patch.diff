@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index d419cbd9c178b2aa170afd9a4aa125371aa022bd..ddabdaaa90666004cee97a1abeced9fa4fd5cee6 100644
+index 63b4cb3f45837b27ab0f57cb67989ced5dd23dc9..b682d843c143318e202fe04fd00c4e29dd38630f 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -898,7 +898,11 @@ async fn run_substitution_command(
+@@ -911,7 +911,11 @@ async fn run_substitution_command(
      // If we failed to parse, then we'll fall below and handle it there.
      if let Ok(program) = &parse_result {
          if let Some(redir) = try_unwrap_bare_input_redir_program(program) {

@@ -45,7 +45,7 @@ index de9948a32764c83ab0918ad1e0c6a1136c8db277..67b2996399001729ff57fc8121efd3d0
 +    }
 +}
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 63b4cb3f45837b27ab0f57cb67989ced5dd23dc9..a11d7aa97c2c2ab97553aff26cb5354ffdf1c486 100644
+index 5949a6d655b276eb927b61c87ca0922ab4867528..e26c8c0101867089517458fa7d4c89f3f6086d49 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -166,15 +166,13 @@ impl CommandArg {

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f976be00ca9208df0b91aa046e9b6be9c8323d97..96bbd45c0d217c932d4b5042040436003a28237f 100644
+index a8e58bcf1ac5ccceda1775358e89d4fbe295e0fe..fe0b6f939d50b0a4da6a1ce93baa35cdd332f5a0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1327,6 +1327,17 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1347,6 +1347,17 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  CommandPrefixOrSuffixItem::IoRedirect(redirect) => {
                      if let Err(e) = setup_redirect(&mut context.shell, &mut params, redirect).await
                      {

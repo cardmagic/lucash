@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9d80e0a9bdc0616d7af70305f27dccd398d539b9..fc349a1dc04246a54167868291e3c36633d9492f 100644
+index 7ac8b42261cd6af584aae24192c9780928edbe25..4ccc58e0d7d5857764da5bced6c6aa4f477773f6 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1264,7 +1264,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1281,7 +1281,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
              let text = simple_command_text(shell, self);

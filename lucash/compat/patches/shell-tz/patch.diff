@@ -146,10 +146,10 @@ index 8dfe16527c71825d6f912cd4fadcf8cba30ef2c7..84acd1c8164b4edfa63197cd453a5e6d
      env:
        HISTFILE: "history-file.txt"
 diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
-index a738c2834da039daf89eabf7c814e28cf6f72f6b..b87d71275d976aa473d0dcf4a85583ac6f1e1097 100644
+index 8a80a971240c5f7c5ad16cc263a9fe67a5e836f9..8c610d60bb260858cace3aa7f8239ce1dc9a88dd 100644
 --- a/brush-shell/tests/cases/compat/prompt.yaml
 +++ b/brush-shell/tests/cases/compat/prompt.yaml
-@@ -590,7 +590,6 @@ cases:
+@@ -588,7 +588,6 @@ cases:
        echo "Widths and padding: '${prompt@P}'"
  
    - name: "Date format: POSIX TZ string without DST rules"
@@ -157,7 +157,7 @@ index a738c2834da039daf89eabf7c814e28cf6f72f6b..b87d71275d976aa473d0dcf4a85583ac
      env:
        TZ: "CET-1CEST"
      stdin: |
-@@ -598,7 +597,6 @@ cases:
+@@ -596,7 +595,6 @@ cases:
        echo "Offset and zone: '${prompt@P}'"
  
    - name: "Date format: TZ set in the shell"

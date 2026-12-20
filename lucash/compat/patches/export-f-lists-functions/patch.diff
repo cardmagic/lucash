@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index de9948a32764c83ab0918ad1e0c6a1136c8db277..6c9711ba46f652aa5aafe380d382475da31844d9 100644
+index 67b2996399001729ff57fc8121efd3d00ea32084..f9047675180c0eb925eb31596851c139bc299942 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -46,6 +46,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
@@ -12,7 +12,7 @@ index de9948a32764c83ab0918ad1e0c6a1136c8db277..6c9711ba46f652aa5aafe380d382475d
              // With `-f`, `-a` selects functions that are indexed arrays: none.
              if !(self.make_indexed_array && self.names_are_functions) {
                  display_all_exported_vars(&context, self.make_indexed_array)?;
-@@ -301,6 +304,18 @@ impl ExportCommand {
+@@ -302,6 +305,18 @@ impl ExportCommand {
      }
  }
  

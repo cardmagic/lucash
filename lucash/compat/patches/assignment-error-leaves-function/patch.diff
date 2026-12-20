@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index a11d7aa97c2c2ab97553aff26cb5354ffdf1c486..a7daa0689b9ce55c568a29d4c2d44ebd94926505 100644
+index e26c8c0101867089517458fa7d4c89f3f6086d49..2d186c3b18c5a8e1447c384216974972d356c6f3 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -771,13 +771,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
@@ -29,7 +29,7 @@ index a11d7aa97c2c2ab97553aff26cb5354ffdf1c486..a7daa0689b9ce55c568a29d4c2d44ebd
  
  /// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 36de9f74752310bffa4495b53f8749ddaaf678db..708e0aaff4e0b81dfe1a1d3c1ac6241cad883e6b 100644
+index bca4c33c72617f10183b7af905d91ba6ac38e10a..320eb52c282f02d46927388b864a0557f842487a 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -16,6 +16,9 @@ pub struct Error {
@@ -42,7 +42,7 @@ index 36de9f74752310bffa4495b53f8749ddaaf678db..708e0aaff4e0b81dfe1a1d3c1ac6241c
  }
  
  /// Monolithic error type for the shell
-@@ -426,6 +429,7 @@ where
+@@ -430,6 +433,7 @@ where
          Self {
              kind: Box::new(convertible_to_kind.into()),
              fatal: false,
@@ -50,7 +50,7 @@ index 36de9f74752310bffa4495b53f8749ddaaf678db..708e0aaff4e0b81dfe1a1d3c1ac6241c
          }
      }
  }
-@@ -443,6 +447,19 @@ impl Error {
+@@ -447,6 +451,19 @@ impl Error {
          self.fatal
      }
  
@@ -71,10 +71,10 @@ index 36de9f74752310bffa4495b53f8749ddaaf678db..708e0aaff4e0b81dfe1a1d3c1ac6241c
      pub fn kind(&self) -> &ErrorKind {
          &self.kind
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1b3745f4e06eb7b5ffa70ef780ffbcf401f27036..35516fd0ad46912e636f0da6b28a4d63408380fe 100644
+index dc544cf802dfd1c247a5645e25aba810888e8bb2..bd38594f244e1eed03e1168ebd9931041acc708a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1452,7 +1452,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1477,7 +1477,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  }
                  // Like bash, a fatal error (but not the fatal mark of a special builtin's
                  // error) drops the rest of the line, as one in the command's words does.
@@ -88,7 +88,7 @@ index 1b3745f4e06eb7b5ffa70ef780ffbcf401f27036..35516fd0ad46912e636f0da6b28a4d63
                  Err(err) => {
                      let _ = parent_shell.display_error(&mut stderr, &err);
  
-@@ -1473,7 +1478,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1498,7 +1503,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      None,
                      EnvironmentScope::Global,
                  )

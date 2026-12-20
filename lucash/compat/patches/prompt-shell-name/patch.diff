@@ -31,7 +31,7 @@ index b52718dfc68a238cce6530730a0f5f18f5e2b458..4bd85c150959e303e63c451345a65735
          self.command_number
      }
 diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
-index b87d71275d976aa473d0dcf4a85583ac6f1e1097..52f0542743b889cebbf11b2073d76db56591b71d 100644
+index 8c610d60bb260858cace3aa7f8239ce1dc9a88dd..aedc5958bd77a5cdc1eb648d4c4135e66f2b67ab 100644
 --- a/brush-shell/tests/cases/compat/prompt.yaml
 +++ b/brush-shell/tests/cases/compat/prompt.yaml
 @@ -147,7 +147,6 @@ cases:

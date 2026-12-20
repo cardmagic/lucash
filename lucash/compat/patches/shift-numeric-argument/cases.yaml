@@ -1,0 +1,20 @@
+name: "Compat patch shift-numeric-argument"
+cases:
+  - name: "A non-numeric shift count is misuse, in bash's words"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      set -- a b
+      shift x 2>err.txt
+      echo "shift x: $?"
+      strip <err.txt
+      rm err.txt
+
+  - name: "shift reads its count as bash does"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      set -- a b c d
+      shift ' 1'; echo "space: $? $#"
+      shift '+1'; echo "plus: $? $#"
+      { shift 1x; echo "1x: $? $#"; } 2>&1 | strip
+      { shift ''; echo "empty: $? $#"; } 2>&1 | strip
+      shift 99999999999 2>/dev/null; echo "big: $? $#"

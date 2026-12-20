@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index b575a0db14378203c7a16d14e34b1d397c0855a6..d240278103abf86d5d76814edd03b8db1d4a4791 100644
+index d5e4f03a7e98eb8fc9b1f14901adfa0333a2c45a..59d60add0d1d8486f54c3f43e03f344c5acc9b78 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -1287,8 +1287,9 @@ peg::parser! {
+@@ -1283,8 +1283,9 @@ peg::parser! {
                  ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }
              }
  

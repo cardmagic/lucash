@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 3f7a8cbed3de52fba0196573ad1268d892406078..783e64696eb87fb16253ace095bc252e26c8f281 100644
+index b0f764006ccab9bdcddd7a5e55615efda7877e76..8c0a91a4009aeb31bcbc28899e078864dc42fda4 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
-@@ -506,7 +506,21 @@ impl Error {
+@@ -510,7 +510,21 @@ impl Error {
          shell: &Shell<impl extensions::ShellExtensions>,
      ) -> results::ExecutionResult {
          let next_control_flow = self.to_control_flow(shell);

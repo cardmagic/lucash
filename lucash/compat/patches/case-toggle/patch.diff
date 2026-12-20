@@ -62,7 +62,7 @@ index df38a1392bd55a0fd900ddf800bfa7d27a4923d2..8cbf15fc1a0af612dd670b05b5401d5b
      let mut result = String::new();
      let mut capitalize_next = true;
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index d240278103abf86d5d76814edd03b8db1d4a4791..256c63bccd3fa7409af55fc64ab7dc553b838594 100644
+index 59d60add0d1d8486f54c3f43e03f344c5acc9b78..a6d3481c49e55581dcc15460609b39927d049c6e 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -395,6 +395,28 @@ pub enum ParameterExpr {
@@ -94,7 +94,7 @@ index d240278103abf86d5d76814edd03b8db1d4a4791..256c63bccd3fa7409af55fc64ab7dc55
      /// Replace occurrences of the given pattern in the given parameter.
      ReplaceSubstring {
          /// The parameter.
-@@ -1285,6 +1307,12 @@ peg::parser! {
+@@ -1281,6 +1303,12 @@ peg::parser! {
              } /
              indirect:parameter_indirection() parameter:parameter() "," pattern:parameter_expression_word()? {
                  ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }

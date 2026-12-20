@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use brush_core::{ExecutionResult, builtins};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins};
 
 /// Shift positional arguments.
 #[derive(winnow_args::Args)]
@@ -8,7 +8,7 @@ use brush_core::{ExecutionResult, builtins};
 pub(crate) struct ShiftCommand {
     /// Number of positions to shift the arguments by (defaults to 1).
     #[arg(positional, allow_negative_numbers)]
-    n: Option<i32>,
+    n: Option<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(ShiftCommand);
@@ -20,7 +20,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        let n = self.n.unwrap_or(1);
+        let text = self.n.as_deref().unwrap_or("1");
+        let Some(n) = crate::loop_count::parse_count(text) else {
+            let (name, mut stderr) = (&context.command_name, context.stderr());
+            writeln!(stderr, "{name}: {text}: numeric argument required")?;
+            return Ok(ExecutionExitCode::InvalidUsage.into());
+        };
 
         if n < 0 {
             writeln!(
@@ -31,8 +36,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
             return Ok(ExecutionResult::general_error());
         }
 
-        #[expect(clippy::cast_sign_loss)]
-        let n = n as usize;
+        let n = usize::try_from(n).unwrap_or(usize::MAX);
 
         let args = context.shell.current_shell_args_mut();
 

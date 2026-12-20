@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/wellknownvars.rs b/brush-core/src/wellknownvars.rs
-index 7bebfbff5366584b7b8b5d243ff490b8ba50c544..2ef5033d2ada4fb167fdf70ab329fee8a620bedb 100644
+index 69e730231ef04d4e39526ff7399883c1598f4b9d..fcdcc6ffccf9edc433c3f8923c869ab2fafb5b63 100644
 --- a/brush-core/src/wellknownvars.rs
 +++ b/brush-core/src/wellknownvars.rs
 @@ -459,6 +459,9 @@ pub(crate) fn init_well_known_vars(

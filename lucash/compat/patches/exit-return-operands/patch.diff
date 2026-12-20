@@ -115,10 +115,10 @@ index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..7b9107b72dacea2a3376fca03cec7d2c
  
          if context.shell.in_function() || context.shell.in_sourced_script() {
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 708e0aaff4e0b81dfe1a1d3c1ac6241cad883e6b..3f7a8cbed3de52fba0196573ad1268d892406078 100644
+index 320eb52c282f02d46927388b864a0557f842487a..b0f764006ccab9bdcddd7a5e55615efda7877e76 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
-@@ -353,6 +353,10 @@ pub enum ErrorKind {
+@@ -357,6 +357,10 @@ pub enum ErrorKind {
      /// A glob pattern failed to match any files (failglob).
      #[error("no match: {0}")]
      NoMatch(String),
@@ -129,7 +129,7 @@ index 708e0aaff4e0b81dfe1a1d3c1ac6241cad883e6b..3f7a8cbed3de52fba0196573ad1268d8
  }
  
  /// Trait implementable by built-in commands to represent errors.
-@@ -396,6 +400,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
+@@ -400,6 +404,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
              ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
              ErrorKind::TestCommandParseError(..) => Self::InvalidUsage,
              ErrorKind::IntegerExpressionExpected(..) => Self::InvalidUsage,

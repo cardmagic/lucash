@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 35516fd0ad46912e636f0da6b28a4d63408380fe..5230ca4985b47fbdf7251b77b7fd41b4ff67cf30 100644
+index bd38594f244e1eed03e1168ebd9931041acc708a..a94c26329dfaf6e58d629a12e01e82554bd31876 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -425,6 +425,20 @@ impl Execute for ast::Pipeline {
@@ -43,7 +43,7 @@ index 35516fd0ad46912e636f0da6b28a4d63408380fe..5230ca4985b47fbdf7251b77b7fd41b4
          }
  
 diff --git a/brush-shell/tests/cases/compat/options/set-e.yaml b/brush-shell/tests/cases/compat/options/set-e.yaml
-index 7becb9e2a347d31cbd53a9c131dfd2c11b5c04b7..e6797c58d5c970c37746b159787e7e068045b0f6 100644
+index 0ffc076ea99749e138409f6431ff7b54010cb86a..23f9ea1fbaac91696da3c1f7dc45722a3f962b1d 100644
 --- a/brush-shell/tests/cases/compat/options/set-e.yaml
 +++ b/brush-shell/tests/cases/compat/options/set-e.yaml
 @@ -161,7 +161,6 @@ cases:

@@ -35,7 +35,7 @@ index 6b482f6771cfa25e9ab73f8df8a5f930175b1ea2..c14440d6f45a536ebd7401d996603aa1
  
  fn format_time(
 diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
-index 52f0542743b889cebbf11b2073d76db56591b71d..7502acaa2c101bd3d3f24d79c8c5d7ace906f2d4 100644
+index aedc5958bd77a5cdc1eb648d4c4135e66f2b67ab..73d7e72715d5a0c8277a9c2bf384507bba557c94 100644
 --- a/brush-shell/tests/cases/compat/prompt.yaml
 +++ b/brush-shell/tests/cases/compat/prompt.yaml
 @@ -153,7 +153,6 @@ cases:

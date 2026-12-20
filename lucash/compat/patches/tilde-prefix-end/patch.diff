@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 256c63bccd3fa7409af55fc64ab7dc553b838594..aad3254c3b71c5736f1a2ccfde18278f88994b4b 100644
+index a6d3481c49e55581dcc15460609b39927d049c6e..79860e5960c62aae574f887cff69123edc35333c 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -1195,7 +1195,7 @@ peg::parser! {
+@@ -1191,7 +1191,7 @@ peg::parser! {
              "-" n:$(['0'..='9']*) &tilde_terminator() {? n.parse().map_or_else(|_| Err("dir stack index out of range"), |n| Ok(TildeExpr::NthDirFromBottomOfDirStack { n })) } /
              user:$(portable_filename_char()*) &tilde_terminator() { TildeExpr::UserHome(user.to_owned()) }
  
