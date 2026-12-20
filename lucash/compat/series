@@ -92,3 +92,4 @@ list-in-expansion-word
 list-in-nested-replacement
 bare-input-redirect-failure
 brace-skips-parameter-braces
+glob-across-pieces

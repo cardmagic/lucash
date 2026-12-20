@@ -232,10 +232,7 @@ impl Pattern {
 
         // Similarly, if we're *confident* the pattern doesn't require expansion, then we
         // know there's a single expansion (before filtering).
-        } else if !self.pieces.iter().any(|piece| {
-            matches!(piece, PatternPiece::Pattern(_))
-                && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-        }) {
+        } else if !pieces_require_expansion(&self.pieces, self.enable_extended_globbing) {
             let concatenated: String = self.pieces.iter().map(|piece| piece.as_str()).collect();
 
             if let Some(filter) = path_filter
@@ -335,10 +332,7 @@ impl Pattern {
                 continue;
             }
 
-            if !component.iter().any(|piece| {
-                matches!(piece, PatternPiece::Pattern(_))
-                    && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-            }) {
+            if !pieces_require_expansion(&component, self.enable_extended_globbing) {
                 let flattened = component
                     .iter()
                     .map(PatternPiece::to_unescaped_str)
@@ -558,6 +552,19 @@ fn remove_pattern_escapes(s: &str) -> String {
 /// the single source of truth for what constitutes a glob metacharacter.
 fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
     brush_parser::pattern::pattern_has_glob_metacharacters(s, enable_extended_globbing)
+}
+
+/// Checks whether pattern pieces hold glob metacharacters, also ones that only form a glob
+/// together, such as `@(`, an expansion, and `)`. Quoted text is no glob.
+fn pieces_require_expansion(pieces: &[PatternPiece], enable_extended_globbing: bool) -> bool {
+    let text: String = pieces
+        .iter()
+        .map(|piece| match piece {
+            PatternPiece::Pattern(s) => Cow::Borrowed(s.as_str()),
+            PatternPiece::Literal(s) => Cow::Owned("x".repeat(s.chars().count())),
+        })
+        .collect();
+    requires_expansion(&text, enable_extended_globbing)
 }
 
 fn pattern_to_regex_str(
