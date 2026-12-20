@@ -522,6 +522,12 @@ async fn spawn_pipeline_processes(
                 && shell.options().run_last_pipeline_cmd_in_current_shell
                 && !shell.options().enable_job_control);
 
+        // A simple command in a shell of its own has its DEBUG trap run in this shell first.
+        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
+            let text = simple_command_text(shell, simple);
+            let _ = shell.before_simple_command(text, params).await;
+        }
+
         // Set up parameters appropriate for this command.
         let mut cmd_params = params.clone();
 
@@ -1212,9 +1218,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         mut context: PipelineExecutionContext<'_, SE>,
         mut params: ExecutionParameters,
     ) -> Result<ExecutionSpawnResult, error::Error> {
-        // The DEBUG trap runs before the words expand and before the redirections apply.
-        let text = simple_command_text(&context.shell, self);
-        let _ = context.shell.before_simple_command(text, &params).await;
+        // The DEBUG trap runs before the words expand and before the redirections apply. A
+        // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
+        if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
+            let text = simple_command_text(shell, self);
+            let _ = shell.before_simple_command(text, &params).await;
+        }
 
         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
         let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();

@@ -74,7 +74,6 @@ cases:
   # DEBUG trap inheritance in pipelines
   #
   - name: "DEBUG trap - does not fire in pipeline without set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
       echo "before"
