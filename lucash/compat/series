@@ -96,3 +96,4 @@ glob-across-pieces
 backquote-in-double-quotes
 substitution-parse-failure
 indirect-empty-list
+length-utf8-chars

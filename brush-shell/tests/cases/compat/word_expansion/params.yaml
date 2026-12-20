@@ -833,7 +833,6 @@ cases:
   - name: "String length counts characters, not bytes"
     # brush counts UTF-8 bytes. Under the suite's default LC_ALL=C bash agrees, so
     # the oracle needs a UTF-8 locale for the difference to show at all.
-    known_failure: true
     env:
       LC_ALL: "C.UTF-8"
     stdin: |

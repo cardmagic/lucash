@@ -1737,7 +1737,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 } else {
                     self.expand_parameter(&parameter, indirect, context).await?
                 };
-                Ok(Expansion::from(expansion.polymorphic_len().to_string()))
+                // As in bash, a string counts characters in a UTF-8 locale and bytes in
+                // another.
+                let length = if expansion.kind.counts_chars() && self.utf8_locale() {
+                    expansion
+                        .fields
+                        .iter()
+                        .flat_map(|field| &field.0)
+                        .map(|piece| piece.as_str().chars().count())
+                        .sum()
+                } else {
+                    expansion.polymorphic_len()
+                };
+                Ok(Expansion::from(length.to_string()))
             }
             brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
                 parameter,
@@ -2675,6 +2687,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<String, error::Error> {
         let value = expr.eval(self.shell, self.params, false).await?;
         Ok(value.to_string())
+    }
+
+    /// Returns whether the locale of character types, which `LC_ALL`, `LC_CTYPE`, or `LANG`
+    /// gives, uses UTF-8.
+    fn utf8_locale(&self) -> bool {
+        ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .find_map(|name| self.shell.env_str(name).filter(|value| !value.is_empty()))
+            .is_some_and(|value| {
+                let value = value.to_ascii_lowercase();
+                value.contains("utf-8") || value.contains("utf8")
+            })
     }
 
     fn pattern_to_first_char<F, I>(
