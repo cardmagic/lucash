@@ -99,6 +99,16 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .collect()
     }
 
+    /// Returns the signals that end a `read` of this shell before its input comes: each signal
+    /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
+    pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
+        let mut signals = self.signals_ending_shell();
+        if self.options().posix_mode && !self.is_subshell() {
+            signals.extend(self.traps.caught_signals());
+        }
+        signals
+    }
+
     /// Ends the shell for a signal that it caught: runs the `EXIT` trap, then the process dies
     /// of the signal.
     pub(crate) async fn end_for_signal(

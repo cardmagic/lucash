@@ -2,6 +2,7 @@ use itertools::Itertools;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use brush_core::traps::TrapSignal;
 use brush_core::{ErrorKind, builtins, env, error, variables};
 
 use std::io::{Read, Write};
@@ -10,6 +11,8 @@ use utf8_chars::BufReadCharsExt;
 /// Exit code returned when `read` times out.
 /// This is 128 + SIGALRM (14) = 142, matching bash behavior.
 const TIMEOUT_EXIT_CODE: u8 = 142;
+/// How long a read waits for input before it looks again for a signal that ends it.
+const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// ASCII control character for Ctrl+C (ETX - End of Text).
 const CTRL_C: char = '\x03';
@@ -153,7 +156,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
 
         // Perform the read operation (potentially with timeout).
         let read_result = self
-            .read_line(input_stream, context.stderr(), timeout)
+            .read_line(
+                input_stream,
+                context.stderr(),
+                timeout,
+                context.shell.signals_interrupting_read(),
+            )
             .await?;
 
         // Determine whether to skip IFS splitting (for -N option).
@@ -174,6 +182,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
             ),
             ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
+            ReadResult::Signaled(signal) => {
+                let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
+                let status = u8::try_from(status).unwrap_or(1);
+                (None, brush_core::ExecutionResult::new(status))
+            }
         };
 
         // Assign input to variables based on options.
@@ -327,6 +340,8 @@ enum ReadResult {
     Eof(Option<String>),
     /// Input was interrupted (e.g., Ctrl+C). No content is returned.
     Interrupted,
+    /// A signal that the shell caught ended the read. No content is returned.
+    Signaled(TrapSignal),
     /// The operation timed out. Contains any partial content read before timeout.
     TimedOut(Option<String>),
     /// For `-t 0`: input is immediately available (exit 0).
@@ -358,6 +373,8 @@ enum InputEvent {
     Timeout,
     /// Ctrl+C was pressed.
     CtrlC,
+    /// The shell caught a signal that ends the read.
+    Signal(TrapSignal),
     /// Ctrl+D was pressed.
     CtrlD,
     /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
@@ -371,6 +388,7 @@ impl InputReader {
         input: brush_core::openfiles::OpenFile,
         timeout: Option<Duration>,
         term_mode: Option<brush_core::terminal::AutoModeGuard>,
+        interrupting: Vec<TrapSignal>,
     ) -> Self {
         Self {
             input: std::io::BufReader::with_capacity(
@@ -380,6 +398,8 @@ impl InputReader {
                     // A deadline too far off to represent is no deadline at all.
                     deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                     unread: VecDeque::new(),
+                    interrupting,
+                    signal: None,
                 },
             ),
             pending: VecDeque::new(),
@@ -420,6 +440,9 @@ impl InputReader {
                         if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                             return Ok(InputEvent::Timeout);
                         }
+                        if let Some(signal) = self.input.get_ref().signal {
+                            return Ok(InputEvent::Signal(signal));
+                        }
                         return Err(e.into_io_error().into());
                     }
                     self.pending
@@ -451,12 +474,37 @@ struct PolledInput {
     deadline: Option<Instant>,
     /// Bytes given back after a read that would have blocked, to read again first.
     unread: VecDeque<u8>,
+    /// The signals that end the read before input comes.
+    interrupting: Vec<TrapSignal>,
+    /// The signal that ended the read.
+    signal: Option<TrapSignal>,
 }
 
 impl Read for PolledInput {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         if !self.unread.is_empty() {
             return self.unread.read(buf);
+        }
+        while !self.interrupting.is_empty() {
+            let slice = self.deadline.map_or(SIGNAL_POLL_INTERVAL, |deadline| {
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(SIGNAL_POLL_INTERVAL)
+            });
+            if brush_core::sys::poll::poll_for_input(&self.input, slice)? {
+                break;
+            }
+            self.signal = brush_core::sys::signal::caught_signal(&self.interrupting);
+            if self.signal.is_some() {
+                // Not `Interrupted`, which a reader retries.
+                return Err(std::io::Error::other("a signal ended the read"));
+            }
+            if self
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
         }
         if let Some(deadline) = self.deadline {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -527,6 +575,8 @@ async fn read_line_with_reader(
             InputEvent::CtrlC => {
                 return Ok(ReadResult::Interrupted);
             }
+
+            InputEvent::Signal(signal) => return Ok(ReadResult::Signaled(signal)),
 
             // Let whatever feeds the input (on wasm, another task writing to the
             // pipe) run, then try again.
@@ -612,6 +662,7 @@ impl ReadCommand {
         input_file: brush_core::openfiles::OpenFile,
         mut stderr_file: impl std::io::Write,
         timeout: Option<Duration>,
+        interrupting: Vec<TrapSignal>,
     ) -> Result<ReadResult, brush_core::Error> {
         let term_mode = self.setup_terminal_settings(&input_file)?;
 
@@ -646,7 +697,7 @@ impl ReadCommand {
         }
 
         // Create the input reader.
-        let mut reader = InputReader::new(input_file, timeout, term_mode);
+        let mut reader = InputReader::new(input_file, timeout, term_mode, interrupting);
 
         // Handle -t 0 special case: just check if input is available without reading.
         if timeout == Some(Duration::ZERO) {
@@ -818,7 +869,8 @@ mod tests {
         let (rx, mut tx) = std::io::pipe().unwrap();
         tx.write_all(b"\xc3").unwrap();
 
-        let mut reader = InputReader::new(rx.into(), Some(Duration::from_millis(100)), None);
+        let mut reader =
+            InputReader::new(rx.into(), Some(Duration::from_millis(100)), None, vec![]);
         let config = LineReaderConfig {
             delimiter: Some(DEFAULT_DELIMITER),
             char_limit: None,
@@ -847,7 +899,7 @@ mod tests {
             None,
             Some(b"\xa9d\nrest".as_slice()),
         ]);
-        let mut reader = InputReader::new(file, None, None);
+        let mut reader = InputReader::new(file, None, None, vec![]);
         let config = LineReaderConfig {
             delimiter: Some(DEFAULT_DELIMITER),
             char_limit: None,

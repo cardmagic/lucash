@@ -118,6 +118,11 @@ pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
     false
 }
 
+/// Returns the first of the signals that the process caught, if any.
+pub const fn caught_signal(_signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
+    None
+}
+
 pub(crate) async fn caught_one_of(_signals: &[traps::TrapSignal]) -> traps::TrapSignal {
     std::future::pending().await
 }

@@ -201,14 +201,21 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
     )
 }
 
+/// Returns the first of the signals that the process caught, if any. The signal stays caught.
+pub fn caught_signal(signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
+    signals
+        .iter()
+        .find(
+            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
+        )
+        .copied()
+}
+
 /// Waits until the process caught one of the signals, and returns it. The signal stays caught.
 pub(crate) async fn caught_one_of(signals: &[traps::TrapSignal]) -> traps::TrapSignal {
     loop {
-        let caught = signals.iter().find(
-            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
-        );
-        if let Some(trap) = caught {
-            return *trap;
+        if let Some(trap) = caught_signal(signals) {
+            return trap;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }

@@ -55,7 +55,6 @@ cases:
       echo "read=$? x=$x"
 
   - name: "trapped signal interrupts read in POSIX mode"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       set -o posix
       trap 'echo got' USR1
@@ -99,7 +98,6 @@ cases:
       echo after
 
   - name: "SIGTERM ends a shell blocked in read"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo "x=[$x]"' EXIT
       exec 3< <(sleep 1; echo line)

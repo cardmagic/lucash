@@ -1,0 +1,29 @@
+name: "Compat patch read-interrupted-by-signal"
+cases:
+  - name: "trapped signal interrupts read in POSIX mode"
+    stdin: |
+      set -o posix
+      trap 'echo got' USR1
+      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      read -r -u 3 x
+      echo "read=$? x=$x"
+
+  - name: "SIGTERM ends a shell blocked in read"
+    stdin: |
+      trap 'echo "x=[$x]"' EXIT
+      exec 3< <(sleep 1; echo line)
+      sh -c 'sleep 0.3; kill -TERM $PPID' &
+      read -r -u 3 x
+      echo after
+
+  - name: "a read in POSIX mode keeps the line that came before the signal"
+    stdin: |
+      set -o posix
+      trap 'echo got' USR2
+      exec 3< <(echo first; sleep 0.5; kill -USR2 $$; sleep 0.3; echo second)
+      read -r -u 3 x
+      echo "read=$? x=$x"
+      read -r -u 3 y
+      echo "read=$? y=$y"
+      read -r -u 3 z
+      echo "read=$? z=$z"
