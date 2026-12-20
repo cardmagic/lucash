@@ -38,6 +38,10 @@ function tint(shade: "a" | "" = "a"): boolean {
   echo "shade=$shade"
 }
 
+function dash(mode: "-n" = "-n"): boolean {
+  echo "mode=$mode"
+}
+
 function nested(host: string): boolean {
   run-cli rollback "$host"
 }
@@ -342,5 +346,12 @@ describe "short options" do
     run -2 { cli-short -r --replicas; run-commands deploy nested -- nested web1 }
     expect "$output" to-be-empty
     expect "$stderr" to-be "cli.test.lsh: -r names no option --replicas"
+  done
+
+  it "prints a choice and a default that echo reads as a flag" do
+    run -2 { run-cli dash --mode x }
+    expect "$stderr" to-be $'cli.test.lsh: --mode must be -n, not "x"\nusage: cli.test.lsh [--mode -n]'
+    run -0 { run-cli dash --help }
+    expect "$output" to-be $'usage: cli.test.lsh [--mode -n]\n\noptions:\n  --mode -n   default: -n\n  -h, --help'
   done
 done

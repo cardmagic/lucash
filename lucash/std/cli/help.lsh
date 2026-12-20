@@ -20,7 +20,7 @@ function cli-placeholder(index: number): string {
     echo NUMBER
   elif [[ "$type" == '"'* ]]; then
     local choices: string = "${type//\"/}"
-    echo "${choices// | /|}"
+    printf '%s\n' "${choices// | /|}"
   else
     cli-upper-name "$index"
   fi
@@ -78,7 +78,7 @@ function cli-option-text(index: number, flags: string): string {
 function cli-default-text(index: number): string {
   local text: string = "${__cli_defaults[index]}"
   text="${text#[\"\']}"
-  echo "${text%[\"\']}"
+  printf '%s\n' "${text%[\"\']}"
 }
 
 export function cli-help(): boolean {
@@ -108,7 +108,7 @@ export function cli-help(): boolean {
 export function cli-choices(...names: string[]): string {
   local -i last=$((${#names[@]} - 1))
   if ((last < 1)); then
-    echo "${names[*]}"
+    printf '%s\n' "${names[*]}"
     return 0
   fi
   local text: string = ""
