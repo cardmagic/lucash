@@ -1053,7 +1053,6 @@ cases:
       f ${u:-$@}; f ${1:+$@}; f ${u:-${arr[@]}}; f ${u:-x$@y}
 
   - name: "Quotes in a parameter expansion word used as a subscript or offset"
-    known_failure: true # TODO(expansion): bash reads the quotes as part of the arithmetic expression and fails; brush removes them
     ignore_stderr: true # error wording differs
     stdin: |
       arr=(x y); y='a  b'

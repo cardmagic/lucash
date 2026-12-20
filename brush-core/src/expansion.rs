@@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
 use itertools::Itertools;
 
 use crate::ExecutionParameters;
-use crate::arithmetic;
 use crate::arithmetic::ExpandAndEvaluate;
 use crate::braceexpansion;
 use crate::commands;
@@ -63,6 +62,9 @@ pub(crate) enum WordKind {
     Pattern,
     /// An arithmetic expression: no tilde is expanded.
     ArithmeticExpression,
+    /// The text of `$((...))` and its like: as an arithmetic expression, except that the
+    /// word of `${param:-word}` in it is read as double-quoted text.
+    ArithmeticText,
 }
 
 impl WordKind {
@@ -873,7 +875,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
 
         // An arithmetic expression expands no tilde at all. Where the other kinds expand
         // one is for the context to say, word by word.
-        if matches!(options.kind, WordKind::ArithmeticExpression) {
+        if matches!(
+            options.kind,
+            WordKind::ArithmeticExpression | WordKind::ArithmeticText
+        ) {
             parser_options.tilde_expansion_at_word_start = false;
             parser_options.tilde_expansion_after_colon = false;
         }
@@ -891,6 +896,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
 
     /// The context of the word this expander was asked to expand.
     const fn top_level_context(&self) -> WordContext {
+        if matches!(self.kind, WordKind::ArithmeticText) {
+            return WordContext::body();
+        }
         WordContext {
             unquoted_backslashes: self.kind.unquoted_backslashes(),
             tilde_after_colon: matches!(self.kind, WordKind::AssignmentValue),
@@ -2709,7 +2717,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         let index_to_use = if for_set_associative_array {
             self.expand_own_word_to_str(index, context).await?
         } else {
-            arithmetic::expand_and_eval(self.shell, self.params, index, false)
+            let index = brush_parser::ast::UnexpandedArithmeticExpr {
+                value: index.to_owned(),
+            };
+            index
+                .eval(self.shell, self.params, false)
                 .await?
                 .to_string()
         };

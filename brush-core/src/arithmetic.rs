@@ -72,7 +72,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
         params: &ExecutionParameters,
         trace_if_needed: bool,
     ) -> Result<i64, EvalError> {
-        expand_and_eval(shell, params, self.value.as_str(), trace_if_needed).await
+        let kind = expansion::WordKind::ArithmeticText;
+        expand_and_eval_as(shell, params, self.value.as_str(), trace_if_needed, kind).await
     }
 }
 
@@ -89,9 +90,21 @@ pub(crate) async fn expand_and_eval(
     expr: &str,
     trace_if_needed: bool,
 ) -> Result<i64, EvalError> {
+    let kind = expansion::WordKind::ArithmeticExpression;
+    expand_and_eval_as(shell, params, expr, trace_if_needed, kind).await
+}
+
+/// As [`expand_and_eval`], expanding the expression as a word of the given kind.
+async fn expand_and_eval_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    trace_if_needed: bool,
+    kind: expansion::WordKind,
+) -> Result<i64, EvalError> {
     // Per documentation, first shell-expand it.
     let options = expansion::ExpanderOptions {
-        kind: expansion::WordKind::ArithmeticExpression,
+        kind,
         ..Default::default()
     };
     let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)

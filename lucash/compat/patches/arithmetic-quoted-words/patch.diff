@@ -1,0 +1,119 @@
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index 088d54cbe5aa40937da66a6e50a4a99604dafe01..a629cd67632fc60618614bd68b0c157d8a9d9808 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -72,7 +72,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
+         params: &ExecutionParameters,
+         trace_if_needed: bool,
+     ) -> Result<i64, EvalError> {
+-        expand_and_eval(shell, params, self.value.as_str(), trace_if_needed).await
++        let kind = expansion::WordKind::ArithmeticText;
++        expand_and_eval_as(shell, params, self.value.as_str(), trace_if_needed, kind).await
+     }
+ }
+ 
+@@ -88,10 +89,22 @@ pub(crate) async fn expand_and_eval(
+     params: &ExecutionParameters,
+     expr: &str,
+     trace_if_needed: bool,
++) -> Result<i64, EvalError> {
++    let kind = expansion::WordKind::ArithmeticExpression;
++    expand_and_eval_as(shell, params, expr, trace_if_needed, kind).await
++}
++
++/// As [`expand_and_eval`], expanding the expression as a word of the given kind.
++async fn expand_and_eval_as(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    params: &ExecutionParameters,
++    expr: &str,
++    trace_if_needed: bool,
++    kind: expansion::WordKind,
+ ) -> Result<i64, EvalError> {
+     // Per documentation, first shell-expand it.
+     let options = expansion::ExpanderOptions {
+-        kind: expansion::WordKind::ArithmeticExpression,
++        kind,
+         ..Default::default()
+     };
+     let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 563d016a3b98b7b7c74209a8c694a5713b40b287..eda713e69e04999f0e55190f7a957b301bff38b2 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
+ use itertools::Itertools;
+ 
+ use crate::ExecutionParameters;
+-use crate::arithmetic;
+ use crate::arithmetic::ExpandAndEvaluate;
+ use crate::braceexpansion;
+ use crate::commands;
+@@ -63,6 +62,9 @@ pub(crate) enum WordKind {
+     Pattern,
+     /// An arithmetic expression: no tilde is expanded.
+     ArithmeticExpression,
++    /// The text of `$((...))` and its like: as an arithmetic expression, except that the
++    /// word of `${param:-word}` in it is read as double-quoted text.
++    ArithmeticText,
+ }
+ 
+ impl WordKind {
+@@ -873,7 +875,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+ 
+         // An arithmetic expression expands no tilde at all. Where the other kinds expand
+         // one is for the context to say, word by word.
+-        if matches!(options.kind, WordKind::ArithmeticExpression) {
++        if matches!(
++            options.kind,
++            WordKind::ArithmeticExpression | WordKind::ArithmeticText
++        ) {
+             parser_options.tilde_expansion_at_word_start = false;
+             parser_options.tilde_expansion_after_colon = false;
+         }
+@@ -891,6 +896,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+ 
+     /// The context of the word this expander was asked to expand.
+     const fn top_level_context(&self) -> WordContext {
++        if matches!(self.kind, WordKind::ArithmeticText) {
++            return WordContext::body();
++        }
+         WordContext {
+             unquoted_backslashes: self.kind.unquoted_backslashes(),
+             tilde_after_colon: matches!(self.kind, WordKind::AssignmentValue),
+@@ -2694,7 +2702,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         let index_to_use = if for_set_associative_array {
+             self.expand_own_word_to_str(index, context).await?
+         } else {
+-            arithmetic::expand_and_eval(self.shell, self.params, index, false)
++            let index = brush_parser::ast::UnexpandedArithmeticExpr {
++                value: index.to_owned(),
++            };
++            index
++                .eval(self.shell, self.params, false)
+                 .await?
+                 .to_string()
+         };
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index c1b9ae5b769aaab6e569c0fc7a520848a0be1c25..065bf3d8bc621322476e36ab74f1ee9e081b8c87 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -823,7 +823,6 @@ cases:
+       EOF
+ 
+   - name: "Parameter expansion words in arithmetic in here doc"
+-    known_failure: true # bash reads the word as double-quoted text, so its quotes reach the arithmetic and fail it; brush removes them
+     stdin: |
+       arr=(m n o)
+       y=abc
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 157d0c05142ddba816a93ab951c90fdd26f0ede9..6c42d7c3c68b8e99ef63cea831ea378be5063924 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1054,7 +1054,6 @@ cases:
+       f ${u:-$@}; f ${1:+$@}; f ${u:-${arr[@]}}; f ${u:-x$@y}
+ 
+   - name: "Quotes in a parameter expansion word used as a subscript or offset"
+-    known_failure: true # TODO(expansion): bash reads the quotes as part of the arithmetic expression and fails; brush removes them
+     ignore_stderr: true # error wording differs
+     stdin: |
+       arr=(x y); y='a  b'

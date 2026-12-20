@@ -1,0 +1,27 @@
+name: "Compat patch arithmetic-quoted-words"
+cases:
+  - name: "Parameter expansion words in arithmetic in here doc"
+    stdin: |
+      arr=(m n o)
+      y=abc
+      (cat <<EOF
+      $(( ${u:-'3'} + 1 ))
+      EOF
+      ) 2>/dev/null
+      echo "rc=$?"
+      (cat <<EOF
+      ${arr[${u:-'1'}]} ${y:${u:-'1'}}
+      EOF
+      ) 2>/dev/null
+      echo "rc=$?"
+
+  - name: "Single quotes in a parameter expansion word in arithmetic stay"
+    stdin: |
+      arr=(m n o)
+      y=abc
+      (echo $(( ${u:-'3'} + 1 ))) 2>/dev/null; echo "rc=$?"
+      (echo "${arr[${u:-'1'}]}") 2>/dev/null; echo "rc=$?"
+      (echo "${y:${u:-'1'}}") 2>/dev/null; echo "rc=$?"
+      ( (( ${u:-'3'} + 1 )) ) 2>/dev/null; echo "rc=$?"
+      echo $(( ${u:-"3"} + 1 )) ${arr[${u:-"1"}]} ${y:${u:-"1"}}
+      [[ ${u:-'1'} -eq 1 ]] && echo "test: same"

@@ -823,7 +823,6 @@ cases:
       EOF
 
   - name: "Parameter expansion words in arithmetic in here doc"
-    known_failure: true # bash reads the word as double-quoted text, so its quotes reach the arithmetic and fail it; brush removes them
     stdin: |
       arr=(m n o)
       y=abc
