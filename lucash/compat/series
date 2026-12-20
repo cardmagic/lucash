@@ -148,3 +148,4 @@ mapfile-hyphen-values
 mapfile-array-name
 echo-xpg-echo
 exec-in-subshell
+seconds-integer-attribute

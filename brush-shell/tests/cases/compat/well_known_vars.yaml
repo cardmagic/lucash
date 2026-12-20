@@ -283,7 +283,6 @@ cases:
       SECONDS+=100 f
 
   - name: "SECONDS has the integer attribute"
-    known_failure: true # TODO(variables): SECONDS has no integer attribute, so declare -p and export -p list it without -i
     stdin: |
       declare -p SECONDS | sed 's/=.*//'
       export SECONDS

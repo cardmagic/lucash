@@ -459,6 +459,9 @@ pub(crate) fn init_well_known_vars(
             setter: |_| (),
         }),
     )?;
+    if let Some((_, seconds_var)) = shell.env_mut().get_mut("SECONDS") {
+        seconds_var.treat_as_integer();
+    }
 
     // SHELL (if not already set)
     if !shell.env().is_set("SHELL") {

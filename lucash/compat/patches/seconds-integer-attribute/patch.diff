@@ -1,0 +1,26 @@
+diff --git a/brush-core/src/wellknownvars.rs b/brush-core/src/wellknownvars.rs
+index 7bebfbff5366584b7b8b5d243ff490b8ba50c544..2ef5033d2ada4fb167fdf70ab329fee8a620bedb 100644
+--- a/brush-core/src/wellknownvars.rs
++++ b/brush-core/src/wellknownvars.rs
+@@ -459,6 +459,9 @@ pub(crate) fn init_well_known_vars(
+             setter: |_| (),
+         }),
+     )?;
++    if let Some((_, seconds_var)) = shell.env_mut().get_mut("SECONDS") {
++        seconds_var.treat_as_integer();
++    }
+ 
+     // SHELL (if not already set)
+     if !shell.env().is_set("SHELL") {
+diff --git a/brush-shell/tests/cases/compat/well_known_vars.yaml b/brush-shell/tests/cases/compat/well_known_vars.yaml
+index b7246e82ff173e6f86c5a4b4ab5a4c7a48cc26f2..c7ac78031938720cddcf751695c97b2862b71a02 100644
+--- a/brush-shell/tests/cases/compat/well_known_vars.yaml
++++ b/brush-shell/tests/cases/compat/well_known_vars.yaml
+@@ -283,7 +283,6 @@ cases:
+       SECONDS+=100 f
+ 
+   - name: "SECONDS has the integer attribute"
+-    known_failure: true # TODO(variables): SECONDS has no integer attribute, so declare -p and export -p list it without -i
+     stdin: |
+       declare -p SECONDS | sed 's/=.*//'
+       export SECONDS
