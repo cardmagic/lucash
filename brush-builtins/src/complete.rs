@@ -341,8 +341,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand 
         };
 
         // With no spec named, list them all (as `complete` with no options does too), or
-        // with `-r`, remove them all.
+        // with `-r`, remove them all. Like bash, options for a spec need a spec to name.
         if names.is_empty() {
+            if !self.print && !self.remove && !self.common_args.is_empty() {
+                return Self::usage_error(&context);
+            }
             if self.remove && !self.print {
                 context.shell.completion_config_mut().clear();
             } else {
@@ -368,6 +371,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand 
 }
 
 impl CompleteCommand {
+    /// Reports a usage error, with the usage line, as bash does.
+    fn usage_error(
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let name = &context.command_name;
+        let usage = <Self as builtins::ParseArgs>::content(
+            name,
+            builtins::ContentType::ShortUsage,
+            &builtins::ContentOptions::default(),
+        )?;
+        let synopsis = usage.strip_prefix(&format!("{name}: ")).unwrap_or(&usage);
+        write!(context.stderr(), "{name}: usage: {synopsis}")?;
+        Ok(ExecutionExitCode::InvalidUsage.into())
+    }
+
     fn try_display_spec_for_command(
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: SpecName<'_>,

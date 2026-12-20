@@ -1,0 +1,51 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index 748078e8605e8987528bbbd63f118fa44bd086eb..63f4bb99ee4691352b418abdedf4d27e5cc6b9c3 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -341,8 +341,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand
+         };
+ 
+         // With no spec named, list them all (as `complete` with no options does too), or
+-        // with `-r`, remove them all.
++        // with `-r`, remove them all. Like bash, options for a spec need a spec to name.
+         if names.is_empty() {
++            if !self.print && !self.remove && !self.common_args.is_empty() {
++                return Self::usage_error(&context);
++            }
+             if self.remove && !self.print {
+                 context.shell.completion_config_mut().clear();
+             } else {
+@@ -368,6 +371,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand
+ }
+ 
+ impl CompleteCommand {
++    /// Reports a usage error, with the usage line, as bash does.
++    fn usage_error(
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        let name = &context.command_name;
++        let usage = <Self as builtins::ParseArgs>::content(
++            name,
++            builtins::ContentType::ShortUsage,
++            &builtins::ContentOptions::default(),
++        )?;
++        let synopsis = usage.strip_prefix(&format!("{name}: ")).unwrap_or(&usage);
++        write!(context.stderr(), "{name}: usage: {synopsis}")?;
++        Ok(ExecutionExitCode::InvalidUsage.into())
++    }
++
+     fn try_display_spec_for_command(
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         name: SpecName<'_>,
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index 8e42705db5e97111372ff67b819a6e3363cdeec6..b6c8dc2f871f1e1e483c08643e726b7340a32198 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -411,7 +411,6 @@ cases:
+       for flag in -D -E -I; do complete -p $flag; done
+ 
+   - name: "complete with options but no names is a usage error"
+-    known_failure: true # TODO(complete): brush succeeds, registering nothing
+     stdin: |
+       complete -W x 2>/dev/null; echo "rc=$?"
+       complete -o nospace 2>/dev/null; echo "rc=$?"

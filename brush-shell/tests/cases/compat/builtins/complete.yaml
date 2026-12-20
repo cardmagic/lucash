@@ -411,7 +411,6 @@ cases:
       for flag in -D -E -I; do complete -p $flag; done
 
   - name: "complete with options but no names is a usage error"
-    known_failure: true # TODO(complete): brush succeeds, registering nothing
     stdin: |
       complete -W x 2>/dev/null; echo "rc=$?"
       complete -o nospace 2>/dev/null; echo "rc=$?"

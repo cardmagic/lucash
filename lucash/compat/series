@@ -47,3 +47,4 @@ compgen-function-warning
 compgen-file-word-as-typed
 builtin-fatal-error
 complete-names-end-options
+complete-no-names-usage
