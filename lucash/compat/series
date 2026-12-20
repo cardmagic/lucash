@@ -115,3 +115,4 @@ xtrace-trap-depth
 shift-count-status
 error-color-terminal
 builtin-diagnostic-wording
+logout-builtin

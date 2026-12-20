@@ -11,7 +11,13 @@ pub(crate) struct ExitCommand {
     code: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ExitCommand);
+// Like bash, `exit -Z` is a status that isn't a number, and logout outside a login shell fails
+// before it reads its words.
+brush_winnow_args_adapter::impl_parse_args!(
+    ExitCommand,
+    parse =
+        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|code| Self { code })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
     type Error = brush_core::Error;
@@ -20,7 +26,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        let code_8bit = match status_operand(&context, &self.code)? {
+        if context.command_name == "logout" && !context.shell.options().login_shell {
+            let name = &context.command_name;
+            writeln!(context.stderr(), "{name}: not login shell: use `exit'")?;
+            return Ok(ExecutionResult::general_error());
+        }
+        let operands = match self.code.as_slice() {
+            [first, rest @ ..] if first == "--" => rest,
+            operands => operands,
+        };
+        let code_8bit = match status_operand(&context, operands)? {
             StatusOperand::Missing => context.shell.last_exit_status(),
             StatusOperand::Status(code) => code,
             StatusOperand::NotNumeric => return Ok(ExecutionExitCode::InvalidUsage.into()),

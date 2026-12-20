@@ -91,7 +91,6 @@ cases:
       echo "next line: $?"
 
   - name: "logout outside a login shell fails"
-    known_failure: true # TODO(logout): brush reports logout as unimplemented (status 99)
     ignore_stderr: true
     stdin: |
       logout
