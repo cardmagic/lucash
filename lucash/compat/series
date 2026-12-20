@@ -159,3 +159,4 @@ startup-option-names
 hup-trap-command-boundary
 int-trap-foreground
 wait-interrupted-by-trap
+negation-keeps-control-flow

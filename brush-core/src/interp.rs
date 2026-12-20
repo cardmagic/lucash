@@ -439,8 +439,9 @@ impl Execute for ast::Pipeline {
             wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
                 .await?;
 
-        // Invert the exit code if requested.
-        if self.bang {
+        // Negation tests a completed pipeline's status. It cannot change the
+        // status of a control transfer such as exit or return.
+        if self.bang && result.is_normal_flow() {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 
