@@ -1,0 +1,45 @@
+diff --git a/brush-builtins/src/shift.rs b/brush-builtins/src/shift.rs
+index dead6b7cbb481dff428466f6c13a8cd96f52aa78..3557e3380c2bd8161513a08ed174cbc992e1a5ae 100644
+--- a/brush-builtins/src/shift.rs
++++ b/brush-builtins/src/shift.rs
+@@ -1,6 +1,6 @@
+ use std::io::Write;
+ 
+-use brush_core::{ExecutionExitCode, ExecutionResult, builtins};
++use brush_core::{ExecutionResult, builtins};
+ 
+ /// Shift positional arguments.
+ #[derive(winnow_args::Args)]
+@@ -37,7 +37,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
+         let args = context.shell.current_shell_args_mut();
+ 
+         if n > args.len() {
+-            return Ok(ExecutionExitCode::InvalidUsage.into());
++            return Ok(ExecutionResult::general_error());
+         }
+ 
+         args.drain(0..n);
+diff --git a/brush-shell/tests/cases/compat/builtins/shift.yaml b/brush-shell/tests/cases/compat/builtins/shift.yaml
+index cb0877dbcf5cb1a896b1ff443876e5f73d3e4d9a..4a81d037c8c1527a2f4826881229494e2f274456 100644
+--- a/brush-shell/tests/cases/compat/builtins/shift.yaml
++++ b/brush-shell/tests/cases/compat/builtins/shift.yaml
+@@ -1,7 +1,6 @@
+ name: "Builtins: shift"
+ cases:
+   - name: "shift past the end fails with status 1"
+-    known_failure: true # TODO(shift): fails with status 2, where bash fails with 1
+     ignore_stderr: true
+     stdin: |
+       set -- a
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 393d7530edc8a2529db3788856a8213b25c4b41b..a35979f6eacac3c4bfd8cf3b1c1016743a933ec8 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -571,7 +571,6 @@ cases:
+       echo "status $?: for i in 1; do break abc; done"
+ 
+   - name: "A special builtin's ordinary failures are not fatal in POSIX mode"
+-    known_failure: true # TODO(posix): any error a special builtin returns ends a non-interactive POSIX shell
+     ignore_stderr: true
+     stdin: |
+       set -o posix

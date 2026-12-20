@@ -571,7 +571,6 @@ cases:
       echo "status $?: for i in 1; do break abc; done"
 
   - name: "A special builtin's ordinary failures are not fatal in POSIX mode"
-    known_failure: true # TODO(posix): any error a special builtin returns ends a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
