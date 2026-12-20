@@ -485,6 +485,9 @@ const all = hosts.port
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
+  - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
+  - `name.function(arguments)` calls a function of the module in an expression (section 4).
+  - `import { port as web_port }` binds a value under its new name in the same way, so `web_port` reads the value of `port`.
 - `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2).
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.

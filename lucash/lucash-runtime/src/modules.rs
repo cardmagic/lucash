@@ -5,13 +5,19 @@ use std::collections::HashMap;
 use brush_core::{FunctionHooks, Shell, ShellExtensions};
 use lucash_syntax::contract::BODY_PREFIX;
 
+use crate::value::Value;
+
 /// The modules of a shell: the prefix of each module, the function that a
-/// name calls in each file, and the names that each module exports.
+/// name calls in each file, the names that each module exports, and the
+/// values that a name reads in each file.
 #[derive(Clone, Debug, Default)]
 pub struct Modules {
     prefixes: HashMap<String, String>,
     bindings: HashMap<String, HashMap<String, String>>,
     exports: HashMap<String, Vec<String>>,
+    exported_values: HashMap<String, HashMap<String, Value>>,
+    values: HashMap<String, HashMap<String, Value>>,
+    global_values: HashMap<String, Value>,
 }
 
 /// Where an import binds a name.
@@ -72,6 +78,42 @@ impl Modules {
             .unwrap_or_else(|| self.defined(file))
     }
 
+    /// Keeps the value of an exported name of the module `file`, as it is
+    /// when its `export` line runs.
+    pub fn export_value(&mut self, file: &str, name: &str, value: Value) {
+        self.exported_values
+            .entry(file.to_owned())
+            .or_default()
+            .insert(name.to_owned(), value);
+    }
+
+    /// Returns the value that the module `file` exports with `name`.
+    pub fn exported_value(&self, file: &str, name: &str) -> Option<Value> {
+        self.exported_values.get(file)?.get(name).cloned()
+    }
+
+    /// Makes `name` read the value in each file of the scopes, and at the
+    /// prompt for the global scope.
+    pub fn bind_value(&mut self, scopes: &[Scope], name: &str, value: &Value) {
+        for scope in scopes {
+            let values = match scope {
+                Scope::File(file) => self.values.entry(file.clone()).or_default(),
+                Scope::Global => &mut self.global_values,
+            };
+            values.insert(name.to_owned(), value.clone());
+        }
+    }
+
+    /// Returns the value that `name` reads in `file`: a value that an
+    /// import binds in the file, or else in the global scope.
+    pub fn value(&self, file: &str, name: &str) -> Option<Value> {
+        self.values
+            .get(file)
+            .and_then(|values| values.get(name))
+            .or_else(|| self.global_values.get(name))
+            .cloned()
+    }
+
     fn defined(&self, file: &str) -> Vec<String> {
         let (Some(prefix), Some(bindings)) = (self.prefixes.get(file), self.bindings.get(file))
         else {
@@ -95,6 +137,13 @@ impl Modules {
         self.bind(file, &name, &function);
         function
     }
+}
+
+/// Returns the value that an import binds to `name` in the current file.
+pub fn value<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<Value> {
+    shell
+        .builtin_state::<Modules>()?
+        .value(current_file(shell), name)
 }
 
 /// Returns the file that runs the current command, or an empty name when no

@@ -23,9 +23,7 @@ fn link(expression: &Expression, names: &dyn Names) -> Result<Option<Value>, Eva
         Expression::Optional(inner) => {
             Ok(link(inner, names)?.filter(|value| *value != Value::Null))
         }
-        Expression::Member { object, key } => link(object, names)?
-            .map(|value| property(value, key))
-            .transpose(),
+        Expression::Member { object, key } => member(object, key, names),
         Expression::Index { object, index } => link(object, names)?
             .map(|value| element(value, &evaluate(index, names)?))
             .transpose(),
@@ -49,6 +47,26 @@ fn link(expression: &Expression, names: &dyn Names) -> Result<Option<Value>, Eva
         | Expression::Binary { .. }
         | Expression::Conditional { .. } => evaluate(expression, names).map(Some),
     }
+}
+
+/// Returns `object.key`. On a name that nothing declared, such as the name
+/// of an `import * as` namespace, `name.value` reads the value that the
+/// import binds.
+fn member(
+    object: &Expression,
+    key: &str,
+    names: &dyn Names,
+) -> Result<Option<Value>, EvaluationError> {
+    if let Some(namespace) = undeclared(object, names) {
+        let qualified = format!("{namespace}.{key}");
+        return names
+            .value_of(&qualified)
+            .map(Some)
+            .ok_or_else(|| EvaluationError::new(format!("`{qualified}` is not declared")));
+    }
+    link(object, names)?
+        .map(|value| property(value, key))
+        .transpose()
 }
 
 /// Calls a method of a value. On a name that nothing declared, such as
