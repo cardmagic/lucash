@@ -124,6 +124,11 @@ pub(crate) const fn catch(_signal: Signal) -> std::io::Result<()> {
 }
 
 #[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
 pub(crate) const fn release(_signal: Signal) -> std::io::Result<()> {
     Ok(())
 }

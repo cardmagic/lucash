@@ -1,0 +1,37 @@
+name: "Compat patch trap-ignore-signal"
+cases:
+  - name: "trap '' ignores SIGTERM"
+    stdin: |
+      trap '' TERM
+      kill -TERM $$
+      echo after
+
+  - name: "a subshell keeps the signals its parent ignores"
+    stdin: |
+      trap '' USR1
+      ( kill -USR1 $BASHPID; echo sub-alive )
+      echo "after=$?"
+
+  - name: "a program inherits the signal that trap '' ignores, until trap - resets it"
+    ignore_stderr: true # bash also reports the program's death, with its own path
+    stdin: |
+      trap '' USR1
+      sh -c 'kill -USR1 $$; echo survived'
+      trap 'echo t' USR1
+      kill -USR1 $$
+      trap - USR1
+      sh -c 'kill -USR1 $$; echo survived'
+      echo "status=$?"
+
+  # Perl shows a signal that it started with ignored as IGNORE in %SIG.
+  - name: "programs inherit the signal that trap '' ignores, also in substitutions"
+    stdin: |
+      p() { perl -e 'print join(" ", map { "$_=" . (($SIG{$_} // "") eq "IGNORE" ? 1 : 0) } qw(INT QUIT USR1 PIPE TERM)), "\n"'; }
+      echo "fg: $(p)"
+      trap '' USR1 TERM
+      p > out.txt; echo "trapped: $(cat out.txt)"
+      ( p > out.txt ); echo "subshell: $(cat out.txt)"
+      echo "cmdsubst: $(p)"
+      trap - TERM
+      p > out.txt; echo "reset: $(cat out.txt)"
+      rm out.txt

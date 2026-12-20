@@ -144,7 +144,6 @@ cases:
       cat log; rm log
 
   - name: "trap '' ignores SIGTERM"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap '' TERM
       kill -TERM $$
@@ -369,7 +368,6 @@ cases:
       wait
 
   - name: "a subshell keeps the signals its parent ignores"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap '' USR1
       ( kill -USR1 $BASHPID; echo sub-alive )
@@ -437,7 +435,6 @@ cases:
   # Dispositions programs inherit (read from /proc, so Linux only)
   #
   - name: "programs inherit the signals the shell ignores"
-    known_failure: true # TODO(signals): programs inherit dispositions from the process
     incompatible_platforms: ["macos"]
     stdin: |
       show() {

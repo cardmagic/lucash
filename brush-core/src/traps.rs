@@ -263,8 +263,8 @@ impl TrapHandlerConfig {
         Ok(None)
     }
 
-    /// Makes the process catch the signal while it has a handler that runs a command, and gives
-    /// it back its action otherwise.
+    /// Makes the process catch the signal while it has a handler that runs a command, ignore it
+    /// while its handler is empty, and gives it back its action otherwise.
     pub(crate) fn update_process_signal(&self, signal: TrapSignal) -> std::io::Result<()> {
         let TrapSignal::Signal(native) = signal else {
             return Ok(());
@@ -273,8 +273,9 @@ impl TrapHandlerConfig {
             return Ok(());
         }
         match self.get_handler(signal) {
-            Some(handler) if !handler.command.is_empty() => sys::signal::catch(native),
-            _ => sys::signal::release(native),
+            Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
+            Some(_) => sys::signal::catch(native),
+            None => sys::signal::release(native),
         }
     }
 

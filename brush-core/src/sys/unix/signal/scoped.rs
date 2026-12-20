@@ -104,7 +104,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
     set_base(signal, Some(SigHandler::Handler(receive)))
 }
 
-/// Gives the signal back the action that it had before [`catch`].
+/// Makes the process ignore the signal outside each scope, until [`release`].
+pub(crate) fn ignore(signal: Signal) -> io::Result<()> {
+    set_base(signal, Some(SigHandler::SigIgn))
+}
+
+/// Gives the signal back the action that it had before [`catch`] or [`ignore`].
 pub(crate) fn release(signal: Signal) -> io::Result<()> {
     set_base(signal, None)
 }

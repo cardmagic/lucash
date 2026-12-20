@@ -37,8 +37,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
-    /// command, and gives the signal back its action otherwise. A subshell leaves the process
-    /// as it is.
+    /// command, ignore it while the trap is empty, and gives the signal back its action
+    /// otherwise. A subshell leaves the process as it is.
     pub fn update_signal_action(&self, signal: TrapSignal) -> Result<(), error::Error> {
         if !self.is_subshell() {
             self.traps.update_process_signal(signal)?;
