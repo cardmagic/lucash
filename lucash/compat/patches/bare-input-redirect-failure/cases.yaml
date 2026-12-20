@@ -1,0 +1,24 @@
+name: "Compat patch bare-input-redirect-failure"
+cases:
+  - name: "Command substitution with only input redir in pipeline"
+    ignore_stderr: true
+    test_files:
+      - path: file.txt
+        contents: |
+          File Contents
+    stdin: |
+      x=$(<non-existent-file.txt) || x=$(<file.txt)
+      echo "\$?: $?"
+      echo "x: $x"
+
+  - name: "A missing file in $(<file) fails the substitution with status 1"
+    ignore_stderr: true
+    test_files:
+      - path: file.txt
+        contents: |
+          File Contents
+    stdin: |
+      y=$(<nope); echo "rc=$? [$y]"
+      echo "[$(<nope)] rc=$?"
+      w=$(< file.txt); echo "rc=$? [$w]"
+      f() { local v=$(<nope); echo "in f $?"; }; f

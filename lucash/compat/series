@@ -90,3 +90,4 @@ tilde-assigned-default
 assigned-default-in-pattern
 list-in-expansion-word
 list-in-nested-replacement
+bare-input-redirect-failure
