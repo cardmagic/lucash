@@ -1,0 +1,171 @@
+diff --git a/brush-builtins/src/exit.rs b/brush-builtins/src/exit.rs
+index 804080bc1b2c9ab5fc837e2412f9f63a1f5e4cba..59386619380afd2232ea3f9a5f9dbe938683edaa 100644
+--- a/brush-builtins/src/exit.rs
++++ b/brush-builtins/src/exit.rs
+@@ -1,4 +1,6 @@
+-use brush_core::{ExecutionControlFlow, ExecutionResult, builtins};
++use std::io::Write;
++
++use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, builtins};
+ 
+ /// Exit the shell.
+ #[derive(winnow_args::Args)]
+@@ -6,7 +8,7 @@ use brush_core::{ExecutionControlFlow, ExecutionResult, builtins};
+ pub(crate) struct ExitCommand {
+     /// The exit code to return.
+     #[arg(positional, allow_negative_numbers)]
+-    code: Option<i64>,
++    code: Vec<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(ExitCommand);
+@@ -18,11 +20,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        #[expect(clippy::cast_sign_loss)]
+-        let code_8bit = if let Some(code_32bit) = &self.code {
+-            (code_32bit & 0xFF) as u8
+-        } else {
+-            context.shell.last_exit_status()
++        let code_8bit = match status_operand(&context, &self.code)? {
++            StatusOperand::Missing => context.shell.last_exit_status(),
++            StatusOperand::Status(code) => code,
++            StatusOperand::NotNumeric => return Ok(ExecutionExitCode::InvalidUsage.into()),
+         };
+ 
+         let mut result = ExecutionResult::new(code_8bit);
+@@ -31,3 +32,36 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
+         Ok(result)
+     }
+ }
++
++/// The status operand of `exit` or `return`.
++pub(crate) enum StatusOperand {
++    Missing,
++    Status(u8),
++    NotNumeric,
++}
++
++/// Reads the status operand of `exit` or `return`, as bash does: a number, with blanks around
++/// it. A word that isn't a number is reported. More than one operand is an error that drops
++/// the rest of the line.
++pub(crate) fn status_operand(
++    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    operands: &[String],
++) -> Result<StatusOperand, brush_core::Error> {
++    let Some(first) = operands.first() else {
++        return Ok(StatusOperand::Missing);
++    };
++    let Some(code) = crate::loop_count::parse_count(first) else {
++        let name = &context.command_name;
++        writeln!(
++            context.stderr(),
++            "{name}: {first}: numeric argument required"
++        )?;
++        return Ok(StatusOperand::NotNumeric);
++    };
++    if operands.len() > 1 {
++        let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
++        return Err(error.into_line_abandoning());
++    }
++    #[expect(clippy::cast_sign_loss)]
++    Ok(StatusOperand::Status((code & 0xFF) as u8))
++}
+diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
+index 2a08feaa6b6e20724fd739ec245b632d228ab7d7..b8d785843463a050209f2177a7ea82a7042a63af 100644
+--- a/brush-builtins/src/loop_count.rs
++++ b/brush-builtins/src/loop_count.rs
+@@ -86,7 +86,7 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
+ 
+ /// Reads a loop count: a decimal number of 64 bits, with an optional sign, and with
+ /// blanks before and after it.
+-fn parse_count(text: &str) -> Option<i64> {
++pub(crate) fn parse_count(text: &str) -> Option<i64> {
+     text.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
+         .parse()
+         .ok()
+diff --git a/brush-builtins/src/return_.rs b/brush-builtins/src/return_.rs
+index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..7b9107b72dacea2a3376fca03cec7d2c03b51d68 100644
+--- a/brush-builtins/src/return_.rs
++++ b/brush-builtins/src/return_.rs
+@@ -8,7 +8,7 @@ use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, built
+ pub(crate) struct ReturnCommand {
+     /// The exit code to return.
+     #[arg(positional, allow_negative_numbers)]
+-    code: Option<i32>,
++    code: Vec<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
+@@ -20,11 +20,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        #[expect(clippy::cast_sign_loss)]
+-        let code_8bit = if let Some(code_32bit) = &self.code {
+-            (code_32bit & 0xFF) as u8
+-        } else {
+-            context.shell.last_exit_status()
++        let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
++            crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
++            crate::exit::StatusOperand::Status(code) => code,
++            crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),
+         };
+ 
+         if context.shell.in_function() || context.shell.in_sourced_script() {
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index 708e0aaff4e0b81dfe1a1d3c1ac6241cad883e6b..3f7a8cbed3de52fba0196573ad1268d892406078 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -353,6 +353,10 @@ pub enum ErrorKind {
+     /// A glob pattern failed to match any files (failglob).
+     #[error("no match: {0}")]
+     NoMatch(String),
++
++    /// A builtin was given more operands than it takes.
++    #[error("too many arguments")]
++    TooManyArguments,
+ }
+ 
+ /// Trait implementable by built-in commands to represent errors.
+@@ -396,6 +400,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
+             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
+             ErrorKind::TestCommandParseError(..) => Self::InvalidUsage,
+             ErrorKind::IntegerExpressionExpected(..) => Self::InvalidUsage,
++            ErrorKind::TooManyArguments => Self::InvalidUsage,
+             ErrorKind::FailedToExecuteCommand(..) => Self::CannotExecute,
+             ErrorKind::FunctionNameShadowsSpecialBuiltin { .. } => Self::InvalidUsage,
+             ErrorKind::IoError(io_err) => io_err.into(),
+diff --git a/brush-shell/tests/cases/compat/builtins/exit.yaml b/brush-shell/tests/cases/compat/builtins/exit.yaml
+index adf82ae28073a1bd7d54c1bcfe74144f0147752c..29324286dc9127485e237cb844c087c307a0c3d6 100644
+--- a/brush-shell/tests/cases/compat/builtins/exit.yaml
++++ b/brush-shell/tests/cases/compat/builtins/exit.yaml
+@@ -85,7 +85,6 @@ cases:
+       echo "Got past brace group"
+ 
+   - name: "exit with too many arguments abandons the rest of the line"
+-    known_failure: true # TODO(builtins): a usage error only skips exit
+     ignore_stderr: true
+     stdin: |
+       exit 1 2; echo "same line: $?"
+diff --git a/brush-shell/tests/cases/compat/builtins/return.yaml b/brush-shell/tests/cases/compat/builtins/return.yaml
+index dd29f5972f1003254cf1c57955e8753ed95fcec6..cf2ccbd48f40009b6a7908aa0b04b1c775234101 100644
+--- a/brush-shell/tests/cases/compat/builtins/return.yaml
++++ b/brush-shell/tests/cases/compat/builtins/return.yaml
+@@ -158,7 +158,6 @@ cases:
+       myfunc a b c
+ 
+   - name: "return with a non-numeric argument returns 2"
+-    known_failure: true # TODO(return): a non-numeric argument is a usage error, and the function doesn't return
+     ignore_stderr: true
+     stdin: |
+       f() { return abc; echo "still in f"; }
+@@ -166,7 +165,6 @@ cases:
+       echo "f returned $?"
+ 
+   - name: "return with too many arguments abandons the rest of the line"
+-    known_failure: true # TODO(builtins): a usage error skips return, so the function keeps running
+     ignore_stderr: true
+     stdin: |
+       f() { return 1 2; echo "still in f"; }

@@ -86,7 +86,7 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
 
 /// Reads a loop count: a decimal number of 64 bits, with an optional sign, and with
 /// blanks before and after it.
-fn parse_count(text: &str) -> Option<i64> {
+pub(crate) fn parse_count(text: &str) -> Option<i64> {
     text.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
         .parse()
         .ok()

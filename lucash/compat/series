@@ -107,3 +107,4 @@ set-o-vi-emacs
 set-option-words
 syntax-error-eval-source
 assignment-error-leaves-function
+exit-return-operands

@@ -8,7 +8,7 @@ use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, built
 pub(crate) struct ReturnCommand {
     /// The exit code to return.
     #[arg(positional, allow_negative_numbers)]
-    code: Option<i32>,
+    code: Vec<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
@@ -20,11 +20,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        #[expect(clippy::cast_sign_loss)]
-        let code_8bit = if let Some(code_32bit) = &self.code {
-            (code_32bit & 0xFF) as u8
-        } else {
-            context.shell.last_exit_status()
+        let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
+            crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
+            crate::exit::StatusOperand::Status(code) => code,
+            crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),
         };
 
         if context.shell.in_function() || context.shell.in_sourced_script() {
