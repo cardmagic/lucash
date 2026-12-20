@@ -7,7 +7,9 @@ use normalize_path::NormalizePath as _;
 use crate::{
     ExecutionParameters, ShellFd,
     env::{EnvironmentLookup, EnvironmentScope},
-    error, openfiles, pathsearch,
+    error, openfiles,
+    pathcache::CachedOrigin,
+    pathsearch,
     sys::users,
     variables,
 };
@@ -169,8 +171,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
             Some(cached_path)
         } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
-            self.program_location_cache
-                .set(candidate_name, found_path.clone());
+            self.program_location_cache.set_with_origin(
+                candidate_name,
+                found_path.clone(),
+                CachedOrigin::Searched,
+            );
             Some(found_path)
         } else {
             None
@@ -217,14 +222,41 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     where
         String: From<S>,
     {
-        if let Some(cached_path) = self.program_location_cache.hit(&candidate_name) {
+        let name = String::from(candidate_name);
+        if let Some(cached_path) = self.hashed_program(&name) {
+            self.program_location_cache.hit(&name);
             return Some(cached_path);
         }
 
-        let found_path = self.resolve_command_in_path(candidate_name.as_ref())?;
-        let name = String::from(candidate_name);
-        self.program_location_cache.set(name.as_str(), found_path);
+        let found_path = self.resolve_command_in_path(&name)?;
+        self.program_location_cache.set_with_origin(
+            name.as_str(),
+            found_path,
+            CachedOrigin::Searched,
+        );
         self.program_location_cache.hit(name)
+    }
+
+    /// Returns the path that the hash table gives for the command `name`, as the shell runs
+    /// it. A path that a search found through a relative PATH entry is given from the working
+    /// directory, such as `./bin/prog`, and is left out once no file has it there.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the command.
+    pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
+        let entry = self.program_location_cache.entry(name)?;
+        let path = entry.path();
+        if entry.origin() == CachedOrigin::Given || path.is_absolute() {
+            return Some(path.to_owned());
+        }
+        if !self.absolute_path(path).is_file() {
+            return None;
+        }
+        match path.components().next() {
+            Some(std::path::Component::CurDir) => Some(path.to_owned()),
+            _ => Some(Path::new(".").join(path)),
+        }
     }
 
     /// Resolves the name of an external command to the program to run, as running

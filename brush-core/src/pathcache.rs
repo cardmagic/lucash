@@ -20,12 +20,29 @@ pub struct CachedPath {
     path: PathBuf,
     order: u64,
     hits: usize,
+    origin: CachedOrigin,
+}
+
+/// How the shell came to cache a path.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum CachedOrigin {
+    /// The path was given, as with `hash -p`.
+    #[default]
+    Given,
+    /// A search of PATH found the path.
+    Searched,
 }
 
 impl CachedPath {
     /// Returns the path.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Returns how the shell came to cache the path.
+    pub const fn origin(&self) -> CachedOrigin {
+        self.origin
     }
 
     /// Returns how many times the shell has run a command by this path.
@@ -58,6 +75,22 @@ impl PathCache {
     /// * `name` - The name to set.
     /// * `path` - The path to associate with the name.
     pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
+        self.set_with_origin(name, path, CachedOrigin::Given);
+    }
+
+    /// Sets the path associated with the given name, and how the shell came to it.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name to set.
+    /// * `path` - The path to associate with the name.
+    /// * `origin` - How the shell came to the path.
+    pub fn set_with_origin<T: Into<String>>(
+        &mut self,
+        name: T,
+        path: PathBuf,
+        origin: CachedOrigin,
+    ) {
         self.added += 1;
         let order = self.added;
         self.cache.insert(
@@ -66,8 +99,18 @@ impl PathCache {
                 path,
                 order,
                 hits: 0,
+                origin,
             },
         );
+    }
+
+    /// Returns the entry of the given name.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name to look up.
+    pub fn entry(&self, name: &str) -> Option<&CachedPath> {
+        self.cache.get(name)
     }
 
     /// Returns the path associated with the given name, and counts a hit on it.

@@ -114,7 +114,7 @@ fn resolve_in_filesystem<SE: ShellExtensions>(
     // Reporting every location is a strict search for executables; reporting just the one the
     // name resolves to matches what the shell would actually try to run, which can be a
     // non-executable file if the search turns up nothing better.
-    if let Some(path) = shell.program_location_cache().get(name) {
+    if let Some(path) = shell.hashed_program(name) {
         resolved.push(Resolved::File { path, hashed: true });
         if !options.all_locations {
             return;

@@ -37,3 +37,4 @@ hash-command-p
 missing-program-path
 path-empty-entry
 path-relative-entry
+hash-relative-path
