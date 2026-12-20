@@ -20,6 +20,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand 
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+        let loops = context.shell.call_stack().loop_depth();
+        if loops == 0 {
+            writeln!(
+                context.stderr(),
+                "{}: only meaningful in a `for', `while', or `until' loop",
+                context.command_name
+            )?;
+            return Ok(ExecutionResult::success());
+        }
+
         // A count that isn't positive is reported.
         if self.which_loop <= 0 {
             writeln!(
@@ -35,9 +45,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand 
 
         let count = usize::from(self.which_loop.unsigned_abs());
         result.next_control_flow = ExecutionControlFlow::ContinueLoop {
-            levels: count
-                .min(context.shell.call_stack().loop_depth())
-                .saturating_sub(1),
+            levels: count.min(loops) - 1,
         };
 
         Ok(result)

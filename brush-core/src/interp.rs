@@ -287,6 +287,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
     params: ExecutionParameters,
 ) -> impl Future<Output = tasks::TaskHandle<Result<ExecutionResult, error::Error>>> + use<SE> {
     let spawner = shell.task_spawner().clone();
+    shell.start_outside_loops();
     spawner.spawn_blocking(async move {
         let result = compound.execute(&mut shell, &params).await;
         Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
@@ -726,6 +727,7 @@ impl Execute for ast::CompoundCommand {
                 // Clone off a new subshell, and run the body of the subshell there.
                 // TODO(source-info): Do we need to reset the line number?
                 let mut subshell = shell.clone();
+                subshell.start_outside_loops();
 
                 // Handle errors within the subshell context to prevent fatal errors
                 // from propagating to the parent shell.

@@ -24,3 +24,4 @@ export-diagnostics
 declare-associative-conversion
 integer-attribute-arithmetic
 loop-count-clamp
+break-outside-loop

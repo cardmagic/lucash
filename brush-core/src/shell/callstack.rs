@@ -120,7 +120,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let leave = Leave::Function {
             frames: self.call_stack.depth(),
             scopes: self.env.scope_depth(),
+            loops: self.call_stack.loop_depth(),
         };
+        self.call_stack.set_loop_depth(0);
 
         Ok(ShellGuard::new(self, leave))
     }
@@ -130,6 +132,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.env.push_scope(scope);
         let scopes = self.env.scope_depth();
         ShellGuard::new(self, Leave::Scope { scopes, scope })
+    }
+
+    /// Starts a subshell outside the loops of its parent, which a `break` or `continue`
+    /// in it can't leave.
+    pub(crate) const fn start_outside_loops(&mut self) {
+        self.call_stack.set_loop_depth(0);
     }
 
     /// Enters the body of a loop on the shell, until the returned guard is dropped.
@@ -203,12 +211,14 @@ pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
 }
 
 /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
-/// and variable scopes (`scopes`) were once it was entered.
+/// and variable scopes (`scopes`) were once it was entered, and how many loops (`loops`)
+/// enclosed it.
 #[derive(Clone, Copy, Debug)]
 enum Leave {
     Function {
         frames: usize,
         scopes: usize,
+        loops: usize,
     },
     Script {
         frames: usize,
@@ -290,7 +300,12 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
         // entered is on top. If it isn't, report that and pop nothing, rather than risk
         // popping something else.
         let left = match self.leave {
-            Leave::Function { frames, scopes } => {
+            Leave::Function {
+                frames,
+                scopes,
+                loops,
+            } => {
+                self.shell.call_stack.set_loop_depth(loops);
                 // Pop the frame and its scope together, or neither.
                 let left = self.frame_on_top(frames, callstack::FrameType::is_function)
                     && self.pop_scope(scopes, env::EnvironmentScope::Local);
