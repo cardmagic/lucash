@@ -124,7 +124,6 @@ cases:
       type only-here
 
   - name: "command found through an empty PATH entry is searched for again after cd"
-    known_failure: true # TODO(hash): a command hashed as found in the working directory isn't searched for again after cd
     test_files:
       - path: "a/prog"
         executable: true
@@ -153,7 +152,6 @@ cases:
       done
 
   - name: "PATH entry for the working directory written another way"
-    known_failure: true # TODO(path): a PATH entry such as `./` or `../dir` isn't taken to be the working directory
     test_files:
       - path: "a/prog"
         executable: true
@@ -194,7 +192,6 @@ cases:
       prog
 
   - name: "PATH entry starting with a dot is the working directory only if it's the same"
-    known_failure: true # TODO(path): a PATH entry that's the working directory under another name isn't taken to be it
     test_files:
       - path: "a/prog"
         executable: true

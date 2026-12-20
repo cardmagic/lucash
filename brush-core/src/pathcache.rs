@@ -32,6 +32,9 @@ pub enum CachedOrigin {
     Given,
     /// A search of PATH found the path.
     Searched,
+    /// A search of PATH found the path at or after a relative entry that names the working
+    /// directory, so the working directory comes first each time the shell takes the path.
+    SearchedPastWorkingDir,
 }
 
 impl CachedPath {

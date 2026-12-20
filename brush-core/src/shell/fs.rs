@@ -171,11 +171,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
             Some(cached_path)
         } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
-            self.program_location_cache.set_with_origin(
-                candidate_name,
-                found_path.clone(),
-                CachedOrigin::Searched,
-            );
+            let origin = self.search_origin(&found_path);
+            self.program_location_cache
+                .set_with_origin(candidate_name, found_path.clone(), origin);
             Some(found_path)
         } else {
             None
@@ -229,12 +227,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         let found_path = self.resolve_command_in_path(&name)?;
-        self.program_location_cache.set_with_origin(
-            name.as_str(),
-            found_path,
-            CachedOrigin::Searched,
-        );
+        let origin = self.search_origin(&found_path);
+        self.program_location_cache
+            .set_with_origin(name.as_str(), found_path, origin);
         self.program_location_cache.hit(name)
+    }
+
+    /// Returns how a search of PATH came to `found`: past the working directory when a
+    /// relative entry that names the working directory is the entry of `found` or comes
+    /// before it.
+    fn search_origin(&self, found: &Path) -> CachedOrigin {
+        let Ok(working_dir) = self.working_dir.canonicalize() else {
+            return CachedOrigin::Searched;
+        };
+        let dirs = self.command_search_dirs();
+        for (reported, searched) in dirs.reported.iter().zip(&dirs.searched) {
+            if reported.is_relative() && searched.canonicalize().is_ok_and(|dir| dir == working_dir)
+            {
+                return CachedOrigin::SearchedPastWorkingDir;
+            }
+            if found.parent() == Some(reported.as_path()) {
+                break;
+            }
+        }
+        CachedOrigin::Searched
     }
 
     /// Returns the path that the hash table gives for the command `name`, as the shell runs
@@ -247,6 +263,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
         let entry = self.program_location_cache.entry(name)?;
         let path = entry.path();
+        if entry.origin() == CachedOrigin::SearchedPastWorkingDir
+            && pathsearch::search_for_executable(std::iter::once(self.working_dir()), name)
+                .next()
+                .is_some()
+        {
+            return Some(Path::new(".").join(name));
+        }
         if entry.origin() == CachedOrigin::Given || path.is_absolute() {
             return Some(path.to_owned());
         }

@@ -1,0 +1,102 @@
+name: "Compat patch path-recheck-working-dir"
+cases:
+  - name: "command found through an empty PATH entry is searched for again after cd"
+    test_files:
+      - path: "a/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in a"
+      - path: "b/.keep"
+      - path: "fallback/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in fallback"
+    stdin: |
+      for first in "" "."; do
+        export PATH="${first}:${PWD}/fallback:${PATH}"
+        cd a
+        prog
+        hash -t prog; type prog
+        cd ../b
+        prog; echo "status: $?"
+        cd ../a
+        prog
+        hash -t prog; type prog
+        cd ..
+        export PATH="${PATH#"${first}:${PWD}/fallback:"}"
+      done
+
+  - name: "PATH entry for the working directory written another way"
+    test_files:
+      - path: "a/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in a"
+      - path: "b/.keep"
+      - path: "fallback/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in fallback"
+    stdin: |
+      fallback="${PWD}/fallback"
+      for first in ./ ./. .// ../b; do
+        PATH="${first}:${fallback}"
+        hash -r
+        cd b
+        prog
+        cd ../a
+        prog
+        hash -t prog
+        cd ..
+      done
+
+  - name: "PATH entry starting with a dot is the working directory only if it's the same"
+    test_files:
+      - path: "a/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in a"
+      - path: "b/sub/.keep"
+      - path: "b/.hidden/.keep"
+      - path: "fallback/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in fallback"
+    stdin: |
+      fallback="${PWD}/fallback"
+      ln -s . b/self
+      for first in ./sub .hidden .nosuch ./self; do
+        echo "[${first}]"
+        PATH="${first}:${fallback}"
+        hash -r
+        cd b
+        prog
+        cd ../a
+        prog
+        cd ..
+      done
+
+  - name: "Only a relative PATH entry that names the working directory makes the shell look there again"
+    test_files:
+      - path: "a/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in a"
+      - path: "b/.keep"
+      - path: "fallback/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "prog in fallback"
+    stdin: |
+      fb=$PWD/fallback
+      PATH="$PWD/b:$fb"; cd b; prog; cd ../a; prog; cd ..
+      PATH="./x:.:$fb"; cd b; prog; cd ../a; prog; hash -t prog; cd ..
+      PATH=".:$fb"; cd b; prog; cd ../a; type prog; hash -t prog; command -v prog; prog; cd ..

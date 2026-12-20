@@ -1,0 +1,113 @@
+diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
+index 8541a1f73c84b0ebde6c9207f29b8418c578c166..8b2fc1bd12bc3cf19234c406bb6a52a519a0347b 100644
+--- a/brush-core/src/pathcache.rs
++++ b/brush-core/src/pathcache.rs
+@@ -32,6 +32,9 @@ pub enum CachedOrigin {
+     Given,
+     /// A search of PATH found the path.
+     Searched,
++    /// A search of PATH found the path at or after a relative entry that names the working
++    /// directory, so the working directory comes first each time the shell takes the path.
++    SearchedPastWorkingDir,
+ }
+ 
+ impl CachedPath {
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b8060270b77 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -171,11 +171,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
+             Some(cached_path)
+         } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
+-            self.program_location_cache.set_with_origin(
+-                candidate_name,
+-                found_path.clone(),
+-                CachedOrigin::Searched,
+-            );
++            let origin = self.search_origin(&found_path);
++            self.program_location_cache
++                .set_with_origin(candidate_name, found_path.clone(), origin);
+             Some(found_path)
+         } else {
+             None
+@@ -229,14 +227,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+ 
+         let found_path = self.resolve_command_in_path(&name)?;
+-        self.program_location_cache.set_with_origin(
+-            name.as_str(),
+-            found_path,
+-            CachedOrigin::Searched,
+-        );
++        let origin = self.search_origin(&found_path);
++        self.program_location_cache
++            .set_with_origin(name.as_str(), found_path, origin);
+         self.program_location_cache.hit(name)
+     }
+ 
++    /// Returns how a search of PATH came to `found`: past the working directory when a
++    /// relative entry that names the working directory is the entry of `found` or comes
++    /// before it.
++    fn search_origin(&self, found: &Path) -> CachedOrigin {
++        let Ok(working_dir) = self.working_dir.canonicalize() else {
++            return CachedOrigin::Searched;
++        };
++        let dirs = self.command_search_dirs();
++        for (reported, searched) in dirs.reported.iter().zip(&dirs.searched) {
++            if reported.is_relative() && searched.canonicalize().is_ok_and(|dir| dir == working_dir)
++            {
++                return CachedOrigin::SearchedPastWorkingDir;
++            }
++            if found.parent() == Some(reported.as_path()) {
++                break;
++            }
++        }
++        CachedOrigin::Searched
++    }
++
+     /// Returns the path that the hash table gives for the command `name`, as the shell runs
+     /// it. A path that a search found through a relative PATH entry is given from the working
+     /// directory, such as `./bin/prog`, and is left out once no file has it there.
+@@ -247,6 +263,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
+         let entry = self.program_location_cache.entry(name)?;
+         let path = entry.path();
++        if entry.origin() == CachedOrigin::SearchedPastWorkingDir
++            && pathsearch::search_for_executable(std::iter::once(self.working_dir()), name)
++                .next()
++                .is_some()
++        {
++            return Some(Path::new(".").join(name));
++        }
+         if entry.origin() == CachedOrigin::Given || path.is_absolute() {
+             return Some(path.to_owned());
+         }
+diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
+index cc5e96bb5589c83d90581650bc5a38e1b11a2adc..8b20bf9a16882ecb6c4156bb8f2569d9e5c75966 100644
+--- a/brush-shell/tests/cases/compat/path_search.yaml
++++ b/brush-shell/tests/cases/compat/path_search.yaml
+@@ -124,7 +124,6 @@ cases:
+       type only-here
+ 
+   - name: "command found through an empty PATH entry is searched for again after cd"
+-    known_failure: true # TODO(hash): a command hashed as found in the working directory isn't searched for again after cd
+     test_files:
+       - path: "a/prog"
+         executable: true
+@@ -153,7 +152,6 @@ cases:
+       done
+ 
+   - name: "PATH entry for the working directory written another way"
+-    known_failure: true # TODO(path): a PATH entry such as `./` or `../dir` isn't taken to be the working directory
+     test_files:
+       - path: "a/prog"
+         executable: true
+@@ -194,7 +192,6 @@ cases:
+       prog
+ 
+   - name: "PATH entry starting with a dot is the working directory only if it's the same"
+-    known_failure: true # TODO(path): a PATH entry that's the working directory under another name isn't taken to be it
+     test_files:
+       - path: "a/prog"
+         executable: true
