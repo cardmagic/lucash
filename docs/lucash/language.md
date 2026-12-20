@@ -1111,7 +1111,7 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 | `LUCASH_OFFLINE` | Any value other than empty text or `0` turns off the network. `--offline` does the same. | Online |
 | `LUCASH_GIT_MIRROR` | The base of a git mirror. Lucash fetches `HOST/PATH` from `<base>/HOST/PATH` instead of `https://HOST/PATH`. A base without `://` is an absolute folder. Tests and private mirrors use it. | The host |
 | `LUCASH_BIN` | The folder for the commands of `lv tool install` and the links of `lv lucash install` | `~/.local/bin` |
-| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/cardmagic/lucash/releases/download` |
+| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/lucash-org/lucash/releases/download` |
 | `LUCASH_PROXY` | The module proxy for `gh:` packages. `direct` fetches with git. | `https://proxy.lucash.org` |
 | `LUCASH_PRIVATE` | Globs of private sources over `host/path`, with commas between them. A private source never uses the proxy or the log. | None |
 | `LUCASH_SUMDB` | The checksum log. `off` turns the check off. | `https://sum.lucash.org` |

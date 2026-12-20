@@ -262,12 +262,12 @@ A project can also list declaration files in `declarations` of the `[types]` tab
 
 A package is a git repository with version tags, such as `v0.1.2`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range.
 
-[`lest`](https://github.com/cardmagic/lest) (`cardmagic/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.1.2`. An import takes the range `^0`:
+[`lest`](https://github.com/lucash-org/lest) (`lucash-org/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.1.2`. An import takes the range `^0`:
 
 ```bash
 #!/usr/bin/env lucash
 # typed: strong
-import { describe, it, expect } from "gh:cardmagic/lest@^0"
+import { describe, it, expect } from "gh:lucash-org/lest@^0"
 
 describe "math" do
   it "adds two numbers" do
@@ -276,7 +276,7 @@ describe "math" do
 done
 ```
 
-The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:cardmagic/lest@^0` runs each `*.test.lsh` file.
+The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
 
 A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
 
@@ -300,11 +300,11 @@ deploy.lsh:1: error: needs jq ">=1.7": jq --version gives 1.6.0; install a match
 `lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. `lv help` prints each command. For example:
 
 ```sh
-lv add gh:cardmagic/lest@^0     # add the package to lucash.toml and lock it
+lv add gh:lucash-org/lest@^0     # add the package to lucash.toml and lock it
 lv sync                         # put each locked package in the cache
 lv search lest                  # find packages on the module proxy
 lucash --offline math.test.lsh  # run without the network
-lvx gh:cardmagic/lest@^0        # run a command of a package without an install
+lvx gh:lucash-org/lest@^0        # run a command of a package without an install
 lv lucash install VERSION       # install that release as lucash-VERSION
 ```
 
@@ -480,7 +480,7 @@ ln -sf lucash ~/.cargo/bin/lvx
 
 lucash reads `~/.bashrc` and then `~/.lucashrc`. It keeps its history in `~/.lucash_history` and reads `~/.config/lucash/config.toml`.
 
-Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first. Issues and pull requests belong on [cardmagic/lucash](https://github.com/cardmagic/lucash).
+Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first. Issues and pull requests belong on [lucash-org/lucash](https://github.com/lucash-org/lucash).
 
 ## Get started
 
@@ -509,7 +509,7 @@ Or build them from source with cargo. lucash needs a recent stable Rust, so upda
 
 ```sh
 rustup update stable
-cargo install --locked --git https://github.com/cardmagic/lucash lucash-shell lsc
+cargo install --locked --git https://github.com/lucash-org/lucash lucash-shell lsc
 ```
 
 Or, from a clone of this repository:
@@ -588,7 +588,7 @@ Lucash merges upstream brush often.
 
 ## Community and contributing
 
-Lucash is [cardmagic/lucash](https://github.com/cardmagic/lucash). File a bug or a feature request on [GitHub issues](https://github.com/cardmagic/lucash/issues). Open a pull request against `main`. Read [lucash/AGENTS.md](lucash/AGENTS.md) before you change the code, and follow the [code of conduct](CODE_OF_CONDUCT.md).
+Lucash is [lucash-org/lucash](https://github.com/lucash-org/lucash). File a bug or a feature request on [GitHub issues](https://github.com/lucash-org/lucash/issues). Open a pull request against `main`. Read [lucash/AGENTS.md](lucash/AGENTS.md) before you change the code, and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

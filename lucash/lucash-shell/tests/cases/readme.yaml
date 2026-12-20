@@ -227,7 +227,7 @@ cases:
         contents: |
           #!/usr/bin/env lucash
           # typed: strong
-          import { describe, it, expect } from "gh:cardmagic/lest@^0"
+          import { describe, it, expect } from "gh:lucash-org/lest@^0"
 
           describe "math" do
             it "adds two numbers" do
@@ -240,41 +240,41 @@ cases:
           level = "strong"
 
           [dependencies]
-          lest = "gh:cardmagic/lest@^0"
+          lest = "gh:lucash-org/lest@^0"
       - path: "lucash.lock"
         contents: |
           version = 1
 
           [[package]]
-          specifier = "gh:cardmagic/lest@^0"
+          specifier = "gh:lucash-org/lest@^0"
           version = "0.1.2"
           tag = "v0.1.2"
           commit = "c28b0d380388a94c133213655543ce42de431583"
           hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lucash.toml"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lucash.toml"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/mod.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/mod.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/direct.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/direct.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/events.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/events.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/expect.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/expect.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/file.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/file.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/hooks.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/hooks.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/run.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/run.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/state.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/state.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/suite.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/suite.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/test.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/test.lsh"
-      - path: "lucash_modules/github.com/cardmagic/lest@0.1.2/lib/watchdog.lsh"
-        source_path: "../../../std/lucash_modules/github.com/cardmagic/lest@0.1.2/lib/watchdog.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
     expected_stdout: "✓ math > adds two numbers\n\n1 passed, 0 failed, 0 skipped\n"
 
   - name: "README standard library: std:cli maps the command line to the typed signature"
