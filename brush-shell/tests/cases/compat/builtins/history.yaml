@@ -414,7 +414,6 @@ cases:
       history
 
   - name: "history -d range"
-    known_failure: true # brush's history -d takes only a single offset
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"

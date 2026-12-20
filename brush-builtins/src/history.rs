@@ -15,7 +15,7 @@ pub(crate) struct HistoryCommand {
 
     /// Deletes the history entry at the given offset. Positive offsets are relative to the
     /// beginning of the history, while negative offsets are relative to the end of the history.
-    #[arg(short = 'd', value_name = "OFFSET", allow_negative_numbers)]
+    #[arg(short = 'd', value_name = "OFFSET", allow_hyphen_values)]
     delete_offset: Option<String>,
 
     /// Appends the history from the current session to the history file. The
@@ -106,6 +106,25 @@ impl HistoryCommand {
     ) -> Result<ExecutionResult, brush_core::Error> {
         if self.clear_history {
             history.clear()?;
+        }
+
+        if let Some((start, end)) = self.delete_offset.as_deref().and_then(split_range) {
+            let count = history.count();
+            let (Some(start), Some(end)) = (range_index(start, count), range_index(end, count))
+            else {
+                writeln!(
+                    stderr,
+                    "history: {start}-{end}: history position out of range"
+                )?;
+                return Ok(ExecutionResult::general_error());
+            };
+            if start > end {
+                return Ok(ExecutionResult::general_error());
+            }
+            for _ in start..=end {
+                history.remove_nth_item(start);
+            }
+            return Ok(ExecutionResult::success());
         }
 
         if let Some(offset) = &self.delete_offset {
@@ -209,6 +228,24 @@ impl HistoryCommand {
             .map(Path::new)
             .or(config.default_history_file_path.as_deref())
     }
+}
+
+/// Splits a range of `history -d` into its ends. The start may have its own `-` sign.
+fn split_range(range: &str) -> Option<(&str, &str)> {
+    let separator = range.get(1..)?.find('-')? + 1;
+    let (start, end) = range.split_at(separator);
+    Some((start, end.strip_prefix('-')?))
+}
+
+/// Returns the index of the history entry that an end of a range of `history -d` names, if
+/// there is one. 0 names the first entry, and a negative number counts back from the end.
+fn range_index(end: &str, count: usize) -> Option<usize> {
+    let number: i64 = end.trim().parse().ok()?;
+    let index = match usize::try_from(number) {
+        Ok(position) => position.saturating_sub(1),
+        Err(_) => count.checked_sub(usize::try_from(number.unsigned_abs()).ok()?)?,
+    };
+    (index < count).then_some(index)
 }
 
 fn display_history(

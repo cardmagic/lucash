@@ -126,3 +126,4 @@ cd-logical-parent
 cd-operand-stops-options
 history-current-line
 history-usage-status
+history-delete-range
