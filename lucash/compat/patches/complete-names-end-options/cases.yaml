@@ -1,0 +1,27 @@
+name: "Compat patch complete-names-end-options"
+cases:
+  - name: "compopt and complete -p take words after the first name as names"
+    min_oracle_version: "5.3" # the fullquote option was added in 5.3
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      complete -W x ls
+      compopt ls -o nospace 2>err; echo "rc=$?"; strip <err
+      complete -p ls
+      complete -W x -- -foo
+      complete -p ls -foo 2>err; echo "rc=$?"; strip <err
+      rm err
+
+  - name: "complete takes words after the first name as names"
+    stdin: |
+      complete -W x ls -o nospace
+      complete -p ls -o nospace; echo "rc=$?"
+      complete -r ls -o; echo "rc=$?"
+      complete -p
+
+  - name: "compopt with options takes words after the first name as names"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      complete -W x ls
+      compopt -o nospace ls +o nospace 2>err; echo "rc=$?"; strip <err
+      complete -p ls
+      rm err

@@ -287,7 +287,8 @@ pub(crate) struct CompleteCommand {
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    #[arg(positional)]
+    // Like bash, the options end at the first name.
+    #[arg(positional, double_dash = "automatic")]
     names: Vec<String>,
 }
 
@@ -585,7 +586,8 @@ pub(crate) struct CompOptCommand {
     disabled_options: Vec<Choice<CompleteOption>>,
 
     /// If specified, scopes updates to completions of the named commands.
-    #[arg(positional)]
+    // Like bash, the options end at the first name.
+    #[arg(positional, double_dash = "automatic")]
     names: Vec<String>,
 }
 

@@ -321,7 +321,6 @@ cases:
       complete -p mycmd
 
   - name: "compopt and complete -p take words after the first name as names"
-    known_failure: true # TODO(complete): options after a name are still parsed as options
     min_oracle_version: "5.3" # the fullquote option was added in 5.3
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
