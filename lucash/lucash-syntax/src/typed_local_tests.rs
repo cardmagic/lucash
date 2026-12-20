@@ -131,3 +131,13 @@ fn a_typed_local_before_the_brace_of_a_block_keeps_the_place_of_the_brace() {
     let offset = translated.block.map(|(offset, _closing)| offset).unwrap();
     assert_eq!(translated.bash.get(offset..), Some("{"));
 }
+
+#[test]
+fn a_semicolon_in_an_object_type_does_not_end_a_typed_declaration_after_a_brace() {
+    let line = "f() { declare server: { host: string; port?: number } = '{}'; echo ok; }\n";
+
+    assert_eq!(
+        crate::translate(line),
+        "f() { declare server='{}'; __lucash_type declare server '{ host: string; port?: number }' \"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"; echo ok; }\n"
+    );
+}

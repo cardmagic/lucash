@@ -13,6 +13,7 @@ fn function(name: &str, parameter_types: &[&str]) -> Export {
                 .map(|&text| text.to_owned())
                 .collect(),
         }),
+        alias: None,
     }
 }
 
@@ -20,7 +21,51 @@ fn value(name: &str) -> Export {
     Export {
         name: name.to_owned(),
         function: None,
+        alias: None,
     }
+}
+
+fn alias(name: &str, type_text: &str) -> Export {
+    Export {
+        name: name.to_owned(),
+        function: None,
+        alias: Some(type_text.to_owned()),
+    }
+}
+
+#[test]
+fn exports_lists_an_exported_type_alias_with_its_type() {
+    let source = "type Secret = string
+export type Port = number
+";
+
+    assert_eq!(exports(source), [alias("Port", "number")]);
+}
+
+#[test]
+fn a_declaration_file_can_declare_aliases_and_use_them_in_types() {
+    let source = "export type Port = number
+export function open(port: Port, target: { host: string }): boolean
+export const ports: Port[]
+";
+
+    assert_eq!(
+        declarations(source),
+        Ok(vec![
+            (1, alias("Port", "number")),
+            (2, function("open", &["Port", "{ host: string }"])),
+            (3, value("ports"))
+        ])
+    );
+}
+
+#[test]
+fn a_declaration_file_cannot_use_an_alias_that_it_does_not_declare() {
+    let source = "export const port: Port
+export type Hosts = Host[]
+";
+
+    assert_eq!(declarations(source), Err(vec![1, 2]));
 }
 
 #[test]
@@ -100,7 +145,7 @@ fn commands_lists_each_declared_command_with_its_return_type() {
                 CommandDeclaration {
                     function: TypedFunction {
                         name: String::from("jq"),
-                        parameter_types: vec![String::from("string[]")],
+                        parameter_types: vec![String::from("...string[]")],
                     },
                     return_type: String::new(),
                 }
@@ -123,4 +168,18 @@ fn a_command_line_with_a_body_or_without_types_is_not_a_declaration() {
 
     assert_eq!(declarations(source), Err(vec![1, 2, 3, 4]));
     assert_eq!(commands(source), []);
+}
+
+#[test]
+fn a_command_with_an_alias_that_the_file_does_not_declare_is_not_a_declaration() {
+    let source = "export type Count = number\ncommand nproc(): Count\ncommand uptime(): huge\n";
+
+    assert_eq!(
+        commands(source)
+            .iter()
+            .map(|(line, command)| (*line, command.function.name.as_str()))
+            .collect::<Vec<_>>(),
+        [(2, "nproc")]
+    );
+    assert_eq!(declarations(source), Err(vec![3]));
 }

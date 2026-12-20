@@ -2,76 +2,122 @@
 //! `requires` clauses, and values of typed names.
 
 use brush_parser::ast::{SimpleCommand, Word};
-use lucash_syntax::{TypedFunction, types::is_number};
+use lucash_syntax::{TypedFunction, contract::Contract, types::Type};
 
 use crate::{
-    Diagnostic, Script, arguments, calls, commands::Commands, contract_calls, modules, typed_names,
+    Diagnostic, Script,
+    aliases::{self, Aliases},
+    annotations, arguments, calls,
+    commands::Commands,
+    contract_calls, expression_types,
+    inference::{TypeContext, may_convert},
+    literals, modules, name_types, narrowing, typed_names,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
 /// not fit its parameter, each literal call that breaks a `requires`
-/// clause, and each value of the wrong type for a typed name. A typed
-/// function of the file comes before a declared command with its name.
+/// clause, each value of the wrong type for a typed name, and each type
+/// that does not resolve. A typed function of the file comes before a
+/// declared command with its name.
 pub fn basic_errors(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     functions: &[TypedFunction],
     commands: &Commands,
 ) -> Vec<Diagnostic> {
-    let (file, source) = (script.name, script.source);
-    let contracts = lucash_syntax::contract::contracts(source);
+    let (aliases, mut diagnostics) = aliases::collect(script, found);
+    diagnostics.extend(annotations::errors(script, found, &aliases));
+    let mut return_types = lucash_syntax::return_types(script.source);
+    return_types.extend(commands.return_types());
+    let context = type_context(found, functions, aliases, return_types);
     let mut callable = functions.to_vec();
     callable.extend(modules::imported_functions(script, found));
     callable.extend(commands.functions());
-    let mut diagnostics: Vec<Diagnostic> = found
-        .commands
-        .iter()
-        .flat_map(|command| check_call(file, &callable, &contracts, command))
-        .collect();
-    let mut return_types = lucash_syntax::return_types(source);
-    return_types.extend(commands.return_types());
-    diagnostics.extend(typed_names::literal_errors(file, found, &return_types));
-    diagnostics.extend(typed_names::value_errors(file, found));
+    let calls = Calls {
+        file: script.name,
+        functions: &callable,
+        contracts: &lucash_syntax::contract::contracts(script.source),
+        context: &context,
+    };
+    diagnostics.extend(
+        found
+            .commands
+            .iter()
+            .flat_map(|command| calls.check_call(command)),
+    );
+    diagnostics.extend(typed_names::literal_errors(script.name, found, &context));
+    diagnostics.extend(expression_types::errors(
+        script.name,
+        found,
+        &context.aliases,
+        &narrowing::regions(script.source),
+    ));
+    diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics
 }
 
-/// Returns the errors of a call: each literal argument that does not fit
-/// its type, and each `requires` clause that the literal arguments break.
-fn check_call(
-    file: &str,
+/// Returns what lsc knows about the types of a script.
+fn type_context(
+    found: &calls::Found<'_>,
     functions: &[TypedFunction],
-    contracts: &[lucash_syntax::contract::Contract],
-    command: &SimpleCommand,
-) -> Vec<Diagnostic> {
-    let mut errors = argument_errors(file, functions, command);
-    if errors.is_empty() {
-        errors.extend(contract_calls::check(file, contracts, command));
+    aliases: Aliases,
+    return_types: Vec<(String, String)>,
+) -> TypeContext {
+    let return_types = return_types
+        .into_iter()
+        .map(|(name, text)| {
+            let returns = (!text.is_empty()).then(|| aliases.type_of(&text)).flatten();
+            (name, returns)
+        })
+        .collect();
+    let names = name_types::collect(found, functions, &aliases);
+    TypeContext {
+        aliases,
+        return_types,
+        names,
     }
-    errors
 }
 
-fn argument_errors(
-    file: &str,
-    functions: &[TypedFunction],
-    command: &SimpleCommand,
-) -> Vec<Diagnostic> {
-    let Some(name) = &command.word_or_name else {
-        return Vec::new();
-    };
-    let Some(function) = functions
-        .iter()
-        .find(|function| function.name == name.value)
-    else {
-        return Vec::new();
-    };
-    arguments(command)
-        .zip(&function.parameter_types)
-        .zip(1..)
-        .filter_map(|((word, type_name), position)| {
-            let call = Call { function, position };
-            call.check(file, type_name, word)
-        })
-        .collect()
+/// The typed functions and the types that the calls of a script use.
+struct Calls<'context> {
+    file: &'context str,
+    functions: &'context [TypedFunction],
+    contracts: &'context [Contract],
+    context: &'context TypeContext,
+}
+
+impl Calls<'_> {
+    /// Returns the errors of a call: each literal argument that does not
+    /// fit its type, and each `requires` clause that the literal arguments
+    /// break.
+    fn check_call(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
+        let mut errors = self.argument_errors(command);
+        if errors.is_empty() {
+            errors.extend(contract_calls::check(self.file, self.contracts, command));
+        }
+        errors
+    }
+
+    fn argument_errors(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
+        let Some(name) = &command.word_or_name else {
+            return Vec::new();
+        };
+        let Some(function) = self
+            .functions
+            .iter()
+            .find(|function| function.name == name.value)
+        else {
+            return Vec::new();
+        };
+        arguments(command)
+            .zip(&function.parameter_types)
+            .zip(1..)
+            .filter_map(|((word, type_name), position)| {
+                let call = Call { function, position };
+                call.check(self, type_name, word)
+            })
+            .collect()
+    }
 }
 
 struct Call<'function> {
@@ -80,19 +126,34 @@ struct Call<'function> {
 }
 
 impl Call<'_> {
-    fn check(&self, file: &str, type_name: &str, word: &Word) -> Option<Diagnostic> {
-        if type_name != "number" || word.value.contains(['$', '`']) {
+    fn check(&self, calls: &Calls<'_>, type_name: &str, word: &Word) -> Option<Diagnostic> {
+        if type_name.starts_with("...") {
             return None;
         }
-        let text = brush_parser::unquote_str(&word.value);
-        if is_number(&text) {
-            return None;
-        }
+        let expected = calls.context.aliases.type_of(type_name)?;
+        let reason = word_mismatch(calls.context, &expected, &word.value)?;
         let start = &word.loc.as_ref()?.start;
         let message = format!(
-            "argument {} of `{}` must be a number, but \"{text}\" is not a number",
-            self.position, self.function.name
+            "argument {} of `{}` must be {}, but {reason}",
+            self.position,
+            self.function.name,
+            expected.noun()
         );
-        Some(Diagnostic::at(file, start.line, start.column, message))
+        Some(Diagnostic::at(
+            calls.file,
+            start.line,
+            start.column,
+            message,
+        ))
     }
+}
+
+/// Returns the reason why a word cannot convert to a type: a literal that
+/// does not convert, or a word whose inferred type cannot convert.
+pub fn word_mismatch(context: &TypeContext, expected: &Type, word: &str) -> Option<String> {
+    if !word.contains(['$', '`']) {
+        return literals::mismatch(expected, &brush_parser::unquote_str(word));
+    }
+    let inferred = context.word_type(word)?;
+    (!may_convert(&inferred, expected)).then(|| format!("`{word}` is {}", inferred.noun()))
 }

@@ -44,7 +44,12 @@ function run-tests(...arguments: string[]) {
 - Each parameter becomes a local variable of the function. `$1`, `$2`, and `"$@"` still work.
 - A parameter of a type other than `string` keeps its type when its argument has that type. An expression, such as a condition (section 3.3), then reads it as a value of the type, and the runtime checks each later assignment to it (section 2.2).
 - A call stays a bash call. Each argument is text. The runtime converts each argument to the parameter type (section 5.3). It stops the script with an error if the conversion fails.
-- `?` marks an optional parameter. `= value` gives a default value.
+  - A parameter type can be each type of section 6, for example `"build" | "deploy"`, `(string | number)[]`, or `{ host: string; port: number }`.
+  - A type that takes each text, such as `string`, `any`, `unknown`, or a union with `string`, gets no check.
+  - The parameter holds the converted value. Thus `hosts: string[]` with the argument `'["web1", "db1"]'` binds an indexed array with two elements.
+  - In a function with an `ensures` clause, the body function converts the parameters again, so the body sees the same values.
+- `?` marks an optional parameter: `verbose?: boolean`. Without its argument, the parameter is empty text and gets no check. With its argument, the argument gets the check. An optional parameter cannot also have a default value.
+- `= value` gives a default value. The default value is bash text, and it gets the check when a call omits the argument.
 - The return type `boolean` is the exit status: 0 is `true`, and each other status is `false`.
 - Another return type is the type of the standard output of the function, the value that `$(name args)` gives. The exit status keeps its bash meaning. `lsc` checks a typed declaration whose value is `$(name …)`, for example `local port: number = $(port_of https)`.
 - A function without parameters needs a return type, for example `function cleanup(): boolean {`. Without the type, `function cleanup() {` is a bash function.
@@ -66,10 +71,11 @@ readonly limit: number = 10
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
+- The first value takes its converted form. For example, `local hosts: string[] = "$(jq -c .hosts deploy.json)"` makes `hosts` an indexed array.
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
   - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
-- `lsc` checks a literal value, in the declaration and in each later assignment to the name. A value with an expansion gets only the runtime check.
+- `lsc` checks a literal value, in the declaration and in each later assignment to the name. It checks a value with one expansion by its inferred type (section 2.3). Each other value gets only the runtime check.
 - An untyped variable has the type `any`, the same as implicit `any` in TypeScript.
 
 ### 2.3 Types that the checker infers from plain bash
@@ -86,6 +92,20 @@ readonly limit: number = 10
 | `"$@"` | `string[]` |
 | `[[ … ]]`, `test`, a command in a condition | `boolean` (the exit status) |
 | A string or number literal | Its literal type, for example `"http"` or `8080` |
+| `$(name …)` of a typed function | The return type of the function, except `boolean` |
+| `${#name}` | `number` |
+| `$name`, `"$name"`, `${name}` | The type of `name`. For an array, the type of an element. |
+| `${name[key]}` | The type of an element of the array, or of a value of the record |
+| A typed parameter, a typed variable, a `const` or `var` with a type | Its declared type, with each alias resolved |
+
+- A name has a type only if each of its declarations in the file gives the same type. Thus a `local count` without a type in a function makes `count` unknown in the whole file.
+- A word with text around an expansion, such as `"$host:$port"`, is a `string`.
+- `lsc` reports a word whose inferred type cannot convert to the type of the parameter or of the typed variable:
+  - A string converts at runtime, so a string is never an error.
+  - A literal must convert with the rules of section 5.3.
+  - A number converts to `number`, `string`, a number literal type, or text that is a number. Thus a number for a `boolean` parameter is an error.
+  - Each member of a union must convert. Thus `"web1" | "db1"` for the literal type `"db1"` is an error.
+  - An error names the word and its inferred type: ``argument 1 of `deploy` must be a boolean, but `$#` is a number``.
 
 ### 2.4 Strictness levels
 
@@ -365,28 +385,115 @@ Expressions occur:
 
 ### 5.3 Conversion of text to a declared type
 
-| Declared type | Accepted text |
-|---|---|
-| `string` | Any text |
-| `number` | A decimal integer or decimal fraction |
-| `boolean` | `true`, `false` |
-| Literal type | The exact text |
-| Array, record | JSON text of the correct shape |
-| Union | The first member type that accepts the text |
+| Declared type | Accepted text | Value |
+|---|---|---|
+| `string` | Any text | The text |
+| `number` | A decimal integer or decimal fraction, with an optional sign | The number |
+| `boolean` | `true`, `false` | The boolean |
+| `null` | Empty text, and the text `null` | `null` |
+| Literal type | The exact text: `8080` takes `8080`, but not `08080` | The literal value |
+| Array, record, object type | JSON text of the correct shape | The JSON value |
+| Union | The text that the first member type accepts | The value of that member |
+| `any`, `unknown` | Any text | The text |
 
 If no rule accepts the text, the runtime stops the script with an error (section 7).
 
+- A JSON value keeps its JSON type. Thus `["1"]` is not a `number[]`, because `"1"` is a JSON string.
+- The text `null` converts to `null`, because `jq` prints `null` for a field that does not exist.
+- A bash value that is not text converts part by part. Each element of an indexed array and each value of an associative array converts as text. An empty indexed array is `null`.
+- A typed parameter (section 2.1) and the first value of a typed variable (section 2.2) take the converted value:
+  - JSON text for an array becomes an indexed array, and JSON text for a record or an object becomes an associative array. Thus `"${hosts[@]}"` gives one word for each element.
+  - `null` becomes empty text.
+  - A nested array or record stays JSON text, because a bash array holds only text.
+  - Each other value keeps its text.
+- A later assignment to a typed variable gets the check, but it keeps the bash rules. For example, `name=value` on an indexed array sets element 0.
+- The error names the part that does not convert: `"web1" is not JSON text`, `the element "x" is not a number`, ``the field `port` is missing``, or `the key "web3" is not "web1" | "db1"`.
+
 ## 6. Types
 
-- Primitives: `string`, `number`, `boolean`, `null`.
-- Literal types: `"web1"`, `8080`, `true`.
-- Arrays: `T[]`. Records: `{ key: T; other?: U }` and `Record<K, V>`.
-- Unions: `A | B`. Aliases: `type Name = …`.
-- Special: `any` (no checks) and `unknown` (checks before use).
-- Assignability is structural, as in TypeScript.
-- Narrowing:
-  - `typeof x == "number"` narrows `x` in the branch where it is true.
-  - `x != null` narrows `x` in the branch where it is true.
+| Form | Meaning |
+|---|---|
+| `string`, `number`, `boolean` | Text, a number, or `true` and `false` |
+| `null` | No value |
+| `"web1"`, `'web1'`, `8080`, `true` | A literal type: one exact value |
+| `T[]` | An array whose elements all have the type `T` |
+| `Record<K, V>` | A record whose keys have the type `K` and whose values have the type `V` |
+| `{ host: string; port?: number }` | An object type: a record with these fields |
+| `A \| B` | A union: a value of `A` or a value of `B` |
+| `(A \| B)[]` | Parentheses group a type. |
+| `Name` | A type alias: `type Name = …` |
+| `any` | Each value, with no checks |
+| `unknown` | Each value. A use of the value needs a check first. |
+
+- `[]` binds closer than `|`. Thus `string | number[]` is a string or an array of numbers.
+- A union can start with `|`, as in TypeScript.
+- In an object type, `;` or `,` separates the fields. A separator after the last field is allowed.
+- `?` after a field name makes the field optional. A record can omit an optional field, but a field that it has must have the field type. `null` is not a value of `port?: number`.
+- A field name that is not a bash variable name needs quotes: `{ "content-type": string }`.
+- An object type accepts a record with more keys, because assignability is structural.
+- The key of a record is always text. Thus the key type `K` is `string`, `number`, a literal type, or a union of them.
+- `Record` is the only generic type.
+- Each type has a canonical text: one space after each `:` and on each side of `|`, and `; ` between the fields. Errors show this text.
+- Assignability is structural, as in TypeScript:
+  - `any` goes to each type, and each type goes to `any` and `unknown`. `unknown` goes only to `any` and `unknown`, so a value of `unknown` needs a check (section 6.2) before a use.
+  - A union goes to a type if each of its members goes to that type. A type goes to a union if it goes to one member.
+  - A literal type goes to its primitive type: `"web1"` goes to `string`.
+  - `T[]` goes to `U[]` if `T` goes to `U`. The keys and the values of a record compare the same way.
+  - An object type goes to another object type if it has each field that the other needs, with a type that goes to the type of that field. An optional field cannot go to a field that is not optional. An object type goes to `Record<K, V>` if the type of each field goes to `V`.
+- `lsc` checks the value of each `const` or `var` with a type: the type of the value must go to the declared type. ``var v: string | number = 3`` then ``const s: string = v`` is an error.
+- The type of an expression:
+  - A literal has its literal type. A string with `$name` in it is a `string`.
+  - An array literal has the union of the types of its elements, and `[]` is `any[]`. A record literal is an object type. A literal in an array or a record becomes its primitive type.
+  - A comparison, `&&`, `||`, and `!` give a `boolean`.
+  - `filter`, `slice`, and `sort` keep the type of the array. `startsWith`, `endsWith`, `includes`, `some`, and `every` give a `boolean`. `join`, `trim`, `toUpperCase`, and `toLowerCase` give a `string`. `split` and `keys` give a `string[]`.
+  - The name of a `const` or `var` has its declared type. Without a declared type, a `const` keeps the type of its value, and a `var` changes a literal type to its primitive type, because a later assignment can change the value.
+  - `lsc` does not know the type of each other name or expression, so these values get no check before the run.
+
+### 6.1 Type aliases
+
+```bash
+type Port = number
+type Stage = "build" | "deploy"
+type Server = { host: string; port: Port }
+
+function deploy(stage: Stage, server: Server) {
+  ./deploy.sh "$stage" "${server[host]}" "${server[port]}"
+}
+```
+
+- `type Name = T` gives a name to a type. The line is lucash only with `=` as its third word. Thus `type ls` and `type -t cd` stay the bash builtin.
+- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `true`, `false`, or `Record`.
+- The alias line runs as a command, and the alias exists after its line runs. Thus an alias can use only the aliases before it, and an alias cannot refer to itself.
+- A typed parameter, a typed variable, and a contract find an alias when their code runs. Thus a function can use an alias from a later line, if the call comes after that line.
+- An alias has the scopes of an import (section 9.3):
+  - An alias belongs to the file that declares it.
+  - `source` shares the alias with the file that sources it, and so on up to a module, a function, or a script that runs.
+  - An alias at the prompt or in a startup file is global. A file sees its own aliases first, then the global aliases.
+  - A module keeps its aliases private. `export type Name = T` lets `import { Name }` bind the alias in the importing file, and `import * as net` binds it as `net.Name`.
+- A name that is not an alias is an error: ``unknown type `Prot` ``.
+- An error shows the type of an alias, not its name, for example ``argument 1 of `deploy` must be "build" | "deploy"``.
+- `lsc` reads the aliases of the file and the exported aliases of each module that the file imports. It reports a name that is not an alias, and an alias line whose type does not resolve. A file that runs `source` or `.` can get aliases that `lsc` does not see, so in such a file an unknown name has the type `any`.
+
+### 6.2 Narrowing
+
+```bash
+var port: number | null = null
+if (port != null) {
+  const next: number = port
+} else {
+  const missing: null = port
+}
+```
+
+- `typeof x == "kind"` narrows `x` in the branch where the condition is true: the type keeps only its members of that kind. `typeof x != "kind"` removes these members.
+  - The kinds are `"string"`, `"number"`, `"boolean"`, `"null"`, and `"object"` for an array or a record. A literal type has the kind of its primitive type.
+  - For `any` or `unknown`, `typeof x == "number"` gives `number`, and `"object"` gives `any[] | Record<string, any>`.
+- `x != null` removes `null` from the type of `x` in the branch where the condition is true. `x == null` keeps only `null`. `null != x` and `null == x` are the same.
+- `} else {` narrows with the opposite condition.
+- In a condition with `&&`, each part must narrow a name. Then each part narrows its name in the true branch, and the `else` branch does not narrow. A condition with `||` does not narrow.
+- `lsc` uses the narrowed types for the value of each `const` and `var` in the branch.
+- `lsc` finds the branches from the source lines. A line that ends with `{` opens a block, and a line that starts with `}` closes the innermost block. Thus a branch on one line, `if (…) { … }`, does not narrow.
+- Narrowing exists only in `lsc`. The runtime checks each value against the declared type.
 
 ## 7. Errors
 
@@ -440,6 +547,7 @@ export const port: number = 80
 
 - A module is a file that another file loads with `import`.
 - `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
+- `export type Name = T` exports a type alias (section 6.1). An import binds it as a type, so a type annotation of the importing file can use it.
 - `export NAME=value` keeps its bash meaning.
 
 ### 9.2 Import
@@ -494,12 +602,19 @@ A declaration file gives the types of the exports of a module, the same as a `.d
 
 ```bash
 # The exports of hosts.lsh
-export function check(host: string, port: number): boolean
-export const port: number
+export type Port = number
+export function check(host: string, port: Port): boolean
+export const port: Port
 ```
 
-- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, or `command name(parameters): type` (section 9.6.1).
-- `lsc hosts.d.lsh` checks that each line is a declaration, that `hosts.lsh` exports each declared name, and that each declared function has the same parameter types as in the module.
+- Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, `export type Name = type`, or `command name(parameters): type` (section 9.6.1).
+- A type in a declaration file can use the aliases that the file declares with `export type`. Each other alias name makes the line an error.
+- `lsc hosts.d.lsh` checks these items:
+  - Each line is a declaration.
+  - `hosts.lsh` exports each declared name.
+  - Each declared alias is an alias of the module, with the same type.
+  - Each declared function has the same parameter types as in the module.
+- `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
 - `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
 - The runtime does not read declaration files.

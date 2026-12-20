@@ -10,8 +10,10 @@ pub mod needs;
 pub mod operators;
 pub mod types;
 
+mod assignable;
 mod binary;
 mod blocks;
+mod brackets;
 mod condition;
 mod condition_chain;
 mod contract_bash;
@@ -19,14 +21,22 @@ mod declaration;
 mod each;
 mod for_of;
 mod module;
+mod parameters;
 mod parse_error;
 mod signature;
 mod substitution;
 mod template;
 mod tokens;
 mod translated;
+pub mod type_alias;
+mod type_aliases;
+mod type_display;
+mod type_parser;
+mod type_values;
 mod typed_local;
 
+#[cfg(test)]
+mod assignable_tests;
 #[cfg(test)]
 mod block_tests;
 #[cfg(test)]
@@ -59,6 +69,10 @@ mod signature_tests;
 mod template_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod type_alias_tests;
+#[cfg(test)]
+mod type_values_tests;
 #[cfg(test)]
 mod typed_local_tests;
 #[cfg(test)]
@@ -97,7 +111,8 @@ pub fn translate_in_session(source: &str) -> String {
 pub struct TypedFunction {
     /// The name of the function.
     pub name: String,
-    /// The type of each parameter, in order.
+    /// The canonical text of the type of each parameter, in order. The type
+    /// of a rest parameter starts with `...`.
     pub parameter_types: Vec<String>,
 }
 
@@ -233,6 +248,9 @@ impl Translator {
             }
             return Some(each.to_bash().into());
         }
+        if let Some(alias) = type_alias::parse(text) {
+            return Some(alias.to_bash().into());
+        }
         let declaration = declaration::parse(text)?;
         Some(self.declaration(&declaration).into())
     }
@@ -243,6 +261,13 @@ impl Translator {
                 "{indent}__lucash_export {}; {}",
                 signature.name(),
                 signature.to_bash()
+            ));
+        }
+        if let Some(alias) = type_alias::parse(form) {
+            return Some(format!(
+                "{indent}{}; __lucash_export {}",
+                alias.to_bash(),
+                alias.name()
             ));
         }
         let declaration = declaration::parse(form)?;

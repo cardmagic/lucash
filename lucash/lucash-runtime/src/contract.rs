@@ -1,7 +1,7 @@
 //! The names and the checks of contract clauses.
 
 use brush_core::{Shell, ShellExtensions};
-use lucash_syntax::types::{self, Type, is_number};
+use lucash_syntax::types;
 
 use crate::{
     evaluate::{Names, evaluate},
@@ -25,7 +25,8 @@ impl ClauseNames {
                 let (name, type_text) = word.split_once(':')?;
                 let (_scope, variable) = shell.env().get(name)?;
                 let value = Value::from_shell_value(variable.value())?;
-                Some((name.to_owned(), convert(type_text, value)))
+                let type_text = crate::type_alias::resolved_text(shell, type_text);
+                Some((name.to_owned(), convert(&type_text, value)))
             })
             .collect();
         Self { values }
@@ -102,33 +103,12 @@ pub fn holds(clause: &str, names: &dyn Names) -> Result<bool, String> {
     }
 }
 
-/// Converts a value from the shell to its declared type. A value that does
-/// not match the type, or a type that lucash does not know, keeps the value.
+/// Converts a value from the shell to its declared type (section 5.3). A
+/// value that does not convert, or a type that lucash does not know, keeps
+/// the value.
 pub fn convert(type_text: &str, value: Value) -> Value {
-    match types::parse(type_text) {
-        Ok(declared) => convert_to(&declared, value),
-        Err(_error) => value,
-    }
-}
-
-fn convert_to(declared: &Type, value: Value) -> Value {
-    match (declared, value) {
-        (Type::Number, Value::Text(text)) if is_number(&text) => Value::Number(text),
-        (Type::Boolean, Value::Text(text)) if text == "true" || text == "false" => {
-            Value::Boolean(text == "true")
-        }
-        (Type::Array(element), Value::Array(elements)) => Value::Array(
-            elements
-                .into_iter()
-                .map(|element_value| convert_to(element, element_value))
-                .collect(),
-        ),
-        (Type::Record(_key, value_type), Value::Record(entries)) => Value::Record(
-            entries
-                .into_iter()
-                .map(|(key, entry_value)| (key, convert_to(value_type, entry_value)))
-                .collect(),
-        ),
-        (_declared, value) => value,
-    }
+    let Ok(declared) = types::parse(type_text) else {
+        return value;
+    };
+    crate::conversion::from_shell(&declared, &value).unwrap_or(value)
 }

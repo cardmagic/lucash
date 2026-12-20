@@ -8,7 +8,8 @@
 //! the bash engine finds these places, so a keyword in quotes or as an
 //! argument does not count. The command ends at the next operator that
 //! ends a command, such as `;` or `&&`. A type can hold `<`, `>`, `|`, and
-//! parentheses, so these operators do not end it.
+//! parentheses, so these operators do not end it. An object type can hold
+//! `;` between its braces, so an operator in these braces does not end it.
 
 use brush_parser::Token;
 
@@ -109,16 +110,32 @@ fn edit_at(line: &str, tokens: &[Token], index: usize) -> Option<Edit> {
         return None;
     }
     let start = location.start.byte_offset;
-    let last = tokens
-        .get(index..)?
-        .iter()
-        .take_while(|token| !matches!(token, Token::Operator(operator, _) if ENDS.contains(&operator.as_str())))
-        .last()?;
+    let last = command_tokens(tokens.get(index..)?).last()?;
     let end = match last {
         Token::Word(_, span) | Token::Operator(_, span) => span.end.byte_offset,
     };
     let text = parse(line.get(start..end)?)?.to_bash();
     Some(Edit { start, end, text })
+}
+
+/// Returns the tokens of a typed declaration command, up to the operator
+/// that ends it. An operator between the braces of an object type does not
+/// end it. The braces count only until the word with the `=` of the value,
+/// so a brace in the value does not count.
+fn command_tokens(tokens: &[Token]) -> impl Iterator<Item = &Token> {
+    let mut depth = 0_usize;
+    let mut in_value = false;
+    tokens.iter().take_while(move |token| match token {
+        Token::Operator(operator, _) => depth > 0 || !ENDS.contains(&operator.as_str()),
+        Token::Word(word, _) => {
+            if !in_value {
+                depth =
+                    (depth + word.matches('{').count()).saturating_sub(word.matches('}').count());
+                in_value = depth == 0 && word.contains('=');
+            }
+            true
+        }
+    })
 }
 
 /// Returns the text with each edit. The edits are in order and do not

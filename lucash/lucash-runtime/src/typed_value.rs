@@ -3,9 +3,12 @@
 //! with a tag, also from `read`, `mapfile`, and `printf -v`.
 
 use brush_core::ShellValue;
-use lucash_syntax::types::{self, Type};
+use lucash_syntax::types;
 
-use crate::{contract::convert, type_check::accepts, value::Value};
+use crate::{
+    conversion::{describe, from_shell, noun, shell_form},
+    value::Value,
+};
 
 /// Returns the type tag of a variable.
 pub fn tag(name: &str, type_text: &str) -> String {
@@ -22,54 +25,24 @@ pub fn check(tag: &str, value: &ShellValue) -> Result<(), String> {
     else {
         return Ok(());
     };
-    let value = convert(type_text, value);
-    if accepts(&expected, &value) {
+    if from_shell(&expected, &value).is_some() {
         return Ok(());
     }
     Err(format!(
-        "`{name}` must be a {type_text}, but {}",
-        mismatch(&expected, &value)
+        "`{name}` must be {}, but {}",
+        noun(&expected),
+        describe(&expected, &value)
     ))
 }
 
-/// Describes the part of a value that does not have the expected type.
-fn mismatch(expected: &Type, value: &Value) -> String {
-    match (expected, value) {
-        (Type::Array(element), Value::Array(elements)) => {
-            element_mismatch(element, elements.iter())
-        }
-        (Type::Record(_key, entry), Value::Record(entries)) => {
-            element_mismatch(entry, entries.iter().map(|(_entry_key, item)| item))
-        }
-        (_, Value::Text(text)) => format!("\"{text}\" is not {}", article(expected)),
-        (_, other) => format!("the value is {}", other.kind()),
-    }
-}
-
-fn element_mismatch<'value>(
-    expected: &Type,
-    mut elements: impl Iterator<Item = &'value Value>,
-) -> String {
-    elements
-        .find(|item| !accepts(expected, item))
-        .map_or_else(String::new, |item| match item {
-            Value::Text(text) => format!("the element \"{text}\" is not {}", article(expected)),
-            Value::Number(_)
-            | Value::Boolean(_)
-            | Value::Null
-            | Value::Array(_)
-            | Value::Record(_) => {
-                format!("an element is {}", item.kind())
-            }
-        })
-}
-
-const fn article(expected: &Type) -> &'static str {
-    match expected {
-        Type::String => "a string",
-        Type::Number => "a number",
-        Type::Boolean => "a boolean",
-        Type::Array(_) => "an array",
-        Type::Record(..) => "a record",
-    }
+/// Returns the bash value of the first value of a typed variable after its
+/// conversion, if that differs from the value.
+///
+/// JSON text for an array or a record becomes a bash array, and `null`
+/// becomes empty text.
+pub fn converted_form(type_text: &str, value: &ShellValue) -> Option<ShellValue> {
+    let expected = types::parse(type_text).ok()?;
+    let original = Value::from_shell_value(value)?;
+    let converted = from_shell(&expected, &original)?;
+    shell_form(&original, &converted)
 }

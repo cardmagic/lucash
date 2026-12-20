@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use lucash_syntax::exports::{Export, declarations, exports};
 
-use crate::{Diagnostic, Script};
+use crate::{
+    Diagnostic, Script,
+    aliases::{Aliases, own_aliases},
+};
 
 const SUFFIX: &str = ".d.lsh";
 
@@ -49,33 +52,70 @@ pub fn problems(declaration: &str, module: &str, module_name: &str) -> Vec<(usiz
         }
     };
     let exported = exports(module);
+    let sides = Sides {
+        module: own_aliases(module).0,
+        here: own_aliases(declaration).0,
+        module_name,
+    };
     declared
         .iter()
         .filter_map(|(line, export)| {
-            disagreement(export, &exported, module_name).map(|message| (*line, message))
+            sides
+                .disagreement(export, &exported)
+                .map(|message| (*line, message))
         })
         .collect()
 }
 
-fn disagreement(declared: &Export, exported: &[Export], module_name: &str) -> Option<String> {
-    let Some(export) = exported.iter().find(|export| export.name == declared.name) else {
-        return Some(format!(
-            "the module {module_name} does not export `{}`",
-            declared.name
-        ));
-    };
-    let (Some(in_module), Some(here)) = (&export.function, &declared.function) else {
-        return None;
-    };
-    if in_module.parameter_types == here.parameter_types {
-        return None;
+/// The aliases of the module and of the declaration file, so that the two
+/// files compare resolved types.
+struct Sides<'module> {
+    module: Aliases,
+    here: Aliases,
+    module_name: &'module str,
+}
+
+impl Sides<'_> {
+    fn disagreement(&self, declared: &Export, exported: &[Export]) -> Option<String> {
+        let module_name = self.module_name;
+        let Some(export) = exported.iter().find(|export| export.name == declared.name) else {
+            return Some(format!(
+                "the module {module_name} does not export `{}`",
+                declared.name
+            ));
+        };
+        if declared.alias.is_some() {
+            return self.alias_disagreement(&declared.name, export);
+        }
+        let (Some(in_module), Some(here)) = (&export.function, &declared.function) else {
+            return None;
+        };
+        let module_types = canonical(&self.module, &in_module.parameter_types);
+        let here_types = canonical(&self.here, &here.parameter_types);
+        (module_types != here_types).then(|| {
+            format!(
+                "`{}` has the parameter types ({}) in {module_name}, but ({}) here",
+                declared.name,
+                module_types.join(", "),
+                here_types.join(", ")
+            )
+        })
     }
-    Some(format!(
-        "`{}` has the parameter types ({}) in {module_name}, but ({}) here",
-        declared.name,
-        in_module.parameter_types.join(", "),
-        here.parameter_types.join(", ")
-    ))
+
+    fn alias_disagreement(&self, name: &str, export: &Export) -> Option<String> {
+        let module_name = self.module_name;
+        if export.alias.is_none() {
+            return Some(format!("`{name}` is not a type alias in {module_name}"));
+        }
+        let in_module = self.module.canonical(name);
+        let here = self.here.canonical(name);
+        (in_module != here)
+            .then(|| format!("`{name}` is the type {in_module} in {module_name}, but {here} here"))
+    }
+}
+
+fn canonical(aliases: &Aliases, types: &[String]) -> Vec<String> {
+    types.iter().map(|text| aliases.canonical(text)).collect()
 }
 
 /// Returns the name of the module of a declaration file: `hosts.d.lsh`

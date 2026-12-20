@@ -14,6 +14,8 @@ pub use diagnostic::Diagnostic;
 pub use level::{Level, level};
 pub use project::project_level;
 
+mod aliases;
+mod annotations;
 mod basic;
 mod calls;
 mod commands;
@@ -25,11 +27,16 @@ mod dependencies;
 mod diagnostic;
 mod expansions;
 mod expect;
+mod expression_types;
 mod forms;
 mod generated;
 mod imports;
+mod inference;
 mod level;
+mod literals;
 mod modules;
+mod name_types;
+mod narrowing;
 mod needs;
 mod numbers;
 mod options;
@@ -55,9 +62,15 @@ mod dependency_tests;
 #[cfg(test)]
 mod expect_tests;
 #[cfg(test)]
+mod expression_type_tests;
+#[cfg(test)]
 mod import_tests;
 #[cfg(test)]
+mod inference_tests;
+#[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod narrowing_tests;
 #[cfg(test)]
 mod needs_tests;
 #[cfg(test)]
@@ -72,6 +85,8 @@ mod strong_forms_tests;
 mod strong_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod type_tests;
 #[cfg(test)]
 mod typed_local_tests;
 

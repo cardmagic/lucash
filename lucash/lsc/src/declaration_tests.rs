@@ -172,3 +172,40 @@ fn a_call_to_a_module_with_a_declaration_file_is_checked_with_its_signature() {
         ]
     );
 }
+
+const NET: &str = "type Number = number\nexport type Port = Number\nexport function open(port: number) {\n  echo \"$port\"\n}\n";
+
+#[test]
+fn a_declared_alias_agrees_with_the_alias_of_the_module_after_resolution() {
+    let directory = directory_with(&[
+        ("net.lsh", NET),
+        (
+            "net.d.lsh",
+            "export type Port = number\nexport function open(port: Port)\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "net.d.lsh"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_declared_alias_with_another_type_than_the_module_is_an_error() {
+    let directory = directory_with(&[
+        ("net.lsh", NET),
+        (
+            "net.d.lsh",
+            "export type Port = string\nexport type Host = string\n",
+        ),
+    ]);
+
+    assert_eq!(
+        messages_for(directory.path(), "net.d.lsh"),
+        [
+            "net.d.lsh:1:1: error: `Port` is the type number in net.lsh, but string here",
+            "net.d.lsh:2:1: error: the module net.lsh does not export `Host`"
+        ]
+    );
+}

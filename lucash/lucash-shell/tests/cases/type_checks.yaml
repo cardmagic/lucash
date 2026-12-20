@@ -206,3 +206,93 @@ cases:
     expected_stdout: ""
     expected_stderr: "now.lsh:2: error: `stamp` cannot check `requires day != \"$(date +%A)\"`: `$(date +%A)` can run only in the value of a const or var\n"
     expected_exit_code: 2
+
+  - name: "A boolean parameter stops the script when its argument is not true or false"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          function deploy(host: string, verbose: boolean) {
+            echo "deploy $host verbose=$verbose"
+          }
+          deploy web1 true
+          deploy web1 yes
+          echo "not reached"
+    expected_stdout: "deploy web1 verbose=true\n"
+    expected_stderr: "deploy.lsh:5: error: argument 2 of `deploy` must be a boolean, but \"yes\" is not a boolean\n"
+    expected_exit_code: 2
+
+  - name: "A literal union parameter takes only one of its values"
+    args: ["stage.lsh"]
+    test_files:
+      - path: "stage.lsh"
+        contents: |
+          function run(stage: "build" | "deploy") {
+            echo "run $stage"
+          }
+          run deploy
+          run test
+    expected_stdout: "run deploy\n"
+    expected_stderr: "stage.lsh:5: error: argument 1 of `run` must be \"build\" | \"deploy\", but \"test\" is not \"build\" | \"deploy\"\n"
+    expected_exit_code: 2
+
+  - name: "An array parameter takes JSON text and binds a bash array"
+    args: ["hosts.lsh"]
+    test_files:
+      - path: "hosts.lsh"
+        contents: |
+          function deploy(hosts: string[], ports: number[]) {
+            echo "${#hosts[@]} hosts, first ${hosts[0]}, ports ${ports[*]}"
+          }
+          deploy '["web1", "db1"]' "[80, 443]"
+          deploy web1 "[80]"
+    expected_stdout: "2 hosts, first web1, ports 80 443\n"
+    expected_stderr: "hosts.lsh:5: error: argument 1 of `deploy` must be a string[], but \"web1\" is not JSON text\n"
+    expected_exit_code: 2
+
+  - name: "An object parameter takes JSON text and binds an associative array"
+    stdin: |
+      function connect(server: { host: string; port: number }) {
+        echo "${server[host]}:${server[port]}"
+      }
+      connect '{"host": "web1", "port": 22}'
+    expected_stdout: "web1:22\n"
+
+  - name: "An optional parameter is empty without its argument and gets a check with it"
+    args: ["check.lsh"]
+    test_files:
+      - path: "check.lsh"
+        contents: |
+          function check(host: string, verbose?: boolean) {
+            echo "host=$host verbose=[$verbose]"
+          }
+          check web1
+          check web1 true
+          check web1 maybe
+    expected_stdout: "host=web1 verbose=[]\nhost=web1 verbose=[true]\n"
+    expected_stderr: "check.lsh:6: error: argument 2 of `check` must be a boolean, but \"maybe\" is not a boolean\n"
+    expected_exit_code: 2
+
+  - name: "The body of a function with an ensures clause sees the converted array"
+    stdin: |
+      function count(hosts: string[]): number
+        ensures result >= 0
+      {
+        echo "${#hosts[@]}"
+      }
+      count '["web1", "web2", "db1"]'
+    expected_stdout: "3\n"
+
+  - name: "The result of a contract converts to a union return type"
+    args: ["port.lsh"]
+    test_files:
+      - path: "port.lsh"
+        contents: |
+          function port_of(host: string): number | null
+            ensures result == null || result > 0
+          {
+            if [[ $host == web* ]]; then echo 8080; else echo null; fi
+          }
+          port_of web1
+          port_of db1
+    expected_stdout: "8080\nnull\n"

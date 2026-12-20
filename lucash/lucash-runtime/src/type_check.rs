@@ -1,22 +1,28 @@
 //! Checks of runtime values against lucash types.
 
-use lucash_syntax::types::Type;
+use lucash_syntax::types::{self, Shape, Type, View};
 
 use crate::value::Value;
 
+impl<'value> Shape<'value> for &'value Value {
+    fn view(self) -> View<'value, Self> {
+        match self {
+            Value::Text(text) => View::Text(text),
+            Value::Number(number) => View::Number(number),
+            Value::Boolean(flag) => View::Boolean(*flag),
+            Value::Null => View::Null,
+            Value::Array(elements) => View::Array(elements.iter().collect()),
+            Value::Record(entries) => View::Record(
+                entries
+                    .iter()
+                    .map(|(key, entry)| (key.as_str(), entry))
+                    .collect(),
+            ),
+        }
+    }
+}
+
 /// Returns `true` if the value has the type.
 pub fn accepts(expected: &Type, value: &Value) -> bool {
-    match expected {
-        Type::String => matches!(value, Value::Text(_)),
-        Type::Number => matches!(value, Value::Number(_)),
-        Type::Boolean => matches!(value, Value::Boolean(_)),
-        Type::Array(element) => matches!(
-            value,
-            Value::Array(elements) if elements.iter().all(|item| accepts(element, item))
-        ),
-        Type::Record(_key, entry) => matches!(
-            value,
-            Value::Record(entries) if entries.iter().all(|(_name, item)| accepts(entry, item))
-        ),
-    }
+    types::accepts(expected, value)
 }
