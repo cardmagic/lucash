@@ -22,3 +22,4 @@ declare-function-attributes
 declare-operand-diagnostics
 export-diagnostics
 declare-associative-conversion
+integer-attribute-arithmetic

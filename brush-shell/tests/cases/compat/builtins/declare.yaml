@@ -787,7 +787,6 @@ cases:
 
   - name: "Quoted array assignment applies integer attribute"
     # Integer assignment expression evaluation is a broader core assignment issue.
-    known_failure: true
     stdin: |
       declare -ai 'arr=(1+2 3*4)'
       declare -p arr
@@ -1394,7 +1393,6 @@ cases:
       f
 
   - name: "the integer attribute evaluates an arithmetic value on assignment"
-    known_failure: true # TODO: integer-attributed assignments are not evaluated arithmetically
     stdin: |
       declare -i x=1+1
       declare -p x

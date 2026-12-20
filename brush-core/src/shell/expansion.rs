@@ -2,7 +2,11 @@
 
 use std::borrow::Cow;
 
-use crate::{error, expansion, extensions, interp::ExecutionParameters, variables::ArrayLiteral};
+use crate::{
+    error, expansion, extensions,
+    interp::ExecutionParameters,
+    variables::{ArrayLiteral, ShellValueLiteral},
+};
 
 impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     /// Returns the current value of the IFS variable, or the default value if it is not set.
@@ -48,6 +52,33 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     ) -> Result<Vec<String>, error::Error> {
         let result = expansion::full_expand_and_split_word(self, params, s.as_ref()).await?;
         Ok(result)
+    }
+
+    /// Evaluates each value of a literal as arithmetic, for an assignment to a variable with
+    /// the integer attribute. An empty value is 0.
+    ///
+    /// # Arguments
+    ///
+    /// * `literal` - The value whose text is evaluated.
+    pub fn evaluate_integer_values(
+        &mut self,
+        literal: &mut ShellValueLiteral,
+    ) -> Result<(), error::Error> {
+        let values: Vec<&mut String> = match literal {
+            ShellValueLiteral::Scalar(value) => vec![value],
+            ShellValueLiteral::Array(literal) => {
+                literal.0.iter_mut().map(|(_, value)| value).collect()
+            }
+        };
+        for value in values {
+            if value.trim().is_empty() {
+                "0".clone_into(value);
+                continue;
+            }
+            let expression = brush_parser::arithmetic::parse(value)?;
+            *value = self.eval_arithmetic(&expression)?.to_string();
+        }
+        Ok(())
     }
 
     /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to

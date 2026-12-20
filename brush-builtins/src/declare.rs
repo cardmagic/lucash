@@ -410,6 +410,18 @@ impl DeclareCommand {
                 .await?;
         }
 
+        // A variable with the integer attribute takes the arithmetic value of each value. A
+        // readonly one refuses the value without an evaluation.
+        let existing = context.shell.env().get_using_policy(&name, lookup);
+        let integer = change(&self.make_integer)
+            .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
+        if let Some(value) = &mut initial_value
+            && integer
+            && !existing.is_some_and(ShellVariable::is_readonly)
+        {
+            context.shell.evaluate_integer_values(value)?;
+        }
+
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
         // value and attributes from the nearest same-name variable in an
         // enclosing scope instead of starting unset; `+=` appends to the

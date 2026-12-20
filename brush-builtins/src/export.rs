@@ -245,6 +245,14 @@ impl ExportCommand {
                 .evaluate_indexed_keys(&context.params, literal)
                 .await?;
         }
+        if context
+            .shell
+            .env()
+            .get(name)
+            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+        {
+            context.shell.evaluate_integer_values(&mut value)?;
+        }
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
             variables::ShellValueUnsetType::Untyped,
         ));

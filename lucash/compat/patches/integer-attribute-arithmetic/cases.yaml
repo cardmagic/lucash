@@ -1,0 +1,96 @@
+name: "Compat patch integer-attribute-arithmetic"
+cases:
+  - name: "the integer attribute evaluates an arithmetic value on assignment"
+    stdin: |
+      declare -i x=1+1
+      declare -p x
+      declare -i y
+      y=2*3
+      declare -p y
+      declare -ai a=(1+1 2*3)
+      declare -p a
+
+  - name: "Quoted array assignment applies integer attribute"
+    stdin: |
+      declare -ai 'arr=(1+2 3*4)'
+      declare -p arr
+
+  - name: "An integer value refers to variables and to earlier operands"
+    stdin: |
+      declare -i v=abc
+      declare -p v
+      abc=4
+      declare -i w=abc*2 z=w+1
+      declare -p w z
+      x=3
+      declare -i r=x
+      x=9
+      declare -p r
+
+  - name: "An integer variable adds an appended arithmetic value"
+    stdin: |
+      declare -i w=8
+      w+=2*2
+      declare -p w
+      declare -i e=
+      declare -p e
+
+  - name: "An element of an integer array takes an arithmetic value"
+    stdin: |
+      a=(1)
+      declare -i a
+      a[3]=2+2
+      a+=(3*3)
+      declare -p a
+      declare -Ai m=([k]=1+1)
+      declare -p m
+
+  - name: "local, export, and spaces in an integer value"
+    stdin: |
+      f() { local -i n=2**3; declare -p n; }
+      f
+      declare -ix ex=3+4
+      declare -p ex
+      declare -i s="  1 + 2 "
+      declare -p s
+      declare -i q
+      export q=1+1
+      echo "q=$q"
+
+  - name: "Integer variable evaluates arithmetic on assignment"
+    stdin: |
+      declare -i x
+      x=20+5
+      echo "x: $x"
+      x="3*4"
+      echo "x: $x"
+      x="10/3"
+      echo "x: $x"
+      x="y=7, y+3"
+      echo "x: $x"
+
+  - name: "Integer variable with variable references in expression"
+    stdin: |
+      declare -i x
+      y=10
+      x=y+5
+      echo "x: $x"
+      x="y*2"
+      echo "x: $x"
+
+  - name: "Integer variable += with arithmetic"
+    stdin: |
+      declare -i x=10
+      x+=5
+      echo "x: $x"
+      x+=3*2
+      echo "x: $x"
+
+  - name: "A readonly integer variable does not evaluate a value"
+    stdin: |
+      side=0
+      declare -ir ro=1
+      (ro=side=1) 2>/dev/null
+      declare 'ro=side=2' 2>/dev/null
+      export ro=side=3 2>/dev/null
+      echo "side: $side"

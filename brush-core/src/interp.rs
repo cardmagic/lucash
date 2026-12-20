@@ -1694,6 +1694,16 @@ async fn apply_assignment(
         shell.evaluate_indexed_keys(params, literal).await?;
     }
 
+    // A variable with the integer attribute takes the arithmetic value of each value. A
+    // readonly one refuses the value without an evaluation.
+    if shell
+        .env()
+        .get(variable_name)
+        .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+    {
+        shell.evaluate_integer_values(&mut new_value)?;
+    }
+
     // Read option before taking mutable borrow on env.
     let export_variables_on_modification = shell.options().export_variables_on_modification;
 
