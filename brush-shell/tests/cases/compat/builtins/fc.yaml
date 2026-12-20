@@ -160,7 +160,6 @@ cases:
       echo "rc=$?"
 
   - name: "fc -l keeps a history number in 32 bits"
-    known_failure: true # TODO(history): bash truncates the number to 32 bits, so 4294967295 is -1; brush reads all 64
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"

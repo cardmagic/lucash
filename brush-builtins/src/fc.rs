@@ -227,13 +227,18 @@ impl FcCommand {
         // Try to parse it as a number. If it's not parseable, then we need to assume
         // it's a string prefix we need to search for.
         let num = match spec.parse::<i64>() {
-            Ok(num) => num,
+            Ok(num) => num.max(-i64::MAX),
             // A number too large for i64 is still a number, and past either end anyway.
             Err(e) if *e.kind() == std::num::IntErrorKind::PosOverflow => i64::MAX,
-            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => i64::MIN,
+            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => -i64::MAX,
             // Not a number, treat as string prefix
             Err(_) => return Self::find_command_by_prefix(history, spec),
         };
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "bash keeps the low 32 bits"
+        )]
+        let num = i64::from(num as i32);
 
         let effective_count = effective_history_count(history);
 

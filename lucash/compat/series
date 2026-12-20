@@ -135,3 +135,4 @@ prompt-command-number
 shell-tz
 prompt-shell-name
 prompt-dir-meta-bytes
+fc-number-32-bits

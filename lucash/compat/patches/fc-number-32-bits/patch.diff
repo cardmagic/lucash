@@ -1,0 +1,37 @@
+diff --git a/brush-builtins/src/fc.rs b/brush-builtins/src/fc.rs
+index 309d5c4d9426b19e8b6f9f693944a7ef0ce68318..c667146508978cafc1723c9e70b7ac20ca33dc48 100644
+--- a/brush-builtins/src/fc.rs
++++ b/brush-builtins/src/fc.rs
+@@ -227,13 +227,18 @@ impl FcCommand {
+         // Try to parse it as a number. If it's not parseable, then we need to assume
+         // it's a string prefix we need to search for.
+         let num = match spec.parse::<i64>() {
+-            Ok(num) => num,
++            Ok(num) => num.max(-i64::MAX),
+             // A number too large for i64 is still a number, and past either end anyway.
+             Err(e) if *e.kind() == std::num::IntErrorKind::PosOverflow => i64::MAX,
+-            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => i64::MIN,
++            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => -i64::MAX,
+             // Not a number, treat as string prefix
+             Err(_) => return Self::find_command_by_prefix(history, spec),
+         };
++        #[expect(
++            clippy::cast_possible_truncation,
++            reason = "bash keeps the low 32 bits"
++        )]
++        let num = i64::from(num as i32);
+ 
+         let effective_count = effective_history_count(history);
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/fc.yaml b/brush-shell/tests/cases/compat/builtins/fc.yaml
+index bf057bc49d996fdea43df9621ed92e8efb04dfc3..6f4b9f801f9249dd71efcde330b635f8b56180ad 100644
+--- a/brush-shell/tests/cases/compat/builtins/fc.yaml
++++ b/brush-shell/tests/cases/compat/builtins/fc.yaml
+@@ -160,7 +160,6 @@ cases:
+       echo "rc=$?"
+ 
+   - name: "fc -l keeps a history number in 32 bits"
+-    known_failure: true # TODO(history): bash truncates the number to 32 bits, so 4294967295 is -1; brush reads all 64
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"
