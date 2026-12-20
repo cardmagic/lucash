@@ -1052,7 +1052,6 @@ cases:
       ( : ${u:?} ) 2>&1 | sed 's/^.*: //'
 
   - name: "Unquoted $@ in a parameter expansion word with IFS lacking a space"
-    known_failure: true # TODO(expansion): bash yields one field per parameter; brush splits each on IFS
     stdin: |
       set -- 'p  q' r; arr=('m  n' o); IFS=:
       f() { printf '<%s>' "$@"; echo; }

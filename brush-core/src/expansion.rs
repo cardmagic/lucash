@@ -132,6 +132,9 @@ struct WordContext {
     /// `$'...'` in the word of a double-quoted `${param:-word}` is text, even in a word
     /// of its own.
     within_body: bool,
+    /// Whether the text is within the unquoted word of `${param:-word}` or its like, where
+    /// `$@` joins its elements with spaces when IFS holds no space.
+    within_expansion_word: bool,
 }
 
 impl WordContext {
@@ -143,6 +146,7 @@ impl WordContext {
             starts_word: true,
             tilde_after_colon: false,
             within_body: false,
+            within_expansion_word: false,
         }
     }
 
@@ -1137,7 +1141,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 self.expand_double_quoted_pieces(pieces, context).await?
             }
             // An unquoted word: its quotes quote and are removed.
-            Quoting::Unquoted => self.basic_expand(word, context.at_word_start()).await?,
+            Quoting::Unquoted => {
+                let context = WordContext {
+                    within_expansion_word: true,
+                    ..context.at_word_start()
+                };
+                self.basic_expand(word, context).await?
+            }
         };
 
         // The word becomes part of the parameter expansion's result, which bash
@@ -1304,7 +1314,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 ))
             }
             brush_parser::word::WordPiece::ParameterExpansion(p) => {
-                self.expand_parameter_expr(p, context).await?
+                let expansion = self.expand_parameter_expr(p, context).await?;
+                self.join_list_in_expansion_word(expansion, context)
             }
             brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
             | brush_parser::word::WordPiece::CommandSubstitution(s) => {
@@ -1357,6 +1368,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         };
 
         Ok(expansion)
+    }
+
+    /// As in bash, an unquoted `$@` or `${name[@]}` in the word of `${param:-word}` and its
+    /// like gives one field of its elements joined with spaces when IFS is not empty and holds
+    /// no space. That field is not split or globbed.
+    fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
+        let ifs = self.shell.ifs();
+        if !context.within_expansion_word
+            || context.quoting != Quoting::Unquoted
+            || expansion.concatenate
+            || expansion.fields.is_empty()
+            || ifs.is_empty()
+            || ifs.contains(' ')
+        {
+            return expansion;
+        }
+        let joined = expansion.fields.into_iter().map(String::from).join(" ");
+        Expansion::from(ExpansionPiece::Unsplittable(joined))
     }
 
     fn expand_tilde_expression(

@@ -1,0 +1,84 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 22c57679c6126c3d8075e79126b3387c6000f9f8..09a6e3e50073778e6698e37c2d956fcb32af3491 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -132,6 +132,9 @@ struct WordContext {
+     /// `$'...'` in the word of a double-quoted `${param:-word}` is text, even in a word
+     /// of its own.
+     within_body: bool,
++    /// Whether the text is within the unquoted word of `${param:-word}` or its like, where
++    /// `$@` joins its elements with spaces when IFS holds no space.
++    within_expansion_word: bool,
+ }
+ 
+ impl WordContext {
+@@ -143,6 +146,7 @@ impl WordContext {
+             starts_word: true,
+             tilde_after_colon: false,
+             within_body: false,
++            within_expansion_word: false,
+         }
+     }
+ 
+@@ -1137,7 +1141,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 self.expand_double_quoted_pieces(pieces, context).await?
+             }
+             // An unquoted word: its quotes quote and are removed.
+-            Quoting::Unquoted => self.basic_expand(word, context.at_word_start()).await?,
++            Quoting::Unquoted => {
++                let context = WordContext {
++                    within_expansion_word: true,
++                    ..context.at_word_start()
++                };
++                self.basic_expand(word, context).await?
++            }
+         };
+ 
+         // The word becomes part of the parameter expansion's result, which bash
+@@ -1304,7 +1314,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 ))
+             }
+             brush_parser::word::WordPiece::ParameterExpansion(p) => {
+-                self.expand_parameter_expr(p, context).await?
++                let expansion = self.expand_parameter_expr(p, context).await?;
++                self.join_list_in_expansion_word(expansion, context)
+             }
+             brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
+             | brush_parser::word::WordPiece::CommandSubstitution(s) => {
+@@ -1359,6 +1370,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         Ok(expansion)
+     }
+ 
++    /// As in bash, an unquoted `$@` or `${name[@]}` in the word of `${param:-word}` and its
++    /// like gives one field of its elements joined with spaces when IFS is not empty and holds
++    /// no space. That field is not split or globbed.
++    fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
++        let ifs = self.shell.ifs();
++        if !context.within_expansion_word
++            || context.quoting != Quoting::Unquoted
++            || expansion.concatenate
++            || expansion.fields.is_empty()
++            || ifs.is_empty()
++            || ifs.contains(' ')
++        {
++            return expansion;
++        }
++        let joined = expansion.fields.into_iter().map(String::from).join(" ");
++        Expansion::from(ExpansionPiece::Unsplittable(joined))
++    }
++
+     fn expand_tilde_expression(
+         &self,
+         tilde_expr: &brush_parser::word::TildeExpr,
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index abb6a56ca444f43821007d998bedc09ccd16460b..517e2de579e7e1a71e6d0e2190c44dad2c75d396 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1052,7 +1052,6 @@ cases:
+       ( : ${u:?} ) 2>&1 | sed 's/^.*: //'
+ 
+   - name: "Unquoted $@ in a parameter expansion word with IFS lacking a space"
+-    known_failure: true # TODO(expansion): bash yields one field per parameter; brush splits each on IFS
+     stdin: |
+       set -- 'p  q' r; arr=('m  n' o); IFS=:
+       f() { printf '<%s>' "$@"; echo; }

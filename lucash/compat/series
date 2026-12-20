@@ -88,3 +88,4 @@ tilde-assignment-argument
 tilde-prefix-end
 tilde-assigned-default
 assigned-default-in-pattern
+list-in-expansion-word
