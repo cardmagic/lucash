@@ -36,6 +36,9 @@ type PatternWord = Vec<PatternPiece>;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FilenameExpansionOptions {
     pub require_dot_in_pattern_to_match_dot_files: bool,
+    /// Patterns (from `GLOBIGNORE`) that remove a matching path from the results. Each one
+    /// matches a whole path, one component at a time, so a `*` stops at a `/`.
+    pub ignore_patterns: Vec<String>,
 }
 
 /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
@@ -358,11 +361,28 @@ impl Pattern {
 
                 Some(path_ref.to_string())
             })
+            .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
             .collect();
 
         tracing::debug!(target: trace_categories::PATTERN, "  => results: {results:?}");
 
         Ok(PatternExpansionResult::Expanded(results))
+    }
+
+    /// Checks whether one of the given ignore patterns matches the path, component by component.
+    fn ignores_path(&self, ignore_patterns: &[String], path: &str) -> bool {
+        let names: Vec<&str> = path.split('/').collect();
+        ignore_patterns.iter().any(|pattern| {
+            let parts: Vec<&str> = pattern.split('/').collect();
+            parts.len() == names.len()
+                && parts.iter().zip(&names).all(|(part, name)| {
+                    Self::from(*part)
+                        .set_extended_globbing(self.enable_extended_globbing)
+                        .set_case_insensitive(self.case_insensitive)
+                        .exactly_matches(name)
+                        .unwrap_or(false)
+                })
+        })
     }
 
     /// Converts the pattern to a regular expression string.

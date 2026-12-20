@@ -1,0 +1,85 @@
+name: "Compat patch globignore"
+cases:
+  - name: "GLOBIGNORE filters glob results"
+    test_files:
+      - path: "a.txt"
+      - path: "b.txt"
+      - path: "c.txt"
+    stdin: |
+      GLOBIGNORE="b.txt"
+      echo *.txt
+
+  - name: "GLOBIGNORE with multiple patterns"
+    test_files:
+      - path: "a.txt"
+      - path: "b.txt"
+      - path: "c.txt"
+      - path: "d.log"
+    stdin: |
+      GLOBIGNORE="b.txt:c.txt"
+      echo *.txt
+      echo *.log
+
+  - name: "GLOBIGNORE implicitly enables dotglob"
+    min_oracle_version: 5.2
+    test_files:
+      - path: "a.txt"
+      - path: ".hidden.txt"
+    stdin: |
+      GLOBIGNORE="a.txt"
+      echo *.txt
+
+  - name: "Unsetting GLOBIGNORE restores behavior"
+    test_files:
+      - path: "a.txt"
+      - path: "b.txt"
+    stdin: |
+      GLOBIGNORE="a.txt"
+      echo *.txt
+      unset GLOBIGNORE
+      echo *.txt
+
+  - name: "GLOBIGNORE patterns match the whole path, and a star stops at a slash"
+    test_files:
+      - path: "a.txt"
+      - path: "b.txt"
+      - path: "d/b.txt"
+      - path: "d/c.txt"
+    stdin: |
+      GLOBIGNORE="*b.txt"
+      echo * */*
+      GLOBIGNORE="d/*"
+      echo */*
+      GLOBIGNORE="a.txt:*/c.txt"
+      echo * */*
+
+  - name: "A glob whose matches GLOBIGNORE removes stays as written"
+    test_files:
+      - path: "a.txt"
+      - path: ".h.txt"
+    stdin: |
+      GLOBIGNORE="*"
+      echo * .*
+      GLOBIGNORE="a*"
+      echo a.tx[t] a.txt
+      shopt -s nullglob
+      GLOBIGNORE="*"
+      echo "[" * "]"
+
+  - name: "An empty GLOBIGNORE ignores nothing and matches no dot files"
+    test_files:
+      - path: "a.txt"
+      - path: ".h.txt"
+    stdin: |
+      GLOBIGNORE=
+      echo *
+
+  - name: "A local GLOBIGNORE ends with its function"
+    test_files:
+      - path: "a.txt"
+      - path: "b.txt"
+      - path: ".h.txt"
+    stdin: |
+      f() { local GLOBIGNORE=a.txt; echo *; }
+      f
+      echo *

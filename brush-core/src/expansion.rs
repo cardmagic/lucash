@@ -1181,8 +1181,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .set_extended_globbing(self.parser_options.enable_extended_globbing)
             .set_case_insensitive(self.shell.options().case_insensitive_pathname_expansion);
 
+        let ignore = self
+            .shell
+            .env_str("GLOBIGNORE")
+            .filter(|value| !value.is_empty());
         let options = patterns::FilenameExpansionOptions {
-            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles,
+            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles
+                && ignore.is_none(),
+            ignore_patterns: ignore
+                .iter()
+                .flat_map(|value| value.split(':'))
+                .filter(|pattern| !pattern.is_empty())
+                .map(str::to_owned)
+                .collect(),
         };
 
         // On error (e.g. malformed pattern), default to NoGlob so the field

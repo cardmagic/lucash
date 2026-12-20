@@ -1,0 +1,106 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index e7c8d9b0f6bc7c2a1da618889b7e766072b96750..95978a7a8bab7c1f0833348c855fd3341d9de493 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1181,8 +1181,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             .set_extended_globbing(self.parser_options.enable_extended_globbing)
+             .set_case_insensitive(self.shell.options().case_insensitive_pathname_expansion);
+ 
++        let ignore = self
++            .shell
++            .env_str("GLOBIGNORE")
++            .filter(|value| !value.is_empty());
+         let options = patterns::FilenameExpansionOptions {
+-            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles,
++            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles
++                && ignore.is_none(),
++            ignore_patterns: ignore
++                .iter()
++                .flat_map(|value| value.split(':'))
++                .filter(|pattern| !pattern.is_empty())
++                .map(str::to_owned)
++                .collect(),
+         };
+ 
+         // On error (e.g. malformed pattern), default to NoGlob so the field
+diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
+index 774b5cc9f806dbd3d7f6d1d67e2a0fa32192fb40..bb2ae2abefe636e67dd35493725ca686960c19cc 100644
+--- a/brush-core/src/patterns.rs
++++ b/brush-core/src/patterns.rs
+@@ -36,6 +36,9 @@ type PatternWord = Vec<PatternPiece>;
+ #[derive(Clone, Debug, Default)]
+ pub(crate) struct FilenameExpansionOptions {
+     pub require_dot_in_pattern_to_match_dot_files: bool,
++    /// Patterns (from `GLOBIGNORE`) that remove a matching path from the results. Each one
++    /// matches a whole path, one component at a time, so a `*` stops at a `/`.
++    pub ignore_patterns: Vec<String>,
+ }
+ 
+ /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
+@@ -358,6 +361,7 @@ impl Pattern {
+ 
+                 Some(path_ref.to_string())
+             })
++            .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
+             .collect();
+ 
+         tracing::debug!(target: trace_categories::PATTERN, "  => results: {results:?}");
+@@ -365,6 +369,22 @@ impl Pattern {
+         Ok(PatternExpansionResult::Expanded(results))
+     }
+ 
++    /// Checks whether one of the given ignore patterns matches the path, component by component.
++    fn ignores_path(&self, ignore_patterns: &[String], path: &str) -> bool {
++        let names: Vec<&str> = path.split('/').collect();
++        ignore_patterns.iter().any(|pattern| {
++            let parts: Vec<&str> = pattern.split('/').collect();
++            parts.len() == names.len()
++                && parts.iter().zip(&names).all(|(part, name)| {
++                    Self::from(*part)
++                        .set_extended_globbing(self.enable_extended_globbing)
++                        .set_case_insensitive(self.case_insensitive)
++                        .exactly_matches(name)
++                        .unwrap_or(false)
++                })
++        })
++    }
++
+     /// Converts the pattern to a regular expression string.
+     ///
+     /// # Arguments
+diff --git a/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml b/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml
+index c2caead4764bfe4e6ab994852693b67bb58fbdaa..a3cbe6d365832689f52da404300d83a74b5ec9c9 100644
+--- a/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml
++++ b/brush-shell/tests/cases/compat/patterns/filename_expansion.yaml
+@@ -325,7 +325,6 @@ cases:
+       echo **/*.txt
+ 
+   - name: "GLOBIGNORE filters glob results"
+-    known_failure: true
+     test_files:
+       - path: "a.txt"
+       - path: "b.txt"
+@@ -335,7 +334,6 @@ cases:
+       echo *.txt
+ 
+   - name: "GLOBIGNORE with multiple patterns"
+-    known_failure: true
+     test_files:
+       - path: "a.txt"
+       - path: "b.txt"
+@@ -347,7 +345,6 @@ cases:
+       echo *.log
+ 
+   - name: "GLOBIGNORE implicitly enables dotglob"
+-    known_failure: true
+     min_oracle_version: 5.2
+     test_files:
+       - path: "a.txt"
+@@ -357,7 +354,6 @@ cases:
+       echo *.txt
+ 
+   - name: "Unsetting GLOBIGNORE restores behavior"
+-    known_failure: true
+     test_files:
+       - path: "a.txt"
+       - path: "b.txt"
