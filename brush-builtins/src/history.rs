@@ -211,6 +211,10 @@ impl HistoryCommand {
                 writeln!(stderr, "history: {arg}: numeric argument required")?;
                 return Ok(ExecutionExitCode::InvalidUsage.into());
             };
+            if self.args.len() > 1 {
+                let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
+                return Err(error.into_line_abandoning());
+            }
             Some(count)
         } else {
             None

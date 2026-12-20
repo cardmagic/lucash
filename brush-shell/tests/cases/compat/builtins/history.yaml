@@ -831,7 +831,6 @@ cases:
       unset HISTFILE
 
   - name: "history rejects more than one count"
-    known_failure: true # TODO(history): brush uses the first and ignores the rest
     args: ["-o", "history"]
     ignore_stderr: true
     env:

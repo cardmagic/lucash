@@ -1,0 +1,23 @@
+name: "Compat patch history-count-operands"
+cases:
+  - name: "history rejects more than one count"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history 1 2; echo "history 1 2: $?"
+      unset HISTFILE
+
+  - name: "history with more than one count drops the rest of the line"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history 1 2 3; echo "same line"
+      echo "next line: $?"
+      history abc 2
+      echo "not numeric: $?"
+      ( history 1 2; echo "same line" ); echo "subshell: $?"
+      unset HISTFILE
