@@ -207,6 +207,8 @@ pub struct LaunchRequest {
     /// Whether to kill the process if the shell drops the [`ChildProcess`] for it
     /// before it exits.
     pub kill_on_drop: bool,
+    /// The signals that the process starts with ignored.
+    pub ignored_signals: Vec<crate::traps::TrapSignal>,
 }
 
 /// The process group a process should run in. Platforms and

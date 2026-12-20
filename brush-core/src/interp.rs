@@ -44,9 +44,24 @@ pub struct ExecutionParameters {
     pub suppress_errexit: bool,
     /// The running programs of the job in the background that this context belongs to.
     pub(crate) job_processes: Option<jobs::JobProcesses>,
+    /// The signals that the programs of this context start with ignored.
+    pub(crate) ignored_by_programs: Vec<crate::traps::TrapSignal>,
 }
 
 impl ExecutionParameters {
+    /// Makes the programs of this context start with SIGINT and SIGQUIT ignored, as the
+    /// programs of an async list, a process substitution, or a coprocess do without job
+    /// control.
+    pub(crate) fn ignore_interrupts_in_programs(&mut self) {
+        for name in ["SIGINT", "SIGQUIT"] {
+            if let Ok(signal) = crate::traps::TrapSignal::try_from(name)
+                && !self.ignored_by_programs.contains(&signal)
+            {
+                self.ignored_by_programs.push(signal);
+            }
+        }
+    }
+
     /// Uses the given process-group policy even when the shell changes its monitor option.
     #[must_use]
     pub const fn with_process_group_policy(mut self, policy: ProcessGroupPolicy) -> Self {
@@ -357,6 +372,10 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
 
     // Mark the child shell as not interactive; we don't want it messing with the terminal too much.
     cloned_shell.options_mut().interactive = false;
+
+    if !shell.options().enable_job_control {
+        cloned_params.ignore_interrupts_in_programs();
+    }
 
     // Redirect stdin to null, per spec.
     if let Ok(null) = openfiles::null() {
@@ -1087,6 +1106,9 @@ impl Execute for ast::CoprocessCommand {
 
         // Setup redirection for the coprocess's shell's stdin/stdout.
         let mut child_params = params.clone();
+        if !shell.options().enable_job_control {
+            child_params.ignore_interrupts_in_programs();
+        }
         child_params
             .open_files
             .set_fd(OpenFiles::STDIN_FD, stdin_reader.into());
@@ -2469,6 +2491,9 @@ fn setup_process_substitution(
     // Set up execution parameters for the child execution.
     let mut child_params = params.clone();
     child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
+    if !shell.options().enable_job_control {
+        child_params.ignore_interrupts_in_programs();
+    }
 
     // Set up pipe so we can connect to the command.
     let (reader, writer) = sys::pipes::pipe()?;

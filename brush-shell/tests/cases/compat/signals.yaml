@@ -427,7 +427,6 @@ cases:
       grep SigIgn /proc/self/status > tr.txt; show "$(<tr.txt)" "trap '' USR1"
 
   - name: "programs of async lists ignore SIGINT and SIGQUIT"
-    known_failure: true # TODO(signals): programs inherit dispositions from the process
     incompatible_platforms: ["macos"]
     stdin: |
       show() {

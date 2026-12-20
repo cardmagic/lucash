@@ -75,6 +75,8 @@ pub trait CommandFgControlExt {
     /// ignores while it controls the terminal, so that it stops on writing to the terminal
     /// from the background, with `tostop` set.
     fn restore_sigttou(&mut self);
+    /// Arranges for the command to start with the given signals ignored.
+    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
 }
 
 impl CommandFgControlExt for std::process::Command {
@@ -105,6 +107,36 @@ impl CommandFgControlExt for std::process::Command {
             self.pre_exec(pre_exec_restore_sigttou);
         }
     }
+
+    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]) {
+        let signals: Vec<_> = signals
+            .iter()
+            .filter_map(|signal| match signal {
+                crate::traps::TrapSignal::Signal(signal) => Some(*signal),
+                _ => None,
+            })
+            .collect();
+        if signals.is_empty() {
+            return;
+        }
+        // SAFETY:
+        // The function only sets the action of signals to ignore them.
+        unsafe {
+            self.pre_exec(move || pre_exec_ignore_signals(&signals));
+        }
+    }
+}
+
+fn pre_exec_ignore_signals(signals: &[nix::sys::signal::Signal]) -> Result<(), std::io::Error> {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, sigaction};
+
+    let ignore = SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty());
+    for signal in signals {
+        // SAFETY:
+        // Ignoring a signal runs no handler in the process.
+        unsafe { sigaction(*signal, &ignore) }?;
+    }
+    Ok(())
 }
 
 fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {

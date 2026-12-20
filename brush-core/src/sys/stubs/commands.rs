@@ -109,6 +109,8 @@ pub trait CommandFgControlExt {
     fn lead_session(&mut self);
     /// Arranges for the command to take the default action for SIGTTOU.
     fn restore_sigttou(&mut self);
+    /// Arranges for the command to start with the given signals ignored.
+    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
 }
 
 impl CommandFgControlExt for std::process::Command {
@@ -121,4 +123,6 @@ impl CommandFgControlExt for std::process::Command {
     }
 
     fn restore_sigttou(&mut self) {}
+
+    fn ignore_signals(&mut self, _signals: &[crate::traps::TrapSignal]) {}
 }

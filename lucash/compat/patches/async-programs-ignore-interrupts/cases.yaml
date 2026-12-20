@@ -1,0 +1,17 @@
+name: "Compat patch async-programs-ignore-interrupts"
+cases:
+  # Perl shows a signal that it started with ignored as IGNORE in %SIG.
+  - name: "programs of async lists, process substitutions, and coprocesses ignore SIGINT and SIGQUIT"
+    stdin: |
+      p() { perl -e 'print join(" ", map { "$_=" . (($SIG{$_} // "") eq "IGNORE" ? 1 : 0) } qw(INT QUIT USR1 PIPE TSTP TTIN TTOU)), "\n"'; }
+      echo "foreground: $(p > fg.txt; cat fg.txt)"
+      echo "cmdsubst: $(p)"
+      p > bg.txt & wait; echo "async: $(cat bg.txt)"
+      ( p > sub.txt ) & wait; echo "async subshell: $(cat sub.txt)"
+      echo "cmdsubst in async: $( { x=$(p); echo "$x"; } & wait)"
+      echo "procsubst: $(cat <(p))"
+      coproc { p; }
+      read -r line <&"${COPROC[0]}"
+      wait
+      echo "coproc: $line"
+      rm fg.txt bg.txt sub.txt
