@@ -13,6 +13,7 @@ use crate::tokens::{before, offset_of, starts_command};
 const CONTINUATIONS: [&str; 2] = ["else", "elif"];
 
 /// A `{` that a later `}` closes, and what happens to that `}`.
+#[derive(Clone)]
 pub struct Block {
     /// The byte offset of the `{` in the bash text.
     pub offset: usize,

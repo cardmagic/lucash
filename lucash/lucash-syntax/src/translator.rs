@@ -8,7 +8,7 @@ use crate::{
     signature, translated::Translated, type_alias,
 };
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Translator {
     /// The names that `var` and `const` declared.
     pub declared: BTreeSet<String>,
@@ -17,9 +17,28 @@ pub struct Translator {
 }
 
 impl Translator {
+    /// Returns the bash text of a program. A line inside a quoted string or
+    /// a heredoc stays text. The search for these lines tokenizes the whole
+    /// text, which costs memory for a large file, so it runs only when some
+    /// line of the text translates.
     pub fn translate(&mut self, source: &str) -> String {
-        let mut roles = contract_bash::roles(source);
+        let mut trial = self.clone();
+        let plain = trial.translate_lines(source, &BTreeSet::new());
+        if plain == source {
+            *self = trial;
+            return plain;
+        }
         let quoted = quoted_lines::inside_words(source);
+        if quoted.is_empty() {
+            *self = trial;
+            return plain;
+        }
+        self.translate_lines(source, &quoted)
+    }
+
+    /// Returns the bash text of a program. Each line in `quoted` stays text.
+    fn translate_lines(&mut self, source: &str, quoted: &BTreeSet<usize>) -> String {
+        let mut roles = contract_bash::roles(source);
         let mut bash = String::with_capacity(source.len());
         for (index, line) in source.split_inclusive('\n').enumerate() {
             if quoted.contains(&index) {
