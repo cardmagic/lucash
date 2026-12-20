@@ -1,10 +1,15 @@
 use std::io::Write;
 
-use brush_core::{ExecutionResult, builtins, jobs};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins, jobs};
 
 /// Moves a job to run in the background.
 #[derive(winnow_args::Args)]
-#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+#[arg(
+    disable_help_short,
+    disable_version_flag,
+    disable_help_subcommand,
+    unknown_flags = "value"
+)]
 pub(crate) struct BgCommand {
     /// List of job specs to move to background.
     #[arg(positional)]
@@ -20,6 +25,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+        if let Some(failure) = check_usage(&context, &self.job_specs)? {
+            return Ok(failure);
+        }
+
         let mut exit_code = ExecutionResult::success();
 
         if !self.job_specs.is_empty() {
@@ -72,4 +81,25 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
         )?;
     }
     Ok(())
+}
+
+/// Returns the failure of `fg` or `bg`, as bash checks it before it reads the job specs: no job
+/// control, or an option among the job specs, which take none.
+pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
+    context: &brush_core::ExecutionContext<'_, SE>,
+    job_specs: &[String],
+) -> Result<Option<ExecutionResult>, brush_core::Error> {
+    if !context.shell.options().enable_job_control {
+        writeln!(context.stderr(), "{}: no job control", context.command_name)?;
+        return Ok(Some(ExecutionResult::general_error()));
+    }
+    let Some(option) = job_specs.iter().find(|spec| spec.starts_with('-')) else {
+        return Ok(None);
+    };
+    writeln!(
+        context.stderr(),
+        "{}: {option}: invalid option",
+        context.command_name
+    )?;
+    Ok(Some(ExecutionExitCode::InvalidUsage.into()))
 }

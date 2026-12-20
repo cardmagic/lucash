@@ -47,7 +47,6 @@ cases:
       rm err.txt
 
   - name: "fg without job control says so"
-    known_failure: true # TODO(jobs): brush doesn't check for job control
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
       fg %5 2>err.txt; echo "fg: $?"; strip < err.txt

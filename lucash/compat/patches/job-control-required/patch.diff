@@ -1,0 +1,130 @@
+diff --git a/brush-builtins/src/bg.rs b/brush-builtins/src/bg.rs
+index 9456ef450322d44b7bd64826145572d148742c23..1257c31ee9d6845f38562bd85762d2cc42e94c90 100644
+--- a/brush-builtins/src/bg.rs
++++ b/brush-builtins/src/bg.rs
+@@ -1,10 +1,15 @@
+ use std::io::Write;
+ 
+-use brush_core::{ExecutionResult, builtins, jobs};
++use brush_core::{ExecutionExitCode, ExecutionResult, builtins, jobs};
+ 
+ /// Moves a job to run in the background.
+ #[derive(winnow_args::Args)]
+-#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
++#[arg(
++    disable_help_short,
++    disable_version_flag,
++    disable_help_subcommand,
++    unknown_flags = "value"
++)]
+ pub(crate) struct BgCommand {
+     /// List of job specs to move to background.
+     #[arg(positional)]
+@@ -20,6 +25,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        if let Some(failure) = check_usage(&context, &self.job_specs)? {
++            return Ok(failure);
++        }
++
+         let mut exit_code = ExecutionResult::success();
+ 
+         if !self.job_specs.is_empty() {
+@@ -73,3 +82,24 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
+     }
+     Ok(())
+ }
++
++/// Returns the failure of `fg` or `bg`, as bash checks it before it reads the job specs: no job
++/// control, or an option among the job specs, which take none.
++pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
++    context: &brush_core::ExecutionContext<'_, SE>,
++    job_specs: &[String],
++) -> Result<Option<ExecutionResult>, brush_core::Error> {
++    if !context.shell.options().enable_job_control {
++        writeln!(context.stderr(), "{}: no job control", context.command_name)?;
++        return Ok(Some(ExecutionResult::general_error()));
++    }
++    let Some(option) = job_specs.iter().find(|spec| spec.starts_with('-')) else {
++        return Ok(None);
++    };
++    writeln!(
++        context.stderr(),
++        "{}: {option}: invalid option",
++        context.command_name
++    )?;
++    Ok(Some(ExecutionExitCode::InvalidUsage.into()))
++}
+diff --git a/brush-builtins/src/fg.rs b/brush-builtins/src/fg.rs
+index a36902858e7447d564f808199217d3cb65f422b8..82a87b9c018e92b79136dafcfbb16d3945a9fbea 100644
+--- a/brush-builtins/src/fg.rs
++++ b/brush-builtins/src/fg.rs
+@@ -4,7 +4,12 @@ use brush_core::{ExecutionResult, builtins, jobs, sys};
+ 
+ /// Move a specified job to the foreground.
+ #[derive(winnow_args::Args)]
+-#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
++#[arg(
++    disable_help_short,
++    disable_version_flag,
++    disable_help_subcommand,
++    unknown_flags = "value"
++)]
+ pub(crate) struct FgCommand {
+     /// Job spec for the job to move to the foreground; if not specified, the current job is moved.
+     #[arg(positional)]
+@@ -20,6 +25,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for FgCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        if let Some(failure) = crate::bg::check_usage(&context, self.job_spec.as_slice())? {
++            return Ok(failure);
++        }
++
+         let mut stdout = context.stdout();
+ 
+         // Read interactive option before taking mutable borrow on jobs
+diff --git a/brush-builtins/src/suspend.rs b/brush-builtins/src/suspend.rs
+index 07c11327fdf638d3ba8216304ea3645c7ce9d7ab..089cfe583b4c0ace77b12fe5b0c8926151c4a38b 100644
+--- a/brush-builtins/src/suspend.rs
++++ b/brush-builtins/src/suspend.rs
+@@ -24,6 +24,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SuspendCommand {
+             writeln!(context.stderr(), "login shell cannot be suspended")?;
+             return Ok(ExecutionExitCode::InvalidUsage.into());
+         }
++        if !self.force && !context.shell.options().enable_job_control {
++            writeln!(
++                context.stderr(),
++                "{}: cannot suspend: no job control",
++                context.command_name
++            )?;
++            return Ok(ExecutionResult::general_error());
++        }
+ 
+         #[expect(clippy::cast_possible_wrap)]
+         brush_core::sys::signal::kill_process(
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index 7fae6154a0cd419556a34bdce1f22aca25a5ca86..b9ab86b5909b4aa45f1e0a00485067c575f39e19 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -47,7 +47,6 @@ cases:
+       rm err.txt
+ 
+   - name: "fg without job control says so"
+-    known_failure: true # TODO(jobs): brush doesn't check for job control
+     stdin: |
+       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+       fg %5 2>err.txt; echo "fg: $?"; strip < err.txt
+diff --git a/brush-shell/tests/cases/compat/builtins/suspend.yaml b/brush-shell/tests/cases/compat/builtins/suspend.yaml
+index 35ab169c7bbb6efd0b19c30b6db91651c64dfb5b..05c9fca2fcf1c4d41011b568ff27a41db2f79388 100644
+--- a/brush-shell/tests/cases/compat/builtins/suspend.yaml
++++ b/brush-shell/tests/cases/compat/builtins/suspend.yaml
+@@ -1,7 +1,6 @@
+ name: "Builtins: suspend"
+ cases:
+   - name: "suspend without job control fails"
+-    known_failure: true # TODO(suspend): brush stops itself
+     # brush stops until the timeout kills it.
+     timeout_in_seconds: 2
+     ignore_stderr: true

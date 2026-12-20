@@ -1,0 +1,31 @@
+name: "Compat patch job-control-required"
+cases:
+  - name: "fg without job control says so"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      fg %5 2>err.txt; echo "fg: $?"; strip < err.txt
+      rm err.txt
+
+  - name: "suspend without job control fails"
+    # brush stops until the timeout kills it.
+    timeout_in_seconds: 2
+    ignore_stderr: true
+    stdin: |
+      suspend
+      echo "suspend: $?"
+
+  - name: "bg without job control says so, before it reads its options"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      bg 2>err.txt; echo "bg: $?"; strip < err.txt
+      bg -Z %1 2>err.txt; echo "bg -Z: $?"; strip < err.txt
+      fg -Z 2>err.txt; echo "fg -Z: $?"; strip < err.txt
+      suspend -- 2>err.txt; echo "suspend: $?"; strip < err.txt
+      rm err.txt
+
+  - name: "fg and bg take no options under job control"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      fg -Z; echo "fg -Z: $?"
+      bg -Z; echo "bg -Z: $?"

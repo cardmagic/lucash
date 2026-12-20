@@ -4,7 +4,12 @@ use brush_core::{ExecutionResult, builtins, jobs, sys};
 
 /// Move a specified job to the foreground.
 #[derive(winnow_args::Args)]
-#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+#[arg(
+    disable_help_short,
+    disable_version_flag,
+    disable_help_subcommand,
+    unknown_flags = "value"
+)]
 pub(crate) struct FgCommand {
     /// Job spec for the job to move to the foreground; if not specified, the current job is moved.
     #[arg(positional)]
@@ -20,6 +25,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for FgCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+        if let Some(failure) = crate::bg::check_usage(&context, self.job_spec.as_slice())? {
+            return Ok(failure);
+        }
+
         let mut stdout = context.stdout();
 
         // Read interactive option before taking mutable borrow on jobs
