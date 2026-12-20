@@ -832,7 +832,6 @@ cases:
       declare -p arr
 
   - name: "Quoted global assignment ignores local array type"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       arr=global
       f() {

@@ -1,0 +1,51 @@
+name: "Compat patch declare-global-scope"
+cases:
+  - name: "declare -g assigns the global under a shadowing local"
+    stdin: |
+      x=1
+      f() { local x=2; declare -g x=3; declare -p x; }
+      f
+      declare -p x
+
+  - name: "declare -g makes a global under a local of the same name"
+    stdin: |
+      f() { local x=2; declare -g x=3; declare -p x; }
+      f
+      declare -p x
+
+  - name: "declare -g sets the attributes of the global"
+    stdin: |
+      x=1
+      f() { local x=2; declare -g -x x; declare -p x; }
+      f
+      declare -p x
+      y=1
+      f() { local y=2; declare -gr y; y=5; declare -p y; }
+      f
+      declare -p y
+
+  - name: "declare -g appends to the global and not to the local"
+    stdin: |
+      x=1
+      f() { local -i x=2; declare -g x+=3; declare -p x; }
+      f
+      declare -p x
+
+  - name: "declare -g from a called function skips each local"
+    stdin: |
+      x=1
+      f() { local x=2; g; declare -p x; }
+      g() { declare -g x=9; }
+      f
+      declare -p x
+
+  - name: "Quoted global assignment ignores local array type"
+    stdin: |
+      arr=global
+      f() {
+        local -a arr=(local)
+        declare -g 'arr=(new values)'
+        declare -p arr
+      }
+      f
+      declare -p arr
