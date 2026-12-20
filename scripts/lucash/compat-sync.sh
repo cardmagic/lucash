@@ -203,7 +203,7 @@ merge_glue() {
     "$(git rev-parse "${head}^{tree}")" "${new_tree}") || status=$?
   ((status <= 1)) || die "git merge-tree failed: ${merged}"
   git switch -q -c "$(state_get branch)" "${head}"
-  git merge -q --no-commit --no-ff -s ours "$(state_get new)" >/dev/null
+  git merge -q --no-commit --no-ff -s ours "$(state_get new)" >/dev/null 2>&1
   git read-tree -u --reset "$(head -1 <<<"${merged}")"
   if ((status == 0)); then
     finish_sync
@@ -286,7 +286,7 @@ write_report() {
   {
     echo "# Upstream sync: brush $(short "${old}") to $(short "${new}")"
     echo
-    echo "Upstream brush moves from \`$(short "${old}")\` to \`$(short "${new}")\` (${count} commits)."
+    echo "Upstream brush moves from \`$(short "${old}")\` to \`$(short "${new}")\`. Upstream commits in the merge: ${count}."
     echo "The tree comes again from the new upstream, the kept patches, and the lucash glue."
     echo
     echo "## Retired patches: pristine upstream passes their cases"
