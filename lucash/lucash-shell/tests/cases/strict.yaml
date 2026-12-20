@@ -251,3 +251,16 @@ cases:
           declare region: string = "$REGION"
           echo "$count $REGION $region"
     expected_stdout: "2 eu eu\n"
+
+  - name: "A strict file assigns a literal to an element of a typed array or record"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          var flags: string[] = ["", ""]
+          flags[1]=true
+          var ports: Record<string, number> = { db: 5432 }
+          ports[web]=8080
+          echo "${flags[1]} ${ports[web]}"
+    expected_stdout: "true 8080\n"

@@ -3,7 +3,7 @@
 //! value`, so the value is an assignment of `count` for each rule.
 
 use brush_parser::ast::{
-    Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
+    Assignment, AssignmentName, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
 };
 use lucash_syntax::types::Type;
 
@@ -94,12 +94,23 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
-            let declared = context.aliases.type_of(&entry.type_text)?;
+            let declared = assigned_type(assignment, context.aliases.type_of(&entry.type_text)?)?;
             let message = output_error(name, &declared, assignment, &context.return_types)
                 .or_else(|| value_error(name, &declared, assignment, context))?;
             Some(Diagnostic::at(file, line, column, message))
         })
         .collect()
+}
+
+/// Returns the type that an assignment must have: the declared type, or
+/// for an element assignment such as `ports[web]=8080`, the type of an
+/// element of the array or of a value of the record. An element of another
+/// type gets no check.
+fn assigned_type(assignment: &Assignment, declared: Type) -> Option<Type> {
+    match &assignment.name {
+        AssignmentName::VariableName(_name) => Some(declared),
+        AssignmentName::ArrayElementName(_name, _index) => crate::inference::element_of(&declared),
+    }
 }
 
 /// Returns each assignment of a command with the place of its error. An
