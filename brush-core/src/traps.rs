@@ -387,6 +387,16 @@ impl TrapHandlerConfig {
         }
     }
 
+    /// Keeps the handler of each signal that runs a command for listing only, as a subshell
+    /// resets the traps of the signals that it inherits. An ignored signal stays ignored.
+    pub(crate) fn deactivate_caught_signals(&mut self) {
+        let caught = self.handlers.iter().filter(|(signal, handler)| {
+            matches!(signal, TrapSignal::Signal(_)) && !handler.command.is_empty()
+        });
+        let caught: Vec<TrapSignal> = caught.map(|(signal, _)| *signal).collect();
+        self.inactive.extend(caught);
+    }
+
     /// Removes the handler of `signal_type`, if any, and returns it for [`Self::restore`].
     pub(crate) fn hide(&mut self, signal_type: TrapSignal) -> Option<HiddenHandler> {
         let runs = self.runs_handler(signal_type);

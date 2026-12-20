@@ -252,12 +252,14 @@ pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
 
 /// Returns whether the shell's process can catch the signal for its trap: not a signal that
 /// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
+/// Nor SIGPIPE: a write to a pipe without a reader in a subshell raises it in the process.
 pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
     can_observe_wait_trap(trap)
         && !matches!(
             trap,
             traps::TrapSignal::Signal(
                 Signal::SIGINT
+                    | Signal::SIGPIPE
                     | Signal::SIGTSTP
                     | Signal::SIGTTIN
                     | Signal::SIGTTOU
