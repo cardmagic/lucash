@@ -58,7 +58,6 @@ cases:
       declare -p arr
 
   - name: "mapfile -O wraps an index past the largest origin to 0"
-    known_failure: true # TODO(mapfile): bash keeps origin + line number in 32 bits; brush doesn't wrap
     stdin: |
       arr=(keep)
       mapfile -t -O 4294967295 arr <<< $'a\nb\nc'; echo "rc=$?"

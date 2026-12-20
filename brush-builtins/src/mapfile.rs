@@ -128,9 +128,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         if let Some(origin) = origin {
             // -O: preserve existing array, assign at offset.
             for (elem_idx, value) in lines.into_iter().enumerate() {
-                // If the user is getting to wraparounds in *bash*, they got bigger problems.
+                // Like bash, the index wraps past 32 bits.
                 #[allow(clippy::cast_possible_wrap)]
-                let elem_idx = elem_idx as u64 + u64::from(origin);
+                let elem_idx = (elem_idx as u64 + u64::from(origin)) % (1 << 32);
                 context.shell.env_mut().update_or_add_array_element(
                     &self.array_var_name,
                     elem_idx.to_string(),

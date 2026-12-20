@@ -1,0 +1,28 @@
+diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
+index 9e1aa5f843988813b16b846027dcb99de23e3ddd..8a1f8314db335887838766d23b14d99561040263 100644
+--- a/brush-builtins/src/mapfile.rs
++++ b/brush-builtins/src/mapfile.rs
+@@ -128,9 +128,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+         if let Some(origin) = origin {
+             // -O: preserve existing array, assign at offset.
+             for (elem_idx, value) in lines.into_iter().enumerate() {
+-                // If the user is getting to wraparounds in *bash*, they got bigger problems.
++                // Like bash, the index wraps past 32 bits.
+                 #[allow(clippy::cast_possible_wrap)]
+-                let elem_idx = elem_idx as u64 + u64::from(origin);
++                let elem_idx = (elem_idx as u64 + u64::from(origin)) % (1 << 32);
+                 context.shell.env_mut().update_or_add_array_element(
+                     &self.array_var_name,
+                     elem_idx.to_string(),
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index f87e5ea0e877c21c2699776ef66e2dc4ecd294d1..9b50a794ca050a930ceda686403566968188fed4 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -58,7 +58,6 @@ cases:
+       declare -p arr
+ 
+   - name: "mapfile -O wraps an index past the largest origin to 0"
+-    known_failure: true # TODO(mapfile): bash keeps origin + line number in 32 bits; brush doesn't wrap
+     stdin: |
+       arr=(keep)
+       mapfile -t -O 4294967295 arr <<< $'a\nb\nc'; echo "rc=$?"

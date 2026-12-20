@@ -1,0 +1,7 @@
+name: "Compat patch mapfile-origin-wrap"
+cases:
+  - name: "mapfile -O wraps an index past the largest origin to 0"
+    stdin: |
+      arr=(keep)
+      mapfile -t -O 4294967295 arr <<< $'a\nb\nc'; echo "rc=$?"
+      declare -p arr
