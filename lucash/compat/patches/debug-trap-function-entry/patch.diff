@@ -1,0 +1,80 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 99ddb7af2e4e80aa5764240362315c3b4447f027..12908682528c5752efaa1fc999c0fb3a2cd3c6aa 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -765,6 +765,11 @@ pub(crate) async fn invoke_shell_function(
+             .shell
+             .enter_function(context.command_name.as_str(), &function, positional_args)?;
+ 
++    // When the function inherits the DEBUG trap, the trap runs once more as the function starts.
++    let _ = shell
++        .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
++        .await;
++
+     // A function executes within the current shell process and shares its caller's open files,
+     // so the parameters are passed through by shared reference rather than cloned. This prevents
+     // direct mutation of the caller's `ExecutionParameters` open-file table, though the function
+diff --git a/brush-shell/tests/cases/compat/options/extdebug.yaml b/brush-shell/tests/cases/compat/options/extdebug.yaml
+index e14d99cc4fcf270d0fdb311fb7070c13baa7f025..0aa6d296f8c2faeffc81d2324ce61cc7e3babc70 100644
+--- a/brush-shell/tests/cases/compat/options/extdebug.yaml
++++ b/brush-shell/tests/cases/compat/options/extdebug.yaml
+@@ -230,7 +230,6 @@ cases:
+       echo "line 3 - should print"
+ 
+   - name: "extdebug with set -T - both affect DEBUG inheritance"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       shopt -s extdebug
+       set -T
+diff --git a/brush-shell/tests/cases/compat/options/functrace.yaml b/brush-shell/tests/cases/compat/options/functrace.yaml
+index 4399126e14ae9b98cfe5891c69e0377ee4bf7465..9529a23a31a7fed2a216a369990f9b0053ea44b7 100644
+--- a/brush-shell/tests/cases/compat/options/functrace.yaml
++++ b/brush-shell/tests/cases/compat/options/functrace.yaml
+@@ -24,7 +24,6 @@ cases:
+       echo "after func"
+ 
+   - name: "DEBUG trap - fires in function with set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -154,7 +153,6 @@ cases:
+       echo "done"
+ 
+   - name: "declare +t - disables trace for specific function"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -176,7 +174,6 @@ cases:
+   # Toggling set -T mid-script
+   #
+   - name: "set -T enabled mid-script affects subsequent calls"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+       func1() { echo "in func1"; }
+@@ -189,7 +186,6 @@ cases:
+       echo "done"
+ 
+   - name: "set +T disables inheritance mid-script"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -229,7 +225,6 @@ cases:
+   # BASH_COMMAND visibility in DEBUG trap with functrace
+   #
+   - name: "BASH_COMMAND in function with set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+@@ -294,7 +289,6 @@ cases:
+   # Edge cases
+   #
+   - name: "DEBUG trap - count in deeply nested function calls with set -T"
+-    known_failure: true # TODO(functrace): DEBUG trap count differs
+     stdin: |
+       set -T
+       count=0

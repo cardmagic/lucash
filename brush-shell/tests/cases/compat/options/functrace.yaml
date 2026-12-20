@@ -24,7 +24,6 @@ cases:
       echo "after func"
 
   - name: "DEBUG trap - fires in function with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -154,7 +153,6 @@ cases:
       echo "done"
 
   - name: "declare +t - disables trace for specific function"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -176,7 +174,6 @@ cases:
   # Toggling set -T mid-script
   #
   - name: "set -T enabled mid-script affects subsequent calls"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       func1() { echo "in func1"; }
@@ -189,7 +186,6 @@ cases:
       echo "done"
 
   - name: "set +T disables inheritance mid-script"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -229,7 +225,6 @@ cases:
   # BASH_COMMAND visibility in DEBUG trap with functrace
   #
   - name: "BASH_COMMAND in function with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
@@ -294,7 +289,6 @@ cases:
   # Edge cases
   #
   - name: "DEBUG trap - count in deeply nested function calls with set -T"
-    known_failure: true # TODO(functrace): DEBUG trap count differs
     stdin: |
       set -T
       count=0
