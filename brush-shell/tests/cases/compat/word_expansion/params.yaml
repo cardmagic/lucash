@@ -1047,7 +1047,6 @@ cases:
       echo "[${u:-${y/a/$@}}] [${u:-${y/a/${arr[@]}}}]"
 
   - name: "Message of a checked expansion"
-    known_failure: true # TODO(expansion): bash splits the message into words and joins them with single spaces, and has a default message for an empty one
     stdin: |
       y='a  b'
       ( : ${u:?$y} ) 2>&1 | sed 's/^.*: //'

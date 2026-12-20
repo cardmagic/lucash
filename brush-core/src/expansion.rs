@@ -1528,16 +1528,28 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 let expanded_parameter = self
                     .expand_parameter_allowing_unset(&parameter, indirect, context)
                     .await?;
-                let error_message = error_message.as_ref().map_or("", |v| v.as_str());
-
-                match (test_type, expanded_parameter.classify()) {
+                match (&test_type, expanded_parameter.classify()) {
                     (_, ParameterState::NonZeroLength)
                     | (
                         brush_parser::word::ParameterTestType::Unset,
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        let result = self.expand_own_word_to_str(error_message, context).await?;
+                        // As in bash, the message splits into words that join with a space,
+                        // and an absent message has a default.
+                        let error_message = error_message.filter(|m| !m.is_empty());
+                        let result = if let Some(error_message) = error_message {
+                            let expansion = self.expand_own_word(&error_message, context).await?;
+                            fieldsplit::split_fields(&self.shell.ifs(), expansion)
+                                .into_iter()
+                                .map(String::from)
+                                .join(" ")
+                        } else if matches!(test_type, brush_parser::word::ParameterTestType::Unset)
+                        {
+                            String::from("parameter not set")
+                        } else {
+                            String::from("parameter null or not set")
+                        };
                         let err: error::Error =
                             error::ErrorKind::CheckedExpansionError(result).into();
 

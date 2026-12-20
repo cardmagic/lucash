@@ -83,3 +83,4 @@ here-doc-tag-closes-substitution
 regex-invalid-status
 case-pattern-per-char
 replace-empty-pattern
+checked-expansion-message

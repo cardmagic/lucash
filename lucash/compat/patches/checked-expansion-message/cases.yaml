@@ -1,0 +1,22 @@
+name: "Compat patch checked-expansion-message"
+cases:
+  - name: "Message of a checked expansion"
+    stdin: |
+      y='a  b'
+      ( : ${u:?$y} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?} ) 2>&1 | sed 's/^.*: //'
+
+  - name: "Default and split messages of checked expansions"
+    stdin: |
+      y='a  b'
+      e=
+      touch zz1
+      ( : ${u?} ) 2>&1 | sed 's/^.*: //'
+      ( : ${e:?} ) 2>&1 | sed 's/^.*: //'
+      ( : "${u:?$y}" ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?"$y"} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?'x  y'} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?zz*} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?$e} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?""} ) 2>&1 | sed 's/^.*: //'
+      ( : ${u:?x$y.z} ) 2>&1 | sed 's/^.*: //'
