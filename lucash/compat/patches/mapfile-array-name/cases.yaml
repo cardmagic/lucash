@@ -1,0 +1,19 @@
+name: "Compat patch mapfile-array-name"
+cases:
+  - name: "mapfile ignores words after the array name"
+    ignore_stderr: true
+    stdin: |
+      mapfile -t arr extra <<< a; echo "rc=$?"
+      mapfile -t arr -n 1 <<< $'a\nb'; declare -p arr
+
+  - name: "mapfile into an invalid name fails"
+    ignore_stderr: true
+    stdin: |
+      mapfile -t 1bad <<< a; echo "rc=$?"
+      mapfile -t -- -x <<< a; echo "rc=$?"
+
+  - name: "mapfile checks the array name before it reads"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      printf 'l1\nl2\n' | { mapfile -n 1 'b c' 2>&1 | strip; echo "rc=${PIPESTATUS[0]}"; read y; echo "y=$y"; }
+      { mapfile -t 'a[1]' <<< a; echo "rc=$?"; } 2>&1 | strip

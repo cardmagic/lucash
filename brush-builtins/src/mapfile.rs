@@ -39,8 +39,12 @@ pub(crate) struct MapFileCommand {
     callback_group_size: i64,
 
     /// Name of array to read into.
-    #[arg(positional, default = "MAPFILE")]
+    #[arg(positional, default = "MAPFILE", stop_flags)]
     array_var_name: String,
+
+    /// Words after the array name, which are ignored.
+    #[arg(positional)]
+    ignored: Vec<String>,
 }
 
 /// A count of at least `min`. Each occurrence is checked as it is parsed, so a
@@ -76,6 +80,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             return Ok(ExecutionExitCode::GeneralError.into());
         }
         let origin = self.origin.last().copied();
+
+        if !env::valid_variable_name(&self.array_var_name) {
+            return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
+        }
 
         if let Some((_, var)) = context.shell.env().get(&self.array_var_name) {
             if var.value().is_associative_array() {
@@ -238,6 +246,7 @@ mod tests {
             callback: None,
             callback_group_size: 5000,
             array_var_name: "MAPFILE".to_owned(),
+            ignored: vec![],
         };
 
         let lines = command.read_lines(file).await.unwrap();
