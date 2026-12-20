@@ -193,7 +193,6 @@ cases:
       hash -t echo; echo "hashed: $?"
 
   - name: "command -p hashes what it finds"
-    known_failure: true # TODO(hash): `command -p` doesn't hash the program it finds
     stdin: |
       command -p cat </dev/null
       hash -t cat; echo "status: $?"

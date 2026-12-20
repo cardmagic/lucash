@@ -33,3 +33,4 @@ hash-list-table
 hash-path-assignment
 hash-hit-count
 hash-skips-builtins
+hash-command-p

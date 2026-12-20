@@ -1,0 +1,31 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index d419cbd9c178b2aa170afd9a4aa125371aa022bd..d30dbdea9b9781dd81eaa92a531fa21d754b6208 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -457,7 +457,13 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+         // Otherwise, use our default search logic.
+         let path = match &self.path_dirs {
+             Some(path_dirs) if !sys::fs::contains_path_separator(&self.command_name) => {
+-                pathsearch::resolve_command(path_dirs, self.command_name.as_str())
++                let found = pathsearch::resolve_command(path_dirs, self.command_name.as_str());
++                if let Some(found) = &found {
++                    let cache = self.shell.program_location_cache_mut();
++                    cache.set(self.command_name.as_str(), found.clone());
++                    cache.hit(&self.command_name);
++                }
++                found
+             }
+             _ => self.shell.resolve_external_command(&self.command_name),
+         };
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index 9298a5c7beb75f4d26e5c50538340b81cceede2d..f9eac353ee7836f30b72c1a48dc195293476856d 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -193,7 +193,6 @@ cases:
+       hash -t echo; echo "hashed: $?"
+ 
+   - name: "command -p hashes what it finds"
+-    known_failure: true # TODO(hash): `command -p` doesn't hash the program it finds
+     stdin: |
+       command -p cat </dev/null
+       hash -t cat; echo "status: $?"

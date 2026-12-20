@@ -1,0 +1,12 @@
+name: "Compat patch hash-command-p"
+cases:
+  - name: "command -p hashes what it finds"
+    stdin: |
+      command -p cat </dev/null
+      hash -t cat; echo "status: $?"
+
+  - name: "command -p searches the default path each time, and hashes the result"
+    stdin: |
+      hash -p /bin/echo cat; command -p cat </dev/null; echo "rc=$?"; hash
+      hash -r; command -p cat </dev/null; command -p cat </dev/null; hash
+      PATH=/nonexistent; command -p cat </dev/null; echo "rc=$?"; hash; hash -t cat
