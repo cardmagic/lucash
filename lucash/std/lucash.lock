@@ -2,7 +2,7 @@
 version = 1
 
 [[package]]
-specifier = "gh:cardmagic/lest@^0"
+specifier = "gh:lucash-org/lest@^0"
 version = "0.1.2"
 tag = "v0.1.2"
 commit = "c28b0d380388a94c133213655543ce42de431583"

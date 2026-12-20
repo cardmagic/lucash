@@ -84,14 +84,14 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 
 1. Set the same `version` in the `Cargo.toml` of the five lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, `lucash-runtime`, and `lucash-lv`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
 2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
-3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R cardmagic/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
+3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R lucash-org/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
    - The workflow also builds `lucash.wasm` and `lsc.wasm` for WASI (`wasm32-wasip2`), and uploads `lucash-wasm32-wasip2.tar.gz` and `lucash-wasm32-wasip2.sha256`. The playground at play.lucash.org uses this archive. The Homebrew formula does not.
-   - If a build fails, fix the workflow on `main`, then build the tag again: `gh workflow run "lucash release" -R cardmagic/lucash --ref main -f tag=vX.Y.Z`. That run uses the workflow of `main` and the code of the tag, so the tag does not move.
-   - The workflow attests the build provenance of each archive with `actions/attest`. The install script at https://lucash.org/install.sh (in `cardmagic/lucash-docs`) checks the attestation of each release after v0.4.0 with `gh attestation verify` when `gh` is logged in. It accepts an attestation from a run on the tag or, for a rebuild, on `main`.
+   - If a build fails, fix the workflow on `main`, then build the tag again: `gh workflow run "lucash release" -R lucash-org/lucash --ref main -f tag=vX.Y.Z`. That run uses the workflow of `main` and the code of the tag, so the tag does not move.
+   - The workflow attests the build provenance of each archive with `actions/attest`. The install script at https://lucash.org/install.sh (in `lucash-org/lucash-docs`) checks the attestation of each release after v0.4.0 with `gh attestation verify` when `gh` is logged in. It accepts an attestation from a run on the tag or, for a rebuild, on `main`.
    - When the secret `LUCASH_DOCS_DEPLOY_HOOK` is set, the `rebuild-site` job posts to that Workers Builds deploy hook after the uploads. lucash.org then builds again and shows the new release and its bash compatibility score. Without the secret, the job prints a warning, and the site changes only at its next deploy.
 4. Update `Formula/lucash.rb` in the tap. Its local clone is `~/Sites/personal/homebrew-tap`.
    - Change the version in each of the four `url` lines.
-   - Copy each `sha256` from the `.sha256` files: `gh release download vX.Y.Z -R cardmagic/lucash -p '*.sha256' -O -`.
+   - Copy each `sha256` from the `.sha256` files: `gh release download vX.Y.Z -R lucash-org/lucash -p '*.sha256' -O -`.
    - Commit `fix: bump lucash to X.Y.Z`, and push. Homebrew reads a tap only from GitHub, so a local change has no effect.
 5. Check the install: `brew update`, `brew reinstall cardmagic/tap/lucash`, `brew test cardmagic/tap/lucash`, and `brew audit --strict --online cardmagic/tap/lucash`.
 

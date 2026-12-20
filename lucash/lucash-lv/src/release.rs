@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// The base URL of the release downloads of lucash.
-pub const DEFAULT_RELEASES: &str = "https://github.com/cardmagic/lucash/releases/download";
+pub const DEFAULT_RELEASES: &str = "https://github.com/lucash-org/lucash/releases/download";
 
 /// The commands of a release, which `lv lucash install` links.
 const COMMANDS: [&str; 2] = ["lucash", "lsc"];

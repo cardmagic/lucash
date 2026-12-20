@@ -1,5 +1,5 @@
 # typed: strong
-import { describe, it, expect, run } from "gh:cardmagic/lest@^0"
+import { describe, it, expect, run } from "gh:lucash-org/lest@^0"
 import { cli-short, run-cli, run-commands } from "../cli.lsh"
 
 function main(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean): boolean {
