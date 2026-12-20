@@ -22,6 +22,11 @@ pub fn transform(source: &SourceText<'_>) -> String {
         return source.text.to_owned();
     }
     rejection(source).unwrap_or_else(|| {
+        let file = source.path.map(|path| {
+            path.canonicalize()
+                .unwrap_or_else(|_error| path.to_path_buf())
+        });
+        lucash_syntax::session::record_signatures(file.as_deref(), source.text);
         let checks = lucash_syntax::needs::checks(source.text);
         checks + &lucash_syntax::translate_in_session(source.text)
     })

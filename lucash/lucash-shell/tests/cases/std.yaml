@@ -103,6 +103,29 @@ cases:
           run-cli main web1
     expected_stdout: "main web1\n"
 
+  - name: "run-cli reads the signature of a script function after an import of a module with a function of the same name"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          export function helper(): boolean {
+            :
+          }
+          function main(port: number): boolean {
+            echo "lib main $port"
+          }
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          import { helper } from "./lib.lsh"
+          function main(host: string): boolean {
+            echo "main $host"
+          }
+          run-cli main web1
+    expected_stdout: "main web1\n"
+
   - name: "run-cli and run-commands call an imported function"
     args: ["main.lsh"]
     env:

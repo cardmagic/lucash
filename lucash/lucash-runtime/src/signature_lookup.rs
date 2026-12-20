@@ -43,14 +43,37 @@ pub fn record<SE: ShellExtensions>(
 /// Records each typed function that the shell defined before the hook of
 /// definitions existed.
 pub fn record_defined<SE: ShellExtensions>(shell: &mut Shell<SE>) {
-    let names: Vec<String> = shell
+    let functions: Vec<(String, String)> = shell
         .funcs()
         .iter()
-        .map(|(name, _registration)| name.clone())
+        .map(|(name, registration)| (name.clone(), registration.source().source.clone()))
         .collect();
-    for name in names {
-        record(shell, &name, session::signature(&name));
+    for (name, file) in functions {
+        let parameters = parameters_in(shell, &file, &name);
+        record(shell, &name, parameters);
     }
+}
+
+/// Returns the parameters that the translator recorded for a typed function
+/// `name` of `file`, the source of a definition. A file has the canonical
+/// path that the gate gave to the translator, and a program without a file
+/// has the empty key.
+pub fn parameters_in<SE: ShellExtensions>(
+    shell: &Shell<SE>,
+    file: &str,
+    name: &str,
+) -> Option<Vec<ParameterRecord>> {
+    let key = if file.is_empty() {
+        String::new()
+    } else {
+        shell
+            .working_dir()
+            .join(file)
+            .canonicalize()
+            .map(|path| session::source_key(Some(&path)))
+            .unwrap_or_default()
+    };
+    session::signature_in(&key, name)
 }
 
 /// Prints `{"file": …, "parameters": […]}` for the typed function that a
@@ -107,7 +130,12 @@ impl SignatureLookup {
             .shell
             .funcs()
             .get(&function)
-            .zip(recorded.or_else(|| session::signature(defined)));
+            .and_then(|registration| {
+                let file = &registration.source().source;
+                let parameters =
+                    recorded.or_else(|| parameters_in(context.shell, file, defined))?;
+                Some((registration, parameters))
+            });
         let Some((registration, parameters)) = found else {
             writeln!(context.stderr(), "`{}` has no typed signature", self.name)?;
             return Ok(ExecutionResult::new(1));

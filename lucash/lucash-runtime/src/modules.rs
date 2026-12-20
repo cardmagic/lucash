@@ -221,7 +221,7 @@ pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<Str
 /// The definition also records the parameters of a typed function under
 /// its new name.
 fn define<SE: ShellExtensions>(shell: &mut Shell<SE>, name: String, file: &str) -> String {
-    let parameters = lucash_syntax::session::signature(&name);
+    let parameters = crate::signature_lookup::parameters_in(shell, file, &name);
     let function = defined_name(shell, name, file);
     crate::signature_lookup::record(shell, &function, parameters);
     function
