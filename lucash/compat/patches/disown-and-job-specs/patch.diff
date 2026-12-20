@@ -1,0 +1,186 @@
+diff --git a/brush-builtins/src/disown.rs b/brush-builtins/src/disown.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..55b51543ad7b6a56cafb497df166e0d24fab3fd2
+--- /dev/null
++++ b/brush-builtins/src/disown.rs
+@@ -0,0 +1,67 @@
++use std::io::Write;
++
++use brush_core::{ExecutionResult, builtins, jobs};
++
++/// Remove jobs from the table of jobs.
++#[derive(winnow_args::Args)]
++#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
++pub(crate) struct DisownCommand {
++    /// Keep each job in the table, marked to get no SIGHUP when the shell exits.
++    #[arg(short = 'h')]
++    keep_in_table: bool,
++
++    /// Remove all jobs, when no job spec is given.
++    #[arg(short = 'a')]
++    all_jobs: bool,
++
++    /// Remove only the running jobs, when no job spec is given.
++    #[arg(short = 'r')]
++    running_jobs_only: bool,
++
++    /// Job specs of the jobs to remove.
++    #[arg(positional)]
++    job_specs: Vec<String>,
++}
++
++brush_winnow_args_adapter::impl_parse_args!(DisownCommand);
++
++impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
++    type Error = brush_core::Error;
++
++    async fn execute(
++        self,
++        context: brush_core::ExecutionContext<'_, SE>,
++    ) -> Result<ExecutionResult, Self::Error> {
++        if self.job_specs.is_empty() && (self.all_jobs || self.running_jobs_only) {
++            let kept = |job: &jobs::Job| {
++                self.keep_in_table
++                    || (self.running_jobs_only && !matches!(job.state, jobs::JobState::Running))
++            };
++            context.shell.jobs_mut().jobs.retain(kept);
++            return Ok(ExecutionResult::success());
++        }
++
++        let mut result = ExecutionResult::success();
++        let specs = if self.job_specs.is_empty() {
++            vec![String::from("%+")]
++        } else {
++            self.job_specs
++        };
++        for spec in specs {
++            let table = context.shell.jobs_mut();
++            let Some(id) = table.resolve_job_spec(&spec).map(|job| job.id) else {
++                let name = if spec == "%+" { "current" } else { &spec };
++                writeln!(
++                    context.stderr(),
++                    "{}: {name}: no such job",
++                    context.command_name
++                )?;
++                result = ExecutionResult::general_error();
++                continue;
++            };
++            let keep_in_table = self.keep_in_table;
++            table.jobs.retain(|job| keep_in_table || job.id != id);
++        }
++        Ok(result)
++    }
++}
+diff --git a/brush-builtins/src/factory.rs b/brush-builtins/src/factory.rs
+index 116ba6d9747d7d03404989d46aa9680bd3e0bc62..728cb1e815ea2f4b4e3f3be9ab06115987f95d81 100644
+--- a/brush-builtins/src/factory.rs
++++ b/brush-builtins/src/factory.rs
+@@ -335,10 +335,10 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
+             builtins::Registration::of::<caller::CallerCommand>(),
+         );
+ 
+-        // TODO(disown): implement disown builtin
++        #[cfg(feature = "builtin.jobs")]
+         m.insert(
+             "disown".into(),
+-            builtins::Registration::of::<unimp::UnimplementedCommand>(),
++            builtins::Registration::of::<disown::DisownCommand>(),
+         );
+ 
+         m.insert(
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 6a17dad3f1391666815cdd83c448f2236f144dc5..d92b2b69a8dfbbe56d7f37f57ca95f5113778c30 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -52,11 +52,34 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
+-        } else {
+-            return error::unimp("jobs with job specs");
++            return Ok(ExecutionResult::success());
+         }
+ 
+-        Ok(ExecutionResult::success())
++        let mut result = ExecutionResult::success();
++        for spec in &self.job_specs {
++            let id = context
++                .shell
++                .jobs_mut()
++                .resolve_job_spec(spec)
++                .map(|job| job.id);
++            let Some(job) = context
++                .shell
++                .jobs()
++                .jobs
++                .iter()
++                .find(|job| Some(job.id) == id)
++            else {
++                writeln!(
++                    context.stderr(),
++                    "{}: {spec}: no such job",
++                    context.command_name
++                )?;
++                result = ExecutionResult::general_error();
++                continue;
++            };
++            self.display_job(&context, job)?;
++        }
++        Ok(result)
+     }
+ }
+ 
+diff --git a/brush-builtins/src/lib.rs b/brush-builtins/src/lib.rs
+index 86114ac5bd85936bcdf4ca419addefe4279b2f2d..44352ef0a8290522dd0d35c94f45c605a2aa1e09 100644
+--- a/brush-builtins/src/lib.rs
++++ b/brush-builtins/src/lib.rs
+@@ -39,6 +39,8 @@ mod continue_;
+ mod declare;
+ #[cfg(feature = "builtin.dirs")]
+ mod dirs;
++#[cfg(feature = "builtin.jobs")]
++mod disown;
+ #[cfg(feature = "builtin.dot")]
+ mod dot;
+ #[cfg(feature = "builtin.echo")]
+@@ -73,7 +75,11 @@ mod jobs;
+ mod kill;
+ #[cfg(feature = "builtin.let")]
+ mod let_;
+-#[cfg(any(feature = "builtin.break", feature = "builtin.continue"))]
++#[cfg(any(
++    feature = "builtin.break",
++    feature = "builtin.continue",
++    all(feature = "builtin.kill", unix)
++))]
+ mod loop_count;
+ #[cfg(feature = "builtin.mapfile")]
+ mod mapfile;
+@@ -125,6 +131,7 @@ mod builder;
+ mod factory;
+ #[cfg(any(feature = "builtin.command", feature = "builtin.type"))]
+ mod lookup;
++#[allow(dead_code, reason = "no builtin is unimplemented for now")]
+ mod unimp;
+ 
+ pub use builder::ShellBuilderExt;
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index b9ab86b5909b4aa45f1e0a00485067c575f39e19..89dfd010e3be6ad5fe7f008ad8de8fbbc59147a3 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -61,7 +61,6 @@ cases:
+       - 'case $- in *m*) echo "job control";; *) echo "no job control";; esac'
+ 
+   - name: "Job builtins fail with status 1 for a job that doesn't exist"
+-    known_failure: true # TODO(jobs): brush returns 99 (unimplemented)
+     ignore_stderr: true
+     stdin: |
+       jobs %9
+@@ -70,7 +69,6 @@ cases:
+       echo "disown: $?"
+ 
+   - name: "Job builtins check for job control before their options"
+-    known_failure: true # TODO(jobs): brush reads options first
+     ignore_stderr: true
+     stdin: |
+       fg -Z

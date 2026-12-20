@@ -335,10 +335,10 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
             builtins::Registration::of::<caller::CallerCommand>(),
         );
 
-        // TODO(disown): implement disown builtin
+        #[cfg(feature = "builtin.jobs")]
         m.insert(
             "disown".into(),
-            builtins::Registration::of::<unimp::UnimplementedCommand>(),
+            builtins::Registration::of::<disown::DisownCommand>(),
         );
 
         m.insert(

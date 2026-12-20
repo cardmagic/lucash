@@ -39,6 +39,8 @@ mod continue_;
 mod declare;
 #[cfg(feature = "builtin.dirs")]
 mod dirs;
+#[cfg(feature = "builtin.jobs")]
+mod disown;
 #[cfg(feature = "builtin.dot")]
 mod dot;
 #[cfg(feature = "builtin.echo")]
@@ -73,7 +75,11 @@ mod jobs;
 mod kill;
 #[cfg(feature = "builtin.let")]
 mod let_;
-#[cfg(any(feature = "builtin.break", feature = "builtin.continue"))]
+#[cfg(any(
+    feature = "builtin.break",
+    feature = "builtin.continue",
+    all(feature = "builtin.kill", unix)
+))]
 mod loop_count;
 #[cfg(feature = "builtin.mapfile")]
 mod mapfile;
@@ -127,6 +133,7 @@ mod builder;
 mod factory;
 #[cfg(any(feature = "builtin.command", feature = "builtin.type"))]
 mod lookup;
+#[allow(dead_code, reason = "no builtin is unimplemented for now")]
 mod unimp;
 
 pub use builder::ShellBuilderExt;

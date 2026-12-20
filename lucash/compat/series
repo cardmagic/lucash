@@ -168,3 +168,4 @@ kill-list-columns
 wait-prints-no-jobs
 job-control-required
 suspend-operand
+disown-and-job-specs

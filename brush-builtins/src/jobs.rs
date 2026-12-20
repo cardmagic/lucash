@@ -52,11 +52,34 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
             for job in &context.shell.jobs().jobs {
                 self.display_job(&context, job)?;
             }
-        } else {
-            return error::unimp("jobs with job specs");
+            return Ok(ExecutionResult::success());
         }
 
-        Ok(ExecutionResult::success())
+        let mut result = ExecutionResult::success();
+        for spec in &self.job_specs {
+            let id = context
+                .shell
+                .jobs_mut()
+                .resolve_job_spec(spec)
+                .map(|job| job.id);
+            let Some(job) = context
+                .shell
+                .jobs()
+                .jobs
+                .iter()
+                .find(|job| Some(job.id) == id)
+            else {
+                writeln!(
+                    context.stderr(),
+                    "{}: {spec}: no such job",
+                    context.command_name
+                )?;
+                result = ExecutionResult::general_error();
+                continue;
+            };
+            self.display_job(&context, job)?;
+        }
+        Ok(result)
     }
 }
 
