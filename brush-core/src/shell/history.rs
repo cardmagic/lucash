@@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// - `ignoreboth`: both of those.
     /// - `erasedups`: first remove any earlier entries the same as it.
     pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
+        let options = &self.options;
+        let joined = (options.save_multiline_cmds_in_history
+            && !options.embed_newlines_in_multiline_cmds_in_history)
+            .then(|| join_command_lines(command));
+        let command = joined.as_deref().unwrap_or(command);
         let controls = if self.options.interactive {
             self.env_str("HISTCONTROL")
                 .map(|value| HistoryControl::parse_list(&value))
@@ -136,6 +141,52 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         history.has_current_line = true;
 
         Ok(())
+    }
+}
+
+/// Joins the lines of a command as `cmdhist` does: a newline that ends a command becomes
+/// `; `, and one after a word or an operator that needs more of the command becomes a space.
+/// A command with a here doc keeps its newlines.
+fn join_command_lines(command: &str) -> String {
+    use brush_parser::Token;
+    let tokens = brush_parser::tokenize_str(command).unwrap_or_default();
+    let (mut joined, mut copied) = (String::new(), 0);
+    for (index, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
+                return command.to_owned();
+            }
+            Token::Operator(op, span) if op == "\n" => {
+                let at = span.start.byte_offset;
+                let before: Vec<&Token> = tokens.iter().take(index).rev().take(3).collect();
+                joined.push_str(command.get(copied..at).unwrap_or_default());
+                joined.push_str(if needs_more(&before) { " " } else { "; " });
+                copied = at + 1;
+            }
+            _ => (),
+        }
+    }
+    joined + command.get(copied..).unwrap_or_default()
+}
+
+/// Returns whether a command needs more after the given tokens, the last first.
+fn needs_more(before: &[&brush_parser::Token]) -> bool {
+    use brush_parser::Token;
+    const OPENERS: [&str; 9] = [
+        "do", "then", "else", "elif", "if", "while", "until", "{", "!",
+    ];
+    match before {
+        [Token::Operator(op, _), rest @ ..] => {
+            op != ")" || matches!(rest.first(), Some(Token::Operator(open, _)) if open == "(")
+        }
+        [Token::Word(word, _), _, Token::Word(keyword, _), ..] if word == "in" => {
+            matches!(keyword.as_str(), "case" | "for" | "select")
+        }
+        [Token::Word(word, _), rest @ ..] => {
+            OPENERS.contains(&word.as_str())
+                && !matches!(rest.first(), Some(Token::Word(prev, _)) if !OPENERS.contains(&prev.as_str()))
+        }
+        [] => false,
     }
 }
 

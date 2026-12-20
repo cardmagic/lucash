@@ -633,7 +633,6 @@ cases:
       history
 
   - name: "cmdhist saves a multi-line command as one line"
-    known_failure: true # brush saves the command's newlines as typed
     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
     args: ["-i"]
     env:
