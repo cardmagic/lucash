@@ -956,7 +956,6 @@ cases:
       p='[${y/a/${u:-$'"'"'z'"'"'}}]'; echo "${p@P}"
 
   - name: "Gettext quotes in a parameter expansion word in a prompt"
-    known_failure: true # bash reads $"..." there as `$` and a double-quoted string whose quotes are removed, and expands what that leaves as a parameter; brush keeps the `$` and the text
     stdin: |
       loc=LOCV
       p='[${u:-$"loc"}]'; echo "${p@P}"

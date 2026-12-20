@@ -859,7 +859,6 @@ cases:
       EOF
 
   - name: "Locale-translated quotes in parameter expansion words in here doc"
-    known_failure: true # bash drops the quotes and expands what follows the '$' as a parameter; brush keeps the '$'
     stdin: |
       loc=LOCV
       cat <<EOF

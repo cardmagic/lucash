@@ -1,0 +1,23 @@
+name: "Compat patch body-word-quotes"
+cases:
+  - name: "Gettext quotes in a parameter expansion word in a prompt"
+    stdin: |
+      loc=LOCV
+      p='[${u:-$"loc"}]'; echo "${p@P}"
+
+  - name: "Locale-translated quotes in parameter expansion words in here doc"
+    stdin: |
+      loc=LOCV
+      cat <<EOF
+      [${u:-$"loc"}] [${u:-a$"loc"b}]
+      EOF
+
+  - name: "Quotes in a here doc word join the text around them"
+    stdin: |
+      loc=LOCV
+      set -- one
+      cat <<EOF
+      [${u:-"$"loc}] [${u:-$"l"oc}] [${u:-$""loc}] [${u:-"$"1}] [${u:-"$"(echo hi)}]
+      [${u:-"\a"}] [${u:-\a}] [${u:-"\$loc"}] [${u:-"\\"$loc}] [${u:-"a\"b"}] [${u:-"a\}b"}]
+      [${u:-$(echo "a  b")}] [${u:-${v:-"$"loc}}] [${u:-"$"'a'}]
+      EOF

@@ -691,6 +691,10 @@ pub fn parse_double_quoted_text(
     kind: DoubleQuotedTextKind,
     options: &ParserOptions,
 ) -> Result<Vec<WordPieceWithSource>, error::WordParseError> {
+    let joined = (kind == DoubleQuotedTextKind::WordInHereDocOrPrompt)
+        .then(|| expansion_parser::quotes_joined_text(text, options).ok())
+        .flatten();
+    let text = joined.as_deref().unwrap_or(text);
     expansion_parser::unexpanded_double_quoted_text(text, options, &kind.rules())
         .map_err(|err| error::WordParseError::Word(text.to_owned(), err.into()))
 }
@@ -1128,6 +1132,21 @@ peg::parser! {
         // prompt, a word nested in a parameter expansion that is itself double-quoted).
         pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
             runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
+
+        // The word of `${param:-word}` in a here doc body or a prompt with its own quotes
+        // removed, so that what they held joins the text around them, as in `$"name"`.
+        pub(crate) rule quotes_joined_text() -> String =
+            runs:quotes_joined_run()* ![_] { runs.concat() }
+
+        rule quotes_joined_run() -> String =
+            "\"" pieces:quotes_joined_piece(true)* "\""? { pieces.concat() } /
+            quotes_joined_piece(false)
+
+        // Between the quotes, a backslash escapes any character.
+        rule quotes_joined_piece(quoted: bool) -> String =
+            s:$(dollar_sign_word_piece()) { s.to_owned() } /
+            "\\" c:$([^ '$' | '`' | '\\' | '"' | '}' | '\n']) {? if quoted { Ok(c.to_owned()) } else { Err("kept") } } /
+            s:$("\\" [_] / [^ '"']) { s.to_owned() }
 
         // Either the text between a pair of quotes that are themselves removed, or one piece.
         // (A pair left open runs to the end of the text.)
