@@ -19,10 +19,10 @@ index f54d4f1debb90eef55f079752a7dfc944e30bda9..13e2c8ac02a6ee1b176281d361345aed
 +    fn restore_sigttou(&mut self) {}
  }
 diff --git a/brush-core/src/sys/tokio_process.rs b/brush-core/src/sys/tokio_process.rs
-index 49f4345f1ada6f149b021e5ddebde79e492c9f35..eb534e1194abb03af2c9c8c248ec76b10c4d88a0 100644
+index 568ff37d006dfed2a378d2b16fed0b572ba5a12d..bc48f8be7dc3f55b4b6c0b35c17ab0dad4890270 100644
 --- a/brush-core/src/sys/tokio_process.rs
 +++ b/brush-core/src/sys/tokio_process.rs
-@@ -97,6 +97,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
+@@ -100,6 +100,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
              if take_foreground {
                  cmd.take_foreground();
              }

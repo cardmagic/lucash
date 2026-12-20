@@ -950,7 +950,10 @@ async fn run_substitution_command(
                 }
             ) =>
         {
-            return Err(error::ErrorKind::CommandSubstitutionParseError(err).into());
+            return Err(
+                error::Error::from(error::ErrorKind::CommandSubstitutionParseError(err))
+                    .into_fatal(),
+            );
         }
         result => result,
     };

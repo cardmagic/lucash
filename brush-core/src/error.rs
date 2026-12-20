@@ -413,6 +413,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
             ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
             ErrorKind::Unimplemented(..) => Self::Unimplemented,
             ErrorKind::ParseError(..) => Self::InvalidUsage,
+            ErrorKind::CommandSubstitutionParseError(..) => Self::InvalidUsage,
             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
             ErrorKind::TestCommandParseError(..) => Self::InvalidUsage,
             ErrorKind::IntegerExpressionExpected(..) => Self::InvalidUsage,

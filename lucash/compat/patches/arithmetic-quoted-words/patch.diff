@@ -37,7 +37,7 @@ index 088d54cbe5aa40937da66a6e50a4a99604dafe01..a629cd67632fc60618614bd68b0c157d
      };
      let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 563d016a3b98b7b7c74209a8c694a5713b40b287..eda713e69e04999f0e55190f7a957b301bff38b2 100644
+index 979320d9763021f0e1c22f2b61c08fac91156ddc..dff580f1f8a53e8afa685ad85ad07e0c5debf8c0 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
@@ -106,10 +106,10 @@ index c1b9ae5b769aaab6e569c0fc7a520848a0be1c25..065bf3d8bc621322476e36ab74f1ee9e
        arr=(m n o)
        y=abc
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-index 157d0c05142ddba816a93ab951c90fdd26f0ede9..6c42d7c3c68b8e99ef63cea831ea378be5063924 100644
+index 056ff281608fe60d529a162c230a1d436fe4fe0e..3bb3f2ce2629252f0ff1cb5bba8424703a0dd017 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
 +++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
-@@ -1054,7 +1054,6 @@ cases:
+@@ -1053,7 +1053,6 @@ cases:
        f ${u:-$@}; f ${1:+$@}; f ${u:-${arr[@]}}; f ${u:-x$@y}
  
    - name: "Quotes in a parameter expansion word used as a subscript or offset"

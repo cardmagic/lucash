@@ -292,7 +292,6 @@ cases:
       echo "exit code: $?"
 
   - name: "Syntax error inside command substitution"
-    known_failure: true # TODO(parser): the substituted command isn't parsed until it runs, so bash's syntax error (which ends the script) becomes a failed substitution
     ignore_stderr: true
     stdin: |
       x="[$(if)]"

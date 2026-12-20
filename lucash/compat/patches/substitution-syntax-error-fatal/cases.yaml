@@ -1,0 +1,14 @@
+name: "Compat patch substitution-syntax-error-fatal"
+cases:
+  - name: "Syntax error inside command substitution"
+    ignore_stderr: true
+    stdin: |
+      x="[$(if)]"
+      echo "rc=$? x=$x"
+
+  - name: "A syntax error in a command substitution ends the shell with status 2"
+    ignore_stderr: true
+    stdin: |
+      echo "before"
+      echo "$(fi)"; echo "not reached"
+      echo "not reached either"
