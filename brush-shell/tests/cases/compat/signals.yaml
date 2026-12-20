@@ -21,7 +21,6 @@ cases:
       echo done
 
   - name: "trap runs again for its signal arriving during the trap"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       n=0
       trap 'n=$((n + 1)); echo "in $n"; [ "$n" -lt 3 ] && kill -USR1 $$; echo "out $n"' USR1
@@ -34,7 +33,6 @@ cases:
   # brush nests a signal's trap 8 deep, and runs the rest in turn at the eighth level. (One
   # line, so that the shell doesn't reach a safe point before reading the next.)
   - name: "trap runs again for its signal, nested many deep"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       n=0; trap 'n=$((n + 1)); [ $n -lt 20 ] && kill -USR1 $$' USR1; kill -USR1 $$; echo "n=$n"
 

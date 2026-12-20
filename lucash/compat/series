@@ -210,3 +210,4 @@ command-by-command
 alias-substitution
 alias-assignment-arguments
 signal-trap-after-command
+signal-trap-nested

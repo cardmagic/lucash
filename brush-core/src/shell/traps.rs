@@ -2,6 +2,10 @@
 
 use crate::{ExecutionParameters, ExecutionResult, ProcessGroupPolicy, error, traps::TrapSignal};
 
+/// How many traps of one signal can run, one in another. The signal waits for a trap to end
+/// at this depth.
+const MAX_SIGNAL_TRAP_DEPTH: usize = 8;
+
 impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// Runs any exit steps for the shell.
     ///
@@ -56,20 +60,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             let TrapSignal::Signal(native) = signal else {
                 continue;
             };
-            if self.call_stack().is_trap_signal_active(signal)
-                || !crate::sys::signal::take_caught(native)
+            // At the deepest level, the trap runs again here for each signal that it sends.
+            while self.signal_trap_depth(signal) < MAX_SIGNAL_TRAP_DEPTH
+                && crate::sys::signal::take_caught(native)
             {
-                continue;
-            }
-            let stages = self.last_pipeline_statuses().to_vec();
-            let result = self.invoke_trap_handler(signal, params).await;
-            *self.last_pipeline_statuses_mut() = stages;
-            let result = result?;
-            if !result.is_normal_flow() {
-                return Ok(Some(result));
+                let stages = self.last_pipeline_statuses().to_vec();
+                let result = self.invoke_trap_handler(signal, params).await;
+                *self.last_pipeline_statuses_mut() = stages;
+                let result = result?;
+                if !result.is_normal_flow() {
+                    return Ok(Some(result));
+                }
             }
         }
         Ok(None)
+    }
+
+    /// Returns how many traps of `signal` are running, one in another.
+    fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
+        self.call_stack()
+            .iter()
+            .filter(|frame| {
+                matches!(frame.frame_type, crate::callstack::FrameType::TrapHandler(s) if s == signal)
+            })
+            .count()
     }
 
     /// Runs the trap for a signal that interrupted an explicit job wait.
@@ -228,7 +242,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         // Per-signal self-recursion guard: don't re-enter a trap that is
         // already being handled. Different traps *can* fire from each
         // other's handlers (e.g. ERR inside EXIT, EXIT inside ERR).
-        if self.call_stack().is_trap_signal_active(signal) {
+        // The trap of a signal runs again for the signal arriving during it.
+        if !matches!(signal, TrapSignal::Signal(_))
+            && self.call_stack().is_trap_signal_active(signal)
+        {
             return Ok(ExecutionResult::success());
         }
 
