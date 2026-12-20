@@ -34,7 +34,6 @@ cases:
       echo "after wait all"
 
   - name: "wait -n not implemented"
-    known_failure: true # TODO(builtins): wait -n not implemented
     stdin: |
       (exit 0) &
       (exit 5) &
@@ -71,7 +70,6 @@ cases:
       echo "still here"
 
   - name: "wait %job for a job that already finished"
-    known_failure: true # TODO(jobs): brush prints "[1]+Done" for a finished job and drops it before wait sees it
     stdin: |
       set -m
       (exit 3) &

@@ -100,8 +100,7 @@ impl JobManager {
             }
         }
 
-        let id = self.jobs.len() + 1;
-        job.id = id;
+        job.id = self.jobs.iter().map(|j| j.id).max().unwrap_or(0) + 1;
         job.annotation = JobAnnotation::Current;
         self.jobs.push(job);
 

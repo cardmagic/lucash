@@ -171,3 +171,4 @@ suspend-operand
 disown-and-job-specs
 interactive-without-terminal
 wait-operands
+finished-jobs-kept

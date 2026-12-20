@@ -49,9 +49,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
         }
 
         if self.job_specs.is_empty() {
+            for job in &mut context.shell.jobs_mut().jobs {
+                job.poll_done()?;
+            }
             for job in &context.shell.jobs().jobs {
                 self.display_job(&context, job)?;
             }
+            let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+            context.shell.jobs_mut().jobs.retain(|job| !done(job));
             return Ok(ExecutionResult::success());
         }
 

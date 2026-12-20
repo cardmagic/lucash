@@ -1,6 +1,8 @@
 use std::io::Write;
 
-use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager};
+use brush_core::{
+    ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager, jobs::JobState,
+};
 
 /// Wait for jobs to terminate.
 #[derive(winnow_args::Args)]
@@ -132,6 +134,7 @@ impl WaitCommand {
                     // Take the job's status, but not its control flow: an `exit` in a
                     // background job ends only that job.
                     result = job.wait().await?.exit_code.into();
+                    jobs.retain(|job| job.id != job_id || !matches!(job.state, JobState::Done));
                     continue;
                 }
                 Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
