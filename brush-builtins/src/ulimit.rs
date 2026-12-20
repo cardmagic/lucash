@@ -270,7 +270,7 @@ impl ResourceDescription {
             return Ok(());
         }
         let unit = match self.unit {
-            Unit::Block => format!("(block, -{})", self.short),
+            Unit::Block => format!("(blocks, -{})", self.short),
             Unit::Bytes => format!("(bytes, -{})", self.short),
             Unit::HalfKBytes => format!("(512 bytes, -{})", self.short),
             Unit::KBytes => format!("(kbytes, -{})", self.short),
@@ -281,7 +281,7 @@ impl ResourceDescription {
         let resource = self.get(hard).unwrap_or_else(|e| format!("{e}"));
         writeln!(
             context.stdout(),
-            "{:<26}{:>16} {}",
+            "{:<20} {:>19} {}",
             self.description,
             unit,
             resource
@@ -513,27 +513,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
             }
         };
 
+        set_or_get(self.rttime, ResourceDescription::RTTIME);
         set_or_get(self.sbsize, ResourceDescription::SBSIZE);
         set_or_get(self.core, ResourceDescription::CORE);
         set_or_get(self.data, ResourceDescription::DATA);
+        set_or_get(self.nice, ResourceDescription::NICE);
         set_or_get(self.file_size, ResourceDescription::FSIZE);
         set_or_get(self.sigpending, ResourceDescription::SIGPENDING);
         set_or_get(self.kqueues, ResourceDescription::KQUEUES);
         set_or_get(self.memlock, ResourceDescription::MEMLOCK);
         set_or_get(self.rss, ResourceDescription::RSS);
-        set_or_get(self.file_lock, ResourceDescription::LOCKS);
         set_or_get(self.file_open, ResourceDescription::NOFILE);
         set_or_get(self.pipe, ResourceDescription::PIPE);
-        set_or_get(self.npts, ResourceDescription::NPTS);
-        set_or_get(self.nice, ResourceDescription::NICE);
         set_or_get(self.msgqueue, ResourceDescription::MSGQUEUE);
         set_or_get(self.rtprio, ResourceDescription::RTPRIO);
-        set_or_get(self.rttime, ResourceDescription::RTTIME);
         set_or_get(self.stack, ResourceDescription::STACK);
-        set_or_get(self.threads, ResourceDescription::THREADS);
         set_or_get(self.cpu, ResourceDescription::CPU);
         set_or_get(self.nproc, ResourceDescription::NPROC);
         set_or_get(self.vmem, ResourceDescription::VMEM);
+        set_or_get(self.file_lock, ResourceDescription::LOCKS);
+        set_or_get(self.npts, ResourceDescription::NPTS);
+        set_or_get(self.threads, ResourceDescription::THREADS);
 
         if resources_to_set.is_empty() {
             if resources_to_get.is_empty() {

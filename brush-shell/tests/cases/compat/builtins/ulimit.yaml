@@ -170,7 +170,6 @@ cases:
       ulimit --bogus; echo "ulimit --bogus: $?"
 
   - name: "ulimit -a lists every limit"
-    known_failure: true # TODO(ulimit): brush's labels, widths and order differ, e.g. `(block, -c)` for `(blocks, -c)`
     stdin: |
       ulimit -a
 
