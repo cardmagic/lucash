@@ -97,7 +97,7 @@ done
 
 `if (expression)` and `while (expression)` take a lucash expression. The value must be a `boolean`. Lucash does not change other values into a `boolean`. A line without `) {` after the condition stays bash, so `if (cd /tmp && ls); then` keeps its bash meaning.
 
-```bash
+```lucash
 #!/usr/bin/env lucash
 var replicas: number = 2
 if (replicas > 2) {
@@ -123,7 +123,7 @@ A whole `if` or `while` can be on one line. In that form, each body is bash text
 
 The value of a `const` or `var` is a lucash expression. The same expressions appear in `if` and `while` conditions, in method arguments, in arrow functions, and in `requires` and `ensures` clauses. Section 4 of the [spec](docs/lucash/language.md) lists each form.
 
-```bash
+```lucash
 #!/usr/bin/env lucash
 const ports: number[] = [80, 443]
 const sum = ports.reduce((total, port) => total + port)
@@ -139,7 +139,7 @@ echo "$greeting"
 
 `${name@J}` gives the JSON text of a variable, as compact JSON on one line. Bash rejects the `J` operator, so the form is free. A `const` or `var` keeps numbers, booleans, `null`, and nested values. A bash variable gives a JSON string, an array of strings, or an object of strings. An unset name gives `null`.
 
-```bash
+```lucash
 #!/usr/bin/env lucash
 const hosts: string[] = ["web1", "web2"]
 const ports: Record<string, number> = { web1: 8080 }
@@ -152,7 +152,7 @@ echo "${missing@J}"
 
 A typed `const` or `var` converts text with an expansion, because outside data comes in there. JSON text becomes an array or a record:
 
-```bash
+```lucash
 text='["web1", "web2"]'
 const hosts: string[] = "$text"
 echo "${#hosts[@]} ${hosts[1]}"
@@ -164,7 +164,7 @@ A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as 
 
 `lsc` narrows a name in an `if` branch. `typeof x == "kind"` keeps the members of that kind. `x != null` removes `null`. `} else {` uses the opposite condition. Narrowing exists only in `lsc`. The runtime still checks each value against the declared type. A branch on one line does not narrow.
 
-```bash
+```lucash
 var port: number | null = null
 if (port != null) {
   const next: number = port
@@ -186,7 +186,7 @@ A function can take a block as its last argument. The function decides when the 
 
 `retry.lsh`:
 
-```bash
+```lucash
 export function retry(times: number, body: block): boolean {
   for ((attempt = 1; attempt <= times; attempt++)); do
     "$body" && return 0
@@ -195,7 +195,7 @@ export function retry(times: number, body: block): boolean {
 }
 ```
 
-```bash
+```lucash
 #!/usr/bin/env lucash
 import { retry } from "./retry.lsh"
 
@@ -238,13 +238,13 @@ A `.d.lsh` file can also give the types of external commands. `lsc` then checks 
 
 `tools.d.lsh`:
 
-```bash
+```lucash
 command nproc(): number
 command sleep(seconds: number): boolean
 command jq(...arguments: string[]): string
 ```
 
-```bash
+```lucash
 import "./tools.d.lsh"
 
 local cores: number = $(nproc)
@@ -280,7 +280,7 @@ retract = ["1.4.0", "~1.3"]
 
 `needs` states a command that the file needs. Lucash checks each `needs` line before the first line of the file runs, and it stops with an install hint if the command is missing or its version does not match. Lucash does not install commands.
 
-```bash
+```lucash
 needs jq ">=1.7"
 needs git
 ```
