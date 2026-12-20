@@ -170,7 +170,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// * `command` - The command to execute.
     /// * `source_info` - Information about the source of the command text.
     /// * `params` - Execution parameters.
-    pub async fn run_string<S: Into<String>>(
+    pub(crate) async fn run_bash_string<S: Into<String>>(
         &mut self,
         command: S,
         source_info: &crate::SourceInfo,
