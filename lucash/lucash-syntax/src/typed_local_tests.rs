@@ -155,3 +155,21 @@ fn a_typed_local_with_an_array_value_in_parentheses_stays_a_bash_declaration() {
         format!("local names=(a \"b c\"); __lucash_type local names 'string[]' {LOCATION}\n")
     );
 }
+
+#[test]
+fn a_typed_local_with_a_value_of_several_words_stays_a_bash_declaration() {
+    assert_eq!(
+        translate("local greeting: string = hello world\n"),
+        format!("local greeting=hello world; __lucash_type local greeting 'string' {LOCATION}\n")
+    );
+}
+
+#[test]
+fn a_typed_local_with_a_quoted_value_of_several_words_checks_the_value_first() {
+    assert_eq!(
+        translate("local greeting: string = \"hello world\"\n"),
+        format!(
+            "__lucash_value_greeting=\"hello world\" __lucash_type local greeting 'string' {LOCATION} value\n"
+        )
+    );
+}
