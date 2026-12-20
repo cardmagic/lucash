@@ -1,0 +1,17 @@
+name: "Compat patch dirstack-working-dir"
+cases:
+  - name: "DIRSTACK includes the current directory"
+    stdin: |
+      cd /usr
+      echo "empty=${#DIRSTACK[@]}"
+      pushd / > /dev/null
+      echo "after_pushd=${#DIRSTACK[@]}"
+
+  - name: "DIRSTACK lists the directories in the order of dirs"
+    stdin: |
+      cd /
+      pushd -n /usr >/dev/null
+      pushd -n /tmp >/dev/null
+      echo "${DIRSTACK[*]}"
+      cd /usr
+      echo "${DIRSTACK[0]} ${#DIRSTACK[@]}"

@@ -182,7 +182,6 @@ cases:
   # elements. brush's dynamic DIRSTACK omits the current directory.
   #
   - name: "DIRSTACK includes the current directory"
-    known_failure: true # TODO: the DIRSTACK getter omits the current directory
     stdin: |
       cd /usr
       echo "empty=${#DIRSTACK[@]}"

@@ -224,9 +224,8 @@ pub(crate) fn init_well_known_vars(
         "DIRSTACK",
         ShellVariable::new(ShellValue::Dynamic {
             getter: |shell| {
-                shell
-                    .directory_stack()
-                    .iter()
+                std::iter::once(shell.working_dir())
+                    .chain(shell.directory_stack().iter().rev().map(|p| p.as_path()))
                     .map(|p| p.to_string_lossy().to_string())
                     .collect::<Vec<_>>()
                     .into()

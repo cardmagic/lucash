@@ -1,0 +1,28 @@
+diff --git a/brush-core/src/wellknownvars.rs b/brush-core/src/wellknownvars.rs
+index 7bebfbff5366584b7b8b5d243ff490b8ba50c544..f90b389bfdb23e693ba8742b3e5348b42527fef5 100644
+--- a/brush-core/src/wellknownvars.rs
++++ b/brush-core/src/wellknownvars.rs
+@@ -224,9 +224,8 @@ pub(crate) fn init_well_known_vars(
+         "DIRSTACK",
+         ShellVariable::new(ShellValue::Dynamic {
+             getter: |shell| {
+-                shell
+-                    .directory_stack()
+-                    .iter()
++                std::iter::once(shell.working_dir())
++                    .chain(shell.directory_stack().iter().rev().map(|p| p.as_path()))
+                     .map(|p| p.to_string_lossy().to_string())
+                     .collect::<Vec<_>>()
+                     .into()
+diff --git a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+index 3e8625ec38c6e7bbbb835977d2ca7e80bb740b14..d9caeec8187162285ee26da4f4ced608c06de171 100644
+--- a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+@@ -182,7 +182,6 @@ cases:
+   # elements. brush's dynamic DIRSTACK omits the current directory.
+   #
+   - name: "DIRSTACK includes the current directory"
+-    known_failure: true # TODO: the DIRSTACK getter omits the current directory
+     stdin: |
+       cd /usr
+       echo "empty=${#DIRSTACK[@]}"
