@@ -241,7 +241,6 @@ cases:
       cmd other otherother
 
   - name: "Alias referencing to alias"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias myalias=echo
