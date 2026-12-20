@@ -30,6 +30,10 @@ function paint(color: "red" | "green" | "blue" = "red"): boolean {
   echo "color=$color"
 }
 
+function nested(host: string): boolean {
+  run-cli rollback "$host"
+}
+
 function with-body(name: string, body: block): boolean {
   "$body" "$name"
 }
@@ -306,5 +310,16 @@ describe "short options" do
     run -2 { cli-short -n --name; run-commands deploy rollback -- deploy web1 }
     expect "$output" to-be-empty
     expect "$stderr" to-be "cli.test.lsh: -n names no option --name"
+  done
+
+  it "stops at a second letter for an option that already has one" do
+    run -2 { cli-short -r --replicas; cli-short -R --replicas }
+    expect "$stderr" to-be "cli.test.lsh: --replicas already has the short option -r"
+  done
+
+  it "checks a run-cli that a command of run-commands calls" do
+    run -2 { cli-short -r --replicas; run-commands deploy nested -- nested web1 }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "cli.test.lsh: -r names no option --replicas"
   done
 done

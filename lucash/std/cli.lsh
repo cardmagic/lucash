@@ -16,6 +16,7 @@ var __cli_options: string[] = []
 var __cli_short_letters: string[] = []
 var __cli_short_options: string[] = []
 var __cli_short_failed: string = ""
+var __cli_shorts_checked: string = ""
 
 function cli-add-parameter(text: string): boolean {
   local parameter: CliParameter = "$text"
@@ -187,11 +188,11 @@ function cli-short-fail(index: number): boolean {
   return 2
 }
 
-function cli-check-shorts(): boolean {
+function cli-check-shorts(checked: string): boolean {
   if [[ -n "$__cli_short_failed" ]]; then
     return 2
   fi
-  if [[ -n "${__cli_shorts_checked-}" ]]; then
+  if [[ -n "$checked" ]]; then
     return 0
   fi
   local -i index=0
@@ -234,6 +235,8 @@ export function cli-short(letter: string, option: string): boolean {
 }
 
 export function run-cli(__cli_entry: block, ...__cli_arguments: string[]): boolean {
+  local __cli_checked: string = "$__cli_shorts_checked"
+  __cli_shorts_checked=""
   local __cli_signature: string = ""
   __cli_signature="$(__lucash_signature "$__cli_entry")" || return 2
   cli-load "$__cli_signature"
@@ -241,7 +244,7 @@ export function run-cli(__cli_entry: block, ...__cli_arguments: string[]): boole
     printf '%s: %s takes a block, so run-cli cannot call it\n' "${0##*/}" "${__cli_entry##*::}" >&2
     return 2
   fi
-  cli-check-shorts || return
+  cli-check-shorts "$__cli_checked" || return
   cli-parse "${__cli_arguments[@]}"
   case "$?" in
     0) ;;
@@ -276,9 +279,9 @@ export function run-commands(...__cli_words: string[]): boolean {
     return
   fi
   cli-commands-check-shorts "$__cli_caller" "${__cli_commands[@]}" || return
-  local __cli_shorts_checked: string = 1
   local __cli_command: string = "$__cli_chosen"
   local __cli_function: string = ""
   __cli_function="$(__lucash_function "$__cli_chosen" "$__cli_caller")" || __cli_function="$__cli_chosen"
+  __cli_shorts_checked=1
   run-cli "$__cli_function" "${__cli_rest[@]:1}"
 }

@@ -37,5 +37,10 @@ export function cli-short-problem(letter: string, option: string): string {
   local used: string = "$(cli-long-word "$letter")"
   if [[ "$used" != "$letter" ]]; then
     echo "$letter is already the short option of $used"
+    return 0
+  fi
+  local known: string = "$(cli-short-letter "$option")"
+  if [[ -n "$known" ]]; then
+    echo "$option already has the short option $known"
   fi
 }

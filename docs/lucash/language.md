@@ -1189,7 +1189,8 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
     - The second word does not start with `--`.
     - The letter is `-h`.
     - The letter already has an option.
-  - If the function has no option for a short form, `run-cli` prints `PROGRAM: -r names no option --replicas` and stops with status 2. The function does not run. For `run-commands`, a short form works for each command that has its option, and it is an unknown option for the other commands. `run-commands` stops only when no command has the option.
+    - The option already has a short form.
+  - If the function has no option for a short form, `run-cli` prints `PROGRAM: -r names no option --replicas` and stops with status 2. The function does not run. For `run-commands`, this check passes when at least one of its commands has the option. The chosen command still stops with `unknown option "-r"` when it does not have the option. A `run-cli` call in the body of the chosen command checks its own function.
 - Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
