@@ -107,6 +107,19 @@ fn unsafe_paths_are_rejected() {
 }
 
 #[test]
+fn the_first_bad_part_of_a_path_gives_the_reason() {
+    let cases = [
+        ("../a/", InvalidBundle::ParentPath),
+        (concat!("a/", "/../b.lsh"), InvalidBundle::NonCanonicalPath),
+        ("./../b.lsh", InvalidBundle::NonCanonicalPath),
+    ];
+    for (path, reason) in cases {
+        let bundle = Bundle::new("main.lsh", vec![file("main.lsh", b""), file(path, b"")]);
+        assert_eq!(bundle, Err(reason), "{path}");
+    }
+}
+
+#[test]
 fn duplicate_and_missing_paths_are_rejected() {
     let duplicated = Bundle::new(
         "main.lsh",

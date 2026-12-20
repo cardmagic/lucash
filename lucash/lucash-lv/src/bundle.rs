@@ -225,35 +225,20 @@ fn check_path(path: &str) -> Result<(), InvalidBundle> {
     if path.contains('\0') {
         return Err(InvalidBundle::NulPath);
     }
-    if path.starts_with('/') {
-        return Err(InvalidBundle::AbsolutePath);
-    }
-    if has_drive_prefix(path) {
-        return Err(InvalidBundle::AbsolutePath);
-    }
-    check_parts(path)
-}
-
-/// Returns true when the path starts with a Windows drive prefix (`X:`).
-fn has_drive_prefix(path: &str) -> bool {
     let mut chars = path.chars();
-    matches!(
+    let drive_prefix = matches!(
         (chars.next(), chars.next()),
         (Some(letter), Some(':')) if letter.is_ascii_alphabetic()
-    )
-}
-
-/// Checks that no path part is empty or `.` or `..`.
-fn check_parts(path: &str) -> Result<(), InvalidBundle> {
-    for part in path.split('/') {
-        if part.is_empty() || part == "." {
-            return Err(InvalidBundle::NonCanonicalPath);
-        }
-        if part == ".." {
-            return Err(InvalidBundle::ParentPath);
-        }
+    );
+    if path.starts_with('/') || drive_prefix {
+        return Err(InvalidBundle::AbsolutePath);
     }
-    Ok(())
+    let bad_part = path.split('/').find_map(|part| match part {
+        "" | "." => Some(InvalidBundle::NonCanonicalPath),
+        ".." => Some(InvalidBundle::ParentPath),
+        _ => None,
+    });
+    bad_part.map_or(Ok(()), Err)
 }
 
 /// Writes a length-prefixed UTF-8 string into the payload bytes.
