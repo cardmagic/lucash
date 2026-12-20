@@ -620,7 +620,6 @@ cases:
       done
 
   - name: "compgen ignores words after the first"
-    known_failure: true # TODO(compgen): brush rejects them with a usage error
     stdin: |
       compgen -W 'ab ac' a zz; echo "rc=$?"
       compgen -W 'ab ac' -- a zz; echo "rc=$?"

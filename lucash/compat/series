@@ -41,3 +41,4 @@ hash-relative-path
 path-recheck-working-dir
 compgen-sorted-names
 compgen-signal-order
+compgen-extra-words

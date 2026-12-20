@@ -1,0 +1,13 @@
+name: "Compat patch compgen-extra-words"
+cases:
+  - name: "compgen ignores words after the first"
+    stdin: |
+      compgen -W 'ab ac' a zz; echo "rc=$?"
+      compgen -W 'ab ac' -- a zz; echo "rc=$?"
+
+  - name: "compgen takes the options after the word as words, and ignores them"
+    stdin: |
+      compgen -W 'ab ac' a -W zz; echo "rc=$?"
+      compgen -W 'ab ac' a -- b; echo "rc=$?"
+      compgen -W 'ab ac' -- a -- b; echo "rc=$?"
+      compgen -W 'ab -x' -- -x -y; echo "rc=$?"

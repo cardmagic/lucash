@@ -458,9 +458,10 @@ pub(crate) struct CompGenCommand {
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    // N.B. The word can only start with a hyphen if it's after a --.
-    #[arg(positional)]
-    word: Option<String>,
+    // N.B. The word can only start with a hyphen if it's after a --. Like bash, the
+    // options end at the word, and the words after it are ignored.
+    #[arg(positional, double_dash = "automatic", value_name = "WORD")]
+    words: Vec<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(CompGenCommand);
@@ -473,7 +474,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         let spec = self.common_args.create_spec();
-        let word = self.word.as_deref().unwrap_or_default();
+        let word = self.words.first().map_or("", String::as_str);
         let candidates = spec.generate(context.shell, word).await?;
 
         // We are expected to return 1 if there are no candidates, even if no errors
