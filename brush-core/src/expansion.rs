@@ -721,6 +721,43 @@ pub(crate) async fn full_expand_and_split_word(
     expander.full_expand_with_splitting(word_str.as_ref()).await
 }
 
+/// Fully expands an ordinary command argument that has the shape of an assignment, as
+/// [`full_expand_and_split_word`] does. Outside POSIX mode, as in bash, a tilde after its `=`
+/// or after a colon in `value` expands too.
+///
+/// # Arguments
+///
+/// * `shell` - The shell in which to perform expansion.
+/// * `params` - The execution parameters to use during expansion.
+/// * `word_str` - The word to expand, as a string.
+/// * `value` - The text of the word after its `=`.
+pub(crate) async fn full_expand_and_split_assignment_word(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    word_str: &str,
+    value: &str,
+) -> Result<Vec<String>, error::Error> {
+    let mut expander = WordExpander::new(shell, params, WordKind::Command);
+    let prefix = word_str.strip_suffix(value);
+    let Some(prefix) = prefix.filter(|_| {
+        value.contains('~')
+            && !expander.shell.options().posix_mode
+            && expander.brace_expand_if_needed(word_str).is_none()
+    }) else {
+        return expander.full_expand_with_splitting(word_str).await;
+    };
+    let context = expander.top_level_context();
+    let value_context = WordContext {
+        tilde_after_colon: true,
+        ..context
+    };
+    let expansion = coalesce_expansions(vec![
+        expander.basic_expand(prefix, context).await?,
+        expander.basic_expand(value, value_context).await?,
+    ]);
+    expander.split_and_expand_pathnames(expansion)
+}
+
 /// Apply tilde-expansion, parameter expansion, command substitution, and arithmetic expansion;
 /// then perform field splitting and pathname expansion on the result.
 ///
@@ -1158,8 +1195,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<Vec<String>, error::Error> {
         // Perform basic expansion first.
         let basic_expansion = self.expand_word(word).await?;
+        self.split_and_expand_pathnames(basic_expansion)
+    }
 
-        // Then split.
+    /// Performs field splitting and pathname expansion on an expansion.
+    fn split_and_expand_pathnames(
+        &self,
+        basic_expansion: Expansion,
+    ) -> Result<Vec<String>, error::Error> {
+        // Split.
         let fields: Vec<WordField> = fieldsplit::split_fields(&self.shell.ifs(), basic_expansion);
 
         // Now expand pathnames if necessary. This also unquotes as a side effect.

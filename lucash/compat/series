@@ -84,3 +84,4 @@ regex-invalid-status
 case-pattern-per-char
 replace-empty-pattern
 checked-expansion-message
+tilde-assignment-argument

@@ -1372,10 +1372,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                             // This *looks* like an assignment, but it's really a string we should
                             // fully treat as a regular looking
                             // argument.
-                            let mut next_args = expansion::full_expand_and_split_word(
+                            let value = match &assignment.value {
+                                ast::AssignmentValue::Scalar(value) => value.value.as_str(),
+                                ast::AssignmentValue::Array(_) => "",
+                            };
+                            let mut next_args = expansion::full_expand_and_split_assignment_word(
                                 &mut context.shell,
                                 &params,
-                                word,
+                                &word.value,
+                                value,
                             )
                             .await?
                             .into_iter()
