@@ -49,6 +49,11 @@ describe "positional arguments" do
     expect "$stderr" to-be "cli.test.lsh: with-body takes a block, so run-cli cannot call it"
   done
 
+  it "reads a lone minus as a positional argument" do
+    run -0 { run-cli main - }
+    expect "$output" to-be "host=- replicas=3 stage=deploy dry_run="
+  done
+
   it "stops at a word that starts with a minus and a digit but is not a number" do
     run -2 { run-cli copy -3oops }
     expect "$output" to-be-empty
