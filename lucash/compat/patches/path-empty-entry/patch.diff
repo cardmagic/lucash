@@ -1,0 +1,77 @@
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index 4cc85624c9bc13effdd028ad65b47b7833267538..c84bc7e4a42f816cf58af040a6f37233c842a5c5 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -83,6 +83,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Returns the directories of the shell's current PATH in search order. An empty entry
++    /// names the working directory, as `.`.
++    fn command_search_dirs(&self) -> Vec<PathBuf> {
++        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
++        crate::sys::fs::split_paths(path_var.as_ref())
++            .map(|dir| {
++                if dir.as_os_str().is_empty() {
++                    PathBuf::from(".")
++                } else {
++                    dir
++                }
++            })
++            .collect()
++    }
++
+     /// Finds executables with the given name in the shell's current PATH, yielding each match
+     /// in search order.
+     ///
+@@ -93,10 +108,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         &'a self,
+         filename: &'a str,
+     ) -> impl Iterator<Item = PathBuf> + 'a {
+-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
+-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
+-
+-        pathsearch::search_for_executable(paths, filename)
++        pathsearch::search_for_executable(self.command_search_dirs().into_iter(), filename)
+     }
+ 
+     /// Finds executables in the shell's current default PATH, with filenames matching the
+@@ -177,9 +189,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     ///
+     /// * `candidate_name` - The name of the command to resolve.
+     pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {
+-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
+-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
+-        pathsearch::resolve_command(paths, candidate_name.as_ref())
++        pathsearch::resolve_command(self.command_search_dirs(), candidate_name.as_ref())
+     }
+ 
+     /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache
+diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
+index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..f9a56283053d40354b57bc2f3f10585acbc2fabb 100644
+--- a/brush-shell/tests/cases/compat/path_search.yaml
++++ b/brush-shell/tests/cases/compat/path_search.yaml
+@@ -8,7 +8,6 @@ name: "PATH search"
+ #
+ cases:
+   - name: "empty PATH entry is reported as the working directory"
+-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
+     stdin: |
+       printf '#!/bin/sh\necho ran\n' > prog
+       chmod +x prog
+@@ -26,7 +25,6 @@ cases:
+       command -v prog; echo "rc=$?"
+ 
+   - name: "empty PATH entry is reported the same wherever it appears"
+-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
+     stdin: |
+       printf '#!/bin/sh\necho ran\n' > prog
+       chmod +x prog
+@@ -47,7 +45,6 @@ cases:
+       command -v prog; echo "rc=$?"
+ 
+   - name: "empty PATH entry is hashed as the working directory"
+-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
+     stdin: |
+       printf '#!/bin/sh\necho ran\n' > prog
+       chmod +x prog

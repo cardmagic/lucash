@@ -1,0 +1,58 @@
+name: "Compat patch path-empty-entry"
+cases:
+  - name: "empty PATH entry is reported as the working directory"
+    stdin: |
+      printf '#!/bin/sh\necho ran\n' > prog
+      chmod +x prog
+      PATH=":$PATH"
+
+      echo "[type]"
+      type prog; echo "rc=$?"
+      echo "[type -p]"
+      type -p prog; echo "rc=$?"
+      echo "[type -P]"
+      type -P prog; echo "rc=$?"
+      echo "[type -a]"
+      type -a prog; echo "rc=$?"
+      echo "[command -v]"
+      command -v prog; echo "rc=$?"
+
+  - name: "empty PATH entry is reported the same wherever it appears"
+    stdin: |
+      printf '#!/bin/sh\necho ran\n' > prog
+      chmod +x prog
+      original=$PATH
+
+      # Each of these keeps the rest of PATH reachable, so only the empty entry can
+      # account for finding `prog`, which exists solely in the working directory.
+      echo "[leading]"
+      PATH=":$original"; hash -r
+      command -v prog; echo "rc=$?"
+
+      echo "[trailing]"
+      PATH="$original:"; hash -r
+      command -v prog; echo "rc=$?"
+
+      echo "[middle]"
+      PATH="/nonexistent::$original"; hash -r
+      command -v prog; echo "rc=$?"
+
+  - name: "empty PATH entry is hashed as the working directory"
+    stdin: |
+      printf '#!/bin/sh\necho ran\n' > prog
+      chmod +x prog
+      PATH=":$PATH"
+
+      hash -r
+      hash prog; echo "rc=$?"
+      hash -t prog; echo "rc=$?"
+
+  - name: "An empty PATH entry in the middle or at the end is the working directory too"
+    stdin: |
+      mkdir -p d; printf '#!/bin/sh\necho "0=$0"\n' > prog; chmod +x prog; cp prog d/prog
+      PATH="$PWD/d::$PATH"; hash -r
+      type -a prog | sed "s|$PWD|.|"
+      PATH=":$PWD/d"; hash -r
+      out=$(type -a prog); echo "${out//$PWD/.}"
+      prog
+      hash -l

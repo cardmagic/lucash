@@ -83,6 +83,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Returns the directories of the shell's current PATH in search order. An empty entry
+    /// names the working directory, as `.`.
+    fn command_search_dirs(&self) -> Vec<PathBuf> {
+        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
+        crate::sys::fs::split_paths(path_var.as_ref())
+            .map(|dir| {
+                if dir.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    dir
+                }
+            })
+            .collect()
+    }
+
     /// Finds executables with the given name in the shell's current PATH, yielding each match
     /// in search order.
     ///
@@ -93,10 +108,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         &'a self,
         filename: &'a str,
     ) -> impl Iterator<Item = PathBuf> + 'a {
-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
-
-        pathsearch::search_for_executable(paths, filename)
+        pathsearch::search_for_executable(self.command_search_dirs().into_iter(), filename)
     }
 
     /// Finds executables in the shell's current default PATH, with filenames matching the
@@ -177,9 +189,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     ///
     /// * `candidate_name` - The name of the command to resolve.
     pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {
-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
-        pathsearch::resolve_command(paths, candidate_name.as_ref())
+        pathsearch::resolve_command(self.command_search_dirs(), candidate_name.as_ref())
     }
 
     /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache

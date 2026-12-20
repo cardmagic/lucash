@@ -35,3 +35,4 @@ hash-hit-count
 hash-skips-builtins
 hash-command-p
 missing-program-path
+path-empty-entry

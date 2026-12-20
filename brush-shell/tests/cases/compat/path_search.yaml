@@ -8,7 +8,6 @@ name: "PATH search"
 #
 cases:
   - name: "empty PATH entry is reported as the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
@@ -26,7 +25,6 @@ cases:
       command -v prog; echo "rc=$?"
 
   - name: "empty PATH entry is reported the same wherever it appears"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
@@ -47,7 +45,6 @@ cases:
       command -v prog; echo "rc=$?"
 
   - name: "empty PATH entry is hashed as the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
