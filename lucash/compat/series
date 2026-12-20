@@ -189,3 +189,4 @@ error-on-redirected-stderr
 posix-special-usage-fatal
 unset-v-invalid-name
 local-g-global
+exit-trap-after-error

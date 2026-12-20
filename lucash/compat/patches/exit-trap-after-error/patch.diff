@@ -1,0 +1,49 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 269cbf36fda7505afbfe7cd53ecc7693f0b13e84..7d43f8577ac21d8b8be37287b83f1bc989b61c57 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -40,12 +40,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         result: Result<ExecutionResult, error::Error>,
+         params: &ExecutionParameters,
+     ) -> Result<ExecutionResult, error::Error> {
+-        let Ok(result) = result else {
+-            return result;
+-        };
+         if !self.traps.runs_handler(TrapSignal::Exit) {
+-            return Ok(result);
++            return result;
+         }
++        // Like bash, an error that ends the subshell is shown before the handler runs.
++        let result = result.unwrap_or_else(|err| {
++            let _ = self.display_error(&mut params.stderr(self), &err);
++            err.into_result(self)
++        });
+ 
+         self.set_last_exit_status(result.exit_code.into());
+         let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 4af89d8a738e4d52a6cdea38afd562e5266b262b..dd064817d955814bba92ed80687024365b1f12b9 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -282,8 +282,6 @@ cases:
+       echo "marker: $contents"
+ 
+   - name: "Declare expansion error occurs before any operand is applied"
+-    known_failure: true # Requires EXIT traps to fire at subshell exit; brush only runs them
+-                        # when the top-level shell exits, so the trap below never observes the state.
+     stdin: |
+       state=state.txt
+       : > "$state"
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index 6a67a29f2fbc869a3bf9f9c27faba602a709c941..8dafbcb910038004aca2a3501f3422a12ef71261 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -332,8 +332,6 @@ cases:
+       echo "marker: $contents"
+ 
+   - name: "Export expansion error occurs before any operand is applied"
+-    known_failure: true # Requires EXIT traps to fire at subshell exit; brush only runs them
+-                        # when the top-level shell exits, so the trap below never observes the state.
+     stdin: |
+       state=state.txt
+       : > "$state"

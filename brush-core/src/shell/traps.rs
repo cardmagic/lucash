@@ -65,12 +65,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         result: Result<ExecutionResult, error::Error>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let Ok(result) = result else {
-            return result;
-        };
         if !self.traps.runs_handler(TrapSignal::Exit) {
-            return Ok(result);
+            return result;
         }
+        // Like bash, an error that ends the subshell is shown before the handler runs.
+        let result = result.unwrap_or_else(|err| {
+            let _ = self.display_error(&mut params.stderr(self), &err);
+            err.into_result(self)
+        });
 
         self.set_last_exit_status(result.exit_code.into());
         let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
