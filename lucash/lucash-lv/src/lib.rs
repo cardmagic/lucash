@@ -2,6 +2,8 @@
 //! global cache, and `lucash.lock`.
 
 pub mod base64;
+pub mod bundle;
+mod bundle_codec;
 pub mod cache;
 pub mod cli;
 mod cli_project;
@@ -32,6 +34,10 @@ pub mod version;
 
 #[cfg(test)]
 mod add_tests;
+#[cfg(test)]
+mod bundle_error_tests;
+#[cfg(test)]
+mod bundle_tests;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
