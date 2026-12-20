@@ -441,6 +441,7 @@ async fn instantiate_shell(
     shell.traps_mut().ignore_in_shell("SIGQUIT")?;
     if shell.options().interactive {
         shell.traps_mut().ignore_in_shell("SIGTERM")?;
+        shell.traps_mut().abort_line_on_interrupt()?;
     }
 
     // Register shims for any bundled commands in the installed registry.

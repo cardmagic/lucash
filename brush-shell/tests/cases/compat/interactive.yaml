@@ -14,7 +14,6 @@ cases:
       #send:Ctrl+D
 
   - name: "SIGINT ends the command an interactive shell is running"
-    known_failure: true # TODO(signals): an interactive brush goes on with the command it's running
     pty: true
     ignore_stdout: true # Prompts don't line up
     stdin: |

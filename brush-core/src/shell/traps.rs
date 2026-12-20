@@ -144,6 +144,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 return self.end_for_signal(signal).await.map(Some);
             }
         }
+        if let Some(TrapSignal::Signal(native)) = self.traps.interrupt_aborting_line()
+            && crate::sys::signal::take_caught(native)
+        {
+            return Err(error::ErrorKind::InputAbortedByInterrupt.into());
+        }
         Ok(None)
     }
 

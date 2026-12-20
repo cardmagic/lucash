@@ -218,6 +218,9 @@ pub struct TrapHandlerConfig {
     /// The signals that the shell ignores without a trap, while its programs don't.
     #[cfg_attr(feature = "serde", serde(skip))]
     ignored_by_shell: HashSet<TrapSignal>,
+    /// Whether SIGINT without a trap ends the command line, as in an interactive shell.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    interrupt_aborts_line: bool,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -275,6 +278,23 @@ impl TrapHandlerConfig {
     /// Returns whether a signal that ends the shell runs the `EXIT` trap first.
     pub(crate) const fn runs_exit_trap_on_signals(&self) -> bool {
         self.exit_trap_on_signal && self.observe_process_signals
+    }
+
+    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell:
+    /// the process catches it. Call this as the shell starts.
+    pub fn abort_line_on_interrupt(&mut self) -> std::io::Result<()> {
+        self.interrupt_aborts_line = true;
+        match TrapSignal::try_from("SIGINT") {
+            Ok(interrupt) => self.update_process_signal(interrupt),
+            Err(_) => Ok(()),
+        }
+    }
+
+    /// Returns SIGINT while it has no trap and ends the command line that runs.
+    pub(crate) fn interrupt_aborting_line(&self) -> Option<TrapSignal> {
+        let interrupt = TrapSignal::try_from("SIGINT").ok()?;
+        (self.interrupt_aborts_line && self.observe_process_signals && !self.handles(interrupt))
+            .then_some(interrupt)
     }
 
     /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
@@ -343,7 +363,8 @@ impl TrapHandlerConfig {
         }
         // A trap of SIGINT has its own handling.
         if interrupt {
-            return match self.interrupt_ending_shell() {
+            let caught = self.interrupt_ending_shell();
+            return match caught.or_else(|| self.interrupt_aborting_line()) {
                 Some(_) => sys::signal::catch(native),
                 None => sys::signal::release(native),
             };
