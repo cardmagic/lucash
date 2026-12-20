@@ -314,7 +314,7 @@ impl DeclareCommand {
         };
 
         // Extract the variable name and the initial value being assigned (if any).
-        let (name, assigned_index, initial_value, name_is_array, append) =
+        let (name, assigned_index, mut initial_value, name_is_array, append) =
             Self::declaration_to_name_and_value(&declaration)?;
 
         // Special-case: `local -`
@@ -341,6 +341,29 @@ impl DeclareCommand {
             Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
             None => None,
         };
+
+        // A value in parentheses for an array is a compound value: its elements are
+        // expanded now.
+        if let Some(ShellValueLiteral::Scalar(text)) = &initial_value
+            && assigned_index.is_none()
+            && text.starts_with('(')
+            && text.ends_with(')')
+            && self.takes_compound_value(context, &name, lookup, verb)
+        {
+            let Some(literal) = context
+                .shell
+                .expand_compound_assignment_value(&context.params, text)
+                .await?
+            else {
+                writeln!(
+                    context.stderr(),
+                    "{}: {name}: syntax error in compound assignment `{text}'",
+                    context.command_name
+                )?;
+                return Ok(false);
+            };
+            initial_value = Some(ShellValueLiteral::Array(literal));
+        }
 
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
         // value and attributes from the nearest same-name variable in an
@@ -601,6 +624,28 @@ impl DeclareCommand {
         }
         let expression = brush_parser::arithmetic::parse(&expanded)?;
         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+    }
+
+    /// Whether a declaration of `name` takes a value in parentheses as a compound value:
+    /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
+    fn takes_compound_value(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        lookup: EnvironmentLookup,
+        verb: DeclareVerb,
+    ) -> bool {
+        if change(&self.make_indexed_array) == Some(true)
+            || change(&self.make_associative_array) == Some(true)
+        {
+            return true;
+        }
+        !matches!(verb, DeclareVerb::Readonly)
+            && context
+                .shell
+                .env()
+                .get_using_policy(name, lookup)
+                .is_some_and(|var| var.value().is_array())
     }
 
     /// `+a` and `+A` can't take away the array type that they name: reports that, and

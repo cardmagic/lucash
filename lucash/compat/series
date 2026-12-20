@@ -12,3 +12,4 @@ declare-plus-array
 declare-quoted-assignment
 declare-element-subscript
 declare-global-scope
+declare-compound-reparse

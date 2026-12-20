@@ -1,0 +1,273 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 56b4844b3f7b8c9f6829a0245283f89dc79ef765..8493990c9f4d8545d90df2a7b57eca94743e6810 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -289,7 +289,7 @@ impl DeclareCommand {
+         };
+ 
+         // Extract the variable name and the initial value being assigned (if any).
+-        let (name, assigned_index, initial_value, name_is_array, append) =
++        let (name, assigned_index, mut initial_value, name_is_array, append) =
+             Self::declaration_to_name_and_value(&declaration)?;
+ 
+         // Special-case: `local -`
+@@ -325,6 +325,29 @@ impl DeclareCommand {
+             None => None,
+         };
+ 
++        // A value in parentheses for an array is a compound value: its elements are
++        // expanded now.
++        if let Some(ShellValueLiteral::Scalar(text)) = &initial_value
++            && assigned_index.is_none()
++            && text.starts_with('(')
++            && text.ends_with(')')
++            && self.takes_compound_value(context, &name, lookup, verb)
++        {
++            let Some(literal) = context
++                .shell
++                .expand_compound_assignment_value(&context.params, text)
++                .await?
++            else {
++                writeln!(
++                    context.stderr(),
++                    "{}: {name}: syntax error in compound assignment `{text}'",
++                    context.command_name
++                )?;
++                return Ok(false);
++            };
++            initial_value = Some(ShellValueLiteral::Array(literal));
++        }
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -457,6 +480,28 @@ impl DeclareCommand {
+         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+     }
+ 
++    /// Whether a declaration of `name` takes a value in parentheses as a compound value:
++    /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
++    fn takes_compound_value(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        lookup: EnvironmentLookup,
++        verb: DeclareVerb,
++    ) -> bool {
++        if change(&self.make_indexed_array) == Some(true)
++            || change(&self.make_associative_array) == Some(true)
++        {
++            return true;
++        }
++        !matches!(verb, DeclareVerb::Readonly)
++            && context
++                .shell
++                .env()
++                .get_using_policy(name, lookup)
++                .is_some_and(|var| var.value().is_array())
++    }
++
+     /// `+a` and `+A` can't take away the array type that they name: reports that, and
+     /// returns whether the operand is refused.
+     fn refuses_array_removal(
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 58e639758f11600c447a2a56049e762d67ecc115..cdd2281fab2a52f525e886e3bcb0274dcadcda4f 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1524,7 +1524,7 @@ async fn basic_expand_assignment_name(
+     }
+ }
+ 
+-async fn expand_assignment_value(
++pub(crate) async fn expand_assignment_value(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+     value: &ast::AssignmentValue,
+diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
+index e705fe7c54137968e765f872b6bb195737fc519b..57d38e3ffe3870e0194854b9a9766be3b57774ae 100644
+--- a/brush-core/src/shell/expansion.rs
++++ b/brush-core/src/shell/expansion.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::borrow::Cow;
+ 
+-use crate::{error, expansion, extensions, interp::ExecutionParameters};
++use crate::{error, expansion, extensions, interp::ExecutionParameters, variables::ArrayLiteral};
+ 
+ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+     /// Returns the current value of the IFS variable, or the default value if it is not set.
+@@ -49,4 +49,36 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         let result = expansion::full_expand_and_split_word(self, params, s.as_ref()).await?;
+         Ok(result)
+     }
++
++    /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
++    /// expands its elements as a compound assignment does. Returns `None` if the text is
++    /// not a well-formed compound value.
++    ///
++    /// # Arguments
++    ///
++    /// * `params` - The execution parameters to use during expansion.
++    /// * `text` - The compound value, with its enclosing parentheses.
++    pub async fn expand_compound_assignment_value(
++        &mut self,
++        params: &ExecutionParameters,
++        text: &str,
++    ) -> Result<Option<ArrayLiteral>, error::Error> {
++        let options = self.parser_options();
++        let Some(elements) = brush_parser::word::parse_compound_assignment_value(text, &options)
++        else {
++            return Ok(None);
++        };
++        let value = brush_parser::ast::AssignmentValue::Array(elements);
++        let brush_parser::ast::AssignmentValue::Array(elements) =
++            crate::interp::expand_assignment_value(self, params, &value).await?
++        else {
++            return Ok(None);
++        };
++        Ok(Some(ArrayLiteral::new(
++            elements
++                .into_iter()
++                .map(|(key, value)| (key.map(|key| key.value), value.value))
++                .collect(),
++        )))
++    }
+ }
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index b575a0db14378203c7a16d14e34b1d397c0855a6..d5e4f03a7e98eb8fc9b1f14901adfa0333a2c45a 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -738,11 +738,7 @@ pub fn parse_scalar_assignment(
+ /// * `value` - The candidate compound value text, including its enclosing parentheses.
+ /// * `options` - The parser options to use.
+ #[must_use]
+-#[allow(
+-    dead_code,
+-    reason = "kept for upcoming callers; crate-private until its error handling is settled"
+-)]
+-pub(crate) fn parse_compound_assignment_value(
++pub fn parse_compound_assignment_value(
+     value: &str,
+     options: &ParserOptions,
+ ) -> Option<Vec<(Option<ast::Word>, ast::Word)>> {
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f6317796cd8 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -703,14 +703,12 @@ cases:
+       echo "$x"
+ 
+   - name: "Single-quoted array assignment with -a"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -a 'arr=(1 2 3)'
+       echo "${arr[@]}"
+       echo "${#arr[@]}"
+ 
+   - name: "Single-quoted array assignment with deferred expansion"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a b"
+       declare -a 'arr=(${X})'
+@@ -718,7 +716,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Single-quoted array assignment with IFS splitting"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a,b"
+       IFS=, declare -a 'arr=(${X})'
+@@ -726,7 +723,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Double-quoted compound assignment with escaped expansion"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a b"
+       declare -a "arr=(\${X})"
+@@ -734,7 +730,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Variable-generated compound assignment syntax"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a b"
+       value='(${X})'
+@@ -743,7 +738,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Command-substitution-generated compound assignment syntax"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a b"
+       declare -a "arr=$(printf '(%s)' '${X}')"
+@@ -751,7 +745,6 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "Single-quoted compound value in parsed assignment is reparsed"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a b"
+       declare -a arr='(${X})'
+@@ -764,7 +757,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Single-quoted array assignment Gentoo rpm.eclass pattern"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       RPM_COMPRESS_TYPE="lzma zstd"
+       IFS=, declare -a 'types=(${RPM_COMPRESS_TYPE})'
+@@ -772,7 +764,6 @@ cases:
+       echo "${#types[@]}"
+ 
+   - name: "local -a single-quoted array assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       f() {
+         X="a b"
+@@ -801,7 +792,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Quoted array assignment applies uppercase attribute"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -au 'arr=(ab Cd)'
+       declare -p arr
+@@ -814,21 +804,18 @@ cases:
+       declare -p arr
+ 
+   - name: "Quoted assignment uses existing indexed array type"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       arr=(old)
+       declare 'arr=(new values)'
+       declare -p arr
+ 
+   - name: "Quoted assignment uses existing associative array type"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -A map=([old]=value)
+       declare 'map=([new]=value [other]=two)'
+       declare -p map
+ 
+   - name: "Quoted assignment uses declaration target scope"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       arr=(global)
+       f() {
+@@ -948,7 +935,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Single-quoted associative array assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -A 'map=([alpha]=one [beta]=two)' 2>/dev/null
+       echo "status: $?"
+@@ -1000,7 +986,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Temporary IFS does split a quoted compound declare operand"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       X="a,b"
+       IFS=, declare -a 'arr=(${X})'

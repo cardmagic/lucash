@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use crate::{error, expansion, extensions, interp::ExecutionParameters};
+use crate::{error, expansion, extensions, interp::ExecutionParameters, variables::ArrayLiteral};
 
 impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     /// Returns the current value of the IFS variable, or the default value if it is not set.
@@ -48,5 +48,37 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     ) -> Result<Vec<String>, error::Error> {
         let result = expansion::full_expand_and_split_word(self, params, s.as_ref()).await?;
         Ok(result)
+    }
+
+    /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
+    /// expands its elements as a compound assignment does. Returns `None` if the text is
+    /// not a well-formed compound value.
+    ///
+    /// # Arguments
+    ///
+    /// * `params` - The execution parameters to use during expansion.
+    /// * `text` - The compound value, with its enclosing parentheses.
+    pub async fn expand_compound_assignment_value(
+        &mut self,
+        params: &ExecutionParameters,
+        text: &str,
+    ) -> Result<Option<ArrayLiteral>, error::Error> {
+        let options = self.parser_options();
+        let Some(elements) = brush_parser::word::parse_compound_assignment_value(text, &options)
+        else {
+            return Ok(None);
+        };
+        let value = brush_parser::ast::AssignmentValue::Array(elements);
+        let brush_parser::ast::AssignmentValue::Array(elements) =
+            crate::interp::expand_assignment_value(self, params, &value).await?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(ArrayLiteral::new(
+            elements
+                .into_iter()
+                .map(|(key, value)| (key.map(|key| key.value), value.value))
+                .collect(),
+        )))
     }
 }
