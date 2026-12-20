@@ -194,7 +194,6 @@ cases:
   #
 
   - name: "Quoting the command name suppresses alias expansion"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias e='echo aliased'
@@ -203,14 +202,12 @@ cases:
       "e" 2>/dev/null || echo "quote-suppressed"
 
   - name: "Alias body containing a pipeline"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias pl='echo hello | tr a-z A-Z'
       pl
 
   - name: "Alias body containing a redirection"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias w='echo written > out.txt'
@@ -218,7 +215,6 @@ cases:
       cat out.txt
 
   - name: "Alias body containing a command separator"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias two='echo one; echo two'
@@ -231,7 +227,6 @@ cases:
       alias sl='echo same-line'; sl
 
   - name: "Alias with trailing space"
-    known_failure: true # Issue #57
     stdin: |
       shopt -s expand_aliases
       alias cmd='echo '
@@ -248,7 +243,6 @@ cases:
       outeralias 'hello'
 
   - name: "Alias to keywords"
-    known_failure: true # Issue #286
     stdin: |
       shopt -s expand_aliases
       alias myalias=if

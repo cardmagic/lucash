@@ -1,7 +1,7 @@
 use brush_parser::ast::{self, CommandPrefixOrSuffixItem};
 use itertools::Itertools;
 use std::borrow::Cow;
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -716,7 +716,7 @@ async fn spawn_pipeline_processes(
 
         // A simple command in a shell of its own has its DEBUG trap run in this shell first.
         if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
-            let text = simple_command_text(shell, simple);
+            let text = commands::simple_command_text(simple);
             let _ = shell.before_command(text, params).await;
         }
 
@@ -1514,7 +1514,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         // The DEBUG trap runs before the words expand and before the redirections apply. A
         // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
-            let text = simple_command_text(shell, self);
+            let text = commands::simple_command_text(self);
             let debug_result = shell.before_command(text, &params).await;
 
             // An `exit` in the DEBUG trap handler ends the shell before the command runs.
@@ -1616,28 +1616,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                     }
                 }
                 CommandPrefixOrSuffixItem::Word(arg) => {
-                    let mut next_args =
+                    let next_args =
                         expansion::full_expand_and_split_word(&mut context.shell, &params, arg)
                             .await?;
-
-                    if args.is_empty() {
-                        if let Some(cmd_name) = next_args.first() {
-                            // Aliases are only expanded when `expand_aliases` is enabled; it's
-                            // enabled by default for interactive shells.
-                            if context.shell.options().expand_aliases
-                                && let Some(alias_words) =
-                                    resolve_alias_words(&context.shell, cmd_name)
-                            {
-                                let mut alias_pieces =
-                                    expand_words(&mut context.shell, &params, alias_words).await?;
-
-                                next_args.remove(0);
-                                alias_pieces.append(&mut next_args);
-
-                                next_args = alias_pieces;
-                            }
-                        }
-                    }
 
                     // Like bash, only a command name written as a plain word that names a
                     // declaration builtin, also after `command` in POSIX mode, declares.
@@ -1802,78 +1783,6 @@ async fn execute_command(
     // Execute
     // TODO(jobs): do we need to move self back to foreground on error here?
     cmd.execute().await
-}
-
-/// Resolves aliases in command position, before expanding the words in their bodies.
-fn resolve_alias_words(
-    shell: &Shell<impl extensions::ShellExtensions>,
-    command_name: &str,
-) -> Option<Vec<String>> {
-    let aliases = shell.aliases();
-    let (name, body) = aliases.get_key_value(command_name)?;
-    let mut active = HashSet::from([name]);
-    let mut stack = vec![(name, tokenize_alias_body(shell, body).into_iter())];
-
-    while let Some((name, words)) = stack.last_mut() {
-        let Some(word) = words.next() else {
-            active.remove(name);
-            stack.pop();
-            continue;
-        };
-        if let Some((name, body)) = aliases.get_key_value(&word)
-            && active.insert(name)
-        {
-            stack.push((name, tokenize_alias_body(shell, body).into_iter()));
-        } else {
-            return Some(
-                std::iter::once(word)
-                    .chain(stack.into_iter().rev().flat_map(|(_, words)| words))
-                    .collect(),
-            );
-        }
-    }
-    Some(vec![])
-}
-
-/// Returns the text of `command` for `BASH_COMMAND`. An alias of the command word shows as the
-/// words of its body.
-fn simple_command_text(
-    shell: &Shell<impl extensions::ShellExtensions>,
-    command: &ast::SimpleCommand,
-) -> String {
-    let alias_words = command
-        .word_or_name
-        .as_ref()
-        .filter(|_| shell.options().expand_aliases)
-        .and_then(|word| shell.aliases().get(word.value.as_str()))
-        .map(|alias_value| tokenize_alias_body(shell, alias_value).join(" "));
-
-    commands::simple_command_text(command, alias_words)
-}
-
-/// Tokenizes the body of an alias into the unexpanded words that should replace the aliased command
-/// name.
-///
-/// This only handles alias bodies that amount to a simple sequence of words; bodies containing
-/// operators (pipes, redirections, `&&`, ...) require alias substitution to happen in the
-/// tokenizer instead (see issue #57).
-fn tokenize_alias_body(
-    shell: &Shell<impl extensions::ShellExtensions>,
-    alias_value: &str,
-) -> Vec<String> {
-    // Tokenize the body the same way the shell would tokenize any other input it's given.
-    let options = shell.parser_options().tokenizer_options();
-
-    // If we can't tokenize the body, fall back to naively splitting it on whitespace.
-    brush_parser::tokenize_str_with_options(alias_value, &options).map_or_else(
-        |_| {
-            alias_value
-                .split_ascii_whitespace()
-                .map(str::to_owned)
-                .collect()
-        },
-        |tokens| tokens.iter().map(|t| t.to_str().to_owned()).collect(),
-    )
 }
 
 /// Expands the given words, with splitting enabled, yielding the fields they expand to.

@@ -1,0 +1,102 @@
+name: "Compat patch alias-substitution"
+cases:
+  - name: "Alias with quoted text and a command separator"
+    stdin: |
+      shopt -s expand_aliases
+      alias protect='printf "<%s>\n" "rm is forbidden"; false'
+      protect -r -f
+      echo "status=$?"
+
+  - name: "Alias command separator interacts with surrounding and-or list"
+    stdin: |
+      shopt -s expand_aliases
+      alias two='echo one; echo two'
+      false && two more
+
+  - name: "Multi-line alias keeps the invocation line in a script"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          shopt -s expand_aliases
+          alias report='echo "first: $LINENO"
+          echo "second: $LINENO"'
+          report; echo "invocation: $LINENO"
+          echo "after: $LINENO"
+
+  - name: "Quoting the command name suppresses alias expansion"
+    stdin: |
+      shopt -s expand_aliases
+      alias e='echo aliased'
+      e
+      \e 2>/dev/null || echo "backslash-suppressed"
+      "e" 2>/dev/null || echo "quote-suppressed"
+
+  - name: "Alias body containing a pipeline"
+    stdin: |
+      shopt -s expand_aliases
+      alias pl='echo hello | tr a-z A-Z'
+      pl
+
+  - name: "Alias body containing a redirection"
+    stdin: |
+      shopt -s expand_aliases
+      alias w='echo written > out.txt'
+      w
+      cat out.txt
+
+  - name: "Alias body containing a command separator"
+    stdin: |
+      shopt -s expand_aliases
+      alias two='echo one; echo two'
+      two
+
+  - name: "Alias defined and used on the same line"
+    ignore_stderr: true # brush doesn't prefix errors with script name and line
+    stdin: |
+      shopt -s expand_aliases
+      alias sl='echo same-line'; sl
+
+  - name: "Alias with trailing space"
+    stdin: |
+      shopt -s expand_aliases
+      alias cmd='echo '
+      alias other='replaced '
+      alias otherother='also-replaced'
+
+      cmd other otherother
+
+  - name: "Alias to keywords"
+    stdin: |
+      shopt -s expand_aliases
+      alias myalias=if
+      myalias true; then echo "true"; fi
+
+  - name: "An alias that a script defines applies to the lines after it"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          shopt -s expand_aliases
+          alias begin=if
+          echo start
+          begin true; then
+            echo inside
+          fi
+          echo end
+
+  - name: "An alias that a command string defines applies to the lines after it"
+    args: ["-c", "shopt -s expand_aliases\nalias x='echo X'\nx hi"]
+
+  - name: "A function body keeps the aliases of the time it is parsed"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          shopt -s expand_aliases
+          f() { a; }
+          alias a="echo A"
+          g() { a; }
+          f
+          g

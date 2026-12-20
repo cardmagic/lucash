@@ -188,6 +188,16 @@ impl TokenizerError {
 pub(crate) struct Tokens<'a> {
     /// Sequence of tokens.
     pub tokens: &'a [Token],
+    pub alias_probe: Option<&'a crate::parser::aliases::AliasProbe<'a>>,
+}
+
+impl<'a> Tokens<'a> {
+    pub const fn new(tokens: &'a [Token]) -> Self {
+        Self {
+            tokens,
+            alias_probe: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

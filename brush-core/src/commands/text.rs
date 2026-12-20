@@ -5,12 +5,11 @@ use brush_parser::ast::{
     self, CommandPrefixOrSuffixItem, IoFileRedirectKind, IoFileRedirectTarget, IoRedirect,
 };
 
-/// Returns the text of a simple command. `name` replaces the command word when an alias
-/// gives the words that the command runs.
-pub(crate) fn simple_command_text(command: &ast::SimpleCommand, name: Option<String>) -> String {
+/// Returns the text of a simple command.
+pub(crate) fn simple_command_text(command: &ast::SimpleCommand) -> String {
     let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
     let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
-    let name = name.or_else(|| command.word_or_name.as_ref().map(|word| word.value.clone()));
+    let name = command.word_or_name.as_ref().map(|word| word.value.clone());
 
     let mut here_documents = vec![];
     let mut words: Vec<String> = prefix

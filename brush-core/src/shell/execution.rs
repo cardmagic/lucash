@@ -1,5 +1,6 @@
 //! Execution support for shell.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::Path;
 
@@ -70,7 +71,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// Parsing is the caller's job. A parse error never reaches this function, so it is not
     /// reported as fatal the way [`Self::source_script`] reports one. The program also keeps
     /// the [`Self::parser_options`] it was parsed with (e.g., extended globbing), so a cache
-    /// of parsed programs should be keyed on them.
+    /// of parsed programs should be keyed on them and any aliases used when parsing.
     ///
     /// # Arguments
     ///
@@ -265,8 +266,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Returns what decides how the shell parses its input.
-    const fn parse_state(&self) -> brush_parser::ParserOptions {
-        self.parser_options()
+    fn parse_state(&self) -> (brush_parser::ParserOptions, Option<HashMap<String, String>>) {
+        let aliases = self.options.expand_aliases.then(|| self.aliases().clone());
+        (self.parser_options(), aliases)
     }
 
     /// Parses the lines of `rest` before the line of its syntax error, if they hold only
