@@ -239,6 +239,5 @@ cases:
       kill -l 9 300 15 2>&1 >/dev/null | grep -o '[0-9]*: invalid signal specification'
 
   - name: "kill -l lists the signals in columns"
-    known_failure: true # TODO(kill): one signal a line, not bash's table
     stdin: |
       kill -l | head -n 1

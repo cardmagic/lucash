@@ -164,3 +164,4 @@ job-control-follows-set-m
 foreground-sigint-monitor
 nested-alias-command-name
 kill-operands
+kill-list-columns

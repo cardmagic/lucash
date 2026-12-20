@@ -77,7 +77,8 @@ impl TrapSignal {
     }
 }
 
-/// Formats [`Iterator<Item = TrapSignal>`](TrapSignal)  to the provided writer.
+/// Formats [`Iterator<Item = TrapSignal>`](TrapSignal) to the provided writer, as bash lists
+/// signals: in rows of five, in order of their numbers.
 ///
 /// # Arguments
 ///
@@ -87,11 +88,17 @@ pub fn format_signals(
     mut f: impl std::io::Write,
     it: impl Iterator<Item = TrapSignal>,
 ) -> Result<(), error::Error> {
-    let it = it
+    let signals: Vec<_> = it
         .filter_map(|s| i32::try_from(s).ok().map(|n| (s, n)))
         .sorted_by(|a, b| Ord::cmp(&a.1, &b.1))
-        .format_with("\n", |s, f| f(&format_args!("{}) {}", s.1, s.0)));
-    write!(f, "{it}")?;
+        .collect();
+    for (index, (signal, number)) in signals.iter().enumerate() {
+        let end = if index % 5 == 4 { '\n' } else { '\t' };
+        write!(f, "{number:2}) {signal}{end}")?;
+    }
+    if signals.len() % 5 != 0 {
+        writeln!(f)?;
+    }
     Ok(())
 }
 
