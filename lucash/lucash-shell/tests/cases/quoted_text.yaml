@@ -1,6 +1,7 @@
 name: "quoted_text"
 cases:
   - name: "An awk program in single quotes keeps its if and while lines"
+    incompatible_platforms: ["windows"]
     stdin: |
       printf '%s\n' web1 '#db1' web2 | awk '{
         if (substr($1, 1, 1) != "#") {
@@ -16,6 +17,7 @@ cases:
     expected_exit_code: 0
 
   - name: "A heredoc keeps the lucash forms in its body as text"
+    incompatible_platforms: ["windows"]
     stdin: |
       cat <<EOF
       const port = 80

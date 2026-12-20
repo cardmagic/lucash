@@ -57,6 +57,7 @@ cases:
     expected_stdout: "[\"web1\",\"web2\"] {\"web\":[80,443]} 3 null\n\"hello\" [\"a\",\"b c\"] null \"web2\" [80,443]\n"
 
   - name: "export gives a child process the JSON text of a lucash array or record, and bash arrays stay unexported"
+    incompatible_platforms: ["windows"]
     stdin: |
       const hosts = ["web1", "web2"]
       const ports: Record<string, number> = { web: 80 }
