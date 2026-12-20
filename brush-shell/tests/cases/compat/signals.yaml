@@ -545,7 +545,6 @@ cases:
       #send:Ctrl+D
 
   - name: "an interactive shell ignores SIGTERM and SIGQUIT"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     pty: true
     ignore_stdout: true
     ignore_whitespace: true

@@ -6,7 +6,7 @@ mod scoped;
 
 pub(crate) use nix::sys::signal::Signal;
 pub(crate) use scoped::ScopedSignal;
-pub(crate) use scoped::{catch, ignore, release, take_caught};
+pub(crate) use scoped::{catch, discard_in_shell, ignore, release, take_caught};
 
 pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)

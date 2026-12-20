@@ -48,7 +48,6 @@ cases:
       echo OK
 
   - name: "A shell ignores SIGQUIT, even when not interactive"
-    known_failure: true # TODO(signals): bash ignores SIGQUIT in all cases, but a brush that isn't interactive takes its default action
     stdin: |
       "$BASH" -c 'kill -QUIT $$; echo survived'
       echo "status: $?"
@@ -60,7 +59,6 @@ cases:
       echo "status: $?"
 
   - name: "An interactive shell without a terminal survives SIGTERM"
-    known_failure: true # TODO(signals): brush has an interactive shell survive signals only once it takes a terminal
     stdin: |
       echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
       echo "status: $?"

@@ -104,6 +104,16 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
     set_base(signal, Some(SigHandler::Handler(receive)))
 }
 
+const extern "C" fn discard(_signal: libc::c_int) {}
+
+/// Makes the process take the signal and do nothing outside each scope, until [`release`]:
+/// the shell ignores the signal, and a program that it starts gets the default action.
+pub(crate) fn discard_in_shell(signal: Signal) -> io::Result<()> {
+    set_base(signal, Some(SigHandler::Handler(discard)))?;
+    CAUGHT[signal_index(signal)].store(false, Ordering::Release);
+    Ok(())
+}
+
 /// Makes the process ignore the signal outside each scope, until [`release`].
 pub(crate) fn ignore(signal: Signal) -> io::Result<()> {
     set_base(signal, Some(SigHandler::SigIgn))

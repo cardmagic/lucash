@@ -1,0 +1,138 @@
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 2de1f4ac563744dc0d6b2053ab7cbefeb646cffc..6166d88bf4f43370f9934b881761612e57bef71b 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -145,6 +145,11 @@ pub(crate) const fn catch(_signal: Signal) -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
++pub(crate) const fn discard_in_shell(_signal: Signal) -> std::io::Result<()> {
++    Ok(())
++}
++
+ #[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+ pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
+     Ok(())
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 509afe27a54682864adc354b90ec8d7f82a21fb4..9aa37bfed60b95124f4f9b5884d7f5ac8cb15b79 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -6,7 +6,7 @@ mod scoped;
+ 
+ pub(crate) use nix::sys::signal::Signal;
+ pub(crate) use scoped::ScopedSignal;
+-pub(crate) use scoped::{catch, ignore, release, take_caught};
++pub(crate) use scoped::{catch, discard_in_shell, ignore, release, take_caught};
+ 
+ pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
+     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+index 3e23e9d15f93de458332e04c3a42b7adf6e1a2bb..8308ff89af9ddfbec660c6e9980ee866022d7bd2 100644
+--- a/brush-core/src/sys/unix/signal/scoped.rs
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -104,6 +104,16 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+     set_base(signal, Some(SigHandler::Handler(receive)))
+ }
+ 
++const extern "C" fn discard(_signal: libc::c_int) {}
++
++/// Makes the process take the signal and do nothing outside each scope, until [`release`]:
++/// the shell ignores the signal, and a program that it starts gets the default action.
++pub(crate) fn discard_in_shell(signal: Signal) -> io::Result<()> {
++    set_base(signal, Some(SigHandler::Handler(discard)))?;
++    CAUGHT[signal_index(signal)].store(false, Ordering::Release);
++    Ok(())
++}
++
+ /// Makes the process ignore the signal outside each scope, until [`release`].
+ pub(crate) fn ignore(signal: Signal) -> io::Result<()> {
+     set_base(signal, Some(SigHandler::SigIgn))
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index d6d083fe5805293df8d49a347433673baf8a02a1..98e2b34f8c7c8a81545d4818624014a1092f32df 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -215,6 +215,9 @@ pub struct TrapHandlerConfig {
+     /// Whether a signal that ends the shell runs the `EXIT` trap first.
+     #[cfg_attr(feature = "serde", serde(skip))]
+     exit_trap_on_signal: bool,
++    /// The signals that the shell ignores without a trap, while its programs don't.
++    #[cfg_attr(feature = "serde", serde(skip))]
++    ignored_by_shell: HashSet<TrapSignal>,
+ }
+ 
+ /// A handler that a function doesn't inherit, kept until the function returns.
+@@ -259,6 +262,16 @@ impl TrapHandlerConfig {
+         }
+     }
+ 
++    /// Makes the shell ignore the signal named `name` while it has no trap, as bash ignores
++    /// SIGQUIT, and an interactive bash SIGTERM. The programs that the shell starts don't.
++    pub fn ignore_in_shell(&mut self, name: &str) -> std::io::Result<()> {
++        let Ok(signal) = TrapSignal::try_from(name) else {
++            return Ok(());
++        };
++        self.ignored_by_shell.insert(signal);
++        self.update_process_signal(signal)
++    }
++
+     /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
+     pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
+         let interrupt = TrapSignal::try_from("SIGINT").ok()?;
+@@ -334,6 +347,9 @@ impl TrapHandlerConfig {
+             Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
+             Some(_) => sys::signal::catch(native),
+             None if self.ends_after_exit_trap(signal) => sys::signal::catch(native),
++            None if self.ignored_by_shell.contains(&signal) => {
++                sys::signal::discard_in_shell(native)
++            }
+             None => sys::signal::release(native),
+         }
+     }
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 48287c95f86a6f7479adf478909e176e05a058a7..7c974772e1b15091c7d0c0f7312f41b06801272a 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -436,6 +436,10 @@ async fn instantiate_shell(
+         shell.traps_mut().keep_ignored_signals();
+         shell.traps_mut().run_exit_trap_on_signals()?;
+     }
++    shell.traps_mut().ignore_in_shell("SIGQUIT")?;
++    if shell.options().interactive {
++        shell.traps_mut().ignore_in_shell("SIGTERM")?;
++    }
+ 
+     // Register shims for any bundled commands in the installed registry.
+     // Done here (not inside the inner instantiators) so both paths are
+diff --git a/brush-shell/tests/cases/compat/builtins/kill.yaml b/brush-shell/tests/cases/compat/builtins/kill.yaml
+index 40e0772eb5bbf81e815b34d2a3f24e72a8b6f930..02140b9e50da436acc5b7c706a638e35aef2d954 100644
+--- a/brush-shell/tests/cases/compat/builtins/kill.yaml
++++ b/brush-shell/tests/cases/compat/builtins/kill.yaml
+@@ -48,7 +48,6 @@ cases:
+       echo OK
+ 
+   - name: "A shell ignores SIGQUIT, even when not interactive"
+-    known_failure: true # TODO(signals): bash ignores SIGQUIT in all cases, but a brush that isn't interactive takes its default action
+     stdin: |
+       "$BASH" -c 'kill -QUIT $$; echo survived'
+       echo "status: $?"
+@@ -60,7 +59,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "An interactive shell without a terminal survives SIGTERM"
+-    known_failure: true # TODO(signals): brush has an interactive shell survive signals only once it takes a terminal
+     stdin: |
+       echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
+       echo "status: $?"
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 093195e531715d897dc681f0ae1f4d1620c6679f..4ec93c79b9d47a519904169ef08bf76062584de3 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -546,7 +546,6 @@ cases:
+       #send:Ctrl+D
+ 
+   - name: "an interactive shell ignores SIGTERM and SIGQUIT"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     pty: true
+     ignore_stdout: true
+     ignore_whitespace: true

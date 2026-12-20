@@ -215,6 +215,9 @@ pub struct TrapHandlerConfig {
     /// Whether a signal that ends the shell runs the `EXIT` trap first.
     #[cfg_attr(feature = "serde", serde(skip))]
     exit_trap_on_signal: bool,
+    /// The signals that the shell ignores without a trap, while its programs don't.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    ignored_by_shell: HashSet<TrapSignal>,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -257,6 +260,16 @@ impl TrapHandlerConfig {
             Ok(interrupt) => self.update_process_signal(interrupt),
             Err(_) => Ok(()),
         }
+    }
+
+    /// Makes the shell ignore the signal named `name` while it has no trap, as bash ignores
+    /// SIGQUIT, and an interactive bash SIGTERM. The programs that the shell starts don't.
+    pub fn ignore_in_shell(&mut self, name: &str) -> std::io::Result<()> {
+        let Ok(signal) = TrapSignal::try_from(name) else {
+            return Ok(());
+        };
+        self.ignored_by_shell.insert(signal);
+        self.update_process_signal(signal)
     }
 
     /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
@@ -334,6 +347,9 @@ impl TrapHandlerConfig {
             Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
             Some(_) => sys::signal::catch(native),
             None if self.ends_after_exit_trap(signal) => sys::signal::catch(native),
+            None if self.ignored_by_shell.contains(&signal) => {
+                sys::signal::discard_in_shell(native)
+            }
             None => sys::signal::release(native),
         }
     }

@@ -218,3 +218,4 @@ read-interrupted-by-signal
 trap-keeps-pipestatus
 chld-trap-child-ends
 sigint-ends-script
+shell-ignores-quit

@@ -1,0 +1,39 @@
+name: "Compat patch shell-ignores-quit"
+cases:
+  - name: "an interactive shell ignores SIGTERM and SIGQUIT"
+    pty: true
+    ignore_stdout: true
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      kill -TERM $$; kill -QUIT $$; echo "A[$((1 + 1))]"
+      #send:Enter
+      #expect:A[2]
+      #expect-prompt
+      #send:Ctrl+D
+
+  # Perl shows a signal that it started with ignored as IGNORE in %SIG.
+  - name: "a shell ignores SIGQUIT, but its trap and its programs don't"
+    ignore_stderr: true # bash reports the program's death, with its own path
+    stdin: |
+      kill -QUIT $$
+      echo after
+      p() { perl -e 'print join(" ", map { "$_=" . (($SIG{$_} // "") eq "IGNORE" ? 1 : 0) } qw(INT QUIT TERM)), "\n"'; }
+      echo "programs: $(p)"
+      trap 'echo q' QUIT
+      kill -QUIT $$
+      trap - QUIT
+      kill -QUIT $$
+      echo "programs: $(p)"
+      sh -c 'kill -QUIT $$; echo not-reached'
+      echo "status=$?"
+
+  - name: "A shell ignores SIGQUIT, even when not interactive"
+    stdin: |
+      "$BASH" -c 'kill -QUIT $$; echo survived'
+      echo "status: $?"
+
+  - name: "An interactive shell without a terminal survives SIGTERM"
+    stdin: |
+      echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
+      echo "status: $?"
