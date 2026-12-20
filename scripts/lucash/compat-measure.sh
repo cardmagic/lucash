@@ -16,6 +16,7 @@
 #                                        neither passes nor skips in FILE.
 #   compat-measure.sh oracle             Prints the path of the pinned bash.
 #   compat-measure.sh harness            Builds the compat harness and prints its path.
+#   compat-measure.sh signals            Fails when SIGINT or SIGQUIT is ignored here.
 #   compat-measure.sh with-limit SECONDS COMMAND...
 #                                        Runs COMMAND, and stops it and its child
 #                                        processes after SECONDS.
@@ -110,6 +111,15 @@ with_limit() {
     return 1
   fi
   return "${status}"
+}
+
+command_signals() {
+  local name
+  for name in INT QUIT; do
+    if [[ "$(perl -e "print \$SIG{${name}} // ''")" == "IGNORE" ]]; then
+      die "SIG${name} is ignored in this process, so the cases with ${name} traps would run in a wrong setup. Run the measurement from a shell in the foreground, not from a command started with &."
+    fi
+  done
 }
 
 percent() {
@@ -321,6 +331,7 @@ write_score() {
 }
 
 command_measure() {
+  command_signals
   oracle=$(compat_oracle)
   harness=$(compat_harness)
   compat_tree_shell >/dev/null
@@ -359,12 +370,13 @@ case "${1:-}" in
   missing) command_missing "$2" ;;
   oracle) compat_oracle ;;
   harness) compat_harness ;;
+  signals) command_signals ;;
   with-limit)
     shift
     with_limit "$@"
     ;;
   *)
-    sed -n '3,27p' "$0" >&2
+    sed -n '3,28p' "$0" >&2
     exit 2
     ;;
 esac

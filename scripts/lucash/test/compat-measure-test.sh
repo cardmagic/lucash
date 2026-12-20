@@ -113,6 +113,17 @@ test_with_limit_gives_the_status_of_a_command_that_ends_in_time() {
   assert_eq "done" "${output}" "the output of the command"
 }
 
+test_signals_refuses_to_measure_with_sigint_ignored() {
+  run bash -c 'trap "" INT; exec scripts/lucash/compat-measure.sh signals'
+  assert_status 1
+  assert_contains "${output}" "SIGINT"
+}
+
+test_signals_accepts_the_default_setup() {
+  run measure signals
+  assert_status 0
+}
+
 test_with_limit_keeps_the_signal_setup_of_the_command() {
   local probe='trap "echo caught" INT QUIT; kill -INT $$; kill -QUIT $$; echo after'
   local direct
