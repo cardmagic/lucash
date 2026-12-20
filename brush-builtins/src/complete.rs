@@ -46,6 +46,21 @@ where
     }
 }
 
+/// The name of a completion function (`-F`). Like bash's, it can't hold a blank or a shell
+/// metacharacter, which would make the call that runs it a different command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FunctionName(String);
+
+impl winnow_args::FromArg for FunctionName {
+    fn from_arg(value: &winnow_args::BStr) -> Result<Self, winnow_args::error::BoxError> {
+        let name = String::from_arg(value)?;
+        if name.contains([' ', '\t', '\n', '|', '&', ';', '(', ')', '<', '>']) {
+            return Err("not a valid identifier".into());
+        }
+        Ok(Self(name))
+    }
+}
+
 #[derive(winnow_args::Args)]
 struct CommonCompleteCommandArgs {
     /// Options governing the behavior of completions.
@@ -109,7 +124,7 @@ struct CommonCompleteCommandArgs {
 
     /// Name of a shell function to invoke to generate completions.
     #[arg(short = 'F', allow_hyphen_values, value_name = "FUNC_NAME")]
-    function_name: Option<String>,
+    function_name: Option<FunctionName>,
 
     /// Command to execute to generate completions.
     #[arg(short = 'C', allow_hyphen_values)]
@@ -200,7 +215,7 @@ impl CommonCompleteCommandArgs {
             actions: self.resolve_actions(),
             glob_pattern: self.glob_pattern.clone(),
             word_list: self.word_list.clone(),
-            function_name: self.function_name.clone(),
+            function_name: self.function_name.clone().map(|name| name.0),
             command: self.command.clone(),
             filter_pattern: self.filter_pattern.clone(),
             prefix: self.prefix.clone(),
@@ -212,10 +227,10 @@ impl CommonCompleteCommandArgs {
     fn is_empty(&self) -> bool {
         self.options.is_empty()
             && self.resolve_actions().is_empty()
+            && self.function_name.is_none()
             && [
                 &self.glob_pattern,
                 &self.word_list,
-                &self.function_name,
                 &self.command,
                 &self.filter_pattern,
                 &self.prefix,

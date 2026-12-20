@@ -418,7 +418,6 @@ cases:
 
   - name: "complete -F rejects a function name with blanks or metacharacters"
     min_oracle_version: "5.3" # not checked against older versions
-    known_failure: true # TODO(complete): brush registers the spec with that name
     stdin: |
       complete -F 'a b' c1 2>/dev/null; echo "rc=$?"
       complete -F 'f;g' c2 2>/dev/null; echo "rc=$?"

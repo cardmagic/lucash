@@ -1,0 +1,31 @@
+name: "Compat patch complete-function-name-check"
+cases:
+  - name: "complete -F rejects a function name with blanks or metacharacters"
+    min_oracle_version: "5.3" # not checked against older versions
+    stdin: |
+      complete -F 'a b' c1 2>/dev/null; echo "rc=$?"
+      complete -F 'f;g' c2 2>/dev/null; echo "rc=$?"
+      complete -p
+
+  - name: "complete -F rejects each metacharacter, and takes other characters"
+    min_oracle_version: "5.3"
+    stdin: |
+      for name in 'a|b' 'a&b' 'a(b' 'a)b' 'a<b' 'a>b' $'a\tb' $'a\nb' ' '; do
+        complete -F "$name" c 2>/dev/null; echo "rc=$?"
+      done
+      complete -p
+      for name in 'a$b' 'a=b' 'a*b' '1a' 'a/b' 'a.b' 'a:b' 'a!b'; do
+        complete -F "$name" c 2>/dev/null; echo "rc=$?"
+        complete -p c
+      done
+
+  - name: "complete and compgen check each -F name, also with -p and -r"
+    min_oracle_version: "5.3"
+    stdin: |
+      complete -W x c
+      complete -F 'a b' -F ok c2 2>/dev/null; echo "rc=$?"
+      complete -p -F 'a b' c 2>/dev/null; echo "rc=$?"
+      complete -r -F 'a b' c 2>/dev/null; echo "rc=$?"
+      complete -D -F 'a;b' 2>/dev/null; echo "rc=$?"
+      complete -p
+      compgen -F 'a b' 2>/dev/null; echo "rc=$?"
