@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 pub fn resolve(importing_file: &str, specifier: &str) -> Result<PathBuf, String> {
     if !specifier.starts_with("./") && !specifier.starts_with("../") {
         return Err(format!(
-            "cannot import \"{specifier}\": an import path starts with ./, ../, gh:, or git:"
+            "cannot import \"{specifier}\": an import path starts with ./, ../, gh:, git:, or std:"
         ));
     }
     let directory = Path::new(importing_file)

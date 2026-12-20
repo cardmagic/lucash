@@ -1,0 +1,76 @@
+name: "the standard library"
+cases:
+  - name: "An import of std:cli binds run-cli, also without a cache folder"
+    args: ["deploy.lsh", "web1", "--replicas", "5"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          function main(host: string, replicas: number = 3): boolean {
+            echo "deploy $host $replicas"
+          }
+          run-cli main "$@"
+    expected_stdout: "deploy web1 5\n"
+
+  - name: "A strong file can import a standard module"
+    args: ["deploy.lsh", "web1", "--replicas", "three"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          import { run-cli } from "std:cli"
+          function main(host: string, replicas: number = 3): boolean {
+            echo "deploy $host $replicas"
+          }
+          run-cli main "$@"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh: --replicas must be a number, but \"three\" is not a number\nusage: deploy.lsh HOST [--replicas NUMBER]\n"
+    expected_exit_code: 2
+
+  - name: "An unknown standard module stops the script with status 2"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { parse } from "std:nope"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:1: error: cannot import \"std:nope\": lucash has no standard module named nope\n"
+    expected_exit_code: 2
+
+  - name: "A strict file that imports an unknown standard module does not run"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          import { parse } from "std:nope"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: |
+      main.lsh:2:1: error: cannot import "std:nope": lucash has no standard module named nope
+      lucash: main.lsh is strict and has 1 type error. No line ran.
+    expected_exit_code: 2
+
+  - name: "A bare import of a standard module loads it"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import "std:cli"
+          echo "loaded"
+    expected_stdout: "loaded\n"
+    expected_stderr: ""
+
+  - name: "The runtime writes the standard modules into the cache folder once"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          import { run-cli } from "std:cli"
+          find cache/std -name cli.lsh | wc -l | tr -d ' '
+    expected_stdout: "1\n"

@@ -32,7 +32,7 @@ fn a_specifier_that_is_not_a_path_or_a_package_is_an_error() {
     assert_eq!(
         resolve("main.lsh", "retry"),
         Err(String::from(
-            "cannot import \"retry\": an import path starts with ./, ../, gh:, or git:"
+            "cannot import \"retry\": an import path starts with ./, ../, gh:, git:, or std:"
         ))
     );
 }
