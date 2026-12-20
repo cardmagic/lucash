@@ -26,7 +26,9 @@ pub struct TemporaryRequest {
     pub quiet: bool,
 }
 
-/// Reads the words of `mktemp`. `-t` puts the template in `tmpdir`.
+/// Reads the words of `mktemp`. `-t` puts the template in `tmpdir`, and
+/// the word after `--` is the template. An unknown option and a second
+/// template are errors.
 pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryRequest, String> {
     let mut request = TemporaryRequest {
         kind: Temporary::File,
@@ -46,10 +48,29 @@ pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryReque
             }
             "-t" | "--tmpdir" => request.folder = Some(tmpdir.to_path_buf()),
             "-q" => request.quiet = true,
-            _ => request.template = Some(word.clone()),
+            "--" => {
+                for template in words.by_ref() {
+                    request.set_template(template)?;
+                }
+            }
+            option if option.starts_with('-') && option != "-" => {
+                return Err(format!("unknown option \"{option}\""));
+            }
+            _ => request.set_template(word)?,
         }
     }
     Ok(request)
+}
+
+impl TemporaryRequest {
+    /// Keeps the template, or reports a second one.
+    fn set_template(&mut self, word: &str) -> Result<(), String> {
+        if self.template.is_some() {
+            return Err(String::from("too many templates"));
+        }
+        self.template = Some(word.to_owned());
+        Ok(())
+    }
 }
 
 /// Returns the path of the template: the template in the folder of `-p` or

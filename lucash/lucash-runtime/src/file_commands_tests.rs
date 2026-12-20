@@ -117,3 +117,26 @@ fn mktemp_keeps_the_quiet_flag() {
     assert!(parse_temporary(&words("-q"), tmpdir).unwrap().quiet);
     assert!(!parse_temporary(&words("run.XXX"), tmpdir).unwrap().quiet);
 }
+
+#[test]
+fn mktemp_reports_an_unknown_option_and_a_second_template() {
+    let tmpdir = Path::new("/tmp");
+    assert_eq!(
+        parse_temporary(&words("-x run.XXX"), tmpdir).err(),
+        Some(String::from("unknown option \"-x\""))
+    );
+    assert_eq!(
+        parse_temporary(&words("a.XXX b.XXX"), tmpdir).err(),
+        Some(String::from("too many templates"))
+    );
+}
+
+#[test]
+fn mktemp_reads_the_word_after_double_dash_as_the_template() {
+    let absolute = |path: &Path| Path::new("/home/ann").join(path);
+    let request = parse_temporary(&words("-- -run.XXX"), Path::new("/tmp")).unwrap();
+    assert_eq!(
+        temporary_template(&request, Path::new("/tmp"), absolute),
+        PathBuf::from("/home/ann/-run.XXX")
+    );
+}
