@@ -289,7 +289,11 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
     let spawner = shell.task_spawner().clone();
     shell.start_outside_loops();
     spawner.spawn_blocking(async move {
-        let result = compound.execute(&mut shell, &params).await;
+        let result = match &compound {
+            ast::CompoundCommand::Subshell(subshell) => subshell.list.execute(&mut shell, &params),
+            _ => compound.execute(&mut shell, &params),
+        }
+        .await;
         let result = shell.run_subshell_exit_trap(result, &params).await;
         Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
     })

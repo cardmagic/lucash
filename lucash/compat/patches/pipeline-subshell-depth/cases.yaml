@@ -1,0 +1,16 @@
+name: "Compat patch pipeline-subshell-depth"
+cases:
+  - name: "BASH_SUBSHELL counts a subshell in a pipeline stage once"
+    stdin: |
+      : | ( echo "last stage: $BASH_SUBSHELL" )
+      ( echo "first stage: $BASH_SUBSHELL" ) | cat
+      : | { echo "group stage: $BASH_SUBSHELL"; }
+      echo "substitution: $(: | ( echo $BASH_SUBSHELL ))"
+
+  - name: "A subshell as a pipeline stage keeps its exit status, traps, and loops"
+    stdin: |
+      : | ( ( echo "nested: $BASH_SUBSHELL" ) )
+      : | ( exit 3 ); echo "status: $?"
+      : | ( trap 'echo trap' EXIT; echo body )
+      for i in 1; do : | ( break 2>/dev/null; echo after ); echo "loop $i"; done
+      x=1; : | ( x=2 ); echo "x=$x"
