@@ -403,15 +403,16 @@ impl DeclareCommand {
             lookup
         };
 
-        let assigned_index = match assigned_index {
+        let mut assigned_index = match assigned_index {
             Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
             None => None,
         };
 
         // A value in parentheses for an array is a compound value: its elements are
-        // expanded now.
+        // expanded now. With -a or -A, it is the value of the whole array, also for an element.
+        let arrays = given(&self.make_indexed_array) || given(&self.make_associative_array);
         if let Some(ShellValueLiteral::Scalar(text)) = &initial_value
-            && assigned_index.is_none()
+            && (assigned_index.is_none() || arrays)
             && text.starts_with('(')
             && text.ends_with(')')
             && self.takes_compound_value(context, &name, lookup, verb)
@@ -429,6 +430,7 @@ impl DeclareCommand {
                 return Ok(false);
             };
             initial_value = Some(ShellValueLiteral::Array(literal));
+            assigned_index = None;
         }
 
         // The keys of a compound value for an indexed array are arithmetic.

@@ -1,0 +1,17 @@
+name: "Compat patch declare-compound-element-whole-array"
+cases:
+  - name: "Compound value assigned to an array element targets the whole array"
+    stdin: |
+      declare -a n=(1)
+      declare -a 'n[0]=(9 8)'
+      echo "status: $?"
+      declare -p n
+
+  - name: "An array attribute makes a compound value for an element the whole array's"
+    stdin: |
+      declare -A m=([a]=1)
+      declare -A 'm[x]=([b]=2)'
+      declare -a 'q[1]=(5 6)'
+      a=(1)
+      declare -a 'a[0]+=(7)'
+      declare -p m q a

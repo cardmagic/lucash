@@ -1123,7 +1123,6 @@ cases:
   - name: "Compound value assigned to an array element targets the whole array"
     # A shell drops the subscript and applies the compound assignment to the whole array; brush
     # stores the compound text as the element's literal value.
-    known_failure: true
     stdin: |
       declare -a n=(1)
       declare -a 'n[0]=(9 8)'
