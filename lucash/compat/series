@@ -73,3 +73,4 @@ procsub-trap-reset
 extdebug-debug-trap-status
 globignore
 globstar
+braced-last-background-pid

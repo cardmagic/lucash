@@ -1286,8 +1286,9 @@ peg::parser! {
                 ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }
             }
 
+        // A `!` not followed by a parameter (or followed by `-`) is the `$!` parameter.
         rule parameter_indirection() -> bool =
-            non_posix_extensions_enabled() "!" { true } /
+            non_posix_extensions_enabled() "!" !"-" &parameter() { true } /
             { false }
 
         rule non_posix_parameter_transformation_op() -> ParameterTransformOp =
