@@ -110,7 +110,8 @@ fn clause_error<'clause>(
     let message = match expression::parse(&clause.expression) {
         Ok(parsed) => free_names(&parsed, &[])
             .iter()
-            .find_map(|name| name_error(contract, clause.kind, name))?,
+            .find_map(|name| name_error(contract, clause.kind, name))
+            .or_else(|| effect_error(&parsed))?,
         Err(error) => format!("cannot read the clause: {error}"),
     };
     Some(ClauseError { clause, message })
@@ -140,48 +141,55 @@ fn name_error(contract: &Contract, kind: ClauseKind, name: &str) -> Option<Strin
     }
 }
 
+/// Returns the error for the first call or command substitution in a
+/// clause. Only the value of a `const` or `var` can run them.
+fn effect_error(expression: &Expression) -> Option<String> {
+    if let Expression::FunctionCall { name, .. } = expression {
+        return Some(format!(
+            "a call of `{name}` can run only in the value of a const or var"
+        ));
+    }
+    if let Expression::Template(parts) = expression {
+        let command = parts.iter().find_map(|part| match part {
+            TemplatePart::Command(command) => Some(command),
+            TemplatePart::Text(_) | TemplatePart::Name(_) | TemplatePart::Expression(_) => None,
+        });
+        if let Some(command) = command {
+            return Some(format!(
+                "`$({command})` can run only in the value of a const or var"
+            ));
+        }
+    }
+    expression.children().into_iter().find_map(effect_error)
+}
+
 /// Returns each name that the expression uses and does not bind, in
 /// source order.
 pub fn free_names(expression: &Expression, bound: &[&str]) -> Vec<String> {
     let free = |name: &String| (!bound.contains(&name.as_str())).then(|| name.clone());
-    let all = |expressions: &[&Expression]| -> Vec<String> {
-        expressions
-            .iter()
-            .flat_map(|inner| free_names(inner, bound))
-            .collect()
-    };
-    match expression {
-        Expression::Text(_) | Expression::Number(_) | Expression::Boolean(_) | Expression::Null => {
-            Vec::new()
-        }
-        Expression::Name(name) => free(name).into_iter().collect(),
-        Expression::Template(parts) => parts
-            .iter()
-            .filter_map(|part| match part {
-                TemplatePart::Name(name) => free(name),
-                TemplatePart::Text(_) | TemplatePart::Command(_) => None,
-            })
-            .collect(),
-        Expression::Array(elements) => all(&elements.iter().collect::<Vec<_>>()),
-        Expression::Record(entries) => all(&entries
-            .iter()
-            .map(|(_key, value)| value)
-            .collect::<Vec<_>>()),
-        Expression::Call {
-            receiver,
-            arguments,
-            ..
-        } => all(&std::iter::once(&**receiver)
-            .chain(arguments)
-            .collect::<Vec<_>>()),
-        Expression::Arrow { parameter, body } => {
-            let mut inner: Vec<&str> = bound.to_vec();
-            inner.push(parameter);
-            free_names(body, &inner)
-        }
-        Expression::Not(operand) => free_names(operand, bound),
-        Expression::Binary { left, right, .. } => all(&[&**left, &**right]),
+    if let Expression::Name(name) = expression {
+        return free(name).into_iter().collect();
     }
+    if let Expression::Template(parts) = expression {
+        return parts
+            .iter()
+            .flat_map(|part| match part {
+                TemplatePart::Name(name) => free(name).into_iter().collect(),
+                TemplatePart::Expression(inner) => free_names(inner, bound),
+                TemplatePart::Text(_) | TemplatePart::Command(_) => Vec::new(),
+            })
+            .collect();
+    }
+    if let Expression::Arrow { parameters, body } = expression {
+        let mut inner: Vec<&str> = bound.to_vec();
+        inner.extend(parameters.iter().map(String::as_str));
+        return free_names(body, &inner);
+    }
+    expression
+        .children()
+        .into_iter()
+        .flat_map(|child| free_names(child, bound))
+        .collect()
 }
 
 fn first_column(lines: &[&str], line: usize) -> usize {

@@ -2,19 +2,19 @@
 
 use std::fmt;
 
-use lucash_syntax::expression::{Expression, TemplatePart};
+use lucash_syntax::expression::Expression;
 
-use crate::{methods, operators, value::Value};
+use crate::{access, calls, effects::Effect, operators, template, value::Value};
 
 /// Looks up the value of a name.
 pub trait Names {
     /// Returns the value of the name, or `None` if nothing declared it.
     fn value_of(&self, name: &str) -> Option<Value>;
 
-    /// Returns the output of a command substitution, without its last
-    /// newlines, or `None` if the command did not run.
-    fn command_output(&self, _command: &str) -> Option<String> {
-        None
+    /// Returns the value of a command substitution or a call. Names that
+    /// cannot run it give an error.
+    fn outcome(&self, effect: &Effect) -> Result<Value, EvaluationError> {
+        Err(effect.cannot_run())
     }
 }
 
@@ -22,12 +22,30 @@ pub trait Names {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvaluationError {
     message: String,
+    pending: Option<Effect>,
 }
 
 impl EvaluationError {
     /// Returns an error with the message.
     pub const fn new(message: String) -> Self {
-        Self { message }
+        Self {
+            message,
+            pending: None,
+        }
+    }
+
+    /// Returns the error that stops an evaluation at an effect that did
+    /// not run yet.
+    pub fn waiting_for(effect: Effect) -> Self {
+        Self {
+            message: String::from("the evaluation waits for a command"),
+            pending: Some(effect),
+        }
+    }
+
+    /// Returns the effect that the evaluation waits for, if any.
+    pub const fn pending(&self) -> Option<&Effect> {
+        self.pending.as_ref()
     }
 }
 
@@ -41,84 +59,55 @@ impl fmt::Display for EvaluationError {
 pub fn evaluate(expression: &Expression, names: &dyn Names) -> Result<Value, EvaluationError> {
     match expression {
         Expression::Text(text) => Ok(Value::Text(text.clone())),
-        Expression::Template(parts) => expand(parts, names).map(Value::Text),
+        Expression::Template(parts) => template::expand(parts, names).map(Value::Text),
         Expression::Number(number) => Ok(Value::Number(number.clone())),
         Expression::Boolean(flag) => Ok(Value::Boolean(*flag)),
         Expression::Null => Ok(Value::Null),
+        Expression::Array(elements) => array(elements, names),
+        Expression::Record(entries) => record(entries, names),
+        Expression::Name(name) => name_value(name, names),
         Expression::Not(operand) => operators::not(operand, names),
+        Expression::Negate(operand) => operators::negate(operand, names),
+        Expression::TypeOf(operand) => operators::type_of(operand, names),
         Expression::Binary {
             operator,
             left,
             right,
         } => operators::binary(*operator, &operators::Operands { left, right }, names),
-        Expression::Array(elements) => elements
-            .iter()
-            .map(|element| evaluate(element, names))
-            .collect::<Result<_, _>>()
-            .map(Value::Array),
-        Expression::Record(entries) => entries
-            .iter()
-            .map(|(key, value)| Ok((key.clone(), evaluate(value, names)?)))
-            .collect::<Result<_, _>>()
-            .map(Value::Record),
-        Expression::Name(name) => names
-            .value_of(name)
-            .ok_or_else(|| EvaluationError::new(format!("`{name}` is not declared"))),
-        Expression::Call {
-            receiver,
-            method,
-            arguments,
-        } => methods::call(evaluate(receiver, names)?, method, arguments, names),
+        Expression::Conditional {
+            condition,
+            then,
+            otherwise,
+        } => operators::conditional([condition, then, otherwise], names),
+        Expression::Member { .. }
+        | Expression::Index { .. }
+        | Expression::Optional(_)
+        | Expression::Call { .. } => access::chain(expression, names),
+        Expression::FunctionCall { name, arguments } => calls::call(name, arguments, names),
         Expression::Arrow { .. } => Err(EvaluationError::new(String::from(
             "an arrow function can only be the argument of a method",
         ))),
     }
 }
 
-/// Returns the text of a template: each name gives the text of its value, as
-/// `$name` does in bash. A name that is not set gives empty text. A command
-/// substitution gives the output of its command, which runs only in the
-/// value of a `const` or `var`.
-fn expand(parts: &[TemplatePart], names: &dyn Names) -> Result<String, EvaluationError> {
-    parts
+fn array(elements: &[Expression], names: &dyn Names) -> Result<Value, EvaluationError> {
+    elements
         .iter()
-        .map(|part| match part {
-            TemplatePart::Text(text) => Ok(text.clone()),
-            TemplatePart::Name(name) => Ok(names
-                .value_of(name)
-                .map_or_else(String::new, |value| value.word_text())),
-            TemplatePart::Command(command) => names.command_output(command).ok_or_else(|| {
-                EvaluationError::new(format!(
-                    "`$({command})` can run only in the value of a const or var"
-                ))
-            }),
-        })
-        .collect()
+        .map(|element| evaluate(element, names))
+        .collect::<Result<_, _>>()
+        .map(Value::Array)
 }
 
-/// A name bound to a value, in front of the names of an outer scope.
-pub struct Binding<'outer> {
-    name: &'outer str,
-    value: Value,
-    outer: &'outer dyn Names,
+fn record(entries: &[(String, Expression)], names: &dyn Names) -> Result<Value, EvaluationError> {
+    entries
+        .iter()
+        .map(|(key, value)| Ok((key.clone(), evaluate(value, names)?)))
+        .collect::<Result<_, _>>()
+        .map(Value::Record)
 }
 
-impl<'outer> Binding<'outer> {
-    /// Binds the name to the value in front of the outer names.
-    pub const fn new(name: &'outer str, value: Value, outer: &'outer dyn Names) -> Self {
-        Self { name, value, outer }
-    }
-}
-
-impl Names for Binding<'_> {
-    fn value_of(&self, name: &str) -> Option<Value> {
-        if name == self.name {
-            return Some(self.value.clone());
-        }
-        self.outer.value_of(name)
-    }
-
-    fn command_output(&self, command: &str) -> Option<String> {
-        self.outer.command_output(command)
-    }
+fn name_value(name: &str, names: &dyn Names) -> Result<Value, EvaluationError> {
+    names
+        .value_of(name)
+        .ok_or_else(|| EvaluationError::new(format!("`{name}` is not declared")))
 }

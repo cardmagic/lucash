@@ -69,7 +69,7 @@ readonly limit: number = 10
 - A form can start a line, or it can come where a command starts on the line: after `{`, `;`, `then`, `do`, or another separator, as in `count() { local n: number = 1; n=2; }`. A form in quotes or as an argument of a command stays bash.
 - A form ends at the next `;`, `&&`, `||`, or `&`, or at the end of the line. A type can hold `|`, `<`, and `>`, so these characters do not end it.
 - The value is bash text, as in `local count=0`. Bash expands it with the rules of an assignment, so `$(command)` and `"$name"` work, and the text does not split.
-- A type after the name attaches to the variable for its life. A `var` with a type gets the same type.
+- A type after the name attaches to the variable for its life. A `var` with a type gets the same type. A `const` or `var` without a type keeps the type of its first value for reads only (section 5.1).
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
 - The first value takes its converted form. For example, `local hosts: string[] = "$(jq -c .hosts deploy.json)"` makes `hosts` an indexed array.
 - A value of the wrong type never lands:
@@ -235,12 +235,13 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - If each `ensures` clause is true, the call returns the status of the body.
 - `lsc` reports these errors before a run, at each level except `off`:
   - A clause that is not a valid expression.
+  - A call or a command substitution in a clause.
   - A name that the clause cannot use.
   - `result` in a function without a return type.
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
   - A signature without `{` that has no `{` line after its clauses.
-  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, and `startsWith`. It skips a clause with another method or with a command substitution.
+  - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, `length`, and the string methods `startsWith`, `endsWith`, `includes`, `trim`, `toUpperCase`, and `toLowerCase`. It skips a clause with another method, an index, `?.`, a call, or a command substitution.
 
 #### 2.6.4 Limits
 
@@ -277,7 +278,7 @@ Lucash syntax starts only at these points. All other text is bash.
 
 ### 3.2 Blocks and arrow functions
 
-- `x => expression` is an arrow function. Its body is an expression.
+- `x => expression` is an arrow function. Its body is an expression. An arrow function has zero, one, or more parameters: `x => …`, `(a, b) => …`, and `() => …`.
 - `{ |x| … }` is a block. Its body is bash statements, so a block can run commands.
 - A block over several lines ends at the `}` that matches its `{` by the bash rules for words. A `}` in quotes, in a comment, in a heredoc, or as an argument does not end it.
 - `do |x| … done` is the same block with bash words. Only its first line changes, and the bash parser finds its `done`.
@@ -344,24 +345,98 @@ Expressions occur:
 | Access | `record.key`, `array[0]`, `record["key"]`, `value?.key` |
 | Calls | `function(argument)`, `value.method(argument)`, `value.method { |x| … }` |
 | Functions | `x => x * 2`, `(a, b) => a + b` |
-| Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b` |
+| Operators | `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `condition ? a : b`, `typeof` |
 | Commands | `$(command)` gives `string` |
 
-- A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). Another variable gives text.
-- Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text.
-  - A name that is not set gives empty text, and `\$` is a literal `$`, as in bash.
-  - An array gives its first element, and a record gives empty text (section 5.1).
-  - Lucash implements `${name}`. Other expressions in braces are not implemented yet.
+- A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). A `const` or `var` without a type keeps the type of its first value for its reads. Another variable gives text.
+- Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
+  - `$name` and `${name}` keep the bash rules. A name that is not set gives empty text, and `\$` is a literal `$`. An array gives its first element, and a record gives empty text (section 5.1).
+  - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
+  - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.
   - `$(command)` in a string runs the command in a subshell and puts its output there, without the last newlines, as in bash. The command ends at its matching `)` by the bash rules, so quotes and a nested `$( … )` in it work: `"$(printf "%s" "$name")"`. A command substitution runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
+- `name(arguments)` calls a shell function, a builtin, or a command:
+  - Each argument gives its words, as `"${x[@]}"` gives them (section 5.1): one word for a string, a number, or a boolean, one word for each element of an array or each value of a record, and no word for `null`. A nested value gives its JSON text.
+  - The call runs in the current shell, as a command on its own line does, so its changes to variables stay. Its standard error goes to the standard error of the shell.
+  - The return type `boolean` gives `true` for the exit status 0 and `false` for each other status. The output of the call goes to the standard output of the shell.
+  - Another return type gives the standard output without its last newlines, converted to the type (section 5.3). Output that the type does not accept is an error.
+  - A function without a return type, a builtin, and a command give their output without its last newlines, as a `string`. Their exit status does not change the value.
+  - `name.function(arguments)` calls a function of an `import * as name` namespace (section 9.2).
+  - A function name with `-` cannot be a call in an expression, because `-` is an operator there. Use `"$(deploy-web "$host")"`.
+  - Like a command substitution, a call runs only in the value of a `const` or `var`. In other expressions, such as a contract clause, it is an error.
+- Order of side effects: lucash evaluates an expression from left to right. Each call and each `$( … )` runs once, when the evaluation reaches it. `&&`, `||`, `??`, `? :`, and `?.` skip the parts that they do not evaluate, and the calls in those parts do not run. A call in an arrow function runs once for each element that the method gives to the function, in the order of the elements.
   - `lsc` reports a value of a `const` or `var` that is not an expression, so a value that the runtime cannot read stops the check, not the run.
+- `+`, `-`, `*`, `/`, and `%` need two numbers. `+` also joins two strings. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error.
+- `-` before a value gives the number with the other sign.
+- `typeof value` gives the kind of the value as a string: `"string"`, `"number"`, `"boolean"`, `"null"`, or `"object"` for an array or a record. It binds before a comparison, as in TypeScript, so `typeof port == "number"` compares the kind (section 6).
+- Numbers (open question 6):
+  - A whole number stays exact, up to 128 bits. A result that is too large is an error.
+  - A number with a fraction is a 64-bit float. It prints as its shortest decimal text, as in TypeScript: `0.1 + 0.2` is `0.30000000000000004`.
+  - `/` of two whole numbers gives a whole number only when the division is exact: `8 / 2` is `4`, and `7 / 2` is `3.5`.
+  - `%` gives the remainder with the sign of the left side: `-7 % 3` is `-1`.
+  - Division by zero is an error.
+  - Bash arithmetic, `$(( … ))`, stays integer only. A lucash number with a fraction in it is a bash error. Use a lucash expression for fractions.
 - `==` and `!=` never convert types. There is no `===`.
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. Other pairs are an error.
 - `&&`, `||`, and `!` need `boolean` values. Lucash does not change other values into a `boolean`. `&&` and `||` stop after the left side if it decides the value.
 - A comparison cannot be the operand of a second comparison: `a < b < c` is an error. Use parentheses to group.
-- Built-in methods:
-  - Arrays: `length`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`, `slice`, `sort`, `each`.
-  - Strings: `length`, `split`, `trim`, `startsWith`, `endsWith`, `includes`, `toUpperCase`, `toLowerCase`.
-  - Records: `keys`, `values`, `entries`.
+- `record.key` and `record["key"]` give the value of a key. A key that the record does not have gives `null`.
+- `array[index]` gives an element. The index is a whole number, and the first element has the index 0. An index outside the array gives `null`. `text[index]` gives one character of a string in the same way.
+- `length` is a property, as in TypeScript: `hosts.length` gives the number of elements, and `name.length` gives the number of characters, not bytes. `hosts.length()` is an error.
+- `value?.key`, `value?.[index]`, and `value?.method()` give `null` if `value` is `null`. The rest of the chain then also gives `null`: `server?.host.length` is `null` if `server` is `null`. An access on `null` without `?.` is an error.
+- An arrow function is an argument of a method. It cannot be the value of a `const` or `var`, because a bash variable cannot hold a function. The method gives each parameter a value by its position, so a function can leave out the last values: `filter` gives the element and its index, and both `h => …` and `(h, i) => …` are valid. A function with more parameters than the method gives is an error.
+- `a ?? b` gives `a` unless `a` is `null`. Then it gives `b`. If `a` is not `null`, lucash does not evaluate `b`.
+- `condition ? a : b` gives `a` if the condition is `true`, and `b` if it is `false`. The condition must be a `boolean`. Lucash evaluates only the value that the condition chooses.
+- The operators use the precedence of TypeScript. This table starts with the operators that bind first:
+
+  | Precedence | Operators | Grouping |
+  |---|---|---|
+  | 1 | `.key`, `?.key`, `[index]`, calls | From the left |
+  | 2 | `!`, `-`, and `typeof` before a value | From the right |
+  | 3 | `*`, `/`, `%` | From the left |
+  | 4 | `+`, `-` | From the left |
+  | 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` | None: one comparison only |
+  | 6 | `&&` | From the left |
+  | 7 | `\|\|`, `??` | From the left |
+  | 8 | `condition ? a : b` | From the right |
+  | 9 | `x => …` | From the right |
+
+- As in TypeScript, `??` cannot mix with `&&` or `||` without parentheses: `a ?? b || c` is an error, and `(a ?? b) || c` is valid.
+- Built-in methods have the names and the meaning of the TypeScript methods (open question 4). No method changes its value. Each method gives a new value, so `sort` gives a new array, as `toSorted` does in TypeScript. A method on `null` is an error: use `?.`.
+- Arrays have the property `length` and these methods:
+
+  | Method | Value |
+  |---|---|
+  | `map(f)` | An array of the values of `f(element, index)` |
+  | `filter(f)` | The elements where `f(element, index)` is `true` |
+  | `reduce(f, first)` | `f(value, element, index)` for each element, where `value` starts at `first` and then is the last result. Without `first`, `value` starts at the first element. An empty array without `first` is an error. |
+  | `find(f)` | The first element where `f(element, index)` is `true`, or `null` |
+  | `some(f)` | `true` if `f(element, index)` is `true` for one element or more |
+  | `every(f)` | `true` if `f(element, index)` is `true` for each element. An empty array gives `true`. |
+  | `includes(value)` | `true` if an element is equal to the value by the rules of `==`. Arrays and records compare by their elements. |
+  | `join(separator)` | The text of each element, as `${…}` gives it, with the separator between them. The default separator is `,`. |
+  | `slice(start, end)` | The elements from `start` up to `end`, without the element at `end`. A negative position counts from the end. Each position is optional. |
+  | `sort(f)` | The elements in order. Without `f`, the elements must be all numbers or all strings: numbers go in numeric order, and strings go in the order of their Unicode code points. With `f`, `f(a, b)` gives a number, and a number below zero puts `a` first. The sort is stable. |
+  | `each(f)` | The same array. `f(element, index)` runs for each element, for the effects of the calls in it. A block, `.each { \|x\| … }`, runs bash statements for each element instead (section 3.2). |
+
+- Strings have the property `length` and these methods:
+
+  | Method | Value |
+  |---|---|
+  | `split(separator)` | An array of the parts between the separators. Empty text as the separator gives each character. Without a separator, the array holds the whole string. |
+  | `trim()` | The string without the white space at its start and end |
+  | `startsWith(text)`, `endsWith(text)`, `includes(text)` | `true` if the string starts with, ends with, or holds the text |
+  | `toUpperCase()`, `toLowerCase()` | The string in uppercase or lowercase letters |
+
+- Records have these methods. Each array keeps the order of the record. A record from bash has its keys in sorted order.
+
+  | Method | Value |
+  |---|---|
+  | `keys()` | An array of the keys |
+  | `values()` | An array of the values |
+  | `entries()` | An array of `[key, value]` arrays |
+
+- `record.keys` without parentheses reads the key `keys` of the record. A method needs its parentheses.
+- The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
 
 ## 5. Values at the bash boundary
 
@@ -376,12 +451,20 @@ Expressions occur:
 | Array | Element 0, as in bash | One word per element | The element | JSON array |
 | Record | Empty text, as for a bash associative array | One word per value | The value | JSON object |
 
-- A nested array or record in a word position becomes JSON text.
+- An array or a record inside an array or a record goes into its bash element as JSON text: after `const m = [[1, 2], [3]]`, `${m[0]}` is `[1,2]`. A `null` element is empty text.
 - `${x@J}` is new. Bash rejects the `J` operator as a bad substitution, so the form is free.
+  - It gives the JSON text of the whole variable. A `const` or `var` gives its numbers, booleans, `null`, and nested values with the type that its variable keeps (see below). A bash variable gives a JSON string, an array of strings, or an object of strings.
+  - `${x[index]@J}` gives the JSON text of one element. The index is a literal number or key.
+  - A variable that is not set gives `null`.
+  - The `brush` binary does not know the `J` operator.
+- A `const` or `var` keeps a type in its variable, so that a read in a later expression restores numbers, booleans, `null`, and nested values from the text of bash:
+  - With a declared type, the variable keeps that type, and the runtime checks each later assignment (section 2.2).
+  - Without a declared type, the variable keeps the type of its first value, as lucash infers it: for example `number`, `number[][]`, `(number | null)[]`, `Record<string, string>`, or `{ host: string; port: number }`. Lucash infers no type for an empty array or an empty record.
+  - An inferred type does not limit later bash assignments, so `var count = 0` and then `count=many` is valid, as for an untyped variable. A read of text that does not have the type gives the text. This is different from TypeScript, where `let count = 0` keeps the type `number`. Lucash keeps the bash rule, because code without type annotations runs as plain bash.
 
 ### 5.2 Environment
 
-`export` of an array or a record exports JSON text.
+`export` of a lucash array, record, or `null` gives a child process its JSON text, as `${name@J}` gives it. A lucash value is a variable with a type tag (section 5.1), from `const`, `var`, or a typed declaration. Bash exports no array, so a bash array without a tag keeps that rule. A string, a number, or a boolean exports its text, as in bash.
 
 ### 5.3 Conversion of text to a declared type
 
@@ -564,6 +647,9 @@ const all = hosts.port
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
+  - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
+  - `name.function(arguments)` calls a function of the module in an expression (section 4).
+  - `import { port as web_port }` binds a value under its new name in the same way, so `web_port` reads the value of `port`.
 - `import "path"` loads a module for its aliases, variables, and environment, and binds no names. The path starts with `./` or `../` and ends with `.lsh`, or it is a `gh:` or `git:` package specifier (section 10.2).
 - A path that starts with `./` or `../` is relative to the real path of the importing file. A symlink to the file does not change where its modules are.
 - Lucash loads each module once per shell, even when several files import it.
@@ -978,8 +1064,8 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 1. **Return values.** Decided: a typed function returns its standard output, and `boolean` is the exit status (section 2.1). A `return expression` statement would break the bash meaning of `return`.
 2. **Modules.** Section 9 proposes `import` and `export` with namespaces in the runtime. Is that the right design?
 3. **Configuration.** Is `lucash.toml` the right name? Section 2.4.1 sets the directive form `# typed: <level>`.
-4. **Method names.** TypeScript names (`toUpperCase`), Ruby names (`upcase`), or both?
+4. **Method names.** Decided: TypeScript names only, such as `toUpperCase` and `startsWith`, with the meaning of TypeScript (section 4). One name for each method keeps the language small.
 5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
-6. **Numbers.** Bash arithmetic is integer only. Do `number` values allow fractions everywhere, and what does `$(( ))` do with a fraction?
+6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Which exit status does a runtime type error use?
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.

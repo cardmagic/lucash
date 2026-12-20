@@ -1,8 +1,7 @@
 //! Runtime values of lucash expressions.
 
 use brush_core::ShellValue;
-
-const NESTED: &str = "nested arrays and records are not supported yet";
+use lucash_syntax::operators::{Operator, Scalar, compare};
 
 /// A runtime value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,26 +33,28 @@ impl Value {
         }
     }
 
-    /// Returns the bash value that holds this value. A bash array holds only
-    /// text, so an array or record inside an array or record is an error.
+    /// Returns the bash value that holds this value. An array or a record
+    /// inside an array or a record goes into its bash element as JSON text.
     /// `null` is an empty array, so `$name` gives empty text and
     /// `"${name[@]}"` gives no words.
-    pub fn to_shell_value(&self) -> Result<ShellValue, String> {
+    pub fn to_shell_value(&self) -> ShellValue {
         match self {
             Self::Text(_) | Self::Number(_) | Self::Boolean(_) => {
-                self.scalar_text().map(ShellValue::String)
+                ShellValue::String(self.element_text())
             }
-            Self::Null => Ok(ShellValue::IndexedArray(std::collections::BTreeMap::new())),
-            Self::Record(entries) => entries
-                .iter()
-                .map(|(key, value)| Ok((key.clone(), value.scalar_text()?)))
-                .collect::<Result<_, String>>()
-                .map(ShellValue::AssociativeArray),
-            Self::Array(elements) => (0..)
-                .zip(elements)
-                .map(|(index, element)| Ok((index, element.scalar_text()?)))
-                .collect::<Result<_, String>>()
-                .map(ShellValue::IndexedArray),
+            Self::Null => ShellValue::IndexedArray(std::collections::BTreeMap::new()),
+            Self::Record(entries) => ShellValue::AssociativeArray(
+                entries
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.element_text()))
+                    .collect(),
+            ),
+            Self::Array(elements) => ShellValue::IndexedArray(
+                (0..)
+                    .zip(elements)
+                    .map(|(index, element)| (index, element.element_text()))
+                    .collect(),
+            ),
         }
     }
 
@@ -65,6 +66,29 @@ impl Value {
             Self::Boolean(flag) => flag.to_string(),
             Self::Array(elements) => elements.first().map_or_else(String::new, Self::word_text),
             Self::Record(_) | Self::Null => String::new(),
+        }
+    }
+
+    /// Returns the text of this value in `${expression}` and in one bash
+    /// element: the text of a scalar, empty text for `null`, and the JSON
+    /// text of an array or a record.
+    pub fn element_text(&self) -> String {
+        match self {
+            Self::Text(text) | Self::Number(text) => text.clone(),
+            Self::Boolean(flag) => flag.to_string(),
+            Self::Null => String::new(),
+            Self::Array(_) | Self::Record(_) => crate::json::text(self),
+        }
+    }
+
+    /// Returns the scalar of a string, a number, a boolean, or `null`.
+    pub fn scalar(&self) -> Option<Scalar<'_>> {
+        match self {
+            Self::Text(text) => Some(Scalar::Text(text)),
+            Self::Number(number) => Some(Scalar::Number(number)),
+            Self::Boolean(flag) => Some(Scalar::Boolean(*flag)),
+            Self::Null => Some(Scalar::Null),
+            Self::Array(_) | Self::Record(_) => None,
         }
     }
 
@@ -85,13 +109,33 @@ impl Value {
             ShellValue::Unset(_) | ShellValue::Dynamic { .. } => None,
         }
     }
+}
 
-    fn scalar_text(&self) -> Result<String, String> {
-        match self {
-            Self::Text(text) | Self::Number(text) => Ok(text.clone()),
-            Self::Boolean(flag) => Ok(flag.to_string()),
-            Self::Null => Ok(String::new()),
-            Self::Array(_) | Self::Record(_) => Err(String::from(NESTED)),
+/// Returns `true` if two values are equal by the rules of `==`. Two arrays
+/// are equal if their elements are equal in order. Two records are equal if
+/// they have the same keys with equal values.
+pub fn equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Array(left_elements), Value::Array(right_elements)) => {
+            left_elements.len() == right_elements.len()
+                && left_elements
+                    .iter()
+                    .zip(right_elements)
+                    .all(|(left_element, right_element)| equal(left_element, right_element))
         }
+        (Value::Record(left_entries), Value::Record(right_entries)) => {
+            left_entries.len() == right_entries.len()
+                && left_entries.iter().all(|(key, value)| {
+                    right_entries
+                        .iter()
+                        .any(|(other_key, other)| key == other_key && equal(value, other))
+                })
+        }
+        _ => match (left.scalar(), right.scalar()) {
+            (Some(left_scalar), Some(right_scalar)) => {
+                compare(Operator::Equal, left_scalar, right_scalar) == Ok(true)
+            }
+            _ => false,
+        },
     }
 }

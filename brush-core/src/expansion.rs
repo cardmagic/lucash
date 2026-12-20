@@ -1744,6 +1744,21 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             brush_parser::word::ParameterExpr::Transform {
                 parameter,
                 indirect,
+                op: ParameterTransformOp::ToJson,
+            } => {
+                let (_, index, var) = self
+                    .try_resolve_parameter_to_variable(&parameter, indirect, context)
+                    .await?;
+                let element = matches!(
+                    parameter,
+                    brush_parser::word::Parameter::NamedWithIndex { .. }
+                );
+                let index = index.filter(|_| element);
+                Ok(crate::lucash::json_text(self.shell, var.as_ref(), index.as_deref()).into())
+            }
+            brush_parser::word::ParameterExpr::Transform {
+                parameter,
+                indirect,
                 op: ParameterTransformOp::ToAttributeFlags,
             } => {
                 if let (_, _, Some(var)) = self
@@ -2444,7 +2459,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             brush_parser::word::ParameterTransformOp::ToLowerCase => Ok(s.to_lowercase()),
             brush_parser::word::ParameterTransformOp::ToUpperCase => Ok(s.to_uppercase()),
             brush_parser::word::ParameterTransformOp::ToAssignmentLogic
-            | brush_parser::word::ParameterTransformOp::ToAttributeFlags => {
+            | brush_parser::word::ParameterTransformOp::ToAttributeFlags
+            | brush_parser::word::ParameterTransformOp::ToJson => {
                 unreachable!("covered in caller")
             }
         }

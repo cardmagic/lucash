@@ -383,3 +383,39 @@ cases:
       scale 0
       echo "status $?"
     expected_stdout: "scale 2\nstatus 0\nstatus 2\n"
+
+  - name: "name.value reads an exported value of a namespace, and import binds a value under its new name"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/hosts.lsh"
+        contents: |
+          export const port: number = 8080
+          export const names = ["web1", "web2"]
+          export function check(host: string): boolean {
+            [[ -n $host ]]
+          }
+      - path: "main.lsh"
+        contents: |
+          import * as hosts from "./lib/hosts.lsh"
+          import { port as web_port } from "./lib/hosts.lsh"
+          const next = hosts.port + 1
+          const second = hosts.names[1]
+          const ok = hosts.check("web1")
+          const renamed = web_port
+          echo "$next $second $ok $renamed"
+    expected_stdout: "8081 web2 true 8080\n"
+
+  - name: "A value that a namespace does not export stops the script with an error"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib/hosts.lsh"
+        contents: |
+          export const port: number = 8080
+      - path: "main.lsh"
+        contents: |
+          import * as hosts from "./lib/hosts.lsh"
+          const missing = hosts.name
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "main.lsh:2: error: `hosts.name` is not declared\n"
+    expected_exit_code: 2

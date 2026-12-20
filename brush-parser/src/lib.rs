@@ -7,6 +7,7 @@
 
 pub mod arithmetic;
 pub mod ast;
+pub mod lucash;
 /// Guides for users of this crate.
 pub mod docs {
     #[doc = include_str!("../migrations/0.5.0.md")]

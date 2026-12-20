@@ -286,6 +286,8 @@ fn compose_env(
             && let variables::ShellValue::String(value) = v.resolve_value(shell)
         {
             env.push((k.clone(), value));
+        } else if let Some(json) = crate::lucash::exported_json(shell, v) {
+            env.push((k.clone(), json));
         }
     }
 

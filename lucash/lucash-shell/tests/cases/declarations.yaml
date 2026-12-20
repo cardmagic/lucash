@@ -77,3 +77,96 @@ cases:
       const out = "$(count=2; echo "$count")"
       echo "$out $count"
     expected_stdout: "2 1\n"
+
+  - name: "Arithmetic in a const keeps whole numbers exact and gives a fraction for a division that is not exact"
+    stdin: |
+      const total = 2 + 3 * 4
+      const half = 7 / 2
+      const label = "web" + "1"
+      const negative = -(14 - 20)
+      echo "$total $half $label $negative"
+    expected_stdout: "14 3.5 web1 6\n"
+
+  - name: "Arithmetic on a string and a number stops the script with an error"
+    args: ["count"]
+    test_files:
+      - path: "count"
+        contents: |
+          const count = "3" + 1
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "count:1: error: `+` adds two numbers or joins two strings, but the values are a string and a number\n"
+    expected_exit_code: 2
+
+  - name: "Coalesce and a conditional choose a value"
+    stdin: |
+      const port = null ?? 8080
+      const size = 3 > 2 ? "large" : "small"
+      echo "$port $size"
+    expected_stdout: "8080 large\n"
+
+  - name: "A string puts the text of an expression in braces, and single quotes give raw text"
+    stdin: |
+      place=world
+      const greeting = "${place}: ${2 * 21} ${1 > 2}"
+      const raw = 'no $place here'
+      echo "$greeting / $raw"
+    expected_stdout: "world: 42 false / no $place here\n"
+
+  - name: "Access reads a member of a record, an element of an array, and a length"
+    stdin: |
+      const server = { name: "web1", role: "app" }
+      const hosts = ["web1", "web2"]
+      const name = server.name
+      const role = server["role"]
+      const second = hosts[1]
+      const size = hosts.length + "web".length
+      const missing = server.port ?? "none"
+      const nothing = null?.name.length
+      echo "$name $role $second $size $missing [$nothing]"
+    expected_stdout: "web1 app web2 5 none []\n"
+
+  - name: "An access on null without question dot stops the script with an error"
+    args: ["access"]
+    test_files:
+      - path: "access"
+        contents: |
+          const ready = true
+          const name = null.name
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
+    expected_exit_code: 2
+
+  - name: "An arrow function with two parameters gets the element and its index"
+    stdin: |
+      const hosts = ["web1", "web2", "web3"]
+      const later = hosts.filter((host, index) => index >= 1 && host != "web3")
+      declare -p later
+    expected_stdout: "declare -ar later=([0]=\"web2\")\n"
+
+  - name: "Array methods map, reduce, sort, slice, includes, find, and join give new values"
+    stdin: |
+      const doubled = [1, 2, 3].map(n => n * 2).join(" ")
+      const total = [1, 2, 3].reduce((sum, n) => sum + n, 0)
+      const largest = [3, 10, 2].sort().slice(-1)[0]
+      const has = ["web1", "db1"].includes("db1")
+      const first = ["web1", "db1"].find(h => h.startsWith("db"))
+      echo "$doubled $total $largest $has $first"
+    expected_stdout: "2 4 6 6 10 true db1\n"
+
+  - name: "String and record methods give new values"
+    stdin: |
+      const parts = "web1,web2".split(",").map(h => h.toUpperCase()).join(" ")
+      const keys = { b: 1, a: 2 }.keys().join("+")
+      const clean = "  db1  ".trim().endsWith("1")
+      echo "$parts $keys $clean"
+    expected_stdout: "WEB1 WEB2 b+a true\n"
+
+  - name: "typeof gives the kind of a value, and it binds before a comparison"
+    stdin: |
+      const kinds = ["web1", 80, true, null, [1], { a: 1 }].map(v => typeof v).join(" ")
+      const ports = [80, 443]
+      const counted = typeof ports[1] == "number"
+      echo "$kinds $counted"
+    expected_stdout: "string number boolean null object object true\n"

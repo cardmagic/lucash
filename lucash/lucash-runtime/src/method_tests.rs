@@ -116,16 +116,6 @@ fn an_arrow_function_sees_the_names_outside_its_parameter() {
 }
 
 #[test]
-fn a_nested_array_cannot_become_a_bash_value_yet() {
-    let nested = Value::Array(vec![Value::Array(vec![Value::Text(String::from("a"))])]);
-
-    assert_eq!(
-        nested.to_shell_value().unwrap_err(),
-        "nested arrays and records are not supported yet"
-    );
-}
-
-#[test]
 fn a_bash_string_becomes_text() {
     let shell_value = brush_core::ShellValue::String(String::from("web1"));
 
@@ -153,4 +143,26 @@ fn each_builtin_describes_itself_for_help() {
 
     assert!(declare.unwrap().starts_with("__lucash_declare: "));
     assert!(check.unwrap().starts_with("__lucash_check_argument: "));
+}
+
+#[test]
+fn an_arrow_function_gets_the_element_and_its_index() {
+    let expression =
+        lucash_syntax::expression::parse("[\"a\", \"b\", \"c\"].filter((x, i) => i > 0)").unwrap();
+
+    assert_eq!(
+        evaluate(&expression, &NoNames),
+        Ok(Value::Array(vec![
+            Value::Text(String::from("b")),
+            Value::Text(String::from("c"))
+        ]))
+    );
+}
+
+#[test]
+fn an_arrow_function_with_too_many_parameters_is_an_error() {
+    assert_eq!(
+        error_of("[1].filter((a, b, c) => true)"),
+        "the function of `filter` takes at most 2 parameters, but it has 3"
+    );
 }

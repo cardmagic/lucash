@@ -98,3 +98,20 @@ fn typed_functions_lists_an_exported_typed_signature() {
         }]
     );
 }
+
+#[test]
+fn a_session_keeps_the_return_type_of_each_typed_function() {
+    crate::translate_in_session(
+        "function session_port(name: string): number {\n  echo 80\n}\nfunction session_log(text: string) {\n  echo \"$text\"\n}\n",
+    );
+
+    assert_eq!(
+        crate::session::return_type("session_port").as_deref(),
+        Some("number")
+    );
+    assert_eq!(
+        crate::session::return_type("session_log").as_deref(),
+        Some("")
+    );
+    assert_eq!(crate::session::return_type("session_missing"), None);
+}

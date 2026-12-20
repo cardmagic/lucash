@@ -23,6 +23,24 @@ pub enum Expression {
     Record(Vec<(String, Self)>),
     /// The name of a declared value or of an arrow function parameter.
     Name(String),
+    /// `object.key`: a value of a record, or a property such as `length`.
+    Member {
+        /// The value whose member the access reads.
+        object: Box<Self>,
+        /// The name after the `.`.
+        key: String,
+    },
+    /// `object[index]`: an element of an array, a value of a record, or a
+    /// character of a string.
+    Index {
+        /// The value whose element the access reads.
+        object: Box<Self>,
+        /// The expression in the brackets.
+        index: Box<Self>,
+    },
+    /// The value before `?.`. If it is `null`, the chain of accesses and
+    /// calls after it gives `null`.
+    Optional(Box<Self>),
     /// A method call: `receiver.method(arguments)`.
     Call {
         /// The value whose method runs.
@@ -32,16 +50,37 @@ pub enum Expression {
         /// The arguments, in source order.
         arguments: Vec<Self>,
     },
-    /// An arrow function with one parameter: `parameter => body`.
+    /// `name(arguments)`: a call of a shell function or a command.
+    FunctionCall {
+        /// The name of the function or the command.
+        name: String,
+        /// The arguments, in source order.
+        arguments: Vec<Self>,
+    },
+    /// An arrow function: `x => body`, `(a, b) => body`, or `() => body`.
     Arrow {
-        /// The name of the parameter.
-        parameter: String,
+        /// The names of the parameters, in order.
+        parameters: Vec<String>,
         /// The expression that gives the result.
         body: Box<Self>,
     },
     /// `!operand`: the other boolean.
     Not(Box<Self>),
-    /// `left operator right`: a comparison, `&&`, or `||`.
+    /// `-operand`: the number with the other sign.
+    Negate(Box<Self>),
+    /// `typeof operand`: the kind of the value, as a string.
+    TypeOf(Box<Self>),
+    /// `condition ? then : otherwise`: one of two values.
+    Conditional {
+        /// The boolean that chooses the value.
+        condition: Box<Self>,
+        /// The value if the condition is `true`.
+        then: Box<Self>,
+        /// The value if the condition is `false`.
+        otherwise: Box<Self>,
+    },
+    /// `left operator right`: arithmetic, a comparison, `&&`, `||`, or
+    /// `??`.
     Binary {
         /// The operator.
         operator: Operator,
@@ -50,6 +89,50 @@ pub enum Expression {
         /// The expression after the operator.
         right: Box<Self>,
     },
+}
+
+impl Expression {
+    /// Returns the expressions directly inside this one, in source order.
+    pub fn children(&self) -> Vec<&Self> {
+        match self {
+            Self::Template(parts) => parts
+                .iter()
+                .filter_map(|part| match part {
+                    TemplatePart::Expression(expression) => Some(&**expression),
+                    TemplatePart::Text(_) | TemplatePart::Name(_) | TemplatePart::Command(_) => {
+                        None
+                    }
+                })
+                .collect(),
+            Self::Text(_) | Self::Number(_) | Self::Boolean(_) | Self::Null | Self::Name(_) => {
+                Vec::new()
+            }
+            Self::Array(elements)
+            | Self::FunctionCall {
+                arguments: elements,
+                ..
+            } => elements.iter().collect(),
+            Self::Record(entries) => entries.iter().map(|(_key, value)| value).collect(),
+            Self::Call {
+                receiver,
+                arguments,
+                ..
+            } => std::iter::once(&**receiver).chain(arguments).collect(),
+            Self::Arrow { body, .. }
+            | Self::Not(body)
+            | Self::Negate(body)
+            | Self::TypeOf(body)
+            | Self::Optional(body)
+            | Self::Member { object: body, .. } => vec![body],
+            Self::Index { object, index } => vec![object, index],
+            Self::Binary { left, right, .. } => vec![left, right],
+            Self::Conditional {
+                condition,
+                then,
+                otherwise,
+            } => vec![condition, then, otherwise],
+        }
+    }
 }
 
 /// Parses the text of one expression.
@@ -73,166 +156,13 @@ pub(crate) struct Parser<'text> {
 }
 
 impl Parser<'_> {
-    fn expression(&mut self) -> Result<Expression, ParseError> {
-        self.or()
+    /// Reads a whole expression.
+    pub(crate) fn expression(&mut self) -> Result<Expression, ParseError> {
+        self.conditional()
     }
 
-    /// Reads `!operand`, or a value with its method calls.
-    pub(crate) fn unary(&mut self) -> Result<Expression, ParseError> {
-        self.skip_space();
-        if self.characters.next_if_eq(&'!').is_some() {
-            return Ok(Expression::Not(Box::new(self.unary()?)));
-        }
-        let primary = self.primary()?;
-        self.calls(primary)
-    }
-
-    fn primary(&mut self) -> Result<Expression, ParseError> {
-        self.skip_space();
-        match self.characters.next() {
-            Some('[') => self.array(),
-            Some('(') => self.group(),
-            Some('{') => self.record(),
-            Some('"') => crate::template::string(&mut self.characters),
-            Some(character) if character == '-' || character.is_ascii_digit() => {
-                Ok(Expression::Number(self.number(character)))
-            }
-            Some(character) if character == '_' || character.is_ascii_alphabetic() => {
-                self.name_or_arrow(character)
-            }
-            Some(character) => Err(ParseError::unexpected(character)),
-            None => Err(ParseError::end()),
-        }
-    }
-
-    fn group(&mut self) -> Result<Expression, ParseError> {
-        let inner = self.expression()?;
-        self.skip_space();
-        self.expect(')')?;
-        Ok(inner)
-    }
-
-    fn name_or_arrow(&mut self, first: char) -> Result<Expression, ParseError> {
-        let name = format!("{first}{}", self.word());
-        self.skip_space();
-        if !self.arrow_follows() {
-            return Ok(match name.as_str() {
-                "true" => Expression::Boolean(true),
-                "false" => Expression::Boolean(false),
-                "null" => Expression::Null,
-                _ => Expression::Name(name),
-            });
-        }
-        Ok(Expression::Arrow {
-            parameter: name,
-            body: Box::new(self.expression()?),
-        })
-    }
-
-    fn arrow_follows(&mut self) -> bool {
-        let mut lookahead = self.characters.clone();
-        let arrow = lookahead.next() == Some('=') && lookahead.next() == Some('>');
-        if arrow {
-            self.characters = lookahead;
-        }
-        arrow
-    }
-
-    fn calls(&mut self, mut receiver: Expression) -> Result<Expression, ParseError> {
-        loop {
-            self.skip_space();
-            if self.characters.next_if_eq(&'.').is_none() {
-                return Ok(receiver);
-            }
-            let method = self.word();
-            if method.is_empty() {
-                return Err(self
-                    .characters
-                    .next()
-                    .map_or_else(ParseError::end, ParseError::unexpected));
-            }
-            self.skip_space();
-            self.expect('(')?;
-            let arguments = self.arguments()?;
-            receiver = Expression::Call {
-                receiver: Box::new(receiver),
-                method,
-                arguments,
-            };
-        }
-    }
-
-    fn arguments(&mut self) -> Result<Vec<Expression>, ParseError> {
-        let mut arguments = Vec::new();
-        self.skip_space();
-        if self.characters.next_if_eq(&')').is_some() {
-            return Ok(arguments);
-        }
-        loop {
-            arguments.push(self.expression()?);
-            if self.list_ends(')')? {
-                return Ok(arguments);
-            }
-        }
-    }
-
-    fn array(&mut self) -> Result<Expression, ParseError> {
-        let mut elements = Vec::new();
-        self.skip_space();
-        if self.characters.next_if_eq(&']').is_some() {
-            return Ok(Expression::Array(elements));
-        }
-        loop {
-            elements.push(self.expression()?);
-            if self.list_ends(']')? {
-                return Ok(Expression::Array(elements));
-            }
-        }
-    }
-
-    fn record(&mut self) -> Result<Expression, ParseError> {
-        let mut entries = Vec::new();
-        self.skip_space();
-        if self.characters.next_if_eq(&'}').is_some() {
-            return Ok(Expression::Record(entries));
-        }
-        loop {
-            let key = self.key()?;
-            self.skip_space();
-            self.expect(':')?;
-            entries.push((key, self.expression()?));
-            if self.list_ends('}')? {
-                return Ok(Expression::Record(entries));
-            }
-        }
-    }
-
-    fn list_ends(&mut self, close: char) -> Result<bool, ParseError> {
-        self.skip_space();
-        match self.characters.next() {
-            Some(',') => Ok(false),
-            Some(character) if character == close => Ok(true),
-            Some(character) => Err(ParseError::unexpected(character)),
-            None => Err(ParseError::end()),
-        }
-    }
-
-    fn key(&mut self) -> Result<String, ParseError> {
-        self.skip_space();
-        if self.characters.next_if_eq(&'"').is_some() {
-            return self.text();
-        }
-        let key = self.word();
-        if key.is_empty() {
-            return Err(self
-                .characters
-                .next()
-                .map_or_else(ParseError::end, ParseError::unexpected));
-        }
-        Ok(key)
-    }
-
-    fn word(&mut self) -> String {
+    /// Reads a name: letters, digits, and `_`.
+    pub(crate) fn word(&mut self) -> String {
         let mut word = String::new();
         while let Some(character) = self
             .characters
@@ -243,18 +173,8 @@ impl Parser<'_> {
         word
     }
 
-    fn number(&mut self, first: char) -> String {
-        let mut number = String::from(first);
-        while let Some(character) = self
-            .characters
-            .next_if(|character| *character == '.' || character.is_ascii_digit())
-        {
-            number.push(character);
-        }
-        number
-    }
-
-    fn expect(&mut self, expected: char) -> Result<(), ParseError> {
+    /// Reads the character if it comes next.
+    pub(crate) fn expect(&mut self, expected: char) -> Result<(), ParseError> {
         match self.characters.next() {
             Some(character) if character == expected => Ok(()),
             Some(character) => Err(ParseError::unexpected(character)),
@@ -262,16 +182,11 @@ impl Parser<'_> {
         }
     }
 
-    fn text(&mut self) -> Result<String, ParseError> {
-        let mut text = String::new();
-        loop {
-            match self.characters.next() {
-                Some('"') => return Ok(text),
-                Some('\\') => text.push(self.characters.next().ok_or_else(ParseError::end)?),
-                Some(character) => text.push(character),
-                None => return Err(ParseError::end()),
-            }
-        }
+    /// Returns the error for the next character, or for the end of the text.
+    pub(crate) fn unexpected(&mut self) -> ParseError {
+        self.characters
+            .next()
+            .map_or_else(ParseError::end, ParseError::unexpected)
     }
 
     /// Skips the space before the next character.

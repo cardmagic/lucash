@@ -116,7 +116,18 @@ impl<SE: ShellExtensions> Builtin<SE> for Export {
         mut context: ExecutionContext<'_, SE>,
     ) -> impl Future<Output = Result<ExecutionResult, Self::Error>> + Send {
         let module = current_file(context.shell).to_owned();
-        context.state_mut::<Modules>().export(&module, self.name);
+        let value = context
+            .shell
+            .env()
+            .get(&self.name)
+            .and_then(|(_scope, variable)| {
+                crate::tags::read(variable.lucash_type(), variable.value())
+            });
+        let modules = context.state_mut::<Modules>();
+        if let Some(value) = value {
+            modules.export_value(&module, &self.name, value);
+        }
+        modules.export(&module, self.name);
         std::future::ready(Ok(ExecutionResult::success()))
     }
 }
@@ -181,6 +192,9 @@ impl Import {
             ));
         }
         for Binding { exported, local } in &bindings {
+            if let Some(value) = modules.exported_value(module, exported) {
+                modules.bind_value(&scopes, local, &value);
+            }
             if let Some(function) = modules.resolve(module, exported).map(str::to_owned) {
                 modules.bind_all(&scopes, local, &function);
                 bound.push((local.clone(), function));

@@ -4,6 +4,7 @@
 
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{
+    arithmetic::{Arithmetic, arithmetic, negate},
     contract::{Clause, ClauseKind, Contract, ContractParameter},
     expression::{self, Expression, TemplatePart},
     operators::{Operator, Scalar, compare},
@@ -18,6 +19,7 @@ enum Literal {
     Text(String),
     Number(String),
     Boolean(bool),
+    Null,
 }
 
 impl Literal {
@@ -26,6 +28,7 @@ impl Literal {
             Self::Text(text) => Scalar::Text(text),
             Self::Number(number) => Scalar::Number(number),
             Self::Boolean(flag) => Scalar::Boolean(*flag),
+            Self::Null => Scalar::Null,
         }
     }
 
@@ -33,13 +36,25 @@ impl Literal {
         match self {
             Self::Text(text) | Self::Number(text) => text.clone(),
             Self::Boolean(flag) => flag.to_string(),
+            Self::Null => String::new(),
         }
+    }
+
+    /// Returns the value of `typeof`, with the kind names of the runtime.
+    fn type_of(&self) -> Self {
+        let kind = match self {
+            Self::Text(_) => "string",
+            Self::Number(_) => "number",
+            Self::Boolean(_) => "boolean",
+            Self::Null => "null",
+        };
+        Self::Text(String::from(kind))
     }
 
     const fn flag(&self) -> Option<bool> {
         match self {
             Self::Boolean(flag) => Some(*flag),
-            Self::Text(_) | Self::Number(_) => None,
+            Self::Text(_) | Self::Number(_) | Self::Null => None,
         }
     }
 }
@@ -120,29 +135,71 @@ fn fold(expression: &Expression, values: &[(String, Literal)]) -> Option<Literal
         Expression::Text(text) => Some(Literal::Text(text.clone())),
         Expression::Number(number) => Some(Literal::Number(number.clone())),
         Expression::Boolean(flag) => Some(Literal::Boolean(*flag)),
-        Expression::Name(name) => values
-            .iter()
-            .find(|(known, _value)| known == name)
-            .map(|(_name, value)| value.clone()),
+        Expression::Null => Some(Literal::Null),
+        Expression::Name(name) => value_of(name, values),
         Expression::Not(operand) => fold(operand, values)?
             .flag()
             .map(|flag| Literal::Boolean(!flag)),
+        Expression::Negate(operand) => fold_negate(operand, values),
+        Expression::TypeOf(operand) => Some(fold(operand, values)?.type_of()),
         Expression::Binary {
             operator,
             left,
             right,
         } => fold_binary(*operator, (left, right), values),
+        Expression::Conditional {
+            condition,
+            then,
+            otherwise,
+        } => fold_conditional([condition, then, otherwise], values),
         Expression::Template(parts) => fold_template(parts, values),
         Expression::Call {
             receiver,
             method,
             arguments,
         } => fold_call(fold(receiver, values)?, method, arguments, values),
-        Expression::Null
-        | Expression::Array(_)
+        Expression::Member { object, key } => fold_member(fold(object, values)?, key),
+        Expression::Array(_)
         | Expression::Record(_)
-        | Expression::Arrow { .. } => None,
+        | Expression::Arrow { .. }
+        | Expression::Index { .. }
+        | Expression::Optional(_)
+        | Expression::FunctionCall { .. } => None,
     }
+}
+
+fn value_of(name: &str, values: &[(String, Literal)]) -> Option<Literal> {
+    values
+        .iter()
+        .find(|(known, _value)| known == name)
+        .map(|(_name, value)| value.clone())
+}
+
+/// Folds `.length` of a string. lsc skips each other member.
+fn fold_member(object: Literal, key: &str) -> Option<Literal> {
+    match (object, key) {
+        (Literal::Text(text), "length") => Some(Literal::Number(text.chars().count().to_string())),
+        (Literal::Text(_) | Literal::Number(_) | Literal::Boolean(_) | Literal::Null, _) => None,
+    }
+}
+
+fn fold_negate(operand: &Expression, values: &[(String, Literal)]) -> Option<Literal> {
+    match fold(operand, values)? {
+        Literal::Number(number) => negate(&number).ok().map(Literal::Number),
+        Literal::Text(_) | Literal::Boolean(_) | Literal::Null => None,
+    }
+}
+
+fn fold_conditional(
+    [condition, then, otherwise]: [&Expression; 3],
+    values: &[(String, Literal)],
+) -> Option<Literal> {
+    let chosen = if fold(condition, values)?.flag()? {
+        then
+    } else {
+        otherwise
+    };
+    fold(chosen, values)
 }
 
 /// Folds a string with names in it. Each name must have a known value.
@@ -151,31 +208,43 @@ fn fold_template(parts: &[TemplatePart], values: &[(String, Literal)]) -> Option
         .iter()
         .map(|part| match part {
             TemplatePart::Text(text) => Some(text.clone()),
-            TemplatePart::Name(name) => values
-                .iter()
-                .find(|(known, _value)| known == name)
-                .map(|(_name, value)| value.text()),
+            TemplatePart::Name(name) => value_of(name, values).map(|value| value.text()),
+            TemplatePart::Expression(expression) => {
+                fold(expression, values).map(|value| value.text())
+            }
             TemplatePart::Command(_) => None,
         })
         .collect::<Option<String>>()
         .map(Literal::Text)
 }
 
-/// Folds a method call with the rules of the runtime. Only `startsWith`
-/// takes a literal string; lsc skips each other method.
+/// Folds a method call of a string with the rules of the runtime. lsc
+/// skips each other method.
 fn fold_call(
     receiver: Literal,
     method: &str,
     arguments: &[Expression],
     values: &[(String, Literal)],
 ) -> Option<Literal> {
-    let [argument] = arguments else {
+    let Literal::Text(text) = receiver else {
         return None;
     };
-    match (method, receiver, fold(argument, values)?) {
-        ("startsWith", Literal::Text(text), Literal::Text(prefix)) => {
+    let argument = match arguments {
+        [] => None,
+        [argument] => Some(fold(argument, values)?),
+        _ => return None,
+    };
+    match (method, argument) {
+        ("trim", None) => Some(Literal::Text(text.trim().to_owned())),
+        ("toUpperCase", None) => Some(Literal::Text(text.to_uppercase())),
+        ("toLowerCase", None) => Some(Literal::Text(text.to_lowercase())),
+        ("startsWith", Some(Literal::Text(prefix))) => {
             Some(Literal::Boolean(text.starts_with(&prefix)))
         }
+        ("endsWith", Some(Literal::Text(suffix))) => {
+            Some(Literal::Boolean(text.ends_with(&suffix)))
+        }
+        ("includes", Some(Literal::Text(part))) => Some(Literal::Boolean(text.contains(&part))),
         _ => None,
     }
 }
@@ -191,6 +260,21 @@ fn fold_binary(
         return compare(operator, left.scalar(), right.scalar())
             .ok()
             .map(Literal::Boolean);
+    }
+    if operator.is_arithmetic() {
+        let left = fold(left, values)?;
+        let right = fold(right, values)?;
+        return match arithmetic(operator, left.scalar(), right.scalar()).ok()? {
+            Arithmetic::Number(number) => Some(Literal::Number(number)),
+            Arithmetic::Text(text) => Some(Literal::Text(text)),
+        };
+    }
+    if operator == Operator::Coalesce {
+        let known = fold(left, values)?;
+        if matches!(known, Literal::Null) {
+            return fold(right, values);
+        }
+        return Some(known);
     }
     let decides = operator == Operator::Or;
     if fold(left, values)?.flag()? == decides {

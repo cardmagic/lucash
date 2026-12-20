@@ -220,3 +220,11 @@ fn a_number_parameter_of_a_function_with_an_ensures_clause_cannot_split() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn a_strong_unquoted_json_transform_is_an_error() {
+    assert_eq!(
+        strong("const hosts = [\"a b\"]\necho ${hosts@J}\necho \"${hosts@J}\"\n"),
+        [split_error(3, 6, "${hosts@J}")]
+    );
+}

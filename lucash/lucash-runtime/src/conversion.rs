@@ -98,7 +98,7 @@ pub fn shell_form(original: &Value, converted: &Value) -> Option<ShellValue> {
     }
     match converted {
         Value::Null => Some(ShellValue::String(String::new())),
-        Value::Array(_) | Value::Record(_) => converted.to_shell_value().ok(),
+        Value::Array(_) | Value::Record(_) => Some(converted.to_shell_value()),
         Value::Text(_) | Value::Number(_) | Value::Boolean(_) => None,
     }
 }

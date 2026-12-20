@@ -7,6 +7,8 @@ use std::cmp::Ordering;
 /// An operator between two expressions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operator {
+    /// `??`
+    Coalesce,
     /// `||`
     Or,
     /// `&&`
@@ -23,12 +25,23 @@ pub enum Operator {
     Greater,
     /// `>=`
     GreaterOrEqual,
+    /// `+`
+    Add,
+    /// `-`
+    Subtract,
+    /// `*`
+    Multiply,
+    /// `/`
+    Divide,
+    /// `%`
+    Remainder,
 }
 
 impl Operator {
     /// Returns the text of the operator, for error messages.
     pub const fn symbol(self) -> &'static str {
         match self {
+            Self::Coalesce => "??",
             Self::Or => "||",
             Self::And => "&&",
             Self::Equal => "==",
@@ -37,12 +50,33 @@ impl Operator {
             Self::LessOrEqual => "<=",
             Self::Greater => ">",
             Self::GreaterOrEqual => ">=",
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::Remainder => "%",
         }
     }
 
     /// Returns `true` for an operator that compares two values.
     pub const fn is_comparison(self) -> bool {
-        !matches!(self, Self::Or | Self::And)
+        matches!(
+            self,
+            Self::Equal
+                | Self::NotEqual
+                | Self::Less
+                | Self::LessOrEqual
+                | Self::Greater
+                | Self::GreaterOrEqual
+        )
+    }
+
+    /// Returns `true` for `+`, `-`, `*`, `/`, and `%`.
+    pub const fn is_arithmetic(self) -> bool {
+        matches!(
+            self,
+            Self::Add | Self::Subtract | Self::Multiply | Self::Divide | Self::Remainder
+        )
     }
 }
 
@@ -83,7 +117,14 @@ pub fn compare(operator: Operator, left: Scalar<'_>, right: Scalar<'_>) -> Resul
         Operator::LessOrEqual => order(operator, left, right).map(Ordering::is_le),
         Operator::Greater => order(operator, left, right).map(Ordering::is_gt),
         Operator::GreaterOrEqual => order(operator, left, right).map(Ordering::is_ge),
-        Operator::Or | Operator::And => Err(format!("`{}` is not a comparison", operator.symbol())),
+        Operator::Coalesce
+        | Operator::Or
+        | Operator::And
+        | Operator::Add
+        | Operator::Subtract
+        | Operator::Multiply
+        | Operator::Divide
+        | Operator::Remainder => Err(format!("`{}` is not a comparison", operator.symbol())),
     }
 }
 
@@ -119,9 +160,10 @@ fn order(operator: Operator, left: Scalar<'_>, right: Scalar<'_>) -> Result<Orde
     }
 }
 
-/// Compares two numbers. Two whole numbers compare without loss. Other
-/// numbers compare as fractions.
-fn number_order(left: &str, right: &str) -> Option<Ordering> {
+/// Compares two numbers in decimal text. Two whole numbers compare without
+/// loss. Other numbers compare as fractions. Returns `None` for text that is
+/// not a number.
+pub fn number_order(left: &str, right: &str) -> Option<Ordering> {
     if let (Ok(left), Ok(right)) = (left.parse::<i128>(), right.parse::<i128>()) {
         return Some(left.cmp(&right));
     }

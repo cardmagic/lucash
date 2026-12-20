@@ -59,3 +59,29 @@ fn a_template_in_an_arrow_function_puts_the_text_of_a_number() {
         Value::Array(vec![Value::Number(String::from("10"))])
     );
 }
+
+#[test]
+fn an_expression_in_braces_puts_the_text_of_its_value_in_the_string() {
+    assert_eq!(
+        value_of("\"n=${1 + 2} ${1 < 2} [${null}] ${\"x\" + \"y\"}\""),
+        text("n=3 true [] xy")
+    );
+}
+
+#[test]
+fn an_array_or_a_record_in_braces_gives_its_json_text() {
+    assert_eq!(
+        value_of("\"${[1, \"a\"]} ${{ k: true }}\""),
+        text("[1,\"a\"] {\"k\":true}")
+    );
+}
+
+#[test]
+fn a_lone_name_in_braces_keeps_the_rules_of_a_bash_name() {
+    assert_eq!(value_of("\"${hosts} [${ports}]\""), text("web1 []"));
+}
+
+#[test]
+fn single_quotes_give_raw_text() {
+    assert_eq!(value_of("'$HOME'"), text("$HOME"));
+}

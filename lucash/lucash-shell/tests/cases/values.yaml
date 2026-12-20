@@ -1,0 +1,130 @@
+name: "values"
+cases:
+  - name: "A const without a type reads back as a number, a boolean, null, or a nested value"
+    stdin: |
+      const total = 2 + 3
+      const next = total + 1
+      const matrix = [[1, 2], [3]]
+      const second = matrix[0][1] * 10
+      const flags = [true, false]
+      const flipped = !flags[1]
+      const nothing = null
+      const fallback = nothing ?? "none"
+      echo "$next $second $flipped $fallback"
+    expected_stdout: "6 20 true none\n"
+
+  - name: "A const with a declared type reads back with its type"
+    stdin: |
+      const ports: number[] = [80, 443]
+      const sum = ports.reduce((total, port) => total + port)
+      const lookup: Record<string, number[]> = { web: [80, 443] }
+      const first = lookup.web[0] + 1
+      echo "$sum $first"
+    expected_stdout: "523 81\n"
+
+  - name: "A var without a type takes any later bash value, as an untyped variable does"
+    stdin: |
+      var count = 0
+      count=$((count + 1))
+      const next = count + 1
+      count=many
+      const label = count + "!"
+      echo "$next $label"
+    expected_stdout: "2 many!\n"
+
+  - name: "An access on a null const without question dot stops the script with an error"
+    args: ["access"]
+    test_files:
+      - path: "access"
+        contents: |
+          const server = null
+          const name = server.name
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "access:2: error: null has no property `name`: use `?.`\n"
+    expected_exit_code: 2
+
+  - name: "The J transform gives the JSON text of a variable with its lucash type"
+    stdin: |
+      const hosts = ["web1", "web2"]
+      const ports = { web: [80, 443] }
+      var count = 3
+      const nothing = null
+      plain=hello
+      words=(a "b c")
+      echo "${hosts@J} ${ports@J} ${count@J} ${nothing@J}"
+      echo "${plain@J} ${words@J} ${missing@J} ${hosts[1]@J} ${ports[web]@J}"
+    expected_stdout: "[\"web1\",\"web2\"] {\"web\":[80,443]} 3 null\n\"hello\" [\"a\",\"b c\"] null \"web2\" [80,443]\n"
+
+  - name: "export gives a child process the JSON text of a lucash array or record, and bash arrays stay unexported"
+    stdin: |
+      const hosts = ["web1", "web2"]
+      const ports: Record<string, number> = { web: 80 }
+      words=(a b)
+      export hosts ports words
+      printenv hosts
+      printenv ports
+      printenv words || echo "no words"
+    expected_stdout: "[\"web1\",\"web2\"]\n{\"web\":80}\nno words\n"
+
+  - name: "A call in an expression gives the output of a function, converted to its return type"
+    stdin: |
+      function port_of(name: string): number {
+        case $name in https) echo 443 ;; *) echo 80 ;; esac
+      }
+      function healthy(host: string): boolean {
+        [[ $host == web* ]]
+      }
+      count=0
+      function bump(): number {
+        count=$((count + 1))
+        echo "$count"
+      }
+      const port = port_of("https") + 1
+      const ok = healthy("web1") && !healthy("db1")
+      const words = printf("%s-", ["a", "b"])
+      const first = bump()
+      const second = bump()
+      echo "$port $ok $words $first $second $count"
+    expected_stdout: "444 true a-b- 1 2 2\n"
+
+  - name: "Calls and command substitutions run once, from left to right, where the evaluation reaches them"
+    stdin: |
+      trail=""
+      function mark(name: string): string {
+        trail="$trail$name"
+        echo "$name"
+      }
+      const picked = false ? mark("a") : mark("b")
+      const both = [mark("c"), "$(echo d)", mark("e")].join("")
+      echo "$picked $both $trail"
+    expected_stdout: "b cde bce\n"
+
+  - name: "Output that the return type does not accept stops the script with an error"
+    args: ["ports"]
+    test_files:
+      - path: "ports"
+        contents: |
+          function port_of(name: string): number {
+            echo "none"
+          }
+          const port = port_of("x")
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "ports:4: error: `port_of` must give a number, but its output \"none\" is not a number\n"
+    expected_exit_code: 2
+
+  - name: "A call in a requires clause stops the script with an error"
+    args: ["check"]
+    test_files:
+      - path: "check"
+        contents: |
+          function check(host: string): boolean
+            requires valid(host)
+          {
+            echo ok
+          }
+          check web1
+    expected_stdout: ""
+    expected_stderr: "check:2: error: `check` cannot check `requires valid(host)`: a call of `valid` can run only in the value of a const or var\n"
+    expected_exit_code: 2

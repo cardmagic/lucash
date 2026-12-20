@@ -3,11 +3,13 @@
 //! Each output line comes from the input line with the same number, so line
 //! numbers in errors stay correct.
 
+pub mod arithmetic;
 pub mod contract;
 pub mod exports;
 pub mod expression;
 pub mod needs;
 pub mod operators;
+pub mod session;
 pub mod types;
 
 mod assignable;
@@ -23,6 +25,8 @@ mod for_of;
 mod module;
 mod parameters;
 mod parse_error;
+mod postfix;
+mod primary;
 mod signature;
 mod substitution;
 mod template;
@@ -36,6 +40,12 @@ mod type_values;
 mod typed_local;
 
 #[cfg(test)]
+mod access_tests;
+#[cfg(test)]
+mod arithmetic_tests;
+#[cfg(test)]
+mod arrow_tests;
+#[cfg(test)]
 mod assignable_tests;
 #[cfg(test)]
 mod block_tests;
@@ -47,6 +57,8 @@ mod chain_tests;
 mod compare_tests;
 #[cfg(test)]
 mod condition_tests;
+#[cfg(test)]
+mod conditional_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -96,6 +108,7 @@ pub fn translate(source: &str) -> String {
 /// that reads its input in parts uses this form.
 pub fn translate_in_session(source: &str) -> String {
     static DECLARED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    session::record_return_types(source);
     let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
     let mut translator = Translator {
         declared: std::mem::take(&mut *declared),

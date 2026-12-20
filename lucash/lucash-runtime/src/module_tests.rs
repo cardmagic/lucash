@@ -50,3 +50,22 @@ fn a_name_resolves_only_in_the_file_that_has_the_binding() {
     );
     assert_eq!(modules.resolve("/other.lsh", "greet"), None);
 }
+
+#[test]
+fn an_exported_value_reads_in_each_scope_that_an_import_binds() {
+    use crate::{modules::Scope, value::Value};
+    let mut modules = Modules::default();
+    modules.add_module("/lib/hosts.lsh");
+    modules.export_value("/lib/hosts.lsh", "port", Value::Number(String::from("80")));
+    let port = modules.exported_value("/lib/hosts.lsh", "port").unwrap();
+    modules.bind_value(
+        &[Scope::File(String::from("/main.lsh")), Scope::Global],
+        "hosts.port",
+        &port,
+    );
+
+    assert_eq!(modules.value("/main.lsh", "hosts.port"), Some(port.clone()));
+    assert_eq!(modules.value("main", "hosts.port"), Some(port));
+    assert_eq!(modules.value("/main.lsh", "hosts.name"), None);
+    assert_eq!(modules.exported_value("/lib/hosts.lsh", "name"), None);
+}
