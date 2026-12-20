@@ -4,7 +4,7 @@
 
 use std::io::Write;
 use std::marker::PhantomData;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use brush_core::{
     ExecutionContext, ExecutionResult, ShellExtensions,
@@ -13,11 +13,12 @@ use brush_core::{
     },
 };
 
-use crate::file_operations::{self, Removal, Temporary};
+use crate::file_operations::{self, Removal};
+use crate::temporary_command::MakeTemporary;
 use crate::time_commands::{ProcessKill, Sleep};
 
 /// A builtin that works on files: its name, its summary, and its work.
-trait FileCommand: 'static {
+pub trait FileCommand: 'static {
     const NAME: &'static str;
     const SUMMARY: &'static str;
 
@@ -113,6 +114,32 @@ pub fn parse_remove_words(words: &[String]) -> Result<(Removal, Vec<String>), St
     Ok((removal, paths))
 }
 
+/// The words of `mkdir`: `-p` for each missing parent, and the paths.
+pub struct FolderRequest {
+    /// `true` if `mkdir` makes each missing parent.
+    pub parents: bool,
+    /// The paths of the folders.
+    pub paths: Vec<String>,
+}
+
+/// Reads the words of `mkdir`. A `-p` before `--` is the option, and each
+/// word after `--` is a path, so `mkdir -- -p` makes a folder named `-p`.
+pub fn parse_folder_words(words: &[String]) -> FolderRequest {
+    let mut request = FolderRequest {
+        parents: false,
+        paths: Vec::new(),
+    };
+    let mut options = true;
+    for word in words {
+        match (options, word.as_str()) {
+            (true, "--") => options = false,
+            (true, "-p") => request.parents = true,
+            _ => request.paths.push(word.clone()),
+        }
+    }
+    request
+}
+
 struct MakeFolder;
 
 impl FileCommand for MakeFolder {
@@ -120,17 +147,21 @@ impl FileCommand for MakeFolder {
     const SUMMARY: &'static str = "makes folders; -p makes each missing parent";
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        let parents = words.iter().any(|word| word == "-p");
-        let paths: Vec<String> = words.iter().filter(|word| *word != "-p").cloned().collect();
-        if parents {
+        let request = parse_folder_words(words);
+        if request.parents {
             return each_path(
                 context,
                 Self::NAME,
-                &paths,
+                &request.paths,
                 file_operations::make_folder_and_parents,
             );
         }
-        each_path(context, Self::NAME, &paths, file_operations::make_folder)
+        each_path(
+            context,
+            Self::NAME,
+            &request.paths,
+            file_operations::make_folder,
+        )
     }
 }
 
@@ -170,85 +201,6 @@ impl FileCommand for Touch {
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
         each_path(context, Self::NAME, words, file_operations::touch)
-    }
-}
-
-struct MakeTemporary;
-
-/// The template of `mktemp` without one.
-const DEFAULT_TEMPLATE: &str = "tmp.XXXXXXXXXX";
-
-/// The words of `mktemp`: `-d` for a folder, `-p FOLDER` or `-t` for the
-/// folder of the template, and the template.
-pub struct TemporaryRequest {
-    kind: Temporary,
-    folder: Option<PathBuf>,
-    template: Option<String>,
-}
-
-/// Reads the words of `mktemp`. `-t` puts the template in `tmpdir`.
-pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryRequest, String> {
-    let mut request = TemporaryRequest {
-        kind: Temporary::File,
-        folder: None,
-        template: None,
-    };
-    let mut words = words.iter();
-    while let Some(word) = words.next() {
-        match word.as_str() {
-            "-d" => request.kind = Temporary::Folder,
-            "-p" => {
-                let folder = words
-                    .next()
-                    .ok_or_else(|| String::from("-p needs a folder"))?;
-                request.folder = Some(PathBuf::from(folder));
-            }
-            "-t" | "--tmpdir" => request.folder = Some(tmpdir.to_path_buf()),
-            "-q" => {}
-            _ => request.template = Some(word.clone()),
-        }
-    }
-    Ok(request)
-}
-
-/// Returns the path of the template: the template in the folder of `-p` or
-/// `-t`, else the template, else `tmp.XXXXXXXXXX` in that folder or in
-/// `tmpdir`. `absolute` gives a relative path the folder of the shell.
-pub fn temporary_template(
-    request: &TemporaryRequest,
-    tmpdir: &Path,
-    absolute: impl Fn(&Path) -> PathBuf,
-) -> PathBuf {
-    let folder = request.folder.as_deref().map(&absolute);
-    match (folder, request.template.as_deref()) {
-        (Some(folder), Some(template)) => folder.join(template),
-        (Some(folder), None) => folder.join(DEFAULT_TEMPLATE),
-        (None, Some(template)) => absolute(Path::new(template)),
-        (None, None) => absolute(tmpdir).join(DEFAULT_TEMPLATE),
-    }
-}
-
-impl FileCommand for MakeTemporary {
-    const NAME: &'static str = "mktemp";
-    const SUMMARY: &'static str = "makes a new file, or a folder with -d, and prints its path";
-
-    fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        let tmpdir = lucash_lv::temporary::wasi_folder(
-            context
-                .shell
-                .env_str("TMPDIR")
-                .map(|value| std::ffi::OsString::from(value.as_ref())),
-        );
-        let request = match parse_temporary(words, &tmpdir) {
-            Ok(request) => request,
-            Err(message) => return report(context, &format!("mktemp: {message}")),
-        };
-        let template =
-            temporary_template(&request, &tmpdir, |path| context.shell.absolute_path(path));
-        match file_operations::make_temporary(&template, request.kind) {
-            Ok(path) => u8::from(writeln!(context.stdout(), "{}", path.display()).is_err()),
-            Err(message) => report(context, &format!("mktemp: {message}")),
-        }
     }
 }
 

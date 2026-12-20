@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::file_commands::{parse_remove_words, parse_temporary, temporary_template};
+use crate::file_commands::{parse_folder_words, parse_remove_words};
 use crate::file_operations::Removal;
+use crate::temporary_command::{parse_temporary, temporary_template};
 use crate::time_commands::{parse_duration, total_duration};
 
 fn words(text: &str) -> Vec<String> {
@@ -97,4 +98,22 @@ fn mktemp_puts_its_template_in_the_folder_of_p_or_t_or_tmpdir() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn mkdir_reads_p_before_double_dash_and_each_word_after_it_as_a_path() {
+    let only_paths = parse_folder_words(&words("-- -p"));
+    assert!(!only_paths.parents);
+    assert_eq!(only_paths.paths, ["-p"]);
+
+    let with_parents = parse_folder_words(&words("-p a -- -p b"));
+    assert!(with_parents.parents);
+    assert_eq!(with_parents.paths, ["a", "-p", "b"]);
+}
+
+#[test]
+fn mktemp_keeps_the_quiet_flag() {
+    let tmpdir = Path::new("/tmp");
+    assert!(parse_temporary(&words("-q"), tmpdir).unwrap().quiet);
+    assert!(!parse_temporary(&words("run.XXX"), tmpdir).unwrap().quiet);
 }

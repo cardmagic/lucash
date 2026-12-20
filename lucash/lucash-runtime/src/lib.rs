@@ -43,6 +43,7 @@ mod signature_define;
 mod signature_lookup;
 pub mod tags;
 mod template;
+mod temporary_command;
 mod text_methods;
 mod time_commands;
 mod type_alias;
