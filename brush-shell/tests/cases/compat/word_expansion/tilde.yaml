@@ -247,7 +247,6 @@ cases:
       unset u; echo ${u:=x:~}
 
   - name: "Tilde expansion: before a character that can't end a tilde prefix"
-    known_failure: true # a tilde prefix runs to the next slash or colon or to the end of the word; brush ends it at ';' too
     env:
       HOME: /home/user
     stdin: |

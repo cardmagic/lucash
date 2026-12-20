@@ -1194,7 +1194,7 @@ peg::parser! {
             "-" n:$(['0'..='9']*) &tilde_terminator() {? n.parse().map_or_else(|_| Err("dir stack index out of range"), |n| Ok(TildeExpr::NthDirFromBottomOfDirStack { n })) } /
             user:$(portable_filename_char()*) &tilde_terminator() { TildeExpr::UserHome(user.to_owned()) }
 
-        rule tilde_terminator() = ['/' | ':' | ';' | '}'] / ![_]
+        rule tilde_terminator() = ['/' | ':'] / ![_]
 
         rule portable_filename_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '.' | '_' | '-']
 
