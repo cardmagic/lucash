@@ -112,7 +112,6 @@ cases:
   # are a separate gap and a fix for one need not be a fix for the other.
   #
   - name: "Display the whole table"
-    known_failure: true # TODO(hash): `hash` with no names should list the table
     stdin: |
       echo "[empty]"
       hash; echo "rc=$?"
@@ -127,7 +126,6 @@ cases:
       hash; echo "rc=$?"
 
   - name: "Display the whole table in reusable form"
-    known_failure: true # TODO(hash): `hash -l` with no names should list the table
     stdin: |
       hash -p /some/path sc1
       hash -p "/some/spaces path" sc2

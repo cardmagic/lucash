@@ -1,0 +1,155 @@
+diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
+index 8febcdb1dc36e9bbd9de3dc763ef9b2446741433..e091cd1e397e3b14e642b7b4ee2512bf51ab8bc0 100644
+--- a/brush-builtins/src/hash.rs
++++ b/brush-builtins/src/hash.rs
+@@ -1,5 +1,6 @@
+ use std::{io::Write, path::PathBuf};
+ 
++use brush_core::escape::{QuoteMode, quote_if_needed};
+ use brush_core::{ExecutionResult, builtins};
+ 
+ #[derive(winnow_args::Args)]
+@@ -54,6 +55,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+ 
+         if self.remove_all {
+             context.shell.program_location_cache_mut().reset();
++        } else if self.names.is_empty() && self.path_to_use.is_none() {
++            return list_table(&context, self.display_as_usable_input);
+         }
+ 
+         if self.remove {
+@@ -137,3 +140,34 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+         Ok(result)
+     }
+ }
++
++/// Lists the table: each path with its hits, or with `reusable`, each name and path as
++/// a `hash` command that adds them again.
++fn list_table<SE: brush_core::ShellExtensions>(
++    context: &brush_core::ExecutionContext<'_, SE>,
++    reusable: bool,
++) -> Result<ExecutionResult, brush_core::Error> {
++    let entries = context.shell.program_location_cache().entries();
++    let mut stdout = context.stdout();
++    if entries.is_empty() {
++        if !reusable {
++            writeln!(stdout, "{}: hash table empty", context.command_name)?;
++        }
++        return Ok(ExecutionResult::success());
++    }
++
++    if !reusable {
++        writeln!(stdout, "hits\tcommand")?;
++    }
++    for (name, entry) in entries {
++        let path = entry.path().to_string_lossy();
++        if reusable {
++            let path = quote_if_needed(&path, QuoteMode::SingleQuote);
++            let name = quote_if_needed(name, QuoteMode::SingleQuote);
++            writeln!(stdout, "builtin hash -p {path} {name}")?;
++        } else {
++            writeln!(stdout, "{:4}\t{path}", 0)?;
++        }
++    }
++    Ok(ExecutionResult::success())
++}
+diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
+index 4cf71d677372d23d93190321f99d1466b4c2e88a..389f9ce2466bd0f0d3cf09bf9a811c98bfe9a462 100644
+--- a/brush-core/src/pathcache.rs
++++ b/brush-core/src/pathcache.rs
+@@ -1,14 +1,31 @@
+ //! Path cache
+ 
+ use crate::{error, variables};
+-use std::path::PathBuf;
++use std::path::{Path, PathBuf};
+ 
+ /// A cache of paths associated with names.
+ #[derive(Clone, Default)]
+ #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+ pub struct PathCache {
+     /// The cache itself.
+-    cache: std::collections::HashMap<String, PathBuf>,
++    cache: std::collections::HashMap<String, CachedPath>,
++    /// The number of paths added so far, which orders the entries.
++    added: u64,
++}
++
++/// A path in a [`PathCache`].
++#[derive(Clone, Debug)]
++#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
++pub struct CachedPath {
++    path: PathBuf,
++    order: u64,
++}
++
++impl CachedPath {
++    /// Returns the path.
++    pub fn path(&self) -> &Path {
++        &self.path
++    }
+ }
+ 
+ impl PathCache {
+@@ -23,7 +40,9 @@ impl PathCache {
+     ///
+     /// * `name` - The name to lookup.
+     pub fn get<S: AsRef<str>>(&self, name: S) -> Option<PathBuf> {
+-        self.cache.get(name.as_ref()).cloned()
++        self.cache
++            .get(name.as_ref())
++            .map(|entry| entry.path.clone())
+     }
+ 
+     /// Sets the path associated with the given name.
+@@ -33,7 +52,20 @@ impl PathCache {
+     /// * `name` - The name to set.
+     /// * `path` - The path to associate with the name.
+     pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
+-        self.cache.insert(name.into(), path);
++        self.added += 1;
++        let order = self.added;
++        self.cache.insert(name.into(), CachedPath { path, order });
++    }
++
++    /// Returns the names and the paths of the cache, in the order they were added.
++    pub fn entries(&self) -> Vec<(&str, &CachedPath)> {
++        let mut entries: Vec<_> = self
++            .cache
++            .iter()
++            .map(|(name, entry)| (name.as_str(), entry))
++            .collect();
++        entries.sort_by_key(|(_, entry)| entry.order);
++        entries
+     }
+ 
+     /// Projects the cache into a shell value.
+@@ -41,7 +73,7 @@ impl PathCache {
+         let pairs = self
+             .cache
+             .iter()
+-            .map(|(k, v)| (Some(k.to_owned()), v.to_string_lossy().to_string()))
++            .map(|(k, v)| (Some(k.to_owned()), v.path.to_string_lossy().to_string()))
+             .collect::<Vec<_>>();
+ 
+         variables::ShellValue::associative_array_from_literals(variables::ArrayLiteral(pairs))
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index e72b744eb2bd46a1d5c2b62502d3babf0be8d5bf..59114777df47f599edaeab2c2a9706666b5bdc09 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -112,7 +112,6 @@ cases:
+   # are a separate gap and a fix for one need not be a fix for the other.
+   #
+   - name: "Display the whole table"
+-    known_failure: true # TODO(hash): `hash` with no names should list the table
+     stdin: |
+       echo "[empty]"
+       hash; echo "rc=$?"
+@@ -127,7 +126,6 @@ cases:
+       hash; echo "rc=$?"
+ 
+   - name: "Display the whole table in reusable form"
+-    known_failure: true # TODO(hash): `hash -l` with no names should list the table
+     stdin: |
+       hash -p /some/path sc1
+       hash -p "/some/spaces path" sc2

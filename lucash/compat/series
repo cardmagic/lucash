@@ -29,3 +29,4 @@ loop-count-zero
 loop-count-operand
 loop-count-not-numeric
 hash-reset-first
+hash-list-table

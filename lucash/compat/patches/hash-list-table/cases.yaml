@@ -1,0 +1,32 @@
+name: "Compat patch hash-list-table"
+cases:
+  - name: "Display the whole table"
+    stdin: |
+      echo "[empty]"
+      hash; echo "rc=$?"
+
+      echo "[populated, in insertion order]"
+      hash -p /some/path sc1
+      hash -p /other/path sc2
+      hash; echo "rc=$?"
+
+      echo "[emptied again]"
+      hash -r
+      hash; echo "rc=$?"
+
+  - name: "Display the whole table in reusable form"
+    stdin: |
+      hash -p /some/path sc1
+      hash -p "/some/spaces path" sc2
+
+      hash -l; echo "rc=$?"
+
+  - name: "hash -l quotes the names and paths that need it"
+    stdin: |
+      hash -l; echo "empty: $?"
+      hash -p /x 'a b'; hash -l
+      hash -r; hash -p "/a'b" 'c$d'; hash -l
+      hash -r; hash -p $'/tab\tx' plain; hash -l; echo "rc=$?"
+      hash -r -l; echo "after -r -l: $?"
+      hash -p /some/path sc1
+      hash --; echo "rc --: $?"
