@@ -97,8 +97,8 @@ impl Shape<'_> for NoJson {
 /// parsed JSON, or `None` if the text is not JSON.
 ///
 /// - `string`, `any`, and `unknown` take each text.
-/// - `number` takes a decimal integer or a decimal fraction, and `boolean`
-///   takes `true` or `false`.
+/// - `number` takes a decimal integer or a decimal fraction, with space
+///   before or after it, and `boolean` takes `true` or `false`.
 /// - `null` takes empty text and the text `null`.
 /// - A literal type takes its exact text.
 /// - An array, a record, or an object type takes JSON of its shape.
@@ -114,7 +114,7 @@ pub fn text_member<'types, 'value, S: Shape<'value>>(
     }
     let takes = match expected {
         Type::String | Type::Any | Type::Unknown => true,
-        Type::Number => is_number(text),
+        Type::Number => is_number(text.trim()),
         Type::Boolean => text == "true" || text == "false",
         Type::Null => text.is_empty() || text == "null",
         Type::Literal(Literal::Text(value) | Literal::Number(value)) => value == text,

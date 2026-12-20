@@ -145,7 +145,7 @@ fn takes_a_number(target: &Type) -> bool {
         | Type::Unknown
         | Type::Number
         | Type::Literal(Literal::Number(_)) => true,
-        Type::Literal(Literal::Text(text)) => is_number(text),
+        Type::Literal(Literal::Text(text)) => is_number(text.trim()),
         Type::Boolean
         | Type::Null
         | Type::Literal(Literal::Boolean(_))

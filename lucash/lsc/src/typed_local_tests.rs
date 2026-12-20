@@ -112,3 +112,8 @@ fn a_later_literal_assignment_to_a_typed_var_of_the_wrong_type_is_an_error() {
 fn a_later_assignment_to_an_untyped_var_gets_no_check() {
     assert_eq!(messages("var retries = 3\nretries=many\n"), none());
 }
+
+#[test]
+fn a_number_with_space_around_it_is_a_number() {
+    assert_eq!(messages("declare count: number = '  42 '\n"), none());
+}

@@ -129,3 +129,20 @@ fn the_reason_for_an_array_or_a_record_names_the_part_that_does_not_convert() {
         "the value is an array"
     );
 }
+
+#[test]
+fn a_number_with_space_around_it_converts_to_the_number_without_the_space() {
+    assert_eq!(converted("number", "      42\n"), Some(number("42")));
+    assert_eq!(converted("number | string", " 2.5 "), Some(number("2.5")));
+    assert_eq!(converted("number", "4 2"), None);
+}
+
+#[test]
+fn the_shell_form_of_a_padded_number_is_the_number_without_the_space() {
+    assert_eq!(
+        crate::conversion::shell_form(&text("  42"), &number("42"))
+            .and_then(|form| Value::from_shell_value(&form)),
+        Some(text("42"))
+    );
+    assert!(crate::conversion::shell_form(&text("42"), &number("42")).is_none());
+}

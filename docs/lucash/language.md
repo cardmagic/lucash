@@ -471,7 +471,7 @@ Expressions occur:
 | Declared type | Accepted text | Value |
 |---|---|---|
 | `string` | Any text | The text |
-| `number` | A decimal integer or decimal fraction, with an optional sign | The number |
+| `number` | A decimal integer or decimal fraction, with an optional sign. Space before or after it does not count, so `$(wc -l < file)` is a number on macOS, where `wc` puts spaces before the count. | The number, without the space |
 | `boolean` | `true`, `false` | The boolean |
 | `null` | Empty text, and the text `null` | `null` |
 | Literal type | The exact text: `8080` takes `8080`, but not `08080` | The literal value |

@@ -254,3 +254,16 @@ cases:
       declare later: unknown = 3
       echo "$anything $later"
     expected_stdout: "a b 3\n"
+
+  - name: "A number with space around it, as wc -l prints it on macOS, is a number without the space"
+    stdin: |
+      count_lines() {
+        local lines: number = $(printf '      42\n')
+        echo "[$lines]"
+        lines=$(printf ' 7 ')
+        echo "[$lines]"
+      }
+      count_lines
+    expected_stdout: "[42]\n[ 7 ]\n"
+    expected_stderr: ""
+    expected_exit_code: 0

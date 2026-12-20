@@ -24,7 +24,8 @@ pub fn from_text(expected: &Type, text: &str) -> Option<Value> {
 
 fn value_of(member: &Type, text: &str, json: Option<Value>) -> Value {
     match member {
-        Type::Number | Type::Literal(Literal::Number(_)) => Value::Number(text.to_owned()),
+        Type::Number => Value::Number(text.trim().to_owned()),
+        Type::Literal(Literal::Number(_)) => Value::Number(text.to_owned()),
         Type::Boolean | Type::Literal(Literal::Boolean(_)) => Value::Boolean(text == "true"),
         Type::Null => Value::Null,
         Type::Array(_) | Type::Record(..) | Type::Object(_) => {
@@ -90,15 +91,19 @@ fn object_entry(fields: &[types::Field], key: &str, item: &Value) -> Option<(Str
 
 /// Returns the bash value that holds a converted value, when it differs
 /// from the text: an array or a record of JSON text becomes a bash array,
-/// and `null` becomes empty text. Returns `None` for each other value, and
-/// for a nested array or record, which a bash array cannot hold.
+/// `null` becomes empty text, and a number with space around it becomes the
+/// number. Returns `None` for each other value, and for a nested array or
+/// record, which a bash array cannot hold.
 pub fn shell_form(original: &Value, converted: &Value) -> Option<ShellValue> {
-    if !matches!(original, Value::Text(_)) {
+    let Value::Text(original_text) = original else {
         return None;
-    }
+    };
     match converted {
         Value::Null => Some(ShellValue::String(String::new())),
         Value::Array(_) | Value::Record(_) => Some(converted.to_shell_value()),
+        Value::Number(number) if number != original_text => {
+            Some(ShellValue::String(number.clone()))
+        }
         Value::Text(_) | Value::Number(_) | Value::Boolean(_) => None,
     }
 }
