@@ -1,0 +1,70 @@
+name: "Compat patch declare-plus-array"
+cases:
+  - name: "Cannot remove indexed array attribute with +a"
+    stdin: |
+      declare -a arr=(1 2)
+      declare +a arr 2>/dev/null
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Removing array attribute reports an error"
+    ignore_stderr: true
+    stdin: |
+      declare -a arr=(1 2)
+      declare +a arr
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Removing array attribute from a declared but unset array fails"
+    ignore_stderr: true
+    stdin: |
+      declare -a arr
+      declare +a arr
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Removing associative array attribute fails"
+    ignore_stderr: true
+    stdin: |
+      declare -A map=([k]=v)
+      declare +A map
+      echo "status: $?"
+      declare -p map
+
+  - name: "The message of +a names the builtin and the variable"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      declare -a da=(1); declare +a da 2>&1 | strip
+      f() { local -A la=([k]=v); typeset +A la 2>&1 | strip; }
+      f
+
+  - name: "+a and +A make no array"
+    stdin: |
+      declare +a new
+      echo "status: $?"
+      declare -p new
+      declare +A new2=x
+      echo "status: $?"
+      declare -p new2
+      s=str
+      declare +a s
+      echo "status: $?"
+      declare -p s
+
+  - name: "+a leaves an associative array and +A leaves an indexed array"
+    stdin: |
+      declare -A map=([k]=v)
+      declare +a map
+      echo "status: $?"
+      declare -p map
+      declare -a ia=(1)
+      declare +A ia
+      echo "status: $?"
+      declare -p ia
+
+  - name: "+a on an array changes nothing and the next operand is declared"
+    stdin: |
+      declare -a arr=(1 2)
+      declare +a -x arr x=1 2>/dev/null
+      echo "status: $?"
+      declare -p arr x

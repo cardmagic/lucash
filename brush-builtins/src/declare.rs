@@ -264,6 +264,7 @@ impl DeclareCommand {
         true
     }
 
+    #[expect(clippy::too_many_lines)]
     fn process_declaration(
         &self,
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
@@ -348,6 +349,10 @@ impl DeclareCommand {
             }
         }
 
+        if self.refuses_array_removal(context, &name, lookup)? {
+            return Ok(false);
+        }
+
         // Look up the variable.
         if let Some(var) = context
             .shell
@@ -356,10 +361,10 @@ impl DeclareCommand {
         {
             // A bare `readonly -a name` doesn't retype an existing variable.
             if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
-                if change(&self.make_associative_array).is_some() {
+                if change(&self.make_associative_array) == Some(true) {
                     var.convert_to_associative_array()?;
                 }
-                if change(&self.make_indexed_array).is_some() {
+                if change(&self.make_indexed_array) == Some(true) {
                     var.convert_to_indexed_array()?;
                 }
             }
@@ -374,9 +379,9 @@ impl DeclareCommand {
 
             self.apply_attributes_after_update(var, verb)?;
         } else {
-            let unset_type = if change(&self.make_indexed_array).is_some() {
+            let unset_type = if change(&self.make_indexed_array) == Some(true) {
                 ShellValueUnsetType::IndexedArray
-            } else if change(&self.make_associative_array).is_some() {
+            } else if change(&self.make_associative_array) == Some(true) {
                 ShellValueUnsetType::AssociativeArray
             } else if name_is_array {
                 ShellValueUnsetType::IndexedArray
@@ -537,6 +542,42 @@ impl DeclareCommand {
         change(&self.make_nameref) == Some(true)
             && change(&self.make_indexed_array) != Some(true)
             && change(&self.make_associative_array) != Some(true)
+    }
+
+    /// `+a` and `+A` can't take away the array type that they name: reports that, and
+    /// returns whether the operand is refused.
+    fn refuses_array_removal(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        lookup: EnvironmentLookup,
+    ) -> Result<bool, brush_core::Error> {
+        let Some(var) = context.shell.env().get_using_policy(name, lookup) else {
+            return Ok(false);
+        };
+        let indexed = matches!(
+            var.value(),
+            ShellValue::IndexedArray(_) | ShellValue::Unset(ShellValueUnsetType::IndexedArray)
+        );
+        let associative = matches!(
+            var.value(),
+            ShellValue::AssociativeArray(_)
+                | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
+        );
+        let removed = (indexed && change(&self.make_indexed_array) == Some(false))
+            || (associative && change(&self.make_associative_array) == Some(false));
+        if !removed {
+            return Ok(false);
+        }
+        if var.is_readonly() {
+            return Err(ErrorKind::ReadonlyVariable.into());
+        }
+        writeln!(
+            context.stderr(),
+            "{}: {name}: cannot destroy array variables in this way",
+            context.command_name
+        )?;
+        Ok(true)
     }
 
     #[expect(clippy::type_complexity)]

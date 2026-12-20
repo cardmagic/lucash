@@ -1,0 +1,127 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 7cde4c62fcde2a18b2b1549a316f67534584e9f2..93ee13a825380a272c43e50be0883c80675b98ce 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -264,6 +264,7 @@ impl DeclareCommand {
+         true
+     }
+ 
++    #[expect(clippy::too_many_lines)]
+     fn process_declaration(
+         &self,
+         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+@@ -348,6 +349,10 @@ impl DeclareCommand {
+             }
+         }
+ 
++        if self.refuses_array_removal(context, &name, lookup)? {
++            return Ok(false);
++        }
++
+         // Look up the variable.
+         if let Some(var) = context
+             .shell
+@@ -356,10 +361,10 @@ impl DeclareCommand {
+         {
+             // A bare `readonly -a name` doesn't retype an existing variable.
+             if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
+-                if change(&self.make_associative_array).is_some() {
++                if change(&self.make_associative_array) == Some(true) {
+                     var.convert_to_associative_array()?;
+                 }
+-                if change(&self.make_indexed_array).is_some() {
++                if change(&self.make_indexed_array) == Some(true) {
+                     var.convert_to_indexed_array()?;
+                 }
+             }
+@@ -374,9 +379,9 @@ impl DeclareCommand {
+ 
+             self.apply_attributes_after_update(var, verb)?;
+         } else {
+-            let unset_type = if change(&self.make_indexed_array).is_some() {
++            let unset_type = if change(&self.make_indexed_array) == Some(true) {
+                 ShellValueUnsetType::IndexedArray
+-            } else if change(&self.make_associative_array).is_some() {
++            } else if change(&self.make_associative_array) == Some(true) {
+                 ShellValueUnsetType::AssociativeArray
+             } else if name_is_array {
+                 ShellValueUnsetType::IndexedArray
+@@ -539,6 +544,42 @@ impl DeclareCommand {
+             && change(&self.make_associative_array) != Some(true)
+     }
+ 
++    /// `+a` and `+A` can't take away the array type that they name: reports that, and
++    /// returns whether the operand is refused.
++    fn refuses_array_removal(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        lookup: EnvironmentLookup,
++    ) -> Result<bool, brush_core::Error> {
++        let Some(var) = context.shell.env().get_using_policy(name, lookup) else {
++            return Ok(false);
++        };
++        let indexed = matches!(
++            var.value(),
++            ShellValue::IndexedArray(_) | ShellValue::Unset(ShellValueUnsetType::IndexedArray)
++        );
++        let associative = matches!(
++            var.value(),
++            ShellValue::AssociativeArray(_)
++                | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
++        );
++        let removed = (indexed && change(&self.make_indexed_array) == Some(false))
++            || (associative && change(&self.make_associative_array) == Some(false));
++        if !removed {
++            return Ok(false);
++        }
++        if var.is_readonly() {
++            return Err(ErrorKind::ReadonlyVariable.into());
++        }
++        writeln!(
++            context.stderr(),
++            "{}: {name}: cannot destroy array variables in this way",
++            context.command_name
++        )?;
++        Ok(true)
++    }
++
+     #[expect(clippy::type_complexity)]
+     fn declaration_to_name_and_value(
+         declaration: &brush_core::CommandArg,
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 11a33fa243e96d25ed330e72a77355f787d17396..dcaa62b71b5d1b757b31ea23ae6551b3c8050f75 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -946,7 +946,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Cannot remove indexed array attribute with +a"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -a arr=(1 2)
+       declare +a arr 2>/dev/null
+@@ -1094,7 +1093,6 @@ cases:
+   # Regression coverage: `+a`/`+A` report why they refuse to remove an array attribute.
+   #
+   - name: "Removing array attribute reports an error"
+-    known_failure: true # TODO: declare improvements required
+     ignore_stderr: true
+     stdin: |
+       declare -a arr=(1 2)
+@@ -1103,7 +1101,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Removing array attribute from a declared but unset array fails"
+-    known_failure: true # TODO: declare improvements required
+     ignore_stderr: true
+     stdin: |
+       declare -a arr
+@@ -1112,7 +1109,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Removing associative array attribute fails"
+-    known_failure: true # TODO: declare improvements required
+     ignore_stderr: true
+     stdin: |
+       declare -A map=([k]=v)
