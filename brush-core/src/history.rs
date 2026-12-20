@@ -124,6 +124,7 @@ impl History {
         if n >= len {
             return false;
         }
+        let saved = self.items.get(n).is_some_and(|item| !item.dirty);
 
         // Take off the items from the nth on, and put back those after it: so removing a
         // recent item (as `fc -s` does its own) touches only the few after it.
@@ -135,6 +136,12 @@ impl History {
         }
         for item in after {
             self.items.push_back_mut(item);
+        }
+        if saved
+            && let Some(index) = self.items.iter().position(|item| item.dirty)
+            && let Some(item) = self.items.get_mut(index)
+        {
+            item.dirty = false;
         }
 
         true

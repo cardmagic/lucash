@@ -1,0 +1,47 @@
+name: "Compat patch history-append-count"
+cases:
+  - name: "history -a after history -d of an entry already appended"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      : b
+      history -a
+      history -d 1
+      : c
+      history -a
+      echo "[histfile]"
+      cat $HISTFILE
+
+  - name: "history -a skips one new entry for each appended entry that history -d deletes"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      history -a
+      : b
+      history -d 2
+      : c
+      history -a
+      history -d 1
+      history -d 1
+      : d
+      history -a
+      echo "[histfile]"
+      cat $HISTFILE
+
+  - name: "history -a after history -d of an entry not yet appended"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      history -a
+      : b
+      : c
+      history -d 3
+      history -a
+      echo "[histfile]"
+      cat $HISTFILE

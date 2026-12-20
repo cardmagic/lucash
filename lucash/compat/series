@@ -180,3 +180,4 @@ prompt-word-dollar-quotes
 arithmetic-quoted-words
 history-count-operands
 here-doc-ends-at-eof
+history-append-count

@@ -468,7 +468,6 @@ cases:
     # bash counts the entries to append rather than tracking which aren't saved, so
     # deleting one already appended shifts what its next -a appends: it skips the
     # history -d, which was never saved. brush appends it. (Arguably a bash quirk.)
-    known_failure: true
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"
