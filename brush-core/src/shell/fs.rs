@@ -195,15 +195,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     where
         String: From<S>,
     {
-        if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
+        if let Some(cached_path) = self.program_location_cache.hit(&candidate_name) {
             return Some(cached_path);
         }
 
         let found_path = self.resolve_command_in_path(candidate_name.as_ref())?;
-        self.program_location_cache
-            .set(candidate_name, found_path.clone());
-
-        Some(found_path)
+        let name = String::from(candidate_name);
+        self.program_location_cache.set(name.as_str(), found_path);
+        self.program_location_cache.hit(name)
     }
 
     /// Resolves the name of an external command to the program to run, as running

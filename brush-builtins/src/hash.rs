@@ -166,7 +166,7 @@ fn list_table<SE: brush_core::ShellExtensions>(
             let name = quote_if_needed(name, QuoteMode::SingleQuote);
             writeln!(stdout, "builtin hash -p {path} {name}")?;
         } else {
-            writeln!(stdout, "{:4}\t{path}", 0)?;
+            writeln!(stdout, "{:4}\t{path}", entry.hits())?;
         }
     }
     Ok(ExecutionResult::success())

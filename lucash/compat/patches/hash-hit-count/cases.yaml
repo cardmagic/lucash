@@ -1,0 +1,28 @@
+name: "Compat patch hash-hit-count"
+cases:
+  - name: "Count hits per hashed command"
+    stdin: |
+      # Normalize away the temporary directory the test runs in.
+      scrub() { sed -E "s|$PWD|<TMPDIR>|g"; }
+
+      printf '#!/bin/sh\n:\n' > prog
+      chmod +x prog
+      PATH="$PWD:$PATH"
+
+      prog
+      prog
+      hash | scrub; echo "rc=${PIPESTATUS[0]}"
+
+  - name: "Hashing a program again starts its hits at zero"
+    stdin: |
+      printf '#!/bin/sh\n:\n' > prog
+      chmod +x prog
+      hash -r
+      hash -p "$PWD/prog" prog
+      hash | sed "s|$PWD|.|"
+      prog; prog; prog
+      (prog); prog | cat
+      hash | sed "s|$PWD|.|"
+      hash -p "$PWD/prog" prog
+      hash | sed "s|$PWD|.|"
+      exec ./prog

@@ -133,7 +133,6 @@ cases:
       hash -l; echo "rc=$?"
 
   - name: "Count hits per hashed command"
-    known_failure: true # TODO(hash): hit counts are not tracked
     stdin: |
       # Normalize away the temporary directory the test runs in.
       scrub() { sed -E "s|$PWD|<TMPDIR>|g"; }

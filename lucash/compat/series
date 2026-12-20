@@ -31,3 +31,4 @@ loop-count-not-numeric
 hash-reset-first
 hash-list-table
 hash-path-assignment
+hash-hit-count

@@ -19,12 +19,18 @@ pub struct PathCache {
 pub struct CachedPath {
     path: PathBuf,
     order: u64,
+    hits: usize,
 }
 
 impl CachedPath {
     /// Returns the path.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Returns how many times the shell has run a command by this path.
+    pub const fn hits(&self) -> usize {
+        self.hits
     }
 }
 
@@ -54,7 +60,25 @@ impl PathCache {
     pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
         self.added += 1;
         let order = self.added;
-        self.cache.insert(name.into(), CachedPath { path, order });
+        self.cache.insert(
+            name.into(),
+            CachedPath {
+                path,
+                order,
+                hits: 0,
+            },
+        );
+    }
+
+    /// Returns the path associated with the given name, and counts a hit on it.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name to look up.
+    pub fn hit<S: AsRef<str>>(&mut self, name: S) -> Option<PathBuf> {
+        let entry = self.cache.get_mut(name.as_ref())?;
+        entry.hits += 1;
+        Some(entry.path.clone())
     }
 
     /// Returns the names and the paths of the cache, in the order they were added.
