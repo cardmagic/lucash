@@ -167,7 +167,6 @@ cases:
   # The child ends as soon as it has signaled, so its CHLD trap may run with the USR1 trap:
   # the signal that interrupted the wait still gives the status.
   - name: "wait interrupted by a trapped signal as a child ends returns the signal's status"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     stdin: |
       trap ':' USR1
       trap ':' CHLD

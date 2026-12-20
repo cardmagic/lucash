@@ -1,0 +1,345 @@
+diff --git a/brush-builtins/Cargo.toml b/brush-builtins/Cargo.toml
+index 0c151d9fab4106808c880e3765c445cb777e0b3c..7849205e87575ecfe0125d11a6a3335709a9e005 100644
+--- a/brush-builtins/Cargo.toml
++++ b/brush-builtins/Cargo.toml
+@@ -141,7 +141,7 @@ winnow-args = { version = "0.6.7", default-features = false, features = ["derive
+ utf8-chars = "3.0.6"
+ 
+ [target.'cfg(target_family = "wasm")'.dependencies]
+-tokio = { version = "1.52.3", features = ["io-util", "macros", "rt"] }
++tokio = { version = "1.52.3", features = ["io-util", "macros", "rt", "time"] }
+ 
+ [target.'cfg(any(unix, windows))'.dependencies]
+ tokio = { version = "1.52.3", features = [
+@@ -152,6 +152,7 @@ tokio = { version = "1.52.3", features = [
+     "rt-multi-thread",
+     "signal",
+     "sync",
++    "time",
+ ] }
+ uucore = { version = "0.12.0", default-features = false, features = [
+     "format",
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index 3ee687be9e78be5ecf0c380f332bc103e72a770b..e1098f73b2628cdc979c0a1e662e4684b1f5d29b 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -31,7 +31,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
+ 
+     async fn execute(
+         self,
+-        context: brush_core::ExecutionContext<'_, SE>,
++        mut context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<ExecutionResult, Self::Error> {
+         if self.wait_for_terminate {
+             return error::unimp("wait -f");
+@@ -43,6 +43,46 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
+             return error::unimp("wait -p");
+         }
+ 
++        if context.shell.is_subshell() {
++            let result = self.wait_for_jobs(&mut context).await?;
++            return self.finish_wait(&mut context, result);
++        }
++        let Some(pending) = context.shell.traps().watch_wait_traps()? else {
++            let result = self.wait_for_jobs(&mut context).await?;
++            return self.finish_wait(&mut context, result);
++        };
++        let signal = async {
++            loop {
++                if let Some(signal) = pending() {
++                    break signal;
++                }
++                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
++            }
++        };
++        let interrupted = tokio::select! {
++            biased;
++            signal = signal => signal,
++            result = self.wait_for_jobs(&mut context) => match pending() {
++                Some(signal) => signal,
++                None => return self.finish_wait(&mut context, result?),
++            },
++        };
++
++        self.set_wait_interrupted(context.shell.jobs_mut(), true);
++        // Release the job-table borrow before running the trap. A later wait
++        // can still collect the background job's result.
++        context
++            .shell
++            .finish_interrupted_wait(interrupted, &context.params)
++            .await
++    }
++}
++
++impl WaitCommand {
++    async fn wait_for_jobs<SE: brush_core::ShellExtensions>(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, SE>,
++    ) -> Result<ExecutionResult, error::Error> {
+         let mut result = ExecutionResult::success();
+ 
+         if !self.ids.is_empty() {
+@@ -70,15 +110,40 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
+             }
+         } else {
+             // Wait for all jobs.
+-            let jobs = context.shell.jobs_mut().wait_all().await?;
++            context.shell.jobs_mut().wait_for_all().await?;
++        }
++
++        Ok(result)
++    }
++
++    fn set_wait_interrupted(&self, jobs: &mut brush_core::jobs::JobManager, interrupted: bool) {
++        if self.ids.is_empty() {
++            for job in &mut jobs.jobs {
++                job.set_wait_interrupted(interrupted);
++            }
++        } else {
++            for id in &self.ids {
++                if let Some(job) = jobs.resolve_job_spec(id) {
++                    job.set_wait_interrupted(interrupted);
++                }
++            }
++        }
++    }
+ 
++    fn finish_wait(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        result: ExecutionResult,
++    ) -> Result<ExecutionResult, error::Error> {
++        self.set_wait_interrupted(context.shell.jobs_mut(), false);
++        if self.ids.is_empty() {
++            let jobs = context.shell.jobs_mut().take_completed_jobs();
+             if context.shell.options().enable_job_control {
+                 for job in jobs {
+                     writeln!(context.stdout(), "{job}")?;
+                 }
+             }
+         }
+-
+         Ok(result)
+     }
+ }
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 72cfe8004313152d2b62751d6da9ea54a69e02e6..07d5542104967ec268b1ea711f8d63a215c70a84 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -161,13 +161,18 @@ impl JobManager {
+ 
+     /// Waits for all managed jobs to complete.
+     pub async fn wait_all(&mut self) -> Result<Vec<Job>, error::Error> {
++        self.wait_for_all().await?;
++        Ok(self.take_completed_jobs())
++    }
++
++    /// Waits for managed jobs, retaining their results so an interrupted
++    /// wait can still retry before accepting them.
++    #[doc(hidden)]
++    pub async fn wait_for_all(&mut self) -> Result<(), error::Error> {
+         for job in &mut self.jobs {
+-            // The caller wants the jobs, not their statuses: `wait` with no operands returns 0
+-            // whatever they were.
+             let _ = job.wait().await?;
+         }
+-
+-        Ok(self.sweep_completed_jobs())
++        Ok(())
+     }
+ 
+     /// Polls all managed jobs for completion.
+@@ -176,6 +181,17 @@ impl JobManager {
+ 
+         let mut i = 0;
+         while i != self.jobs.len() {
++            // Keep a job whose wait was interrupted until the caller can
++            // collect it, even if normal command-boundary polling reaps it.
++            if self.jobs[i].wait_interrupted {
++                if self.jobs[i].final_status.is_none()
++                    && let Some(Ok(result)) = self.jobs[i].poll_done()?
++                {
++                    self.jobs[i].final_status = Some(result.exit_code);
++                }
++                i += 1;
++                continue;
++            }
+             if let Some(result) = self.jobs[i].poll_done()? {
+                 let job = self.jobs.remove(i);
+                 results.push((job, result));
+@@ -191,7 +207,9 @@ impl JobManager {
+         Ok(results)
+     }
+ 
+-    fn sweep_completed_jobs(&mut self) -> Vec<Job> {
++    /// Removes completed jobs after an explicit wait accepts their results.
++    #[doc(hidden)]
++    pub fn take_completed_jobs(&mut self) -> Vec<Job> {
+         let mut completed_jobs = vec![];
+ 
+         let mut i = 0;
+@@ -268,6 +286,9 @@ pub struct Job {
+ 
+     /// The current operational state of the job.
+     pub state: JobState,
++    // The builtin can observe completion just as a signal interrupts its wait.
++    final_status: Option<crate::ExecutionExitCode>,
++    wait_interrupted: bool,
+ }
+ 
+ impl Display for Job {
+@@ -298,6 +319,8 @@ impl Job {
+             annotation: JobAnnotation::None,
+             command_line,
+             state,
++            final_status: None,
++            wait_interrupted: false,
+         }
+     }
+ 
+@@ -362,8 +385,17 @@ impl Job {
+         Ok(result)
+     }
+ 
++    /// Marks a job whose explicit wait must be able to observe its result again.
++    #[doc(hidden)]
++    pub const fn set_wait_interrupted(&mut self, interrupted: bool) {
++        self.wait_interrupted = interrupted;
++    }
++
+     /// Waits for the job to complete.
+     pub async fn wait(&mut self) -> Result<ExecutionResult, error::Error> {
++        if let Some(status) = self.final_status {
++            return Ok(status.into());
++        }
+         let mut result = ExecutionResult::success();
+ 
+         while let Some(task) = self.tasks.back_mut() {
+@@ -380,6 +412,7 @@ impl Job {
+         }
+ 
+         self.state = JobState::Done;
++        self.final_status = Some(result.exit_code);
+ 
+         Ok(result)
+     }
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 269cbf36fda7505afbfe7cd53ecc7693f0b13e84..1ac88d2ac565f582624ae0888b0ae00d6452d6c6 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -32,6 +32,31 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Runs the trap for a signal that interrupted an explicit job wait.
++    ///
++    /// The trap sees the interrupted status. If it returns normally the wait
++    /// keeps that status, while an explicit control flow change takes effect.
++    pub async fn finish_interrupted_wait(
++        &mut self,
++        signal: TrapSignal,
++        params: &ExecutionParameters,
++    ) -> Result<ExecutionResult, error::Error> {
++        let status = i32::try_from(signal)
++            .ok()
++            .and_then(|number| u8::try_from(128 + number).ok())
++            .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
++        self.set_last_exit_status(status);
++        let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
++        let result = self.invoke_trap_handler(signal, params).await;
++        *self.last_pipeline_statuses_mut() = stages;
++        let result = result?;
++        if result.is_normal_flow() {
++            Ok(ExecutionResult::new(status))
++        } else {
++            Ok(result)
++        }
++    }
++
+     /// Ends a subshell with its body's `result`: invokes the `EXIT` trap handler that the
+     /// subshell set, if any, with `params`. An `exit` in the handler gives the subshell its
+     /// status.
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index f40c11bc21e3d31ff8abf3b54c027c4f03105a09..c25303571bdff009de505cfb3b161d167e8f75d9 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -106,6 +106,10 @@ pub async fn await_ctrl_c() -> std::io::Result<()> {
+ 
+ pub(crate) use await_ctrl_c as await_child_interrupt;
+ 
++pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
++    false
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     Ok(())
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index e5514c7869e4368626d08e6b86d41a2f947ac50d..d13dfe5248598200284abdf23fdbca6c3e30b33e 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -145,6 +145,16 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+     }
+ }
+ 
++pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
++    matches!(trap, traps::TrapSignal::Signal(signal) if !matches!(
++        signal,
++        // Child exits already wake job monitoring.
++        Signal::SIGCHLD | Signal::SIGKILL | Signal::SIGSTOP
++            | Signal::SIGILL | Signal::SIGBUS | Signal::SIGFPE | Signal::SIGSEGV
++            | Signal::SIGTRAP | Signal::SIGSYS
++    ))
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     let ignore = nix::sys::signal::SigAction::new(
+         nix::sys::signal::SigHandler::SigIgn,
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 3992810da55659c1328eb0a440e54e90d54b8241..d0eeb0bcec79025a0b6818bfccbc2dffa96b9ffe 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -346,3 +346,31 @@ impl TrapHandlerConfig {
+         self.handlers.remove(&signal_type);
+     }
+ }
++
++impl TrapHandlerConfig {
++    /// Observes native signals with nonempty handlers during an explicit job wait.
++    ///
++    /// The returned function consumes one pending notification per call. Keep it
++    /// alive for the wait and call it again before accepting a completed job.
++    pub fn watch_wait_traps(
++        &self,
++    ) -> std::io::Result<Option<impl Fn() -> Option<TrapSignal> + use<>>> {
++        let mut observed = Vec::new();
++        if self.observe_process_signals {
++            for (signal, handler) in self.iter_handlers() {
++                if !handler.command.is_empty()
++                    && crate::sys::signal::can_observe_wait_trap(signal)
++                    && let Some(watch) =
++                        crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
++                {
++                    observed.push(watch);
++                }
++            }
++        }
++        Ok((!observed.is_empty()).then_some(move || {
++            observed
++                .iter()
++                .find_map(crate::sys::signal::ScopedSignal::take)
++        }))
++    }
++}
+diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
+index a2a90d08c14d4845e31b3293eaa45566801633cf..75a8a1b27adf1a7b2fdc0708682ef274a43b4bb7 100644
+--- a/brush-shell/tests/cases/compat/builtins/wait.yaml
++++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
+@@ -167,7 +167,6 @@ cases:
+   # The child ends as soon as it has signaled, so its CHLD trap may run with the USR1 trap:
+   # the signal that interrupted the wait still gives the status.
+   - name: "wait interrupted by a trapped signal as a child ends returns the signal's status"
+-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
+     stdin: |
+       trap ':' USR1
+       trap ':' CHLD

@@ -145,6 +145,16 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
     }
 }
 
+pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+    matches!(trap, traps::TrapSignal::Signal(signal) if !matches!(
+        signal,
+        // Child exits already wake job monitoring.
+        Signal::SIGCHLD | Signal::SIGKILL | Signal::SIGSTOP
+            | Signal::SIGILL | Signal::SIGBUS | Signal::SIGFPE | Signal::SIGSEGV
+            | Signal::SIGTRAP | Signal::SIGSYS
+    ))
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     let ignore = nix::sys::signal::SigAction::new(
         nix::sys::signal::SigHandler::SigIgn,

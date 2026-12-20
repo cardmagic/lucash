@@ -346,3 +346,31 @@ impl TrapHandlerConfig {
         self.handlers.remove(&signal_type);
     }
 }
+
+impl TrapHandlerConfig {
+    /// Observes native signals with nonempty handlers during an explicit job wait.
+    ///
+    /// The returned function consumes one pending notification per call. Keep it
+    /// alive for the wait and call it again before accepting a completed job.
+    pub fn watch_wait_traps(
+        &self,
+    ) -> std::io::Result<Option<impl Fn() -> Option<TrapSignal> + use<>>> {
+        let mut observed = Vec::new();
+        if self.observe_process_signals {
+            for (signal, handler) in self.iter_handlers() {
+                if !handler.command.is_empty()
+                    && crate::sys::signal::can_observe_wait_trap(signal)
+                    && let Some(watch) =
+                        crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
+                {
+                    observed.push(watch);
+                }
+            }
+        }
+        Ok((!observed.is_empty()).then_some(move || {
+            observed
+                .iter()
+                .find_map(crate::sys::signal::ScopedSignal::take)
+        }))
+    }
+}

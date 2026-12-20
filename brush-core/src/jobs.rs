@@ -161,13 +161,18 @@ impl JobManager {
 
     /// Waits for all managed jobs to complete.
     pub async fn wait_all(&mut self) -> Result<Vec<Job>, error::Error> {
+        self.wait_for_all().await?;
+        Ok(self.take_completed_jobs())
+    }
+
+    /// Waits for managed jobs, retaining their results so an interrupted
+    /// wait can still retry before accepting them.
+    #[doc(hidden)]
+    pub async fn wait_for_all(&mut self) -> Result<(), error::Error> {
         for job in &mut self.jobs {
-            // The caller wants the jobs, not their statuses: `wait` with no operands returns 0
-            // whatever they were.
             let _ = job.wait().await?;
         }
-
-        Ok(self.sweep_completed_jobs())
+        Ok(())
     }
 
     /// Polls all managed jobs for completion.
@@ -176,6 +181,17 @@ impl JobManager {
 
         let mut i = 0;
         while i != self.jobs.len() {
+            // Keep a job whose wait was interrupted until the caller can
+            // collect it, even if normal command-boundary polling reaps it.
+            if self.jobs[i].wait_interrupted {
+                if self.jobs[i].final_status.is_none()
+                    && let Some(Ok(result)) = self.jobs[i].poll_done()?
+                {
+                    self.jobs[i].final_status = Some(result.exit_code);
+                }
+                i += 1;
+                continue;
+            }
             if let Some(result) = self.jobs[i].poll_done()? {
                 let job = self.jobs.remove(i);
                 results.push((job, result));
@@ -191,7 +207,9 @@ impl JobManager {
         Ok(results)
     }
 
-    fn sweep_completed_jobs(&mut self) -> Vec<Job> {
+    /// Removes completed jobs after an explicit wait accepts their results.
+    #[doc(hidden)]
+    pub fn take_completed_jobs(&mut self) -> Vec<Job> {
         let mut completed_jobs = vec![];
 
         let mut i = 0;
@@ -268,6 +286,9 @@ pub struct Job {
 
     /// The current operational state of the job.
     pub state: JobState,
+    // The builtin can observe completion just as a signal interrupts its wait.
+    final_status: Option<crate::ExecutionExitCode>,
+    wait_interrupted: bool,
 }
 
 impl Display for Job {
@@ -298,6 +319,8 @@ impl Job {
             annotation: JobAnnotation::None,
             command_line,
             state,
+            final_status: None,
+            wait_interrupted: false,
         }
     }
 
@@ -362,8 +385,17 @@ impl Job {
         Ok(result)
     }
 
+    /// Marks a job whose explicit wait must be able to observe its result again.
+    #[doc(hidden)]
+    pub const fn set_wait_interrupted(&mut self, interrupted: bool) {
+        self.wait_interrupted = interrupted;
+    }
+
     /// Waits for the job to complete.
     pub async fn wait(&mut self) -> Result<ExecutionResult, error::Error> {
+        if let Some(status) = self.final_status {
+            return Ok(status.into());
+        }
         let mut result = ExecutionResult::success();
 
         while let Some(task) = self.tasks.back_mut() {
@@ -380,6 +412,7 @@ impl Job {
         }
 
         self.state = JobState::Done;
+        self.final_status = Some(result.exit_code);
 
         Ok(result)
     }

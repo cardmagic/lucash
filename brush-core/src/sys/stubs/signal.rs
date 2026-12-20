@@ -106,6 +106,10 @@ pub async fn await_ctrl_c() -> std::io::Result<()> {
 
 pub(crate) use await_ctrl_c as await_child_interrupt;
 
+pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }
