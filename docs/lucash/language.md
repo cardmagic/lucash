@@ -1178,6 +1178,17 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
 - The status of `run-cli` is the status of the function.
 - `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
-- Not in this version: short options such as `-r 5`, descriptions in the help, and completions.
+- `cli-short LETTER OPTION`, such as `cli-short -r --replicas`, gives an option a short form. Call it before `run-cli` or `run-commands`:
+  - `-r 5` is the same as `--replicas 5`. For a `boolean` option, `-d` gives `true`.
+  - The short form takes its value as the next word. A joined form, such as `-r5`, `-r=5`, or `-dr`, is an unknown option.
+  - The usage line shows the short form, such as `[-r NUMBER]`, and the help shows both forms: `-r, --replicas NUMBER`.
+  - A short form is `-` and one letter. `-h` stays the short form of `--help`.
+  - `cli-short` prints `PROGRAM: message` and returns 2 in these cases. A later `run-cli` then returns 2 and does not call the function.
+    - The first word is not `-` and one letter.
+    - The second word does not start with `--`.
+    - The letter is `-h`.
+    - The letter already has an option.
+  - If the function has no option for a short form, `run-cli` prints `PROGRAM: -r names no option --replicas` and stops with status 2. The function does not run. For `run-commands`, a short form works for each command that has its option, and it is an unknown option for the other commands. `run-commands` stops only when no command has the option.
+- Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.

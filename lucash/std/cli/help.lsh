@@ -1,4 +1,5 @@
 # typed: strong
+import { cli-short-letter } from "./short.lsh"
 
 export function cli-program(): string {
   echo "${0##*/}"
@@ -29,7 +30,7 @@ function cli-usage-word(index: number): string {
   case "${__cli_kinds[index]}" in
     required) cli-upper-name "$index" ;;
     rest) echo "[$(cli-upper-name "$index")...]" ;;
-    default | optional) echo "[$(cli-option-text "$index")]" ;;
+    default | optional) echo "[$(cli-option-text "$index" "$(cli-usage-flag "$index")")]" ;;
   esac
 }
 
@@ -50,12 +51,28 @@ export function cli-fail(message: string): boolean {
   return 2
 }
 
-function cli-option-text(index: number): string {
-  if [[ "${__cli_types[index]}" == boolean ]]; then
-    cli-option-name "$index"
+function cli-usage-flag(index: number): string {
+  local option: string = "$(cli-option-name "$index")"
+  local letter: string = "$(cli-short-letter "$option")"
+  printf '%s\n' "${letter:-$option}"
+}
+
+function cli-help-flags(index: number): string {
+  local option: string = "$(cli-option-name "$index")"
+  local letter: string = "$(cli-short-letter "$option")"
+  if [[ -n "$letter" ]]; then
+    echo "$letter, $option"
     return 0
   fi
-  echo "$(cli-option-name "$index") $(cli-placeholder "$index")"
+  echo "$option"
+}
+
+function cli-option-text(index: number, flags: string): string {
+  if [[ "${__cli_types[index]}" == boolean ]]; then
+    printf '%s\n' "$flags"
+    return 0
+  fi
+  echo "$flags $(cli-placeholder "$index")"
 }
 
 function cli-default-text(index: number): string {
@@ -73,7 +90,7 @@ export function cli-help(): boolean {
   local -i index=0
   for ((index = 0; index < ${#__cli_names[@]}; index++)); do
     if [[ "${__cli_kinds[index]}" == default || "${__cli_kinds[index]}" == optional ]]; then
-      labels+=("$(cli-option-text "$index")")
+      labels+=("$(cli-option-text "$index" "$(cli-help-flags "$index")")")
       defaults+=("$(cli-default-text "$index")")
       width=$((${#labels[-1]} > width ? ${#labels[-1]} : width))
     fi

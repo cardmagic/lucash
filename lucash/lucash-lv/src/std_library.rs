@@ -20,6 +20,7 @@ use crate::{cache::Cache, sha256::Sha256};
 pub(crate) const FILES: &[(&str, &str)] = &[
     ("cli.lsh", include_str!("../../std/cli.lsh")),
     ("cli/help.lsh", include_str!("../../std/cli/help.lsh")),
+    ("cli/short.lsh", include_str!("../../std/cli/short.lsh")),
 ];
 
 const SCHEME: &str = "std:";
