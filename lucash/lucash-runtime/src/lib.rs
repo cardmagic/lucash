@@ -145,7 +145,6 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
     .collect()
 }
 
-/// Returns the registration of a builtin that the shell does not list.
 /// Returns the builtins that stand in for programs on WASI, where no
 /// program can start. Elsewhere it returns none.
 fn platform_builtins<SE: brush_core::ShellExtensions>() -> Vec<(&'static str, Registration<SE>)> {
@@ -155,6 +154,7 @@ fn platform_builtins<SE: brush_core::ShellExtensions>() -> Vec<(&'static str, Re
     Vec::new()
 }
 
+/// Returns the registration of a builtin that the shell does not list.
 const fn hidden<SE, B>() -> Registration<SE>
 where
     SE: brush_core::ShellExtensions,

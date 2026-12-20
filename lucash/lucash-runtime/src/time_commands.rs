@@ -33,6 +33,19 @@ pub fn parse_duration(text: &str) -> Result<Duration, String> {
         .ok_or_else(|| format!("\"{text}\" is not a time; use 0.5, 2s, or 1m"))
 }
 
+/// Returns the sum of the times of `sleep`, or the reason that it has none:
+/// no time, a word that is not a time, or a total that is too long.
+pub fn total_duration(words: &[String]) -> Result<Duration, String> {
+    if words.is_empty() {
+        return Err(String::from("a time is missing"));
+    }
+    words.iter().try_fold(Duration::ZERO, |total, word| {
+        total
+            .checked_add(parse_duration(word)?)
+            .ok_or_else(|| String::from("the total time is too long"))
+    })
+}
+
 /// A future that is ready at its second poll, so that the other tasks run
 /// once between.
 #[derive(Default)]
@@ -76,12 +89,9 @@ impl ParseArgs for Sleep {
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
         let words: Vec<String> = invocation.args().iter().map(ToString::to_string).collect();
-        let duration = if words.is_empty() {
-            Err(String::from("a time is missing"))
-        } else {
-            words.iter().map(|word| parse_duration(word)).sum()
-        };
-        Ok(Self { duration })
+        Ok(Self {
+            duration: total_duration(&words),
+        })
     }
 }
 

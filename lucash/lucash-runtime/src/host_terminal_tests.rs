@@ -67,6 +67,12 @@ fn the_width_comes_from_columns() {
 }
 
 #[test]
+fn a_width_over_the_largest_terminal_is_unknown() {
+    assert_eq!(terminal(Some("4096")).0.columns(), Some(4096));
+    assert_eq!(terminal(Some("100000000000")).0.columns(), None);
+}
+
+#[test]
 fn a_width_that_is_not_a_positive_number_is_unknown() {
     assert_eq!(terminal(None).0.columns(), None);
     assert_eq!(terminal(Some("wide")).0.columns(), None);
@@ -74,8 +80,8 @@ fn a_width_that_is_not_a_positive_number_is_unknown() {
 }
 
 #[test]
-fn there_is_no_host_terminal_where_brush_has_a_vt_terminal() {
+fn there_is_a_host_terminal_only_on_wasi_where_brush_has_no_vt_terminal() {
     crate::set_hooks();
 
-    assert!(host_terminal().is_none());
+    assert_eq!(host_terminal().is_some(), cfg!(target_os = "wasi"));
 }

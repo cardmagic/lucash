@@ -127,6 +127,24 @@ fn touch_makes_an_empty_file_and_keeps_the_text_of_a_file_that_exists() {
 }
 
 #[test]
+fn touch_sets_the_time_of_a_file_that_exists_to_now() {
+    let scratch = Scratch::new("touch-time");
+    let path = scratch.path("old");
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_modified(old).unwrap();
+    drop(file);
+
+    touch(&path).unwrap();
+
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    assert!(
+        modified > old + std::time::Duration::from_hours(24),
+        "{modified:?}"
+    );
+}
+
+#[test]
 fn make_temporary_replaces_the_last_xs_and_makes_a_file_or_a_folder() {
     let scratch = Scratch::new("mktemp");
     let template = scratch.path("run.XXXXXX");

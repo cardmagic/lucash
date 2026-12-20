@@ -1,8 +1,9 @@
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::file_commands::parse_remove_words;
+use crate::file_commands::{parse_remove_words, parse_temporary, temporary_template};
 use crate::file_operations::Removal;
-use crate::time_commands::parse_duration;
+use crate::time_commands::{parse_duration, total_duration};
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(String::from).collect()
@@ -57,4 +58,43 @@ fn sleep_reports_a_time_that_is_not_a_number() {
         Err(String::from("\"soon\" is not a time; use 0.5, 2s, or 1m"))
     );
     assert!(parse_duration("-1").is_err());
+}
+
+#[test]
+fn sleep_adds_its_times_and_reports_a_total_that_is_too_long() {
+    assert_eq!(total_duration(&words("1 2s")), Ok(Duration::from_secs(3)));
+    assert_eq!(
+        total_duration(&words("1e19 1e19")),
+        Err(String::from("the total time is too long"))
+    );
+    assert_eq!(total_duration(&[]), Err(String::from("a time is missing")));
+}
+
+#[test]
+fn mktemp_reports_p_without_a_folder() {
+    assert_eq!(
+        parse_temporary(&words("-p"), Path::new("/tmp")).err(),
+        Some(String::from("-p needs a folder"))
+    );
+}
+
+#[test]
+fn mktemp_puts_its_template_in_the_folder_of_p_or_t_or_tmpdir() {
+    let absolute = |path: &Path| Path::new("/home/ann").join(path);
+    let tmpdir = Path::new("/scratch");
+    let cases = [
+        ("-p work", "/home/ann/work/tmp.XXXXXXXXXX"),
+        ("-d -p /data run.XXX", "/data/run.XXX"),
+        ("-t run.XXX", "/scratch/run.XXX"),
+        ("run.XXX", "/home/ann/run.XXX"),
+        ("", "/scratch/tmp.XXXXXXXXXX"),
+    ];
+    for (text, expected) in cases {
+        let request = parse_temporary(&words(text), tmpdir).unwrap();
+        assert_eq!(
+            temporary_template(&request, tmpdir, absolute),
+            PathBuf::from(expected),
+            "{text}"
+        );
+    }
 }

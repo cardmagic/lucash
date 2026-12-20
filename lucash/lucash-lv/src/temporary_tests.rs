@@ -5,6 +5,10 @@ use crate::temporary::{folder, process_token, random_token, wasi_folder};
 
 #[test]
 fn the_folder_is_the_temporary_folder_of_the_platform() {
+    if cfg!(target_os = "wasi") {
+        assert_eq!(folder(), wasi_folder(std::env::var_os("TMPDIR")));
+        return;
+    }
     assert_eq!(folder(), std::env::temp_dir());
 }
 
@@ -23,7 +27,11 @@ fn the_wasi_folder_is_tmp_without_tmpdir() {
 }
 
 #[test]
-fn the_process_token_is_the_process_id() {
+fn the_process_token_is_the_process_id_or_a_random_token_on_wasi() {
+    if cfg!(target_os = "wasi") {
+        assert!(process_token().starts_with('r'), "{}", process_token());
+        return;
+    }
     assert_eq!(process_token(), std::process::id().to_string());
 }
 

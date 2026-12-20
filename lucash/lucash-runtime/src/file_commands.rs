@@ -175,15 +175,19 @@ impl FileCommand for Touch {
 
 struct MakeTemporary;
 
+/// The template of `mktemp` without one.
+const DEFAULT_TEMPLATE: &str = "tmp.XXXXXXXXXX";
+
 /// The words of `mktemp`: `-d` for a folder, `-p FOLDER` or `-t` for the
 /// folder of the template, and the template.
-struct TemporaryRequest {
+pub struct TemporaryRequest {
     kind: Temporary,
-    folder: Option<String>,
+    folder: Option<PathBuf>,
     template: Option<String>,
 }
 
-fn parse_temporary(words: &[String], tmpdir: &str) -> TemporaryRequest {
+/// Reads the words of `mktemp`. `-t` puts the template in `tmpdir`.
+pub fn parse_temporary(words: &[String], tmpdir: &Path) -> Result<TemporaryRequest, String> {
     let mut request = TemporaryRequest {
         kind: Temporary::File,
         folder: None,
@@ -193,13 +197,35 @@ fn parse_temporary(words: &[String], tmpdir: &str) -> TemporaryRequest {
     while let Some(word) = words.next() {
         match word.as_str() {
             "-d" => request.kind = Temporary::Folder,
-            "-p" => request.folder = words.next().cloned(),
-            "-t" | "--tmpdir" => request.folder = Some(String::from(tmpdir)),
+            "-p" => {
+                let folder = words
+                    .next()
+                    .ok_or_else(|| String::from("-p needs a folder"))?;
+                request.folder = Some(PathBuf::from(folder));
+            }
+            "-t" | "--tmpdir" => request.folder = Some(tmpdir.to_path_buf()),
             "-q" => {}
             _ => request.template = Some(word.clone()),
         }
     }
-    request
+    Ok(request)
+}
+
+/// Returns the path of the template: the template in the folder of `-p` or
+/// `-t`, else the template, else `tmp.XXXXXXXXXX` in that folder or in
+/// `tmpdir`. `absolute` gives a relative path the folder of the shell.
+pub fn temporary_template(
+    request: &TemporaryRequest,
+    tmpdir: &Path,
+    absolute: impl Fn(&Path) -> PathBuf,
+) -> PathBuf {
+    let folder = request.folder.as_deref().map(&absolute);
+    match (folder, request.template.as_deref()) {
+        (Some(folder), Some(template)) => folder.join(template),
+        (Some(folder), None) => folder.join(DEFAULT_TEMPLATE),
+        (None, Some(template)) => absolute(Path::new(template)),
+        (None, None) => absolute(tmpdir).join(DEFAULT_TEMPLATE),
+    }
 }
 
 impl FileCommand for MakeTemporary {
@@ -207,16 +233,18 @@ impl FileCommand for MakeTemporary {
     const SUMMARY: &'static str = "makes a new file, or a folder with -d, and prints its path";
 
     fn run<SE: ShellExtensions>(words: &[String], context: &ExecutionContext<'_, SE>) -> u8 {
-        let tmpdir = context
-            .shell
-            .env_str("TMPDIR")
-            .map_or_else(|| String::from("/tmp"), std::borrow::Cow::into_owned);
-        let request = parse_temporary(words, &tmpdir);
-        let template = match (&request.folder, request.template) {
-            (Some(folder), Some(template)) => PathBuf::from(folder).join(template),
-            (None, Some(template)) => context.shell.absolute_path(template),
-            (_, None) => PathBuf::from(&tmpdir).join("tmp.XXXXXXXXXX"),
+        let tmpdir = lucash_lv::temporary::wasi_folder(
+            context
+                .shell
+                .env_str("TMPDIR")
+                .map(|value| std::ffi::OsString::from(value.as_ref())),
+        );
+        let request = match parse_temporary(words, &tmpdir) {
+            Ok(request) => request,
+            Err(message) => return report(context, &format!("mktemp: {message}")),
         };
+        let template =
+            temporary_template(&request, &tmpdir, |path| context.shell.absolute_path(path));
         match file_operations::make_temporary(&template, request.kind) {
             Ok(path) => u8::from(writeln!(context.stdout(), "{}", path.display()).is_err()),
             Err(message) => report(context, &format!("mktemp: {message}")),

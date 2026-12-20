@@ -18,6 +18,10 @@ pub const RAW_MODE: &str = "\x1b]6973;raw\x07";
 /// The signal that a command reads lines, so the host edits each line.
 pub const LINE_MODE: &str = "\x1b]6973;line\x07";
 
+/// The widest terminal that `COLUMNS` can give. A larger value is not a real
+/// terminal, and the line editor fills a row with spaces.
+const MAX_COLUMNS: usize = 4096;
+
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// Lets [`host_terminal`] give a terminal. Only a build for WASI needs one,
@@ -52,11 +56,11 @@ pub struct RawHostTerminal {
 impl RawHostTerminal {
     /// Returns a terminal with the width that the text gives, in columns, and
     /// that writes its signals to `signals`. A text that is not a positive
-    /// number gives no width.
+    /// number, or a number over 4096, gives no width.
     pub fn new(columns: Option<&str>, signals: Box<dyn Write + Send>) -> Self {
         let columns = columns
             .and_then(|value| value.trim().parse::<usize>().ok())
-            .filter(|&columns| columns > 0);
+            .filter(|&columns| columns > 0 && columns <= MAX_COLUMNS);
         Self { columns, signals }
     }
 

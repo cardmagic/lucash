@@ -2,10 +2,11 @@
 //! program can start: `mkdir`, `rmdir`, `rm`, `touch`, and `mktemp`.
 
 use std::collections::hash_map::RandomState;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, FileTimes, OpenOptions};
 use std::hash::BuildHasher;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const TRIES: usize = 100;
@@ -78,13 +79,15 @@ pub fn remove(path: &Path, removal: Removal) -> Result<(), String> {
     fs::remove_dir_all(path).map_err(|error| message(&error))
 }
 
-/// Makes an empty file, or keeps a file that exists as it is.
+/// Makes an empty file, or keeps the text of a file that exists. Then it
+/// sets the times of the file to now.
 pub fn touch(path: &Path) -> Result<(), String> {
+    let now = SystemTime::now();
     OpenOptions::new()
         .append(true)
         .create(true)
         .open(path)
-        .map(drop)
+        .and_then(|file| file.set_times(FileTimes::new().set_accessed(now).set_modified(now)))
         .map_err(|error| message(&error))
 }
 
