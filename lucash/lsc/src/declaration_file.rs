@@ -4,7 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use lucash_syntax::exports::{Export, declarations, exports};
+use lucash_syntax::{
+    contract::{Clause, Contract, contracts},
+    exports::{Export, declaration_contracts, declarations, exports},
+};
 
 use crate::{
     Diagnostic, Script,
@@ -34,20 +37,20 @@ pub fn check(script: &Script<'_>) -> Vec<Diagnostic> {
     };
     problems(script.source, &module_text, &module)
         .into_iter()
-        .map(|(line, message)| Diagnostic::at(script.name, line, 1, message))
+        .map(|(line, column, message)| Diagnostic::at(script.name, line, column, message))
         .collect()
 }
 
-/// Returns each problem of a declaration file, with its line. `module` is
-/// the text of the module.
-pub fn problems(declaration: &str, module: &str, module_name: &str) -> Vec<(usize, String)> {
-    let declared = match declarations(declaration) {
+/// Returns each problem of a declaration file, with its line, column, and
+/// message. `module` is the text of the module.
+pub fn problems(declaration: &str, module: &str, module_name: &str) -> Vec<(usize, usize, String)> {
+    let declared = match declaration_contracts(declaration) {
         Ok(declared) => declared,
         Err(lines) => {
             let message = "this line is not a declaration; a declaration has no body and no value";
             return lines
                 .into_iter()
-                .map(|line| (line, message.to_owned()))
+                .map(|line| (line, 1, message.to_owned()))
                 .collect();
         }
     };
@@ -56,27 +59,37 @@ pub fn problems(declaration: &str, module: &str, module_name: &str) -> Vec<(usiz
         module: own_aliases(module).0,
         here: own_aliases(declaration).0,
         module_name,
+        contracts: contracts(module),
     };
-    declared
+    let mut problems: Vec<(usize, usize, String)> = declared
         .iter()
-        .filter_map(|(line, export)| {
+        .filter_map(|(line, export, clauses)| {
             sides
-                .disagreement(export, &exported)
-                .map(|message| (*line, message))
+                .disagreement(export, clauses, &exported)
+                .map(|message| (*line, 1, message))
         })
-        .collect()
+        .collect();
+    problems.extend(crate::contract_names::declaration_errors(declaration));
+    problems.sort();
+    problems
 }
 
 /// The aliases of the module and of the declaration file, so that the two
-/// files compare resolved types.
+/// files compare resolved types, and the contracts of the module.
 struct Sides<'module> {
     module: Aliases,
     here: Aliases,
     module_name: &'module str,
+    contracts: Vec<Contract>,
 }
 
 impl Sides<'_> {
-    fn disagreement(&self, declared: &Export, exported: &[Export]) -> Option<String> {
+    fn disagreement(
+        &self,
+        declared: &Export,
+        clauses: &[Clause],
+        exported: &[Export],
+    ) -> Option<String> {
         let module_name = self.module_name;
         let Some(export) = exported.iter().find(|export| export.name == declared.name) else {
             return Some(format!(
@@ -92,12 +105,29 @@ impl Sides<'_> {
         };
         let module_types = canonical(&self.module, &in_module.parameter_types);
         let here_types = canonical(&self.here, &here.parameter_types);
-        (module_types != here_types).then(|| {
-            format!(
+        if module_types != here_types {
+            return Some(format!(
                 "`{}` has the parameter types ({}) in {module_name}, but ({}) here",
                 declared.name,
                 module_types.join(", "),
                 here_types.join(", ")
+            ));
+        }
+        self.clauses_disagreement(declared, clauses)
+    }
+
+    fn clauses_disagreement(&self, declared: &Export, clauses: &[Clause]) -> Option<String> {
+        let in_module = self
+            .contracts
+            .iter()
+            .find(|contract| contract.name == declared.name)
+            .map_or(&[][..], |contract| contract.clauses.as_slice());
+        let here = clause_list(clauses);
+        let there = clause_list(in_module);
+        (here != there).then(|| {
+            format!(
+                "`{}` has the clauses {there} in {}, but {here} here",
+                declared.name, self.module_name
             )
         })
     }
@@ -116,6 +146,19 @@ impl Sides<'_> {
 
 fn canonical(aliases: &Aliases, types: &[String]) -> Vec<String> {
     types.iter().map(|text| aliases.canonical(text)).collect()
+}
+
+/// Returns the clauses as text: each kind and expression, or `no clauses`
+/// without clauses.
+fn clause_list(clauses: &[Clause]) -> String {
+    if clauses.is_empty() {
+        return String::from("no clauses");
+    }
+    clauses
+        .iter()
+        .map(|clause| format!("`{} {}`", clause.kind.word(), clause.expression))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Returns the name of the module of a declaration file: `hosts.d.lsh`

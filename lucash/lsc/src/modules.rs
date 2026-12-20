@@ -1,7 +1,10 @@
 //! The modules that a script imports: where they are, what they export,
 //! and the names that each import binds.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 use lucash_lv::{
@@ -10,7 +13,11 @@ use lucash_lv::{
     specifier::is_package,
     std_library,
 };
-use lucash_syntax::{TypedFunction, exports::exports};
+use lucash_syntax::{
+    TypedFunction,
+    contract::{self, Contract, ContractParameter},
+    exports::exports,
+};
 
 use crate::{Script, calls::Found};
 
@@ -112,6 +119,16 @@ pub fn imported_functions(script: &Script<'_>, found: &Found<'_>) -> Vec<TypedFu
         .collect()
 }
 
+/// Returns the contracts of the typed functions that the imports of a
+/// program bind, each with its name in the program and its parameter types
+/// resolved in the aliases of the module.
+pub fn imported_contracts(script: &Script<'_>, found: &Found<'_>) -> Vec<Contract> {
+    imports(found)
+        .iter()
+        .flat_map(|import| import.contracts(script))
+        .collect()
+}
+
 impl Import<'_> {
     /// Returns `true` if the import binds names: a list or a namespace.
     pub fn binds_names(&self) -> bool {
@@ -154,6 +171,63 @@ impl Import<'_> {
                 })
             })
             .collect()
+    }
+
+    fn contracts(&self, script: &Script<'_>) -> Vec<Contract> {
+        let module = self.module_text(script);
+        let (aliases, _exported_aliases) = crate::aliases::own_aliases(&module);
+        let functions: BTreeSet<String> = exports(&module)
+            .into_iter()
+            .filter_map(|export| export.function)
+            .map(|function| function.name)
+            .collect();
+        let declared: Vec<Contract> = contract::contracts(&module)
+            .into_iter()
+            .filter(|contract| contract.translates() && functions.contains(&contract.name))
+            .map(|contract| in_aliases(&aliases, contract))
+            .collect();
+        self.bind_contracts(declared)
+    }
+
+    fn bind_contracts(&self, declared: Vec<Contract>) -> Vec<Contract> {
+        if self.kind == "namespace" {
+            let namespace = self.bindings.first().map_or("", String::as_str);
+            return declared
+                .into_iter()
+                .map(|contract| Contract {
+                    name: format!("{namespace}.{}", contract.name),
+                    ..contract
+                })
+                .collect();
+        }
+        self.bindings
+            .iter()
+            .filter_map(|binding| {
+                let (name, local) = binding.split_once(':').unwrap_or((binding, binding));
+                let contract = declared.iter().find(|contract| contract.name == name)?;
+                Some(Contract {
+                    name: local.to_owned(),
+                    ..contract.clone()
+                })
+            })
+            .collect()
+    }
+}
+
+/// Returns the contract with each parameter type resolved through the
+/// aliases of the module.
+fn in_aliases(aliases: &crate::aliases::Aliases, contract: Contract) -> Contract {
+    let parameters = contract
+        .parameters
+        .into_iter()
+        .map(|parameter| ContractParameter {
+            type_name: aliases.canonical(&parameter.type_name),
+            ..parameter
+        })
+        .collect();
+    Contract {
+        parameters,
+        ..contract
     }
 }
 

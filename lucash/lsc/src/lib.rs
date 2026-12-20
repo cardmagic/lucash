@@ -62,6 +62,8 @@ mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod declaration_contract_tests;
+#[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
 mod dependency_tests;

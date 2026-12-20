@@ -16,9 +16,10 @@ use crate::{
 
 /// Returns the errors of the basic level: each literal argument that does
 /// not fit its parameter, each literal call that breaks a `requires`
-/// clause, each value of the wrong type for a typed name, and each type
-/// that does not resolve. A typed function of the file comes before a
-/// declared command with its name.
+/// clause of a function of the file or of a module that the file imports,
+/// each value of the wrong type for a typed name, and each type that does
+/// not resolve. A typed function of the file comes before a declared
+/// command with its name.
 pub fn basic_errors(
     script: &Script<'_>,
     found: &calls::Found<'_>,
@@ -33,10 +34,14 @@ pub fn basic_errors(
     let mut callable = functions.to_vec();
     callable.extend(modules::imported_functions(script, found));
     callable.extend(commands.functions());
+    let contracts: Vec<_> = lucash_syntax::contract::contracts(script.source)
+        .into_iter()
+        .chain(modules::imported_contracts(script, found))
+        .collect();
     let calls = Calls {
         file: script.name,
         functions: &callable,
-        contracts: &lucash_syntax::contract::contracts(script.source),
+        contracts: &contracts,
         context: &context,
     };
     diagnostics.extend(

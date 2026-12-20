@@ -252,7 +252,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - No `ensures` clause runs if the body calls `exit`, or if `set -e` stops the script in the body.
 - If an `ensures` clause uses `result` and the return type is not `boolean`, lucash keeps the output of the body until the body returns, and then writes it. The output does not stream. The body still runs in the current shell, so its changes to variables stay.
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
-- A declaration file (section 9.6) does not declare contracts. The runtime still checks the contract of an imported function.
+- A declaration file (section 9.6) can declare the contracts of its functions: each clause line follows the function declaration. The runtime still checks the contract of an imported function.
 
 ## 3. Keywords and entry points
 
@@ -748,19 +748,23 @@ A declaration file gives the types of the exports of a module, the same as a `.d
 # The exports of hosts.lsh
 export type Port = number
 export function check(host: string, port: Port): boolean
+  requires port > 0 && port <= 65535
 export const port: Port
 ```
 
 - Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, `export type Name = type`, or `command name(parameters): type` (section 9.6.1).
+- A function declaration can have `requires` and `ensures` clause lines after it, the same as a function in the module (section 2.6). A clause line belongs to the function declaration before it. A declaration of a value, an alias, or a command has no clauses.
 - A type in a declaration file can use the aliases that the file declares with `export type`. Each other alias name makes the line an error.
 - `lsc hosts.d.lsh` checks these items:
-  - Each line is a declaration.
+  - Each line is a declaration or a clause of one.
   - `hosts.lsh` exports each declared name.
   - Each declared alias is an alias of the module, with the same type.
   - Each declared function has the same parameter types as in the module.
+  - Each declared function has the same clauses, in the same order, as in the module.
+  - Each clause has the names that it can use (section 2.6.2).
 - `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
-- `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
+- `lsc` checks the arguments of each call to an imported function with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
 - The runtime does not read declaration files.
 
 #### 9.6.1 Declarations of commands
