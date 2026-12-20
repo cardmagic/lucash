@@ -108,6 +108,7 @@ function cli-parse(...arguments: string[]): boolean {
           *) return 2 ;;
         esac
         ;;
+      -[0-9]*) __cli_positionals+=("$word") ;;
       -?*) cli-fail "unknown option \"$word\"" || return ;;
       *) __cli_positionals+=("$word") ;;
     esac
@@ -154,17 +155,31 @@ function cli-check(): boolean {
     if [[ -z "${__cli_values[index]}" && "${__cli_kinds[index]}" != required ]]; then
       continue
     fi
-    if ! reason="$(__lucash_check "${__cli_types[index]}" "${__cli_values[index]}" "$__cli_file")"; then
-      cli-fail "$(cli-label "$index") $reason"
-      return
-    fi
+    reason="$(__lucash_check "${__cli_types[index]}" "${__cli_values[index]}" "$__cli_file")"
+    case "$?" in
+      0) ;;
+      1) cli-fail "$(cli-label "$index") $reason" || return ;;
+      *) return 2 ;;
+    esac
   done
+}
+
+function cli-contains(item: string, ...items: string[]): boolean {
+  local each: string = ""
+  for each in "${items[@]}"; do
+    [[ "$each" == "$item" ]] && return 0
+  done
+  return 1
 }
 
 export function run-cli(__cli_entry: block, ...__cli_arguments: string[]): boolean {
   local __cli_signature: string = ""
   __cli_signature="$(__lucash_signature "$__cli_entry")" || return 2
   cli-load "$__cli_signature"
+  if cli-contains block "${__cli_kinds[@]}"; then
+    printf '%s: %s takes a block, so run-cli cannot call it\n' "${0##*/}" "${__cli_entry##*::}" >&2
+    return 2
+  fi
   cli-parse "${__cli_arguments[@]}"
   case "$?" in
     0) ;;
@@ -194,7 +209,7 @@ export function run-commands(...__cli_words: string[]): boolean {
     cli-commands-usage "${__cli_commands[@]}"
     return 0
   fi
-  if [[ " ${__cli_commands[*]} " != *" $__cli_chosen "* ]]; then
+  if ! cli-contains "$__cli_chosen" "${__cli_commands[@]}"; then
     cli-commands-fail "unknown command \"$__cli_chosen\"; use $(cli-choices "${__cli_commands[@]}")"
     return
   fi

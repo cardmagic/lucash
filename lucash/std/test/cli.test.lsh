@@ -22,10 +22,31 @@ function rollback(host: string): boolean {
   echo "rollback $host"
 }
 
+function move-by(delta: number): boolean {
+  echo "delta=$delta"
+}
+
+function with-body(name: string, body: block): boolean {
+  "$body" "$name"
+}
+
 describe "positional arguments" do
   it "calls the function with its positional arguments" do
     run -0 { run-cli main web1 }
     expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run="
+  done
+
+  it "reads a negative number as a positional argument" do
+    run -0 { run-cli move-by -3 }
+    expect "$output" to-be "delta=-3"
+    run -0 { run-cli move-by -2.5 }
+    expect "$output" to-be "delta=-2.5"
+  done
+
+  it "stops at a function that takes a block" do
+    run -2 { run-cli with-body web1 }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "cli.test.lsh: with-body takes a block, so run-cli cannot call it"
   done
 
   it "stops with the usage when a required argument is missing" do
@@ -140,6 +161,11 @@ describe "run-commands" do
   it "shows the usage of one command with its own --help" do
     run -0 { run-commands deploy rollback -- deploy --help }
     expect "${lines[0]}" to-be "usage: cli.test.lsh deploy HOST [--replicas NUMBER]"
+  done
+
+  it "stops at a command word that holds two command names" do
+    run -2 { run-commands deploy rollback -- "deploy rollback" web1 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown command "deploy rollback"; use deploy or rollback'
   done
 
   it "stops at an unknown command" do

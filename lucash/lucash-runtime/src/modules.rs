@@ -188,12 +188,6 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
     }
 }
 
-/// Returns `true` if a call of `name` in the current file runs a function.
-pub fn names_function<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> bool {
-    let function = resolve(shell, name).unwrap_or_else(|| name.to_owned());
-    !name.is_empty() && shell.funcs().get(&function).is_some()
-}
-
 /// Returns the function that a call to `name` in `file` calls, if an import
 /// of that file binds the name.
 pub fn resolve_in<SE: ShellExtensions>(
@@ -206,8 +200,12 @@ pub fn resolve_in<SE: ShellExtensions>(
 }
 
 /// Returns the function that a call to `name` in the current file calls,
-/// if an import binds the name.
+/// if an import binds the name. A name with the global prefix calls the
+/// global function.
 pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<String> {
+    if let Some(global) = name.strip_prefix(crate::function_lookup::GLOBAL_PREFIX) {
+        return Some(global.to_owned());
+    }
     let modules = shell.builtin_state::<Modules>()?;
     modules
         .resolve(current_file(shell), name)
