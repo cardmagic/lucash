@@ -65,3 +65,4 @@ trap-inheritance-scope
 err-trap-compound-commands
 err-trap-loop-control
 exit-trap-subshell
+trap-builtin-output

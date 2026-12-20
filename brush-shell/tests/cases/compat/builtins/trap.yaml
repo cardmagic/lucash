@@ -692,7 +692,6 @@ cases:
   # Trap handler quoting
   #
   - name: "trap handler - single quotes preserved"
-    known_failure: true # TODO(traps): quote escaping in trap -p output differs
     stdin: |
       trap 'echo '\''quoted'\''' INT
       trap -p INT
@@ -971,12 +970,10 @@ cases:
       echo "done"
 
   - name: "trap -l lists the signals in columns"
-    known_failure: true # TODO(trap): one signal a line, starting with EXIT, not bash's table
     stdin: |
       trap -l | head -n 1
 
   - name: "trap -P prints the action alone"
-    known_failure: true # TODO(trap): -P is an unknown flag
     min_oracle_version: "5.3"
     stdin: |
       trap 'echo x' USR1

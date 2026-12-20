@@ -1,0 +1,117 @@
+diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
+index 747d303cd2dea00332181820638565044a00fe46..a1addda1396140b1cb3a63967b85106d4d8ebbb6 100644
+--- a/brush-builtins/src/trap.rs
++++ b/brush-builtins/src/trap.rs
+@@ -15,6 +15,10 @@ pub(crate) struct TrapCommand {
+     #[arg(short = 'p')]
+     print_trap_commands: bool,
+ 
++    /// Print the action of each given signal alone.
++    #[arg(short = 'P')]
++    print_actions: bool,
++
+     #[arg(positional, double_dash = "automatic")]
+     args: Vec<String>,
+ }
+@@ -29,8 +33,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+         mut context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<ExecutionResult, Self::Error> {
+         if self.list_signals {
+-            brush_core::traps::format_signals(context.stdout(), TrapSignal::iterator())
+-                .map(|()| ExecutionResult::success())
++            Self::list_signals(context.stdout()).map(|()| ExecutionResult::success())
++        } else if self.print_actions {
++            self.display_actions(&context)
+         } else if self.print_trap_commands || self.args.is_empty() {
+             if !self.args.is_empty() {
+                 for signal_type in &self.args {
+@@ -74,6 +79,50 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+ }
+ 
+ impl TrapCommand {
++    /// Lists the signals in a table of five columns, as `number) name`.
++    fn list_signals(mut output: impl Write) -> Result<(), brush_core::Error> {
++        let mut signals: Vec<(i32, TrapSignal)> = TrapSignal::iterator()
++            .filter_map(|signal| Some((i32::try_from(signal).ok()?, signal)))
++            .filter(|(number, _)| *number > 0)
++            .collect();
++        signals.sort_by_key(|(number, _)| *number);
++
++        for (index, (number, signal)) in signals.iter().enumerate() {
++            let separator = if (index + 1).is_multiple_of(5) {
++                '\n'
++            } else {
++                '\t'
++            };
++            write!(output, "{number:>2}) {signal}{separator}")?;
++        }
++        if !signals.len().is_multiple_of(5) {
++            writeln!(output)?;
++        }
++        Ok(())
++    }
++
++    /// Prints the action of each signal in the arguments that has a handler.
++    fn display_actions(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        if self.args.is_empty() {
++            writeln!(
++                context.stderr(),
++                "{}: -P requires at least one signal name",
++                context.command_name
++            )?;
++            return Ok(ExecutionResult::new(2));
++        }
++
++        for signal_type in &self.args {
++            if let Some(handler) = context.shell.traps().get_handler(signal_type.parse()?) {
++                writeln!(context.stdout(), "{}", handler.command)?;
++            }
++        }
++        Ok(ExecutionResult::success())
++    }
++
+     fn display_all_handlers(
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+     ) -> Result<(), brush_core::Error> {
+@@ -88,11 +137,8 @@ impl TrapCommand {
+         signal_type: TrapSignal,
+     ) -> Result<(), brush_core::Error> {
+         if let Some(handler) = context.shell.traps().get_handler(signal_type) {
+-            writeln!(
+-                context.stdout(),
+-                "trap -- '{}' {signal_type}",
+-                handler.command
+-            )?;
++            let quoted = handler.command.replace('\'', r"'\''");
++            writeln!(context.stdout(), "trap -- '{quoted}' {signal_type}")?;
+         }
+         Ok(())
+     }
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index acb7108c527a3c094af49ea757c4612c63a0382a..1632028881e6249da7a66b6787320d036a716e14 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -692,7 +692,6 @@ cases:
+   # Trap handler quoting
+   #
+   - name: "trap handler - single quotes preserved"
+-    known_failure: true # TODO(traps): quote escaping in trap -p output differs
+     stdin: |
+       trap 'echo '\''quoted'\''' INT
+       trap -p INT
+@@ -971,12 +970,10 @@ cases:
+       echo "done"
+ 
+   - name: "trap -l lists the signals in columns"
+-    known_failure: true # TODO(trap): one signal a line, starting with EXIT, not bash's table
+     stdin: |
+       trap -l | head -n 1
+ 
+   - name: "trap -P prints the action alone"
+-    known_failure: true # TODO(trap): -P is an unknown flag
+     min_oracle_version: "5.3"
+     stdin: |
+       trap 'echo x' USR1
