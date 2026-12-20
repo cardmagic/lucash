@@ -224,3 +224,30 @@ cases:
     expected_stdout: ""
     expected_stderr: "main.lsh:4:3: error: `port` has no declared type; declare it with var or const\nlucash: main.lsh is strict and has 1 type error. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strict file reads the variables that the shell sets, such as LINENO and BASH_SOURCE, without a type"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          function where(): boolean {
+            echo "${FUNCNAME[0]} ${BASH_SOURCE[0]} ${BASH_LINENO[0]} $LINENO"
+          }
+          where
+          [[ "$BASHPID $BASH_SUBSHELL $EPOCHREALTIME $SECONDS $RANDOM" =~ ^[0-9]+\ 0\ [0-9.]+\ [0-9]+\ [0-9]+$ ]] && echo "numbers"
+    expected_stdout: "where main.lsh 5 3\nnumbers\n"
+
+  - name: "A strict file assigns to a name that a typed declaration declared"
+    args: ["main.lsh"]
+    env:
+      REGION: "eu"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strict
+          declare count: number = 1
+          count=2
+          declare region: string = "$REGION"
+          echo "$count $REGION $region"
+    expected_stdout: "2 eu eu\n"

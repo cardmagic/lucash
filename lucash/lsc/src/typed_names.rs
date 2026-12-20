@@ -1,5 +1,6 @@
 //! Typed declaration commands in the translated bash. `local count: number
-//! = 0` becomes `local count=0; __lucash_type local count 'number' …`.
+//! = 0` becomes `__lucash_value_count=0 __lucash_type local count 'number' …
+//! value`, so the value is an assignment of `count` for each rule.
 
 use brush_parser::ast::{
     Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
@@ -101,27 +102,43 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
         .collect()
 }
 
-/// Returns each assignment of a command with the place of its error: the
-/// command name of a declaration command, or the assignment itself.
+/// Returns each assignment of a command with the place of its error. An
+/// argument of a declaration command has the place of the command name. A
+/// prefix assignment, such as the value of a typed declaration, has its own
+/// place, which is the place of the declaration in the source.
 fn assignments_of(command: &SimpleCommand) -> Vec<(&Assignment, usize, usize)> {
     let declaration = command
         .word_or_name
         .as_ref()
         .and_then(|name| name.loc.as_ref());
-    let prefix = command.prefix.iter().flat_map(|list| list.0.iter());
-    let items = prefix.chain(command.suffix.iter().flat_map(|list| list.0.iter()));
-    items
-        .filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
-            CommandPrefixOrSuffixItem::Word(_)
-            | CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        })
+    let prefix = command
+        .prefix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
+        .map(|assignment| (assignment, &assignment.loc.start));
+    let suffix = command
+        .suffix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
         .map(|assignment| {
             let start = declaration.map_or(&assignment.loc.start, |span| &span.start);
-            (assignment, start.line, start.column)
-        })
+            (assignment, start)
+        });
+    prefix
+        .chain(suffix)
+        .map(|(assignment, start)| (assignment, start.line, start.column))
         .collect()
+}
+
+const fn assignment_of(item: &CommandPrefixOrSuffixItem) -> Option<&Assignment> {
+    match item {
+        CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
+        CommandPrefixOrSuffixItem::Word(_)
+        | CommandPrefixOrSuffixItem::IoRedirect(_)
+        | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+    }
 }
 
 /// Returns an error for a scalar value that cannot convert to the declared

@@ -267,3 +267,59 @@ cases:
     expected_stdout: "[42]\n[ 7 ]\n"
     expected_stderr: ""
     expected_exit_code: 0
+
+  - name: "A typed local of a record or an array type takes its new value each time its line runs"
+    stdin: |
+      show() {
+        local host
+        for host in web1 db1; do
+          local server: Record<string, string> = "{\"host\": \"$host\"}"
+          local names: string[] = "[\"$host\", \"$host-2\"]"
+          local seen: number = $((seen + 1))
+          echo "${server[host]} ${names[0]} ${names[1]} ${#names[@]} $seen"
+        done
+      }
+      show
+    expected_stdout: "web1 web1 web1-2 2 1\ndb1 db1 db1-2 2 2\n"
+    expected_stderr: ""
+    expected_exit_code: 0
+
+  - name: "A typed local reads the exit status of the command before it"
+    stdin: |
+      check() {
+        false
+        local status: number = $?
+        (exit 3)
+        local again: number = "$?"
+        echo "$status $again"
+      }
+      check
+    expected_stdout: "1 3\n"
+    expected_stderr: ""
+    expected_exit_code: 0
+
+  - name: "A typed declaration after a failure that && allows keeps the status and does not stop a set -e script"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          set -e
+          trap 'echo "ERR trap"' ERR
+          false && echo "skipped"
+          declare status: number = $?
+          echo "status $status"
+    expected_stdout: "status 1\n"
+
+  - name: "A typed declaration keeps the export of a variable and does not change a readonly variable"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          export region=eu
+          declare region: string = us
+          declare -p region
+          readonly limit=1
+          declare limit: number = 2
+          echo "status $? limit=$limit"
+    expected_stdout: "declare -x region=\"us\"\nstatus 1 limit=1\n"
+    expected_stderr: "error: declare: cannot mutate readonly variable\n"

@@ -8,7 +8,7 @@ use brush_parser::{
 };
 use lucash_syntax::TypedFunction;
 
-use crate::{Diagnostic, calls::Found};
+use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES};
 
 /// The commands that declare names. Their assignment words do not split.
 pub const DECLARATION_COMMANDS: [&str; 6] = [
@@ -18,66 +18,6 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
     "typeset",
     "readonly",
     "export",
-];
-
-pub const SHELL_VARIABLES: [&str; 57] = [
-    "BASH_ENV",
-    "CDPATH",
-    "COLUMNS",
-    "COMPREPLY",
-    "EDITOR",
-    "ENV",
-    "FCEDIT",
-    "FIGNORE",
-    "FUNCNEST",
-    "GLOBIGNORE",
-    "HISTCONTROL",
-    "HISTFILE",
-    "HISTFILESIZE",
-    "HISTIGNORE",
-    "HISTSIZE",
-    "HISTTIMEFORMAT",
-    "HOME",
-    "HOSTFILE",
-    "IFS",
-    "IGNOREEOF",
-    "INPUTRC",
-    "LANG",
-    "LC_ALL",
-    "LC_COLLATE",
-    "LC_CTYPE",
-    "LC_MESSAGES",
-    "LC_NUMERIC",
-    "LC_TIME",
-    "LINES",
-    "MAIL",
-    "MAILCHECK",
-    "MAILPATH",
-    "OLDPWD",
-    "OPTARG",
-    "OPTERR",
-    "OPTIND",
-    "PAGER",
-    "PATH",
-    "POSIXLY_CORRECT",
-    "PROMPT_COMMAND",
-    "PROMPT_DIRTRIM",
-    "PS0",
-    "PS1",
-    "PS2",
-    "PS3",
-    "PS4",
-    "PWD",
-    "READLINE_LINE",
-    "READLINE_MARK",
-    "READLINE_POINT",
-    "REPLY",
-    "SHELL",
-    "TERM",
-    "TIMEFORMAT",
-    "TMOUT",
-    "TMPDIR",
-    "VISUAL",
 ];
 
 /// Returns the errors of the strict rules in a program.
@@ -90,7 +30,7 @@ pub fn check(
     let mut diagnostics = untyped_functions(file, found, functions);
     diagnostics.extend(new_names(file, found));
     diagnostics.extend(untyped_declarations(file, found, functions));
-    diagnostics.extend(crate::strict_reads::positional_errors(
+    diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
     ));
     diagnostics.extend(crate::strict_reads::environment_errors(script, found));
@@ -220,6 +160,12 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
             .as_ref()
             .is_some_and(|name| DECLARATION_COMMANDS.contains(&name.value.as_str()))
     });
+    let typed = found
+        .commands
+        .iter()
+        .filter(|command| crate::strict_positionals::is_type_call(command))
+        .filter_map(|command| crate::arguments(command).nth(1))
+        .map(|word| word.value.as_str());
     declarations
         .flat_map(|command| command.suffix.iter().flat_map(|suffix| suffix.0.iter()))
         .filter_map(|item| match item {
@@ -230,6 +176,7 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
             CommandPrefixOrSuffixItem::IoRedirect(_)
             | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
         })
+        .chain(typed)
         .collect()
 }
 
@@ -245,12 +192,14 @@ fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment> {
 }
 
 /// Returns the name that an assignment sets.
-pub const fn assigned_name(assignment: &Assignment) -> &str {
-    match &assignment.name {
+pub fn assigned_name(assignment: &Assignment) -> &str {
+    let name = match &assignment.name {
         AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _) => {
             name.as_str()
         }
-    }
+    };
+    name.strip_prefix(lucash_syntax::VALUE_PREFIX)
+        .unwrap_or(name)
 }
 
 fn at(file: &str, span: &SourceSpan, message: String) -> Diagnostic {

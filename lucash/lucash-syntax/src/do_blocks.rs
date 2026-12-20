@@ -8,7 +8,7 @@
 use brush_parser::Token;
 
 use crate::{
-    BLOCK_PREFIX,
+    BLOCK_PREFIX, GROUP_SUFFIX,
     block_call::epilogue,
     tokens::{self, before, starts_command},
 };
@@ -49,7 +49,12 @@ fn edits(tokens: &[Token]) -> Vec<(usize, usize, String)> {
             && starts_command(before(tokens, index, 1))
             && let Some(Some(name)) = open.pop()
         {
-            edits.push((start, end, format!("}}{}", epilogue(name))));
+            let group_end = if name.ends_with(GROUP_SUFFIX) {
+                "; }"
+            } else {
+                ""
+            };
+            edits.push((start, end, format!("}}{}{group_end}", epilogue(name))));
         }
     }
     edits
@@ -87,9 +92,14 @@ fn open_all(bash: &str) -> String {
     let mut rest = bash;
     while let Some(found) = rest.find(&marker) {
         let after = rest.get(found + marker.len()..).unwrap_or_default();
-        let name_length = after
+        let digits = after
             .find(|character: char| !character.is_ascii_digit())
             .unwrap_or(after.len());
+        let suffix = after
+            .get(digits..)
+            .filter(|tail| tail.starts_with(GROUP_SUFFIX))
+            .map_or(0, |_tail| GROUP_SUFFIX.len());
+        let name_length = digits + suffix;
         let head_length = found + marker.len() + name_length;
         result.push_str(rest.get(..head_length).unwrap_or_default());
         rest = rest.get(head_length..).unwrap_or_default();

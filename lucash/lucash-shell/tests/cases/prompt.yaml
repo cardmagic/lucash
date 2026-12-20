@@ -136,3 +136,20 @@ cases:
       echo "status $?"
     expected_stdout: "status 2\n"
     expected_stderr: "error: `total` must be a number, but \"abc\" is not a number\nexit\n"
+
+  - name: "A prompt redeclaration with the wrong type keeps the old value and type"
+    args: ["-i"]
+    env:
+      PS1: ""
+    stdin: |
+      bad=oops
+      declare count: number = 1
+      declare count: number = "$bad"
+      echo "status $? count=$count"
+      count=many
+      echo "status $? count=$count"
+      declare hosts: string[] = '["web1"]'
+      declare hosts: string[] = '{"a": 1}'
+      echo "status $? hosts=${hosts[0]}"
+    expected_stdout: "status 2 count=1\nstatus 2 count=1\nstatus 2 hosts=web1\n"
+    expected_stderr: "error: `count` must be a number, but \"oops\" is not a number\nerror: `count` must be a number, but \"many\" is not a number\nerror: `hosts` must be a string[], but the value is a record\nexit\n"

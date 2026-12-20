@@ -74,6 +74,7 @@ readonly limit: number = 10
 - A type after the name attaches to the variable for its life. A `var` with a type gets the same type. A `const` or `var` without a type keeps the type of its first value for reads only (section 5.1).
 - The runtime checks the first value, and each later assignment to the variable. This includes an element assignment such as `ids[2]=3`, `read`, `mapfile`, `printf -v`, and `name=$(command)`. It converts the text with the rules of section 5.3.
 - The first value takes its converted form. For example, `local hosts: string[] = "$(jq -c .hosts deploy.json)"` makes `hosts` an indexed array.
+- A declaration with a value can run again, for example in a loop. Each time, the variable gets the converted value, the same as the first time. The value can read the old value of the variable, and `$?` in the value is the status of the command before the declaration.
 - A value of the wrong type never lands:
   - In a script, the runtime prints `file:line: error: …` and stops the script with status 2.
   - At an interactive prompt, the command fails with status 2, and the variable keeps its old value. If the first value is wrong, the variable is not set.
@@ -140,7 +141,7 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 - A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
 - A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
 - A typed function uses its parameter names, not `$1` to `$9`, `${N}`, `$@`, or `$*`. `$0` and `$#` are allowed. The code that lucash generates for a signature or a contract is allowed.
-- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables such as `HOME`, `PATH`, and `IFS` have types already.
+- An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables have types already: the variables that bash sets, such as `LINENO`, `BASH_SOURCE`, `FUNCNAME`, `RANDOM`, and `EPOCHREALTIME`, and the settings that bash reads, such as `HOME`, `PATH`, and `IFS`.
   - An environment variable is a name in uppercase letters, digits, and `_` that the file does not declare or set. A lowercase name that the file does not declare comes from a caller or from sourced code, and it has the type `any`.
   - `read`, `mapfile`, `readarray`, `printf -v`, and `getopts` set the names that they take, and a `for` loop sets its name.
 
@@ -323,6 +324,7 @@ export function retry(times: number, body: block): boolean {
 - A block on a call starts only after a name that `import` bound in the file (a named import, its `as` name, or `ns.name` after `import * as ns`), or after a typed function of the file whose last parameter is a `block`. A file without such a name does not change.
 - The head is a simple command on one line: the name and its arguments, with no assignment before the name and no operator before the block.
 - A `do` block ends at the `done` that matches it by the bash rules for words. A `done` in quotes, in a comment, or in a heredoc does not end it. A `{` block ends at its `}`. Each form can also be on one line: `retry 2 { ./deploy.sh web1 }` or `retry 2 do ./deploy.sh web1; done`.
+- A block on one line can hold a call with its own block, at the start of a command: `retry 2 { retry 3 { curl -sf "http://web1/health" } }`. Lucash makes the functions of the inner call on the same line, so line numbers stay correct, and it puts them in one `{ …; }` group with the call. Thus `&&`, `||`, `!`, or a pipe around the inner call applies to the whole call. An inner `{` block ends at the first `}` word that no bash group, no function body, and no other inner block opened.
 - Lucash makes two functions on the line of the head. The first holds the body of the block. The second holds the call, with the name of the first function as the last argument. The `}` or `done` of the block runs the second function. Thus the call is on the line of the head, and line numbers stay correct:
   - The callee gets the file and the line of the head from `${BASH_SOURCE[1]}` and `${BASH_LINENO[0]}`.
   - `$LINENO` in the body is the line in the file.
