@@ -1040,7 +1040,6 @@ cases:
       unset u; case abc in ${u:=a\*c}) echo match;; esac; echo "[$u]"
 
   - name: "$@ in a replacement nested in a parameter expansion word"
-    known_failure: true # bash joins the elements with single spaces there; brush keeps each as it is
     stdin: |
       y='a  b'; arr=('m  n' o); set -- 'p  q' r
       echo "[${u:-${y/a/$@}}] [${u:-${y/a/${arr[@]}}}]"

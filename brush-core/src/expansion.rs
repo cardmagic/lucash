@@ -135,6 +135,12 @@ struct WordContext {
     /// Whether the text is within the unquoted word of `${param:-word}` or its like, where
     /// `$@` joins its elements with spaces when IFS holds no space.
     within_expansion_word: bool,
+    /// Whether the text is within the word of a double-quoted `${param:-word}` or its like.
+    within_quoted_expansion_word: bool,
+    /// Whether the text is within the replacement of `${param/pattern/string}` in the word of
+    /// a double-quoted `${param:-word}` or its like, where `$@` splits its elements into
+    /// words that join with spaces.
+    within_nested_replacement: bool,
 }
 
 impl WordContext {
@@ -147,6 +153,8 @@ impl WordContext {
             tilde_after_colon: false,
             within_body: false,
             within_expansion_word: false,
+            within_quoted_expansion_word: false,
+            within_nested_replacement: false,
         }
     }
 
@@ -1138,6 +1146,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 let pieces =
                     brush_parser::word::parse_double_quoted_text(word, kind, &self.parser_options)?;
 
+                let context = WordContext {
+                    within_quoted_expansion_word: true,
+                    ..context
+                };
                 self.expand_double_quoted_pieces(pieces, context).await?
             }
             // An unquoted word: its quotes quote and are removed.
@@ -1375,6 +1387,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     /// no space. That field is not split or globbed.
     fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
         let ifs = self.shell.ifs();
+        if context.within_nested_replacement
+            && context.quoting == Quoting::Unquoted
+            && !expansion.concatenate
+            && !expansion.fields.is_empty()
+        {
+            let words = fieldsplit::split_fields(&ifs, expansion);
+            let joined = words.into_iter().map(String::from).join(" ");
+            return Expansion::from(ExpansionPiece::Unsplittable(joined));
+        }
         if !context.within_expansion_word
             || context.quoting != Quoting::Unquoted
             || expansion.concatenate
@@ -2103,7 +2124,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
 
                 // If no replacement was provided, then we replace with an empty string.
                 let replacement = replacement.unwrap_or(String::new());
-                let expanded_replacement = self.expand_own_word(&replacement, context).await?;
+                let replacement_context = WordContext {
+                    within_nested_replacement: context.within_nested_replacement
+                        || context.within_quoted_expansion_word,
+                    ..context.own_word()
+                };
+                let expanded_replacement =
+                    self.basic_expand(&replacement, replacement_context).await?;
                 let expanded_replacement = self.replacement_parts(expanded_replacement);
 
                 let regex = expanded_pattern.to_regex(
