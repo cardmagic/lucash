@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 56b4844b3f7b8c9f6829a0245283f89dc79ef765..8493990c9f4d8545d90df2a7b57eca94743e6810 100644
+index 1f14288d0deb8c4b19be06b821db0064975ec050..f7732a0fc7a8df576f440dfd9b62a4f115a63943 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -289,7 +289,7 @@ impl DeclareCommand {
+@@ -314,7 +314,7 @@ impl DeclareCommand {
          };
  
          // Extract the variable name and the initial value being assigned (if any).
@@ -11,7 +11,7 @@ index 56b4844b3f7b8c9f6829a0245283f89dc79ef765..8493990c9f4d8545d90df2a7b57eca94
              Self::declaration_to_name_and_value(&declaration)?;
  
          // Special-case: `local -`
-@@ -325,6 +325,29 @@ impl DeclareCommand {
+@@ -342,6 +342,29 @@ impl DeclareCommand {
              None => None,
          };
  
@@ -41,7 +41,7 @@ index 56b4844b3f7b8c9f6829a0245283f89dc79ef765..8493990c9f4d8545d90df2a7b57eca94
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -457,6 +480,28 @@ impl DeclareCommand {
+@@ -603,6 +626,28 @@ impl DeclareCommand {
          Ok(context.shell.eval_arithmetic(&expression)?.to_string())
      }
  
@@ -71,10 +71,10 @@ index 56b4844b3f7b8c9f6829a0245283f89dc79ef765..8493990c9f4d8545d90df2a7b57eca94
      /// returns whether the operand is refused.
      fn refuses_array_removal(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 58e639758f11600c447a2a56049e762d67ecc115..cdd2281fab2a52f525e886e3bcb0274dcadcda4f 100644
+index 602e0c5848eb66a481851f679ab4bd0bc2be0f92..3f3edd0a9fad02c9b21baefe3501d03fbc370e56 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1524,7 +1524,7 @@ async fn basic_expand_assignment_name(
+@@ -1532,7 +1532,7 @@ async fn basic_expand_assignment_name(
      }
  }
  
@@ -151,10 +151,10 @@ index b575a0db14378203c7a16d14e34b1d397c0855a6..d5e4f03a7e98eb8fc9b1f14901adfa03
      options: &ParserOptions,
  ) -> Option<Vec<(Option<ast::Word>, ast::Word)>> {
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f6317796cd8 100644
+index 54a78bfce74391bcb307f931f268b726a0fca279..d787fd9d4b084633bc276420a2bf2d283c621521 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -703,14 +703,12 @@ cases:
+@@ -695,14 +695,12 @@ cases:
        echo "$x"
  
    - name: "Single-quoted array assignment with -a"
@@ -169,7 +169,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a b"
        declare -a 'arr=(${X})'
-@@ -718,7 +716,6 @@ cases:
+@@ -710,7 +708,6 @@ cases:
        echo "${#arr[@]}"
  
    - name: "Single-quoted array assignment with IFS splitting"
@@ -177,7 +177,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a,b"
        IFS=, declare -a 'arr=(${X})'
-@@ -726,7 +723,6 @@ cases:
+@@ -718,7 +715,6 @@ cases:
        echo "${#arr[@]}"
  
    - name: "Double-quoted compound assignment with escaped expansion"
@@ -185,7 +185,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a b"
        declare -a "arr=(\${X})"
-@@ -734,7 +730,6 @@ cases:
+@@ -726,7 +722,6 @@ cases:
        echo "${#arr[@]}"
  
    - name: "Variable-generated compound assignment syntax"
@@ -193,7 +193,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a b"
        value='(${X})'
-@@ -743,7 +738,6 @@ cases:
+@@ -735,7 +730,6 @@ cases:
        echo "${#arr[@]}"
  
    - name: "Command-substitution-generated compound assignment syntax"
@@ -201,7 +201,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a b"
        declare -a "arr=$(printf '(%s)' '${X}')"
-@@ -751,7 +745,6 @@ cases:
+@@ -743,7 +737,6 @@ cases:
        echo "${#arr[@]}"
  
    - name: "Single-quoted compound value in parsed assignment is reparsed"
@@ -209,7 +209,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        X="a b"
        declare -a arr='(${X})'
-@@ -764,7 +757,6 @@ cases:
+@@ -756,7 +749,6 @@ cases:
        declare -p arr
  
    - name: "Single-quoted array assignment Gentoo rpm.eclass pattern"
@@ -217,7 +217,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        RPM_COMPRESS_TYPE="lzma zstd"
        IFS=, declare -a 'types=(${RPM_COMPRESS_TYPE})'
-@@ -772,7 +764,6 @@ cases:
+@@ -764,7 +756,6 @@ cases:
        echo "${#types[@]}"
  
    - name: "local -a single-quoted array assignment"
@@ -225,7 +225,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        f() {
          X="a b"
-@@ -801,7 +792,6 @@ cases:
+@@ -793,7 +784,6 @@ cases:
        declare -p arr
  
    - name: "Quoted array assignment applies uppercase attribute"
@@ -233,7 +233,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        declare -au 'arr=(ab Cd)'
        declare -p arr
-@@ -814,21 +804,18 @@ cases:
+@@ -806,21 +796,18 @@ cases:
        declare -p arr
  
    - name: "Quoted assignment uses existing indexed array type"
@@ -255,7 +255,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        arr=(global)
        f() {
-@@ -948,7 +935,6 @@ cases:
+@@ -940,7 +927,6 @@ cases:
        declare -p arr
  
    - name: "Single-quoted associative array assignment"
@@ -263,7 +263,7 @@ index 64c173f7e0dd84d005c35e747fad2760c18ab6d9..e4cc66a2bb062f3749c91bc2ab370f63
      stdin: |
        declare -A 'map=([alpha]=one [beta]=two)' 2>/dev/null
        echo "status: $?"
-@@ -1000,7 +986,6 @@ cases:
+@@ -992,7 +978,6 @@ cases:
        declare -p arr
  
    - name: "Temporary IFS does split a quoted compound declare operand"

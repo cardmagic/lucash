@@ -204,7 +204,7 @@ impl ExportCommand {
         }
 
         // With `-a`, a value in parentheses is a compound value.
-        let value = match value {
+        let mut value = match value {
             variables::ShellValueLiteral::Scalar(text)
                 if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
             {
@@ -224,6 +224,18 @@ impl ExportCommand {
             }
             value => value,
         };
+        if let variables::ShellValueLiteral::Array(literal) = &mut value
+            && !context
+                .shell
+                .env()
+                .get(name)
+                .is_some_and(|(_, var)| var.value().is_associative_array())
+        {
+            context
+                .shell
+                .evaluate_indexed_keys(&context.params, literal)
+                .await?;
+        }
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
             variables::ShellValueUnsetType::Untyped,
         ));

@@ -1125,7 +1125,6 @@ cases:
       declare -p m
 
   - name: "Compound indexed key is arithmetically evaluated"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a a=([2+2]=v)
       declare -p a

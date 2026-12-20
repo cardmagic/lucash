@@ -1,0 +1,193 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17d42ccf8c 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -365,6 +365,16 @@ impl DeclareCommand {
+             initial_value = Some(ShellValueLiteral::Array(literal));
+         }
+ 
++        // The keys of a compound value for an indexed array are arithmetic.
++        if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
++            && !self.associative_target(context, &name, lookup)
++        {
++            context
++                .shell
++                .evaluate_indexed_keys(&context.params, literal)
++                .await?;
++        }
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -607,25 +617,29 @@ impl DeclareCommand {
+             .shell
+             .basic_expand_string(&context.params, index)
+             .await?;
+-        let associative = change(&self.make_associative_array) == Some(true)
+-            || context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
+-                .is_some_and(|var| {
+-                    matches!(
+-                        var.value(),
+-                        ShellValue::AssociativeArray(_)
+-                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
+-                    )
+-                });
+-        if associative {
++        if self.associative_target(context, name, lookup) {
+             return Ok(expanded);
+         }
+         let expression = brush_parser::arithmetic::parse(&expanded)?;
+         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+     }
+ 
++    /// Whether the variable that a declaration of `name` assigns is or becomes an
++    /// associative array.
++    fn associative_target(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        lookup: EnvironmentLookup,
++    ) -> bool {
++        change(&self.make_associative_array) == Some(true)
++            || context
++                .shell
++                .env()
++                .get_using_policy(name, lookup)
++                .is_some_and(|var| var.value().is_associative_array())
++    }
++
+     /// Whether a declaration of `name` takes a value in parentheses as a compound value:
+     /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
+     fn takes_compound_value(
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958575c94d0 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -204,7 +204,7 @@ impl ExportCommand {
+         }
+ 
+         // With `-a`, a value in parentheses is a compound value.
+-        let value = match value {
++        let mut value = match value {
+             variables::ShellValueLiteral::Scalar(text)
+                 if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
+             {
+@@ -224,6 +224,18 @@ impl ExportCommand {
+             }
+             value => value,
+         };
++        if let variables::ShellValueLiteral::Array(literal) = &mut value
++            && !context
++                .shell
++                .env()
++                .get(name)
++                .is_some_and(|(_, var)| var.value().is_associative_array())
++        {
++            context
++                .shell
++                .evaluate_indexed_keys(&context.params, literal)
++                .await?;
++        }
+         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
+             variables::ShellValueUnsetType::Untyped,
+         ));
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..26cc1a895c88eb98be859ad44e97089fa398ce8f 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1596,7 +1596,7 @@ async fn apply_assignment(
+     };
+ 
+     // Expand the values.
+-    let new_value = match &assignment.value {
++    let mut new_value = match &assignment.value {
+         ast::AssignmentValue::Scalar(unexpanded_value) => {
+             let value =
+                 expansion::basic_expand_assignment_word(shell, params, unexpanded_value).await?;
+@@ -1683,6 +1683,16 @@ async fn apply_assignment(
+         }
+     }
+ 
++    // The keys of a compound value for an indexed array are arithmetic.
++    if let ShellValueLiteral::Array(literal) = &mut new_value
++        && !shell
++            .env()
++            .get(variable_name)
++            .is_some_and(|(_, var)| var.value().is_associative_array())
++    {
++        shell.evaluate_indexed_keys(params, literal).await?;
++    }
++
+     // Read option before taking mutable borrow on env.
+     let export_variables_on_modification = shell.options().export_variables_on_modification;
+ 
+diff --git a/brush-core/src/shell/expansion.rs b/brush-core/src/shell/expansion.rs
+index 57d38e3ffe3870e0194854b9a9766be3b57774ae..35863fa40153014f492f0fadee37521b86aff4f5 100644
+--- a/brush-core/src/shell/expansion.rs
++++ b/brush-core/src/shell/expansion.rs
+@@ -50,6 +50,26 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(result)
+     }
+ 
++    /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
++    /// an indexed array.
++    ///
++    /// # Arguments
++    ///
++    /// * `params` - The execution parameters to use during evaluation.
++    /// * `literal` - The array literal whose keys are evaluated.
++    pub async fn evaluate_indexed_keys(
++        &mut self,
++        params: &ExecutionParameters,
++        literal: &mut ArrayLiteral,
++    ) -> Result<(), error::Error> {
++        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
++            *key = crate::arithmetic::expand_and_eval(self, params, key, false)
++                .await?
++                .to_string();
++        }
++        Ok(())
++    }
++
+     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
+     /// expands its elements as a compound assignment does. Returns `None` if the text is
+     /// not a well-formed compound value.
+diff --git a/brush-shell/tests/cases/compat/arrays.yaml b/brush-shell/tests/cases/compat/arrays.yaml
+index 7432de98e1a81f3330409817bdab73d8d0e6f780..602a78be452b97a603c004a878d05bbdee96d61f 100644
+--- a/brush-shell/tests/cases/compat/arrays.yaml
++++ b/brush-shell/tests/cases/compat/arrays.yaml
+@@ -432,7 +432,6 @@ cases:
+       declare -p d
+ 
+   - name: "Compound assignment evaluates an indexed array's subscripts"
+-    known_failure: true # TODO(arrays): an element's subscript isn't evaluated as arithmetic
+     stdin: |
+       a=([1+1]=x)
+       declare -p a
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index d787fd9d4b084633bc276420a2bf2d283c621521..376a919c631b01720408f972c085022e8c12e9aa 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1125,7 +1125,6 @@ cases:
+       declare -p m
+ 
+   - name: "Compound indexed key is arithmetically evaluated"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -a a=([2+2]=v)
+       declare -p a
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index a8c5519ee3e64798a6fd7fb70f6dcab392baf738..ffbd2e2876bc73c3a39dc7f4e6de4144b1c99777 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -273,7 +273,6 @@ cases:
+       declare -p result
+ 
+   - name: "Export indexed array with arithmetic key"
+-    known_failure: true # TODO: export improvements required
+     stdin: |
+       export arr=([2+2]=value)
+       declare -p arr

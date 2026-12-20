@@ -1597,7 +1597,7 @@ async fn apply_assignment(
     };
 
     // Expand the values.
-    let new_value = match &assignment.value {
+    let mut new_value = match &assignment.value {
         ast::AssignmentValue::Scalar(unexpanded_value) => {
             let value =
                 expansion::basic_expand_assignment_word(shell, params, unexpanded_value).await?;
@@ -1682,6 +1682,16 @@ async fn apply_assignment(
                     .to_string(),
             );
         }
+    }
+
+    // The keys of a compound value for an indexed array are arithmetic.
+    if let ShellValueLiteral::Array(literal) = &mut new_value
+        && !shell
+            .env()
+            .get(variable_name)
+            .is_some_and(|(_, var)| var.value().is_associative_array())
+    {
+        shell.evaluate_indexed_keys(params, literal).await?;
     }
 
     // Read option before taking mutable borrow on env.

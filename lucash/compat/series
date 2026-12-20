@@ -14,3 +14,4 @@ declare-element-subscript
 declare-global-scope
 declare-compound-reparse
 export-compound-reparse
+compound-indexed-key-arithmetic

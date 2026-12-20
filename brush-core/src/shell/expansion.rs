@@ -50,6 +50,26 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         Ok(result)
     }
 
+    /// Evaluates each key of an array literal as arithmetic, in order, for an assignment to
+    /// an indexed array.
+    ///
+    /// # Arguments
+    ///
+    /// * `params` - The execution parameters to use during evaluation.
+    /// * `literal` - The array literal whose keys are evaluated.
+    pub async fn evaluate_indexed_keys(
+        &mut self,
+        params: &ExecutionParameters,
+        literal: &mut ArrayLiteral,
+    ) -> Result<(), error::Error> {
+        for key in literal.0.iter_mut().filter_map(|(key, _)| key.as_mut()) {
+            *key = crate::arithmetic::expand_and_eval(self, params, key, false)
+                .await?
+                .to_string();
+        }
+        Ok(())
+    }
+
     /// Parses text as the value of a compound assignment, such as `(a "b c" [k]=v)`, and
     /// expands its elements as a compound assignment does. Returns `None` if the text is
     /// not a well-formed compound value.

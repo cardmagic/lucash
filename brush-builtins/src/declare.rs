@@ -365,6 +365,16 @@ impl DeclareCommand {
             initial_value = Some(ShellValueLiteral::Array(literal));
         }
 
+        // The keys of a compound value for an indexed array are arithmetic.
+        if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
+            && !self.associative_target(context, &name, lookup)
+        {
+            context
+                .shell
+                .evaluate_indexed_keys(&context.params, literal)
+                .await?;
+        }
+
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
         // value and attributes from the nearest same-name variable in an
         // enclosing scope instead of starting unset; `+=` appends to the
@@ -607,23 +617,27 @@ impl DeclareCommand {
             .shell
             .basic_expand_string(&context.params, index)
             .await?;
-        let associative = change(&self.make_associative_array) == Some(true)
-            || context
-                .shell
-                .env()
-                .get_using_policy(name, lookup)
-                .is_some_and(|var| {
-                    matches!(
-                        var.value(),
-                        ShellValue::AssociativeArray(_)
-                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
-                    )
-                });
-        if associative {
+        if self.associative_target(context, name, lookup) {
             return Ok(expanded);
         }
         let expression = brush_parser::arithmetic::parse(&expanded)?;
         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+    }
+
+    /// Whether the variable that a declaration of `name` assigns is or becomes an
+    /// associative array.
+    fn associative_target(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        lookup: EnvironmentLookup,
+    ) -> bool {
+        change(&self.make_associative_array) == Some(true)
+            || context
+                .shell
+                .env()
+                .get_using_policy(name, lookup)
+                .is_some_and(|var| var.value().is_associative_array())
     }
 
     /// Whether a declaration of `name` takes a value in parentheses as a compound value:
