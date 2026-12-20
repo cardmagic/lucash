@@ -113,45 +113,6 @@ pub(crate) async fn expand_and_eval(
     expr.eval(shell)
 }
 
-/// Evaluates each value of a literal as an arithmetic expression, as an assignment to a
-/// variable with the integer attribute does. An empty value is 0.
-///
-/// # Arguments
-///
-/// * `shell` - The shell to use for evaluation.
-/// * `literal` - The values to evaluate.
-pub fn eval_integer_literal(
-    shell: &mut Shell<impl extensions::ShellExtensions>,
-    literal: variables::ShellValueLiteral,
-) -> Result<variables::ShellValueLiteral, EvalError> {
-    match literal {
-        variables::ShellValueLiteral::Scalar(value) => Ok(variables::ShellValueLiteral::Scalar(
-            eval_integer_value(shell, &value)?,
-        )),
-        variables::ShellValueLiteral::Array(variables::ArrayLiteral(elements)) => {
-            let elements = elements
-                .into_iter()
-                .map(|(key, value)| Ok((key, eval_integer_value(shell, &value)?)))
-                .collect::<Result<_, EvalError>>()?;
-            Ok(variables::ShellValueLiteral::Array(
-                variables::ArrayLiteral(elements),
-            ))
-        }
-    }
-}
-
-fn eval_integer_value(
-    shell: &mut Shell<impl extensions::ShellExtensions>,
-    value: &str,
-) -> Result<String, EvalError> {
-    if value.trim().is_empty() {
-        return Ok(String::from("0"));
-    }
-    let expr = brush_parser::arithmetic::parse(value)
-        .map_err(|_err| EvalError::ParseError(value.to_owned()))?;
-    Ok(expr.eval(shell)?.to_string())
-}
-
 /// Trait implemented by evaluatable arithmetic expressions.
 pub trait Evaluatable {
     /// Evaluate the given arithmetic expression, returning the resulting numeric value.

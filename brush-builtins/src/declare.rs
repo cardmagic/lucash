@@ -312,7 +312,6 @@ impl DeclareCommand {
         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
             return Ok(false);
         };
-        let initial_value = self.integer_initial_value(context, &name, initial_value, lookup)?;
 
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
         // value and attributes from the nearest same-name variable in an
@@ -487,34 +486,6 @@ impl DeclareCommand {
             return Ok(None);
         }
         Ok(Some(name))
-    }
-
-    /// Evaluates the initial value as arithmetic when the variable has or gets the integer
-    /// attribute.
-    fn integer_initial_value(
-        &self,
-        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-        name: &str,
-        initial_value: Option<ShellValueLiteral>,
-        lookup: EnvironmentLookup,
-    ) -> Result<Option<ShellValueLiteral>, brush_core::Error> {
-        let Some(value) = initial_value else {
-            return Ok(None);
-        };
-        let integer = change(&self.make_integer).unwrap_or_else(|| {
-            context
-                .shell
-                .env()
-                .get_unresolved_using_policy(name, lookup)
-                .is_some_and(ShellVariable::is_treated_as_integer)
-        });
-        if !integer {
-            return Ok(Some(value));
-        }
-        Ok(Some(brush_core::arithmetic::eval_integer_literal(
-            context.shell,
-            value,
-        )?))
     }
 
     /// Returns the declaration of an array element, such as `arr[1]`, for a declaration
