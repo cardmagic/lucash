@@ -86,6 +86,19 @@ pub(crate) fn report_out_of_range<SE: brush_core::ShellExtensions>(
     Ok(ExecutionResult::general_error())
 }
 
+/// Lists the directory stack after `pushd` or `popd` changed it. As in bash, a failure to
+/// write the listing is reported, and the change still decides the status.
+pub(crate) async fn list_changed_stack<SE: brush_core::ShellExtensions>(
+    context: brush_core::ExecutionContext<'_, SE>,
+) -> Result<ExecutionResult, DirError> {
+    let mut stderr = context.stderr();
+    let name = context.command_name.clone();
+    if let Err(error) = builtins::Builtin::execute(DirsCommand::default(), context).await {
+        let _ = writeln!(stderr, "{name}: {error}");
+    }
+    Ok(ExecutionResult::success())
+}
+
 brush_winnow_args_adapter::impl_parse_args!(DirsCommand);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DirsCommand {

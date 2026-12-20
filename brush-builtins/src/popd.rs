@@ -1,4 +1,4 @@
-use brush_core::{ExecutionResult, builtins};
+use brush_core::builtins;
 use winnow_args::value::Signed;
 
 /// Pop a path from the current directory stack.
@@ -37,11 +37,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
             context.shell.set_working_dir(&popped)?;
         }
 
-        // Display dirs.
-        let dirs_cmd = crate::dirs::DirsCommand::default();
-        // The change to the stack decides the status, not the listing.
-        let _ = dirs_cmd.execute(context).await?;
-
-        Ok(ExecutionResult::success())
+        crate::dirs::list_changed_stack(context).await
     }
 }
