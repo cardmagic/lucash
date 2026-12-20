@@ -1,0 +1,63 @@
+name: "Compat patch history-current-line"
+cases:
+  - name: "history -s"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history -s a b c
+      history
+
+  - name: "history -c with -s only clears the history"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      echo one
+      history -c -s z
+      history
+      unset HISTFILE
+
+  - name: "fc -s when HISTCONTROL leaves out the fc line"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+      HISTCONTROL: "ignorespace"
+    stdin: |
+      echo first
+      echo second
+       fc -s
+      history
+
+  - name: "fc -l when HISTCONTROL leaves out the fc line"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+      HISTCONTROL: "ignoredups"
+    stdin: |
+      : a
+      : b
+      fc -l
+      fc -l
+
+  - name: "history -s replaces only the line that runs it"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      echo a
+      history -s z; history -s w; history
+      history -s x; history -s -c y; history
+
+  - name: "history -s when HISTCONTROL leaves out its line"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+      HISTCONTROL: "ignorespace"
+    stdin: |
+      echo a
+       history -s z
+      history

@@ -164,7 +164,6 @@ cases:
       history -w some-file.txt
 
   - name: "history -s"
-    known_failure: true # NOTE: bash excludes the history command itself from history
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"
@@ -860,7 +859,6 @@ cases:
       unset HISTFILE
 
   - name: "history -c with -s only clears the history"
-    known_failure: true # TODO(history): brush clears, then also stores the entry
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"

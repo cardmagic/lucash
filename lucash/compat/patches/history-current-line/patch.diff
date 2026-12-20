@@ -1,0 +1,125 @@
+diff --git a/brush-builtins/src/fc.rs b/brush-builtins/src/fc.rs
+index 00b3773e99266f2853fe767ae79173e2f72db53f..309d5c4d9426b19e8b6f9f693944a7ef0ce68318 100644
+--- a/brush-builtins/src/fc.rs
++++ b/brush-builtins/src/fc.rs
+@@ -142,7 +142,10 @@ impl FcCommand {
+             .shell
+             .history_mut()
+             .ok_or_else(|| brush_core::Error::from(brush_core::ErrorKind::HistoryNotEnabled))?;
+-        history_mut.remove_nth_item(history_mut.count().saturating_sub(1));
++        let replaces_line = std::mem::take(&mut history_mut.has_current_line);
++        if replaces_line {
++            history_mut.remove_nth_item(history_mut.count().saturating_sub(1));
++        }
+ 
+         let source_info = brush_core::SourceInfo::from("(history)");
+ 
+@@ -153,7 +156,9 @@ impl FcCommand {
+             .await?;
+ 
+         // Add the executed command to history.
+-        context.shell.add_to_history(&final_cmd)?;
++        if replaces_line {
++            context.shell.add_to_history(&final_cmd)?;
++        }
+ 
+         Ok(result)
+     }
+@@ -316,5 +321,7 @@ impl FcCommand {
+ 
+ /// Returns the effective history count (excluding the fc command itself).
+ fn effective_history_count(history: &history::History) -> usize {
+-    history.count().saturating_sub(1)
++    history
++        .count()
++        .saturating_sub(usize::from(history.has_current_line))
+ }
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index bf943a9121a3e35ce61d471f5a2a58d018dad3a8..ef370316f6a95af6f16d90952642adb96c081252 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -165,6 +165,10 @@ impl HistoryCommand {
+ 
+         // With -s, -p only expands the entry; history expansion isn't implemented.
+         if self.append {
++            let replaces_line = std::mem::take(&mut history.has_current_line);
++            if replaces_line && !history.remove_nth_item(history.count().saturating_sub(1)) {
++                return Ok(ExecutionResult::success());
++            }
+             history.add(history::Item::new(self.args.join(" ")))?;
+             return Ok(ExecutionResult::success());
+         }
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index 967d3137d16771e61b1be6e00a0f673701e8e905..37220e17ee3698fde7d85ae7da77304673c0558b 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -20,6 +20,9 @@ pub struct History {
+     /// finds an item by ID (by binary search) without a separate map from IDs to items.
+     items: rpds::VectorSync<Item>,
+     next_id: ItemId,
++    /// Whether the newest item is the command line that runs now, which `history -s` and
++    /// `fc` replace.
++    pub has_current_line: bool,
+ }
+ 
+ impl History {
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index 721f5dea1e70ab9999eb9539e62b772e506d01ab..8b910bbc761c6753acf6ceb8481b718e7c95691e 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -92,6 +92,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         let Some(history) = &mut self.history else {
+             return Ok(());
+         };
++        history.has_current_line = false;
+ 
+         if controls.contains(&HistoryControl::IgnoreSpace) && command.starts_with(' ') {
+             return Ok(());
+@@ -120,6 +121,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             timestamp: Some(crate::history::ItemTimestamp::now()),
+             dirty: true,
+         })?;
++        history.has_current_line = true;
+ 
+         Ok(())
+     }
+diff --git a/brush-shell/tests/cases/compat/builtins/fc.yaml b/brush-shell/tests/cases/compat/builtins/fc.yaml
+index 50dfd7362cd684271cc2c2c4a49d268ed9bd703c..bf057bc49d996fdea43df9621ed92e8efb04dfc3 100644
+--- a/brush-shell/tests/cases/compat/builtins/fc.yaml
++++ b/brush-shell/tests/cases/compat/builtins/fc.yaml
+@@ -358,7 +358,6 @@ cases:
+       history
+ 
+   - name: "fc -s when HISTCONTROL leaves out the fc line"
+-    known_failure: true # brush's fc assumes the newest entry is its own line
+     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+     args: ["-i"]
+     env:
+@@ -371,7 +370,6 @@ cases:
+       history
+ 
+   - name: "fc -l when HISTCONTROL leaves out the fc line"
+-    known_failure: true # brush's fc assumes the newest entry is its own line
+     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+     args: ["-i"]
+     env:
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index edda035daba763b594fb6fda2a8c94f1ce2b913f..cbf6e3c2e28d0ae825b9b20e266fea8c66b740f3 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -164,7 +164,6 @@ cases:
+       history -w some-file.txt
+ 
+   - name: "history -s"
+-    known_failure: true # NOTE: bash excludes the history command itself from history
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"
+@@ -860,7 +859,6 @@ cases:
+       unset HISTFILE
+ 
+   - name: "history -c with -s only clears the history"
+-    known_failure: true # TODO(history): brush clears, then also stores the entry
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"

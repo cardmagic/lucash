@@ -92,6 +92,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let Some(history) = &mut self.history else {
             return Ok(());
         };
+        history.has_current_line = false;
 
         if controls.contains(&HistoryControl::IgnoreSpace) && command.starts_with(' ') {
             return Ok(());
@@ -120,6 +121,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             timestamp: Some(crate::history::ItemTimestamp::now()),
             dirty: true,
         })?;
+        history.has_current_line = true;
 
         Ok(())
     }

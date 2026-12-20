@@ -165,6 +165,10 @@ impl HistoryCommand {
 
         // With -s, -p only expands the entry; history expansion isn't implemented.
         if self.append {
+            let replaces_line = std::mem::take(&mut history.has_current_line);
+            if replaces_line && !history.remove_nth_item(history.count().saturating_sub(1)) {
+                return Ok(ExecutionResult::success());
+            }
             history.add(history::Item::new(self.args.join(" ")))?;
             return Ok(ExecutionResult::success());
         }

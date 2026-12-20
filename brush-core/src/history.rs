@@ -20,6 +20,9 @@ pub struct History {
     /// finds an item by ID (by binary search) without a separate map from IDs to items.
     items: rpds::VectorSync<Item>,
     next_id: ItemId,
+    /// Whether the newest item is the command line that runs now, which `history -s` and
+    /// `fc` replace.
+    pub has_current_line: bool,
 }
 
 impl History {
