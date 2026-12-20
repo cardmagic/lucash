@@ -722,6 +722,8 @@ pub enum ShellValueLiteral {
 impl ShellValueLiteral {
     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            // Like bash, an empty value is traced with no quotes (`x=`).
+            Self::Scalar(s) if s.is_empty() => Ok(()),
             Self::Scalar(s) => Self::fmt_scalar_for_tracing(s.as_str(), f),
             Self::Array(elements) => {
                 write!(f, "(")?;

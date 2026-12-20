@@ -166,15 +166,13 @@ impl CommandArg {
     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
         match self {
             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
+            // Like bash, an assignment operand is quoted as one word.
             Self::Assignment(a) => {
-                let mut s = a.name.to_string();
                 let op = if a.append { "+=" } else { "=" };
-                s.push_str(op);
-                s.push_str(&escape::quote_if_needed(
-                    a.value.to_string().as_str(),
-                    escape::QuoteMode::SingleQuote,
-                ));
-                s.into()
+                let word = std::format!("{}{op}{}", a.name, a.value);
+                escape::quote_if_needed(&word, escape::QuoteMode::SingleQuote)
+                    .into_owned()
+                    .into()
             }
         }
     }

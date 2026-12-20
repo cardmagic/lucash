@@ -29,7 +29,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     /// # Arguments
     ///
     /// * `command` - The command to trace.
-    pub(crate) async fn trace_command<S: AsRef<str>>(
+    pub async fn trace_command<S: AsRef<str>>(
         &mut self,
         params: &crate::interp::ExecutionParameters,
         command: S,

@@ -211,6 +211,7 @@ impl ExportCommand {
         if !env::valid_variable_name(name) {
             return Self::invalid_identifier(context, name);
         }
+        trace_assignment(context, name, &value, append).await;
 
         // With `-a`, a value in parentheses is a compound value.
         let mut value = match value {
@@ -329,4 +330,20 @@ fn display_all_exported_vars(
     }
 
     Ok(())
+}
+
+/// Like bash, traces an assignment of `export` or `readonly` on its own line under `set -x`.
+pub(crate) async fn trace_assignment(
+    context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+    name: &str,
+    value: &variables::ShellValueLiteral,
+    append: bool,
+) {
+    if context.shell.options().print_commands_and_arguments
+        && matches!(value, variables::ShellValueLiteral::Scalar(_))
+    {
+        let op = if append { "+=" } else { "=" };
+        let line = format!("{name}{op}{value}");
+        context.shell.trace_command(&context.params, line).await;
+    }
 }

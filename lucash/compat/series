@@ -101,3 +101,4 @@ case-in-substitution
 function-substitution
 here-tag-dollar-quotes
 bad-substitution
+xtrace-export-assignments

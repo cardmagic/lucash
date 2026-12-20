@@ -1,0 +1,68 @@
+name: "Compat patch xtrace-export-assignments"
+cases:
+  - name: "declaration assignments show expanded values"
+    stdin: |
+      value=world
+      set -x
+      declare declared=$value
+      export exported=$value
+      readonly fixed=$value
+      function f() {
+        local local_value=$value
+      }
+      f
+      set +x
+
+  - name: "wrappers trace the full invocation for declaration targets"
+    stdin: |
+      value=world
+      set -x
+      command declare a=$value
+      builtin declare b=$value
+      command builtin declare c=$value
+      builtin command declare d=$value
+      command export e=$value
+      set +x
+
+  - name: "export and readonly echo assignments but not bare names"
+    stdin: |
+      set -x
+      export a=1 b=2
+      readonly c=3 d
+      declare e=4
+      typeset t=5
+      f() { local g=6 h; }
+      f
+      set +x
+
+  - name: "export and readonly echo assignments recognized from strings"
+    stdin: |
+      set -x
+      readonly 'q=1'
+      command export 'w=2'
+      set +x
+
+  - name: "assignment operands are traced as single quoted words"
+    stdin: |
+      v="a b"
+      set -x
+      declare sp="$v"
+      export esp="$v"
+      readonly rsp="$v"
+      set +x
+
+  - name: "export traces each assignment with its operator and quoting"
+    stdin: |
+      set -x
+      x=1
+      export x+=2 y=3 'z=a b' e= n=$'\n'
+      export -n w=4
+      readonly r= s='c d'
+      set +x
+
+  - name: "an empty assignment is traced with no quotes"
+    stdin: |
+      set -x
+      empty=
+      declare d=
+      set +x

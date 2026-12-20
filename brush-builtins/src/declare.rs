@@ -379,6 +379,9 @@ impl DeclareCommand {
         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
             return Ok(false);
         };
+        if let (DeclareVerb::Readonly, Some(value)) = (verb, &initial_value) {
+            crate::export::trace_assignment(context, &name, value, append).await;
+        }
 
         // `-g` names the global, but an element operand still finds a local of the same name.
         let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
