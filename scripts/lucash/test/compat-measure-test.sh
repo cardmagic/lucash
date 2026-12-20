@@ -106,6 +106,15 @@ test_with_limit_gives_the_status_of_a_command_that_ends_in_time() {
   assert_eq "done" "${output}" "the output of the command"
 }
 
+test_with_limit_keeps_the_signal_setup_of_the_command() {
+  local probe='trap "echo caught" INT QUIT; kill -INT $$; kill -QUIT $$; echo after'
+  local direct
+  direct=$(bash -c "${probe}" 2>&1)
+  run measure with-limit 5 bash -c "${probe}"
+  assert_status 0
+  assert_eq "${direct}" "${output}" "the command can trap INT and QUIT as it can without the limit"
+}
+
 test_the_harness_prints_the_real_outcome_of_each_case() {
   local oracle harness
   oracle=$(command -v bash)

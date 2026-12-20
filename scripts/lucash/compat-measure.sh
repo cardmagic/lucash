@@ -72,23 +72,42 @@ stop_tree() {
   kill -KILL "${process}" 2>/dev/null || true
 }
 
-with_limit() {
+watch_process() {
   local limit=$1
-  shift
-  "$@" &
-  local child=$!
+  local pid_file=$2
+  local stopped_file=$3
   local waited=0
-  while kill -0 "${child}" 2>/dev/null; do
-    if ((waited >= limit)); then
-      stop_tree "${child}"
-      wait "${child}" 2>/dev/null || true
-      echo "error: the command ran for more than ${limit} seconds, so it stopped: $*" >&2
-      return 1
-    fi
+  while ((waited < limit)); do
     sleep 1
     waited=$((waited + 1))
   done
-  wait "${child}"
+  if [[ ! -s "${pid_file}" ]]; then
+    return
+  fi
+  touch "${stopped_file}"
+  stop_tree "$(cat "${pid_file}")"
+}
+
+with_limit() {
+  local limit=$1
+  shift
+  local pid_file="${scratch}/limit.pid"
+  local stopped_file="${scratch}/limit.stopped"
+  rm -f "${pid_file}" "${stopped_file}"
+  watch_process "${limit}" "${pid_file}" "${stopped_file}" &
+  local watchdog=$!
+  local status=0
+  (
+    echo "${BASHPID}" >"${pid_file}"
+    exec "$@"
+  ) || status=$?
+  kill "${watchdog}" 2>/dev/null || true
+  wait "${watchdog}" 2>/dev/null || true
+  if [[ -f "${stopped_file}" ]]; then
+    echo "error: the command ran for more than ${limit} seconds, so it stopped: $*" >&2
+    return 1
+  fi
+  return "${status}"
 }
 
 percent() {
