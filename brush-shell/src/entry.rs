@@ -2,6 +2,7 @@
 
 use crate::args::CommandLineArgs;
 use crate::args::InputBackendType;
+use crate::args::StartupOption;
 use crate::brushctl::ShellBuilderBrushBuiltinExt as _;
 use crate::bundled;
 use crate::config;
@@ -9,6 +10,7 @@ use crate::error_formatter;
 use crate::events;
 use crate::productinfo;
 use brush_builtins::ShellBuilderExt as _;
+use brush_core::namedoptions::options as named_options;
 #[cfg(feature = "experimental-builtins")]
 use brush_experimental_builtins::ShellBuilderExt as _;
 use std::io::IsTerminal;
@@ -118,6 +120,8 @@ impl CommandLineArgs {
 
         // Highlighting is always on in experimental builds.
         this.enable_highlighting |= DEFAULT_ENABLE_HIGHLIGHTING;
+        this.sh_mode =
+            (this.startup_options.iter()).any(|option| matches!(option, StartupOption::Sh));
 
         // Collect any args from after `--` (handled by try_parse_known) into
         // script_args, which become positional parameters ($0, $1, ...).
@@ -583,15 +587,6 @@ async fn instantiate_shell_from_args(
     // NOTE: We skip loading profile and rc files here; that will be handled later after we've
     // fully instantiated everything we want set before running any code.
     let shell = brush_core::Shell::builder_with_extensions::<BrushShellExtensions>()
-        .disable_options(args.disabled_options.clone())
-        .disable_shopt_options(args.disabled_shopt_options.clone())
-        .disallow_overwriting_regular_files_via_output_redirection(
-            args.disallow_overwriting_regular_files_via_output_redirection,
-        )
-        .enable_options(args.enabled_options.clone())
-        .enable_shopt_options(args.enabled_shopt_options.clone())
-        .do_not_execute_commands(args.do_not_execute_commands)
-        .exit_after_one_command(args.exit_after_one_command)
         .login(login)
         .interactive(args.is_interactive())
         .command_string_mode(args.command.is_some())
@@ -601,7 +596,6 @@ async fn instantiate_shell_from_args(
         .do_not_inherit_env(args.do_not_inherit_env)
         .fds(fds)
         .maybe_shell_args(shell_args)
-        .posix(args.posix || args.sh_mode)
         .print_commands_and_arguments(args.print_commands_and_arguments)
         .read_commands_from_stdin(read_commands_from_stdin)
         .maybe_shell_name(shell_name)
@@ -612,8 +606,6 @@ async fn instantiate_shell_from_args(
         .sh_mode(args.sh_mode)
         .treat_unset_variables_as_error(args.treat_unset_variables_as_error)
         .exit_on_nonzero_command_exit(args.exit_on_nonzero_command_exit)
-        .disable_pathname_expansion(args.disable_pathname_expansion)
-        .verbose(args.verbose)
         .parser(parser_impl)
         .error_formatter(new_error_behavior(args))
         .shell_version(env!("CARGO_PKG_VERSION").to_string());
@@ -627,7 +619,26 @@ async fn instantiate_shell_from_args(
     let shell = shell.experimental_builtins();
 
     // Build the shell.
-    let mut shell = shell.build().await?;
+    let mut shell = shell
+        .build_with_runtime_options(|options| {
+            for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
+                if let Some(definition) = named_options(kind).get(name) {
+                    definition.set(options, on);
+                }
+            }
+        })
+        .await?;
+
+    // Noninteractive startup can enable monitor mode only with a controlling
+    // terminal on stderr.
+    #[cfg(unix)]
+    if !args.is_interactive()
+        && shell.options().enable_job_control
+        && !brush_core::sys::terminal::stderr_has_controlling_terminal()
+    {
+        let _ = writeln!(shell.stderr(), "brush: no job control in this shell");
+        shell.options_mut().enable_job_control = false;
+    }
 
     // Make adjustments.
     if let Some(xtrace_file_path) = &args.xtrace_file_path {
@@ -753,14 +764,25 @@ mod tests {
         strs.iter().map(|s| s.to_string()).collect()
     }
 
+    fn startup_settings(args: &CommandLineArgs) -> Vec<(&str, bool)> {
+        args.startup_options
+            .iter()
+            .map(|option| {
+                let (_, name, enabled) = option.setting();
+                (name, enabled)
+            })
+            .collect()
+    }
+
     #[test]
     fn plus_options_are_options_only_before_operands() -> Result<()> {
         let parsed = CommandLineArgs::parse_shell_args(args(&[
             "brush", "+o", "errexit", "-o", "nounset", "+O", "extglob", "script", "+o", "+Oz",
         ]))?;
-        assert_eq!(parsed.disabled_options, ["errexit"]);
-        assert_eq!(parsed.enabled_options, ["nounset"]);
-        assert_eq!(parsed.disabled_shopt_options, ["extglob"]);
+        assert_eq!(
+            startup_settings(&parsed),
+            [("errexit", false), ("nounset", true), ("extglob", false)]
+        );
         assert_eq!(parsed.script_args, ["script", "+o", "+Oz"]);
 
         let parsed = CommandLineArgs::parse_shell_args(args(&[
@@ -835,7 +857,7 @@ mod tests {
         let parsed_args =
             CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "--", "echo hello", "arg0"]))?;
         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
-        assert!(parsed_args.exit_on_nonzero_command_exit);
+        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
         assert_eq!(parsed_args.script_args, ["arg0"]);
         Ok(())
     }
@@ -872,7 +894,7 @@ mod tests {
             "echo hello",
         ]))?;
         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
-        assert_eq!(parsed_args.enabled_options, ["errexit"]);
+        assert_eq!(startup_settings(&parsed_args), [("errexit", true)]);
         assert_eq!(parsed_args.script_args, Vec::<String>::new());
         Ok(())
     }
@@ -883,7 +905,7 @@ mod tests {
         let parsed_args =
             CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "-l", "echo hello"]))?;
         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
-        assert!(parsed_args.exit_on_nonzero_command_exit);
+        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
         assert!(parsed_args.login);
         Ok(())
     }
@@ -894,7 +916,7 @@ mod tests {
             CommandLineArgs::parse_shell_args(args(&["brush", "-c", "-l", "-x", "echo hello"]))?;
         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
         assert!(parsed_args.login);
-        assert!(parsed_args.print_commands_and_arguments);
+        assert_eq!(startup_settings(&parsed_args), [("x", true)]);
         assert_eq!(parsed_args.script_args, Vec::<String>::new());
         Ok(())
     }
@@ -912,7 +934,7 @@ mod tests {
             "echo hello",
         ]))?;
         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
-        assert_eq!(parsed_args.enabled_options, ["errexit"]);
+        assert_eq!(startup_settings(&parsed_args), [("errexit", true)]);
         assert!(parsed_args.login);
         Ok(())
     }
@@ -1033,7 +1055,7 @@ mod tests {
         let parsed_args =
             CommandLineArgs::parse_shell_args(args(&["brush", "-e", "--", "-c", "echo"]))?;
         assert!(parsed_args.command.is_none());
-        assert!(parsed_args.exit_on_nonzero_command_exit);
+        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
         assert_eq!(parsed_args.script_args, ["-c", "echo"]);
         Ok(())
     }
@@ -1076,7 +1098,7 @@ mod tests {
 
         let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
         assert!(!parsed_args.command_string_mode);
-        assert_eq!(parsed_args.enabled_options, ["c"]);
+        assert_eq!(startup_settings(&parsed_args), [("c", true)]);
         Ok(())
     }
 

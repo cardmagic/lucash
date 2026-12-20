@@ -57,11 +57,9 @@ cases:
       - 3
 
   - name: "-o enables an option disabled with +o"
-    known_failure: true # TODO(args): every +o is applied after every -o, so the last one doesn't win
     args: ["+o", "errexit", "-o", "errexit", "-c", 'echo "$-"']
 
   - name: "+O disables a shopt option enabled with -O"
-    known_failure: true # TODO(args): every -O is applied after every +O, so the last one doesn't win
     args: ["-O", "extglob", "+O", "extglob", "-c", "shopt extglob"]
 
   - name: "-c mode -- torture"
@@ -583,11 +581,9 @@ cases:
     args: ["-Onullglob", "-c", "shopt nullglob"]
 
   - name: "+O disables extglob"
-    known_failure: true # brush turns extglob on as the shell starts, after the command line is applied
     args: ["+O", "extglob", "-c", "shopt extglob"]
 
   - name: "+e disables errexit enabled with -e"
-    known_failure: true # brush accepts only `+o` and `+O`, so `+e` is an unknown flag (exit 2)
     args: ["-e", "+e", "-c", "false; echo after"]
 
   - name: "-v prints input as it is read"
@@ -600,28 +596,22 @@ cases:
 
   # Single-letter `set` options that bash also takes on its command line.
   - name: "-a on the command line"
-    known_failure: true # brush rejects -a as an unknown flag (exit 2)
     args: ["-a", "-c", 'echo "$-"']
 
   - name: "-b on the command line"
-    known_failure: true # brush rejects -b as an unknown flag (exit 2)
     args: ["-b", "-c", 'echo "$-"']
 
   - name: "-h on the command line"
-    known_failure: true # brush rejects -h as an unknown flag (exit 2)
     args: ["-h", "-c", 'echo "$-"']
 
   - name: "-k on the command line"
-    known_failure: true # brush rejects -k as an unknown flag (exit 2)
     args: ["-k", "-c", 'echo "$-"']
 
   - name: "-m on the command line"
-    known_failure: true # brush rejects -m as an unknown flag (exit 2)
     ignore_stderr: true # bash warns that it has no job control
     args: ["-m", "-c", 'echo "$-"']
 
   - name: "-p on the command line"
-    known_failure: true # brush rejects -p as an unknown flag (exit 2)
     args: ["-p", "-c", 'echo "$-"']
 
   - name: "-r on the command line"
@@ -629,7 +619,6 @@ cases:
     args: ["-r", "-c", 'echo "$-"']
 
   - name: "-B on the command line"
-    known_failure: true # brush rejects -B as an unknown flag (exit 2)
     args: ["-B", "-c", 'echo "$-"']
 
   - name: "-D on the command line"
@@ -637,19 +626,15 @@ cases:
     args: ["-D", "-c", 'echo $"hi"']
 
   - name: "-E on the command line"
-    known_failure: true # brush rejects -E as an unknown flag (exit 2)
     args: ["-E", "-c", 'echo "$-"']
 
   - name: "-H on the command line"
-    known_failure: true # brush rejects -H as an unknown flag (exit 2)
     args: ["-H", "-c", 'echo "$-"']
 
   - name: "-P on the command line"
-    known_failure: true # brush rejects -P as an unknown flag (exit 2)
     args: ["-P", "-c", 'echo "$-"']
 
   - name: "-T on the command line"
-    known_failure: true # brush rejects -T as an unknown flag (exit 2)
     args: ["-T", "-c", 'echo "$-"']
 
   - name: "a child shell inherits open file descriptors"

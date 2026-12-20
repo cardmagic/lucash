@@ -154,3 +154,4 @@ pipeline-subshell-depth
 export-f-lists-functions
 shift-numeric-argument
 exec-full-path
+startup-option-order
