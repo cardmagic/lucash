@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use brush_core::{
-    ErrorKind, ExecutionExitCode, ExecutionResult, builtins, commands,
+    ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
     extensions::ProcessLauncher as _,
 };
 
@@ -60,7 +60,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
                 ..Default::default()
             };
 
-            return cmd_cmd.execute(context).await;
+            // Like bash, the command replaces the subshell, so the subshell ends with it, also
+            // when the command can't start.
+            let mut result = cmd_cmd
+                .execute(context)
+                .await
+                .map_err(brush_core::Error::into_fatal)?;
+            result.next_control_flow = ExecutionControlFlow::ExitShell;
+            return Ok(result);
         }
 
         let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
@@ -71,7 +78,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
 
         // Resolve the program as running it as a command would.
         let Some(program) = context.shell.resolve_external_command(&self.args[0]) else {
-            return Ok(ExecutionExitCode::NotFound.into());
+            let error = ErrorKind::CommandNotFound(self.args[0].clone()).into();
+            return Err(fatal_unless_kept(context.shell.options(), error));
         };
 
         let request = commands::compose_launch_request(
@@ -88,10 +96,24 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
 
         let exec_error = context.shell.process_launcher().exec(request);
 
-        if exec_error.kind() == std::io::ErrorKind::NotFound {
-            Ok(ExecutionExitCode::NotFound.into())
+        let error = if exec_error.kind() == std::io::ErrorKind::NotFound {
+            ErrorKind::ProgramNotFound(program)
         } else {
-            Err(ErrorKind::from(exec_error).into())
-        }
+            ErrorKind::FailedToExecuteCommand(self.args[0].clone(), exec_error)
+        };
+        Err(fatal_unless_kept(context.shell.options(), error.into()))
+    }
+}
+
+/// Like bash, an error of a failed exec ends a shell that isn't interactive, unless `execfail`
+/// is set.
+const fn fatal_unless_kept(
+    options: &brush_core::options::RuntimeOptions,
+    error: brush_core::Error,
+) -> brush_core::Error {
+    if options.interactive || options.exit_on_exec_fail {
+        error
+    } else {
+        error.into_fatal()
     }
 }

@@ -579,7 +579,6 @@ cases:
       done
 
   - name: "A failed exec ends a non-interactive shell unless execfail is set"
-    known_failure: true # TODO(exec): a failed exec doesn't end a non-interactive shell
     ignore_stderr: true
     stdin: |
       (exec /nonexistent-command; echo "survived")

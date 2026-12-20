@@ -1,0 +1,48 @@
+name: "Compat patch exec-ends-shell"
+cases:
+  - name: "A failed exec ends a non-interactive shell unless execfail is set"
+    ignore_stderr: true
+    stdin: |
+      (exec /nonexistent-command; echo "survived")
+      echo "missing: $?"
+      (exec /etc/passwd; echo "survived")
+      echo "not executable: $?"
+      (shopt -s execfail; exec /nonexistent-command; echo "survived execfail: $?")
+
+  - name: "exec of a missing command exits the shell"
+    ignore_stderr: true
+    stdin: |
+      (exec nonexistent-command; echo "subshell still running: $?")
+      echo "subshell: $?"
+      exec /nonexistent-command
+      echo "still running: $?"
+
+  - name: "exec of a missing program reports it"
+    stdin: |
+      "$0" -c 'exec ./no-such-program' 2> err.txt
+      echo "status: $?"
+      [[ -s err.txt ]] && echo "reported" || echo "silent"
+      # (What it says has the test's directory in it, which differs between shells.)
+      rm err.txt
+
+  - name: "exec in a subshell ends the subshell with the status of its command"
+    stdin: |
+      (exec echo hi; echo "not reached"); echo "echo: $?"
+      (exec sh -c 'exit 3'; echo "not reached"); echo "sh: $?"
+      x=$(exec echo "in substitution"; echo "not reached"); echo "$x"
+      f() { exec /nonexistent-command; echo "not reached"; }
+      (f; echo "not reached") 2>/dev/null; echo "function: $?"
+
+  - name: "A failed exec at the top level ends the shell"
+    ignore_stderr: true
+    stdin: |
+      echo "before"
+      exec /nonexistent-command
+      echo "not reached"
+
+  - name: "execfail keeps the shell after a failed exec at the top level"
+    ignore_stderr: true
+    stdin: |
+      shopt -s execfail
+      exec /nonexistent-command; echo "survived: $?"
+      exec /etc/passwd; echo "survived: $?"

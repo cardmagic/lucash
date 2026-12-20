@@ -116,3 +116,4 @@ shift-count-status
 error-color-terminal
 builtin-diagnostic-wording
 logout-builtin
+exec-ends-shell
