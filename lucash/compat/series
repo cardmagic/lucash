@@ -222,3 +222,4 @@ shell-ignores-quit
 builtin-broken-pipe
 subshell-resets-signal-traps
 subshell-own-pid
+chld-trap-posix-wait

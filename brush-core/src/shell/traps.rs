@@ -288,6 +288,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .count()
     }
 
+    /// Watches the signals that end an explicit job wait, as
+    /// [`crate::traps::TrapHandlerConfig::watch_wait_traps`] does. In POSIX mode, a child
+    /// that ends while the shell has a `CHLD` trap ends it too.
+    pub fn watch_wait_signals(
+        &self,
+    ) -> std::io::Result<Option<impl Fn() -> Option<TrapSignal> + use<SE>>> {
+        let traps = self.traps.watch_wait_traps()?;
+        let chld = TrapSignal::try_from("SIGCHLD").ok().filter(|chld| {
+            self.options().posix_mode
+                && self
+                    .traps
+                    .get_handler(*chld)
+                    .is_some_and(|handler| !handler.command.is_empty())
+        });
+        let ended = chld.map(|chld| (chld, self.jobs.ended_children()));
+        if traps.is_none() && ended.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(move || {
+            traps.as_ref().and_then(|pending| pending()).or_else(|| {
+                let (chld, ended) = ended.as_ref()?;
+                (ended.load(std::sync::atomic::Ordering::Acquire) > 0).then_some(*chld)
+            })
+        }))
+    }
+
     /// Runs the trap for a signal that interrupted an explicit job wait.
     ///
     /// The trap sees the interrupted status. If it returns normally the wait
@@ -303,6 +329,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
         if self.traps.ends_after_exit_trap(signal) {
             return self.end_for_signal(signal).await;
+        }
+        if signal.as_str() == "SIGCHLD" {
+            self.jobs.take_ended_child();
         }
         self.set_last_exit_status(status);
         let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);

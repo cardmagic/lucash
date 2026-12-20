@@ -389,7 +389,6 @@ cases:
       echo done
 
   - name: "CHLD trap interrupts wait in POSIX mode"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       set -o posix
       trap 'echo chld' CHLD

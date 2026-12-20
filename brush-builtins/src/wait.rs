@@ -78,7 +78,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
             let result = self.wait_for_jobs(&mut context).await?;
             return Ok(self.finish_wait(&mut context, result));
         }
-        let Some(pending) = context.shell.traps().watch_wait_traps()? else {
+        let Some(pending) = context.shell.watch_wait_signals()? else {
             let result = self.wait_for_jobs(&mut context).await?;
             return Ok(self.finish_wait(&mut context, result));
         };
