@@ -1,0 +1,18 @@
+name: "Compat patch case-pattern-per-char"
+cases:
+  - name: "Case modification with a pattern longer than one character"
+    stdin: |
+      lower="foobar"
+      upper="FOOBAR"
+      echo "${lower^^oo} ${lower^^ob} ${lower^^foobar} ${lower^^?o} ${lower^^[o]o} ${lower^^o*}"
+      echo "${upper,,OO} ${upper,,OB} ${upper,,FOOBAR}"
+
+      arr=("foo" "boo")
+      echo "${arr[@]^^oo}"
+
+  - name: "A case modification pattern matches each character alone"
+    stdin: |
+      lower="foobar"
+      echo "${lower^^*} ${lower^^?} ${lower^^[a-c]}"
+      shopt -s extglob
+      echo "${lower^^@(o|b)} ${lower^^+(o)} ${lower^^!(o)} ${lower~~!(o)}"

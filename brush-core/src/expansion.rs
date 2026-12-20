@@ -2554,12 +2554,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     {
         if let Some(pattern) = pattern {
             if !pattern.is_empty() {
-                let regex = pattern.to_regex(false, false)?;
-                let result = regex
-                    .replace_all(s.as_ref(), |caps: &fancy_regex::Captures<'_, str>| {
-                        transform(&caps[0])
-                    });
-                Ok(result.into_owned())
+                // As in bash, the pattern is matched against each character alone.
+                let regex = pattern.to_regex(true, true)?;
+                let mut result = String::with_capacity(s.len());
+                for c in s.chars() {
+                    let text = c.to_string();
+                    if regex.is_match(&text)? {
+                        result.push_str(&transform(&text));
+                    } else {
+                        result.push(c);
+                    }
+                }
+                Ok(result)
             } else {
                 Ok(transform(s))
             }
