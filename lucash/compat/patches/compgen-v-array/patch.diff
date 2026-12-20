@@ -1,0 +1,124 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index b8b5f4fd90dfd16fbc60ef36d2a68a9c6896d557..a29fa30d4a3b25a9a86bfbd8b31b1e79bac77ca7 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -5,7 +5,7 @@ use std::io::Write;
+ use strum::IntoEnumIterator;
+ 
+ use brush_core::completion::{self, CompleteAction, CompleteOption, Spec, SpecName, SpecialSpec};
+-use brush_core::{ExecutionExitCode, ExecutionResult, builtins, escape};
++use brush_core::{ExecutionExitCode, ExecutionResult, builtins, env, escape, variables};
+ 
+ /// A completion option or action name (`-o nospace`, `-A arrayvar`), parsed by
+ /// its strum name. `CompleteAction` and `CompleteOption` live in brush-core,
+@@ -510,6 +510,10 @@ impl CompleteCommand {
+ #[derive(winnow_args::Args)]
+ #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct CompGenCommand {
++    /// Store the completions in this indexed array variable, rather than printing them.
++    #[arg(short = 'V', value_name = "VARNAME")]
++    variable_name: Option<String>,
++
+     #[arg(flatten)]
+     common_args: CommonCompleteCommandArgs,
+ 
+@@ -526,10 +530,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+ 
+     async fn execute(
+         self,
+-        context: brush_core::ExecutionContext<'_, SE>,
++        mut context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        if let Some(name) = self.variable_name.as_deref()
++            && !env::valid_variable_name(name)
++        {
++            writeln!(
++                context.stderr(),
++                "{}: `{name}': not a valid identifier",
++                context.command_name
++            )?;
++            return Ok(ExecutionExitCode::InvalidUsage.into());
++        }
++
+         // Like bash, with no option given, there's nothing to generate, and that succeeds.
+-        if self.common_args.is_empty() {
++        if self.common_args.is_empty() && self.variable_name.is_none() {
+             return Ok(ExecutionResult::success());
+         }
+ 
+@@ -553,15 +568,60 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+ 
+         // We are expected to return 1 if there are no candidates, even if no errors
+         // occurred along the way.
+-        if candidates.is_empty() {
+-            return Ok(ExecutionResult::general_error());
++        let result = if candidates.is_empty() {
++            ExecutionResult::general_error()
++        } else {
++            ExecutionResult::success()
++        };
++
++        if let Some(name) = &self.variable_name {
++            let stored = Self::store(&mut context, name, candidates)?;
++            return Ok(if stored {
++                result
++            } else {
++                ExecutionResult::general_error()
++            });
+         }
+ 
+         for candidate in candidates {
+             writeln!(context.stdout(), "{candidate}")?;
+         }
+ 
+-        Ok(ExecutionResult::success())
++        Ok(result)
++    }
++}
++
++impl CompGenCommand {
++    /// Stores `candidates` in the variable `name` as an indexed array (`compgen -V`), like
++    /// bash: it replaces the value, and keeps the attributes and the scope of the variable.
++    /// Returns whether it stored them: not if the variable is an associative array.
++    fn store(
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        candidates: Vec<String>,
++    ) -> Result<bool, brush_core::Error> {
++        if context
++            .shell
++            .env()
++            .get(name)
++            .is_some_and(|(_, var)| var.value().is_associative_array())
++        {
++            writeln!(
++                context.stderr(),
++                "{}: {name}: not an indexed array",
++                context.command_name
++            )?;
++            return Ok(false);
++        }
++
++        context.shell.env_mut().update_or_add(
++            name,
++            variables::ShellValueLiteral::from(candidates),
++            |_| Ok(()),
++            env::EnvironmentLookup::Anywhere,
++            env::EnvironmentScope::Global,
++        )?;
++        Ok(true)
+     }
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index e5c6b9a55644a19d0f3fca3be04d6b212bbb7cde..36ff78644d37b86585348cc3ea832d288546da66 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -488,7 +488,6 @@ cases:
+       compgen -A helptopic whil
+ 
+   - name: "compgen -V"
+-    known_failure: true # brush's compgen doesn't take -V
+     min_oracle_version: 5.3
+     stdin: |
+       compgen -V out -W 'a b c' -- b; echo "rc=$?"

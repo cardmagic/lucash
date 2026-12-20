@@ -488,7 +488,6 @@ cases:
       compgen -A helptopic whil
 
   - name: "compgen -V"
-    known_failure: true # brush's compgen doesn't take -V
     min_oracle_version: 5.3
     stdin: |
       compgen -V out -W 'a b c' -- b; echo "rc=$?"

@@ -54,3 +54,4 @@ compopt-special-ignores-names
 compopt-plus-special-flags
 fatal-error-drops-line
 compgen-help-topics
+compgen-v-array
