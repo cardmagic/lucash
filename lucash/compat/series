@@ -78,3 +78,4 @@ patsub-replacement
 case-toggle
 transform-key-value
 arithmetic-command-error
+arithmetic-subscript-blanks

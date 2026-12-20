@@ -1,0 +1,25 @@
+diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
+index b1b016047e87cdeba0b2ad4ce049971a096b2200..12989dea2c0cde6a176e3a6da2552e7d2ebe6f38 100644
+--- a/brush-parser/src/arithmetic.rs
++++ b/brush-parser/src/arithmetic.rs
+@@ -110,7 +110,7 @@ peg::parser! {
+         }
+ 
+         rule lvalue() -> ast::ArithmeticTarget =
+-            name:variable_name() "[" index:expression() "]" {
++            name:variable_name() "[" _ index:expression() _ "]" {
+                 ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
+             } /
+             name:variable_name() {
+diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
+index d2286bfe8c2fc776426acd22b66f9c0ca9cfc79d..37dfc53285d3ba7d37d98e2c5666274bff4f8828 100644
+--- a/brush-shell/tests/cases/compat/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/arithmetic.yaml
+@@ -377,7 +377,6 @@ cases:
+       echo $[ ${a[1]} + 1 ] $[ ${#a[@]} ] $[ $[1] + 1 ] $[ a[$[1]] ]
+ 
+   - name: "Blanks inside array subscripts in arithmetic"
+-    known_failure: true # TODO(arithmetic): the arithmetic parser rejects blanks inside a subscript's brackets
+     stdin: |
+       a=(1 2)
+       echo $(( a[ 1 ] )) $(( a[ a[0] ] ))
