@@ -867,11 +867,7 @@ impl Spec {
                         .sorted(),
                     prefix,
                 ),
-                CompleteAction::Signal => extend_matching(
-                    c,
-                    traps::TrapSignal::iterator().map(traps::TrapSignal::as_str),
-                    prefix,
-                ),
+                CompleteAction::Signal => extend_matching(c, signal_names(), prefix),
                 CompleteAction::Stopped => extend_matching(
                     c,
                     shell
@@ -1442,6 +1438,23 @@ fn command_completions(
     );
 
     names
+}
+
+/// Returns the names of the trappable signals in the order bash lists them: `EXIT` and the
+/// signals by number, then the shell's own traps, `DEBUG`, `ERR`, and `RETURN`.
+fn signal_names() -> impl Iterator<Item = &'static str> {
+    traps::TrapSignal::iterator()
+        .filter_map(|signal| Some((i32::try_from(signal).ok()?, signal)))
+        .sorted_by_key(|(number, _)| *number)
+        .map(|(_, signal)| signal.as_str())
+        .chain(
+            [
+                traps::TrapSignal::Debug,
+                traps::TrapSignal::Err,
+                traps::TrapSignal::Return,
+            ]
+            .map(traps::TrapSignal::as_str),
+        )
 }
 
 /// Adds the `names` that start with `prefix` to `candidates`.

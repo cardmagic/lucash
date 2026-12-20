@@ -642,7 +642,6 @@ cases:
       compgen -C 'echo b' 2>&1 | strip
 
   - name: "compgen -A signal lists signals by number, with DEBUG, ERR, and RETURN last"
-    known_failure: true # TODO(compgen): brush sorts the names, so DEBUG and ERR come first, and leaves out RETURN
     stdin: |
       compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
 
