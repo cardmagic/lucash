@@ -50,3 +50,4 @@ complete-names-end-options
 complete-no-names-usage
 complete-function-name-check
 complete-empty-function-name
+compopt-special-ignores-names

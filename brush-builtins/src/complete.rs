@@ -648,18 +648,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
             options.insert(option.0, false);
         }
 
-        if !self.names.is_empty()
-            && (self.update_default || self.update_empty || self.update_initial_word)
-        {
-            writeln!(
-                context.stderr(),
-                "compopt: cannot specify names with -D, -E, or -I"
-            )?;
-            return Ok(ExecutionExitCode::InvalidUsage.into());
-        }
-
-        // -D, -E, and -I select a special spec, which, like bash, messages name by bash's name
-        // for it.
+        // -D, -E, and -I select a special spec, in place of any names given, which, like
+        // bash, messages name by bash's name for it.
         let special = [
             (self.update_default, SpecialSpec::Default),
             (self.update_empty, SpecialSpec::EmptyLine),

@@ -332,7 +332,6 @@ cases:
       rm err
 
   - name: "compopt -D, -E, or -I ignores names given alongside"
-    known_failure: true # TODO(complete): brush refuses names given with -D, -E, or -I
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
       complete -D -W x

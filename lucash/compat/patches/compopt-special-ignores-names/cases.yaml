@@ -1,0 +1,23 @@
+name: "Compat patch compopt-special-ignores-names"
+cases:
+  - name: "compopt -D, -E, or -I ignores names given alongside"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      complete -D -W x
+      complete -W y cat
+      compopt -o nospace -D cat 2>err; echo "rc=$?"; strip <err
+      complete -p -D
+      complete -p cat
+      rm err
+
+  - name: "compopt -D, -E, or -I with names shows or changes only the special spec"
+    min_oracle_version: "5.3" # the fullquote option was added in 5.3
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      complete -D -W x
+      complete -W y cat
+      compopt -D cat; echo "rc=$?"
+      compopt -o nospace -E cat 2>err; echo "rc=$?"; strip <err
+      compopt -I nosuch 2>err; echo "rc=$?"; strip <err
+      complete -p cat
+      rm err
