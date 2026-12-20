@@ -58,7 +58,8 @@ impl GateCache {
             .map(|path| format!("{}  {}\n", file_hash(path), path.display()))
             .collect::<Vec<String>>()
             .concat();
-        let staged = self.folder.join(format!("{entry}.{}", std::process::id()));
+        let token = lucash_lv::temporary::process_token();
+        let staged = self.folder.join(format!("{entry}.{token}"));
         let written = std::fs::create_dir_all(&self.folder)
             .and_then(|()| std::fs::write(&staged, lines))
             .and_then(|()| std::fs::rename(&staged, self.folder.join(entry)));

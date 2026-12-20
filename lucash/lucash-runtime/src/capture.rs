@@ -81,5 +81,6 @@ impl<SE: ShellExtensions> Builtin<SE> for Capture {
 pub fn output_path() -> PathBuf {
     static CALLS: AtomicU64 = AtomicU64::new(0);
     let call = CALLS.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!("lucash-output-{}-{call}", std::process::id()))
+    let token = lucash_lv::temporary::process_token();
+    lucash_lv::temporary::folder().join(format!("lucash-output-{token}-{call}"))
 }
