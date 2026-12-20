@@ -171,7 +171,6 @@ cases:
       done
 
   - name: "read treats an empty timeout as zero"
-    known_failure: true # TODO(read): an empty timeout is rejected as invalid
     ignore_stderr: true
     stdin: |
       for t in '' .; do
@@ -579,7 +578,6 @@ cases:
       x=keep; read -t 5 -t 1 x <<< data; echo "rc=$? x=$x"
 
   - name: "read -t with an exponent fails with status 1"
-    known_failure: true # TODO(read): accepts 1e1
     ignore_stderr: true
     stdin: |
       read -t 1e1 x <<< 'a'; echo "rc=$? x=[$x]"

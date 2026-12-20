@@ -140,3 +140,4 @@ dirs-listing-write-error
 history-read-file
 getopts-leading-double-dash
 umask-print-symbolic
+read-timeout-forms

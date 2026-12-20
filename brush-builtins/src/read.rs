@@ -654,7 +654,12 @@ impl ReadCommand {
 ///
 /// TODO(read): Bash uses $TMOUT as a default timeout for `read` when -t is not specified.
 fn parse_timeout(spec: &str) -> Option<Duration> {
-    let secs: f64 = spec.parse().ok()?;
+    let unsigned = spec.strip_prefix(['+', '-']).unwrap_or(spec);
+    if !unsigned.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    let zero = matches!(unsigned, "" | ".");
+    let secs: f64 = if zero { 0.0 } else { spec.parse().ok()? };
 
     // -0 is a zero timeout; other negatives, infinities and NaN are invalid.
     if !secs.is_finite() || secs < 0.0 {
