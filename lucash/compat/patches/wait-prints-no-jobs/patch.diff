@@ -1,0 +1,30 @@
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index e1098f73b2628cdc979c0a1e662e4684b1f5d29b..3347a1981191ba961456143f5c191e5963481ec0 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -137,12 +137,7 @@ impl WaitCommand {
+     ) -> Result<ExecutionResult, error::Error> {
+         self.set_wait_interrupted(context.shell.jobs_mut(), false);
+         if self.ids.is_empty() {
+-            let jobs = context.shell.jobs_mut().take_completed_jobs();
+-            if context.shell.options().enable_job_control {
+-                for job in jobs {
+-                    writeln!(context.stdout(), "{job}")?;
+-                }
+-            }
++            context.shell.jobs_mut().take_completed_jobs();
+         }
+         Ok(result)
+     }
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index 214dcd01a127eb72b8213e3f7748ffcf3c95ca81..afa96165c90eb530ce340372b9820cca26728a22 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -109,7 +109,6 @@ cases:
+       set -m; sh -c 'read -r _ _ _ _ pgid _ < /proc/$$/stat; [ "$pgid" -eq $$ ] && echo own-group'
+ 
+   - name: "wait for every job reports none of them"
+-    known_failure: true # TODO(wait): under job control, wait prints the jobs it waited for
+     stdin: |
+       set -m
+       true &

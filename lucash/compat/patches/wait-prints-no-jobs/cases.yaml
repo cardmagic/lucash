@@ -1,0 +1,13 @@
+name: "Compat patch wait-prints-no-jobs"
+cases:
+  - name: "wait for every job reports none of them"
+    stdin: |
+      set -m
+      true &
+      wait
+      echo done
+
+  - name: "wait for every job prints nothing for jobs that failed"
+    stdin: |
+      set -m
+      (exit 3) & sleep 0.1 & wait; echo "status: $?"

@@ -137,12 +137,7 @@ impl WaitCommand {
     ) -> Result<ExecutionResult, error::Error> {
         self.set_wait_interrupted(context.shell.jobs_mut(), false);
         if self.ids.is_empty() {
-            let jobs = context.shell.jobs_mut().take_completed_jobs();
-            if context.shell.options().enable_job_control {
-                for job in jobs {
-                    writeln!(context.stdout(), "{job}")?;
-                }
-            }
+            context.shell.jobs_mut().take_completed_jobs();
         }
         Ok(result)
     }

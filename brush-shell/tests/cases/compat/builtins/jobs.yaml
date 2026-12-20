@@ -109,7 +109,6 @@ cases:
       set -m; sh -c 'read -r _ _ _ _ pgid _ < /proc/$$/stat; [ "$pgid" -eq $$ ] && echo own-group'
 
   - name: "wait for every job reports none of them"
-    known_failure: true # TODO(wait): under job control, wait prints the jobs it waited for
     stdin: |
       set -m
       true &
