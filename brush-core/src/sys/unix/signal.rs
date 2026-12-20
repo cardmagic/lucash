@@ -157,7 +157,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Creating Tokio's first listener installs a handler. Coordinate that
         // step with the scoped observer and leave inherited SIG_IGN in effect.
-        if observed.is_some() || scoped::disposition_is_ignored(Signal::SIGINT)? {
+        if observed.is_some()
+            || scoped::catches(Signal::SIGINT)
+            || scoped::disposition_is_ignored(Signal::SIGINT)?
+        {
             None
         } else {
             Some(tokio::signal::unix::signal(

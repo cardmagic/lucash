@@ -874,9 +874,9 @@ async fn wait_for_pipeline_processes_and_update_status(
     while let Some(child) = process_spawn_results.pop_front() {
         let separate_group = matches!(&child,
             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
+        let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
         // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
-        let child_process =
-            pipeline.seq.len() > 1 || matches!(&child, ExecutionSpawnResult::StartedProcess(_));
+        let child_process = pipeline.seq.len() > 1 || program;
         let (wait_result, signal) = if stopped_children.is_empty() {
             child.wait_with_signal().await?
         } else {
@@ -893,6 +893,9 @@ async fn wait_for_pipeline_processes_and_update_status(
             ExecutionWaitResult::Completed(current_result) => {
                 if child_process {
                     shell.jobs().child_ended();
+                }
+                if program {
+                    shell.forget_handled_interrupt(signal);
                 }
                 result = current_result;
                 shell.set_last_exit_status(result.exit_code.into());

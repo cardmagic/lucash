@@ -72,7 +72,6 @@ cases:
       echo after
 
   - name: "SIGINT ends a non-interactive shell, after its EXIT trap"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo exit-trap' EXIT
       kill -INT $$
@@ -174,7 +173,6 @@ cases:
       echo "after=$?"
 
   - name: "SIGINT a program died of ends the shell"
-    known_failure: true # TODO(signals): signals aren't delivered to the shell
     stdin: |
       trap 'echo exit-trap' EXIT
       sh -c 'kill -INT $PPID; kill -INT $$'

@@ -248,8 +248,22 @@ impl TrapHandlerConfig {
     /// Makes a signal without a trap that ends the shell run the `EXIT` trap first, as in a
     /// non-interactive shell: the process catches the signal while the shell has an `EXIT`
     /// trap. Call this as the shell starts.
-    pub const fn run_exit_trap_on_signals(&mut self) {
+    ///
+    /// The process then catches SIGINT without a trap too, and it ends the shell after the
+    /// `EXIT` trap, unless a program that the shell waited for handled it.
+    pub fn run_exit_trap_on_signals(&mut self) -> std::io::Result<()> {
         self.exit_trap_on_signal = true;
+        match TrapSignal::try_from("SIGINT") {
+            Ok(interrupt) => self.update_process_signal(interrupt),
+            Err(_) => Ok(()),
+        }
+    }
+
+    /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
+    pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
+        let interrupt = TrapSignal::try_from("SIGINT").ok()?;
+        (self.exit_trap_on_signal && self.observe_process_signals && !self.handles(interrupt))
+            .then_some(interrupt)
     }
 
     /// Returns whether the signal ends the shell after its `EXIT` trap: the signal has no trap,
@@ -305,8 +319,16 @@ impl TrapHandlerConfig {
         let TrapSignal::Signal(native) = signal else {
             return Ok(());
         };
-        if !self.observe_process_signals || !sys::signal::can_catch(signal) {
+        let interrupt = TrapSignal::try_from("SIGINT").is_ok_and(|interrupt| interrupt == signal);
+        if !self.observe_process_signals || !(sys::signal::can_catch(signal) || interrupt) {
             return Ok(());
+        }
+        // A trap of SIGINT has its own handling.
+        if interrupt {
+            return match self.interrupt_ending_shell() {
+                Some(_) => sys::signal::catch(native),
+                None => sys::signal::release(native),
+            };
         }
         match self.get_handler(signal) {
             Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),

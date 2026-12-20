@@ -128,7 +128,7 @@ impl CommandCommand {
         cmd.path_dirs = self.path_dirs();
 
         let spawn_result = cmd.execute().await?;
-        let wait_result = spawn_result.wait().await?;
+        let wait_result = context.shell.wait_for_started(spawn_result).await?;
 
         Ok(wait_result.into())
     }

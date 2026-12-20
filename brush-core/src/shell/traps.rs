@@ -82,7 +82,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(result) = self.run_chld_traps(params).await? {
             return Ok(Some(result));
         }
-        for signal in self.signals_ending_shell() {
+        let interrupt = self.interrupt_ending_shell();
+        for signal in self.signals_ending_shell().into_iter().chain(interrupt) {
             if let TrapSignal::Signal(native) = signal
                 && crate::sys::signal::take_caught(native)
             {
@@ -90,6 +91,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             }
         }
         Ok(None)
+    }
+
+    /// Returns SIGINT while it ends the shell after its `EXIT` trap. A subshell has none.
+    fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
+        (!self.is_subshell())
+            .then(|| self.traps.interrupt_ending_shell())
+            .flatten()
+    }
+
+    /// Forgets a SIGINT that arrived while the shell waited for a program that SIGINT didn't
+    /// end, given the signal that ended it: the program handled the SIGINT.
+    pub(crate) fn forget_handled_interrupt(&self, signal: Option<i32>) {
+        if let Some(TrapSignal::Signal(native)) = self.interrupt_ending_shell()
+            && signal.is_none_or(|number| number != native as i32)
+        {
+            crate::sys::signal::take_caught(native);
+        }
+    }
+
+    /// Waits for a command that a builtin started, as [`crate::ExecutionSpawnResult::wait`]
+    /// does. A SIGINT that a program handled doesn't end the shell.
+    pub async fn wait_for_started(
+        &self,
+        started: crate::ExecutionSpawnResult,
+    ) -> Result<crate::results::ExecutionWaitResult, error::Error> {
+        let program = matches!(started, crate::ExecutionSpawnResult::StartedProcess(_));
+        let (result, signal) = started.wait_with_signal().await?;
+        if program && matches!(result, crate::results::ExecutionWaitResult::Completed(_)) {
+            self.forget_handled_interrupt(signal);
+        }
+        Ok(result)
     }
 
     /// Returns the signals that end the shell after its `EXIT` trap. A subshell has none.
@@ -106,6 +138,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
     pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
         let mut signals = self.signals_ending_shell();
+        signals.extend(self.interrupt_ending_shell());
         if self.options().posix_mode && !self.is_subshell() {
             signals.extend(self.traps.caught_signals());
         }

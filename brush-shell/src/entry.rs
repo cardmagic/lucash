@@ -436,7 +436,7 @@ async fn instantiate_shell(
     shell.traps_mut().enable_process_signal_observation();
     if !shell.options().interactive {
         shell.traps_mut().keep_ignored_signals();
-        shell.traps_mut().run_exit_trap_on_signals();
+        shell.traps_mut().run_exit_trap_on_signals()?;
     }
 
     // Register shims for any bundled commands in the installed registry.

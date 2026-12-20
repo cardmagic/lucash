@@ -120,6 +120,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
     CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
 }
 
+/// Returns whether the process catches the signal outside each scope.
+pub(super) fn catches(signal: Signal) -> bool {
+    CAUGHT[signal_index(signal)].load(Ordering::Acquire)
+}
+
 /// Returns whether the process caught the signal outside a scope, and it waits to be taken.
 pub(crate) fn is_caught(signal: Signal) -> bool {
     let index = signal_index(signal);
