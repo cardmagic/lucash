@@ -2097,7 +2097,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         let (name, index) = match parameter {
             brush_parser::word::Parameter::Positional(_)
             | brush_parser::word::Parameter::Special(_) => (None, None),
-            brush_parser::word::Parameter::Named(name) => (Some(name.to_owned()), Some("0".into())),
+            brush_parser::word::Parameter::Named(name) => {
+                // A name reference stands for the variable that it refers to.
+                let referenced = self
+                    .shell
+                    .env()
+                    .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+                    .ok()
+                    .flatten();
+                (
+                    Some(referenced.unwrap_or_else(|| name.to_owned())),
+                    Some("0".into()),
+                )
+            }
             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
                 (Some(name.to_owned()), Some(index.to_owned()))
             }

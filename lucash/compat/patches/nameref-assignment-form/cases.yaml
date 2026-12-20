@@ -1,0 +1,25 @@
+name: "Compat patch nameref-assignment-form"
+cases:
+  - name: "@A through a nameref to an array names the array"
+    stdin: |
+      arr=(x y)
+      declare -n ref=arr
+      echo "${ref@A}"
+      declare -A map=([k]=v)
+      declare -n mref=map
+      echo "${mref@A}"
+
+  - name: "@A through a nameref to an array element or an unset variable is empty"
+    stdin: |
+      arr=(x y)
+      declare -n ref='arr[1]'
+      echo "[${ref@A}] [${ref@Q}]"
+      declare -n gone=not_set_here
+      echo "[${gone@A}]"
+
+  - name: "Parameter transformation @A through nameref"
+    stdin: |
+      target="hello"
+      declare -n ref=target
+      echo "ref @A: ${ref@A}"
+      echo "target @A: ${target@A}"

@@ -1,0 +1,37 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 27283ecfc0da5ac547727463716058e88ddcd638..e7c8d9b0f6bc7c2a1da618889b7e766072b96750 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2082,7 +2082,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         let (name, index) = match parameter {
+             brush_parser::word::Parameter::Positional(_)
+             | brush_parser::word::Parameter::Special(_) => (None, None),
+-            brush_parser::word::Parameter::Named(name) => (Some(name.to_owned()), Some("0".into())),
++            brush_parser::word::Parameter::Named(name) => {
++                // A name reference stands for the variable that it refers to.
++                let referenced = self
++                    .shell
++                    .env()
++                    .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
++                    .ok()
++                    .flatten();
++                (
++                    Some(referenced.unwrap_or_else(|| name.to_owned())),
++                    Some("0".into()),
++                )
++            }
+             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
+                 (Some(name.to_owned()), Some(index.to_owned()))
+             }
+diff --git a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
+index e129e91ef59acd71211c164493c1e705dab8d896..b87eae38760766aca2953f9c9a6f29290ce4e5a7 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
+@@ -129,7 +129,6 @@ cases:
+       echo "ref @Q: ${ref@Q}"
+ 
+   - name: "Parameter transformation @A through nameref"
+-    known_failure: true
+     stdin: |
+       target="hello"
+       declare -n ref=target

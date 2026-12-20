@@ -129,7 +129,6 @@ cases:
       echo "ref @Q: ${ref@Q}"
 
   - name: "Parameter transformation @A through nameref"
-    known_failure: true
     stdin: |
       target="hello"
       declare -n ref=target
