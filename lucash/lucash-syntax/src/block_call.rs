@@ -123,9 +123,10 @@ fn brace(opening: &str, name: &str, rest: &str) -> Opening {
 }
 
 /// Returns the body of a block that ends on its line with a `}` word, or a
-/// null command for an empty body. A `}` in quotes does not end the block.
+/// null command for an empty body. A `}` in quotes, or a `}` that closes a
+/// group of the line, does not end the block.
 fn one_line_body(rest: &str) -> Option<String> {
-    if !tokens::ends_with_brace(rest) {
+    if !crate::blocks::ends_block(rest) {
         return None;
     }
     let body = rest.trim_end().strip_suffix('}')?.trim();

@@ -12,7 +12,7 @@
 
 use brush_parser::Token;
 
-use crate::{BLOCK_PREFIX, block_call, tokens};
+use crate::{BLOCK_PREFIX, GROUP_SUFFIX, block_call, blocks, tokens};
 
 /// What ends the text that a scan reads.
 #[derive(Clone, Copy)]
@@ -56,7 +56,7 @@ impl Nested<'_> {
             if start < scan.copied {
                 continue;
             }
-            if scan.closes(word, previous, end) {
+            if scan.closes(&tokens, index, end) {
                 scan.copy_to(start)?;
                 return Some((scan.bash, location.end.byte_offset));
             }
@@ -90,13 +90,14 @@ impl Nested<'_> {
         let call = block_call::parse(text, self.takes_block)?;
         let opener_end = text.len() - call.rest().len();
         *self.blocks += 1;
-        let name = format!("{BLOCK_PREFIX}{}", self.blocks);
         if call.opens_with_do() {
-            return Some((call.to_bash(&name, "").bash, opener_end));
+            let name = format!("{BLOCK_PREFIX}{}{GROUP_SUFFIX}", self.blocks);
+            return Some((format!("{{ {}", call.to_bash(&name, "").bash), opener_end));
         }
+        let name = format!("{BLOCK_PREFIX}{}", self.blocks);
         let (body, length) = self.scan(call.rest(), End::Brace)?;
         let bash = call.to_bash(&name, &format!("{body} }}")).bash;
-        Some((bash, opener_end + length))
+        Some((format!("{{ {bash}; }}"), opener_end + length))
     }
 }
 
@@ -126,11 +127,14 @@ impl<'text> Scan<'text> {
         Some(())
     }
 
-    /// Counts a `{` word that opens a bash group, and a `}` word that closes
-    /// one. `previous` is the token before the word. Returns `true` for a `}`
+    /// Counts the word at `index`: a `{` that opens a bash group or a
+    /// function body, and a `}` that closes one. Returns `true` for a `}`
     /// word that closes no group, if a `}` ends the text.
-    fn closes(&mut self, word: &str, previous: Option<&Token>, end: End) -> bool {
-        if word == "{" && tokens::starts_command(previous) {
+    fn closes(&mut self, tokens: &[Token], index: usize, end: End) -> bool {
+        let Some(Token::Word(word, _location)) = tokens.get(index) else {
+            return false;
+        };
+        if word == "{" && blocks::opens_group(tokens, index) {
             self.groups += 1;
             return false;
         }

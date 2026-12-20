@@ -4,8 +4,11 @@
 
 use std::{
     fmt,
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    thread,
+    time::Duration,
 };
 
 use crate::version::{Range, Version};
@@ -58,13 +61,15 @@ impl Need<'_> {
     /// exit status does not matter.
     fn version(&self, path: &Path, search: &Search<'_>) -> Result<Version, String> {
         let name = self.name;
-        let output = Command::new(path)
-            .arg("--version")
-            .env("PATH", search.path)
-            .current_dir(search.directory)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| format!("{self}: cannot run {name} --version: {error}"))?;
+        let output = retry_busy(|| {
+            Command::new(path)
+                .arg("--version")
+                .env("PATH", search.path)
+                .current_dir(search.directory)
+                .stdin(Stdio::null())
+                .output()
+        })
+        .map_err(|error| format!("{self}: cannot run {name} --version: {error}"))?;
         version_in(&String::from_utf8_lossy(&output.stdout))
             .or_else(|| version_in(&String::from_utf8_lossy(&output.stderr)))
             .ok_or_else(|| {
@@ -72,6 +77,26 @@ impl Need<'_> {
                     "{self}: {name} --version gives no version; remove the range to check only that {name} is on PATH"
                 )
             })
+    }
+}
+
+/// The number of times that a run starts again after its file was busy.
+const BUSY_RETRIES: u64 = 5;
+
+/// Runs `run`, and runs it again after a short wait while the system says
+/// that the file of the command is busy. A process that another thread
+/// starts can hold a new executable open for writing for a moment, and the
+/// start of the command then fails with "text file busy".
+pub(crate) fn retry_busy<T>(mut run: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut tries = 0;
+    loop {
+        match run() {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy && tries < BUSY_RETRIES => {
+                tries += 1;
+                thread::sleep(Duration::from_millis(10 * tries));
+            }
+            result => return result,
+        }
     }
 }
 

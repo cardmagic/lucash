@@ -31,7 +31,6 @@ mod needs;
 mod operators;
 mod packages;
 mod place;
-mod redeclare;
 mod require;
 mod shell_names;
 mod shell_run;
@@ -107,7 +106,6 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
             hidden::<SE, type_declaration::TypeDeclaration>(),
         ),
         ("__lucash_type_alias", hidden::<SE, type_alias::TypeAlias>()),
-        ("__lucash_redeclare", hidden::<SE, redeclare::Redeclare>()),
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),

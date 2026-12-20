@@ -118,6 +118,16 @@ pub use types::BLOCK_TYPE;
 /// on a call, and of its thunk.
 pub const BLOCK_PREFIX: &str = "__lucash_block_";
 
+/// The start of the name of the variable that gives the value of a typed
+/// declaration to `__lucash_type`: `__lucash_value_count=1 __lucash_type local
+/// count …`. The name of the declared variable follows it.
+pub const VALUE_PREFIX: &str = "__lucash_value_";
+
+/// The end of the name of a block function whose call is in a group: a
+/// block call with a `do` block inside a one-line block. The `done` of its
+/// block also closes the group.
+pub const GROUP_SUFFIX: &str = "_group";
+
 /// Returns the bash text for a lucash program.
 pub fn translate(source: &str) -> String {
     Translator::default().translate(source)

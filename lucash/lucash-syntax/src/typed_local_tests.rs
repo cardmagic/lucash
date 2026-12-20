@@ -6,9 +6,7 @@ const LOCATION: &str = "\"${BASH_SOURCE[0]:-$0}\" \"$LINENO\"";
 fn a_typed_local_assigns_the_value_and_attaches_the_type() {
     assert_eq!(
         translate("  local count: number = 0\n"),
-        format!(
-            "  __lucash_redeclare local count; local count=0; __lucash_type local count 'number' {LOCATION} value\n"
-        )
+        format!("  __lucash_value_count=0 __lucash_type local count 'number' {LOCATION} value\n")
     );
 }
 
@@ -58,7 +56,7 @@ fn a_typed_local_after_the_brace_of_a_one_line_function_attaches_its_type() {
     assert_eq!(
         translate("count() { local n: number = 1; n=abc; echo \"n=$n\"; }\n"),
         format!(
-            "count() {{ __lucash_redeclare local n; local n=1; __lucash_type local n 'number' {LOCATION} value; n=abc; echo \"n=$n\"; }}\n"
+            "count() {{ __lucash_value_n=1 __lucash_type local n 'number' {LOCATION} value; n=abc; echo \"n=$n\"; }}\n"
         )
     );
 }
@@ -68,13 +66,13 @@ fn typed_declarations_after_then_do_and_a_semicolon_attach_their_types() {
     assert_eq!(
         translate("if true; then declare d: string = x; fi\n"),
         format!(
-            "if true; then __lucash_redeclare declare d; declare d=x; __lucash_type declare d 'string' {LOCATION} value; fi\n"
+            "if true; then __lucash_value_d=x __lucash_type declare d 'string' {LOCATION} value; fi\n"
         )
     );
     assert_eq!(
         translate("for i in 1; do typeset t: number = 2; done\n"),
         format!(
-            "for i in 1; do __lucash_redeclare typeset t; typeset t=2; __lucash_type typeset t 'number' {LOCATION} value; done\n"
+            "for i in 1; do __lucash_value_t=2 __lucash_type typeset t 'number' {LOCATION} value; done\n"
         )
     );
     assert_eq!(
@@ -88,7 +86,7 @@ fn a_typed_local_at_the_start_of_a_line_ends_at_its_separator() {
     assert_eq!(
         translate("local a: number = 1; local b: string = \"x; y\"\n"),
         format!(
-            "__lucash_redeclare local a; local a=1; __lucash_type local a 'number' {LOCATION} value; __lucash_redeclare local b; local b=\"x; y\"; __lucash_type local b 'string' {LOCATION} value\n"
+            "__lucash_value_a=1 __lucash_type local a 'number' {LOCATION} value; __lucash_value_b=\"x; y\" __lucash_type local b 'string' {LOCATION} value\n"
         )
     );
 }
@@ -110,7 +108,7 @@ fn a_type_with_operator_characters_after_a_separator_stays_whole() {
     assert_eq!(
         translate("f() { local id: string | number = 7; local m: Record<string, number>; }\n"),
         format!(
-            "f() {{ __lucash_redeclare local id; local id=7; __lucash_type local id 'string | number' {LOCATION} value; local m; __lucash_type local m 'Record<string, number>' {LOCATION}; }}\n"
+            "f() {{ __lucash_value_id=7 __lucash_type local id 'string | number' {LOCATION} value; local m; __lucash_type local m 'Record<string, number>' {LOCATION}; }}\n"
         )
     );
 }
@@ -120,7 +118,7 @@ fn a_comment_after_a_typed_local_stays_after_the_type() {
     assert_eq!(
         translate("local count: number = 1 # hosts\n"),
         format!(
-            "__lucash_redeclare local count; local count=1; __lucash_type local count 'number' {LOCATION} value # hosts\n"
+            "__lucash_value_count=1 __lucash_type local count 'number' {LOCATION} value # hosts\n"
         )
     );
 }
@@ -146,16 +144,14 @@ fn a_semicolon_in_an_object_type_does_not_end_a_typed_declaration_after_a_brace(
 
     assert_eq!(
         crate::translate(line),
-        "f() { __lucash_redeclare declare server; declare server='{}'; __lucash_type declare server '{ host: string; port?: number }' \"${BASH_SOURCE[0]:-$0}\" \"$LINENO\" value; echo ok; }\n"
+        "f() { __lucash_value_server='{}' __lucash_type declare server '{ host: string; port?: number }' \"${BASH_SOURCE[0]:-$0}\" \"$LINENO\" value; echo ok; }\n"
     );
 }
 
 #[test]
-fn a_typed_local_with_an_array_value_drops_the_old_type_but_has_no_marker() {
+fn a_typed_local_with_an_array_value_in_parentheses_stays_a_bash_declaration() {
     assert_eq!(
         translate("local names: string[] = (a \"b c\")\n"),
-        format!(
-            "__lucash_redeclare local names; local names=(a \"b c\"); __lucash_type local names 'string[]' {LOCATION}\n"
-        )
+        format!("local names=(a \"b c\"); __lucash_type local names 'string[]' {LOCATION}\n")
     );
 }

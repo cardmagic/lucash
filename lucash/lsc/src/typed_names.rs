@@ -1,6 +1,6 @@
 //! Typed declaration commands in the translated bash. `local count: number
-//! = 0` becomes `__lucash_redeclare local count; local count=0;
-//! __lucash_type local count 'number' …`.
+//! = 0` becomes `__lucash_value_count=0 __lucash_type local count 'number' …
+//! value`, so the value is an assignment of `count` for each rule.
 
 use brush_parser::ast::{
     Assignment, AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand, Word,
@@ -85,14 +85,12 @@ pub fn is_typed_on(typed: &[TypedName<'_>], name: &str, line: usize) -> bool {
 pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> Vec<Diagnostic> {
     let mut typed = typed_names(found);
     typed.extend(typed_vars(found));
-    let redeclared = redeclare_places(found);
     found
         .commands
         .iter()
         .flat_map(|command| assignments_of(command))
         .filter_map(|(assignment, line, column)| {
             let name = assigned_name(assignment);
-            let column = source_column(&redeclared, name, line, column);
             let entry = typed
                 .iter()
                 .rfind(|entry| entry.name == name && entry.line <= line)?;
@@ -104,65 +102,43 @@ pub fn literal_errors(file: &str, found: &Found<'_>, context: &TypeContext) -> V
         .collect()
 }
 
-/// Returns the name, the line, and the column of each `__lucash_redeclare`
-/// call. The call comes first on the line of a typed declaration with a
-/// value, so its column is the column of the declaration in the source.
-fn redeclare_places<'program>(found: &Found<'program>) -> Vec<(&'program str, usize, usize)> {
-    found
-        .commands
-        .iter()
-        .filter_map(|command| {
-            let command_name = command.word_or_name.as_ref()?;
-            if command_name.value != "__lucash_redeclare" {
-                return None;
-            }
-            let name = crate::arguments(command).nth(1)?;
-            let start = &command_name.loc.as_ref()?.start;
-            Some((name.value.as_str(), start.line, start.column))
-        })
-        .collect()
-}
-
-/// Returns the column of an assignment in the source: the column of the
-/// last `__lucash_redeclare` call of the name before it on its line, or else
-/// its own column.
-fn source_column(
-    redeclared: &[(&str, usize, usize)],
-    name: &str,
-    line: usize,
-    column: usize,
-) -> usize {
-    redeclared
-        .iter()
-        .filter(|(known, known_line, known_column)| {
-            *known == name && *known_line == line && *known_column < column
-        })
-        .map(|(_known, _line, known_column)| *known_column)
-        .max()
-        .unwrap_or(column)
-}
-
-/// Returns each assignment of a command with the place of its error: the
-/// command name of a declaration command, or the assignment itself.
+/// Returns each assignment of a command with the place of its error. An
+/// argument of a declaration command has the place of the command name. A
+/// prefix assignment, such as the value of a typed declaration, has its own
+/// place, which is the place of the declaration in the source.
 fn assignments_of(command: &SimpleCommand) -> Vec<(&Assignment, usize, usize)> {
     let declaration = command
         .word_or_name
         .as_ref()
         .and_then(|name| name.loc.as_ref());
-    let prefix = command.prefix.iter().flat_map(|list| list.0.iter());
-    let items = prefix.chain(command.suffix.iter().flat_map(|list| list.0.iter()));
-    items
-        .filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
-            CommandPrefixOrSuffixItem::Word(_)
-            | CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        })
+    let prefix = command
+        .prefix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
+        .map(|assignment| (assignment, &assignment.loc.start));
+    let suffix = command
+        .suffix
+        .iter()
+        .flat_map(|list| list.0.iter())
+        .filter_map(assignment_of)
         .map(|assignment| {
             let start = declaration.map_or(&assignment.loc.start, |span| &span.start);
-            (assignment, start.line, start.column)
-        })
+            (assignment, start)
+        });
+    prefix
+        .chain(suffix)
+        .map(|(assignment, start)| (assignment, start.line, start.column))
         .collect()
+}
+
+const fn assignment_of(item: &CommandPrefixOrSuffixItem) -> Option<&Assignment> {
+    match item {
+        CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
+        CommandPrefixOrSuffixItem::Word(_)
+        | CommandPrefixOrSuffixItem::IoRedirect(_)
+        | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+    }
 }
 
 /// Returns an error for a scalar value that cannot convert to the declared

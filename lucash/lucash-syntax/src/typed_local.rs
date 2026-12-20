@@ -13,7 +13,7 @@
 
 use brush_parser::Token;
 
-use crate::{declaration::single_quoted, signature::identifier, tokens};
+use crate::{VALUE_PREFIX, declaration::single_quoted, signature::identifier, tokens};
 
 /// The commands that can declare a typed name.
 const KEYWORDS: [&str; 4] = ["local", "declare", "typeset", "readonly"];
@@ -31,32 +31,33 @@ pub struct TypedLocal<'source> {
 }
 
 impl TypedLocal<'_> {
-    /// Returns the bash line: the command without the type, then the call
-    /// that attaches the type.
+    /// Returns the bash line.
     ///
-    /// A declaration with a value can run again, for example in a loop.
-    /// Then bash assigns the value to the variable that the first run made,
-    /// and for an array, bash sets only element 0. Thus `__lucash_redeclare`
-    /// first removes the old type of the variable, so that the old type does
-    /// not check the new value. The word `value` tells `__lucash_type` that
-    /// the value is text: if the variable is an array, element 0 holds that
-    /// text. A `readonly` that runs again is a bash error, so it gets neither.
+    /// A declaration with a value of text gives the value to
+    /// `__lucash_type` in a prefix assignment, and the word `value` tells the
+    /// builtin to check it and then to assign it. Thus a value of the wrong
+    /// type never lands, a declaration that runs again in a loop replaces an
+    /// array or a record, and the value reads `$?` of the command before it,
+    /// with no command between them. A declaration without a value, with an
+    /// array value in parentheses, or with `readonly` is the bash command,
+    /// then the call that attaches the type.
     pub fn to_bash(&self) -> String {
-        let Some(value) = self.value.filter(|_value| self.keyword != "readonly") else {
-            let command = self.value.map_or_else(
-                || format!("{} {}", self.keyword, self.name),
-                |value| format!("{} {}={value}", self.keyword, self.name),
+        let text_value = self
+            .value
+            .filter(|value| self.keyword != "readonly" && !value.starts_with('('));
+        if let Some(value) = text_value {
+            return format!(
+                "{}{VALUE_PREFIX}{}={value} {} value",
+                self.indent,
+                self.name,
+                self.type_call()
             );
-            return format!("{}{command}; {}", self.indent, self.type_call());
-        };
-        let marker = if value.starts_with('(') { "" } else { " value" };
-        format!(
-            "{}__lucash_redeclare {keyword} {name}; {keyword} {name}={value}; {}{marker}",
-            self.indent,
-            self.type_call(),
-            keyword = self.keyword,
-            name = self.name,
-        )
+        }
+        let command = self.value.map_or_else(
+            || format!("{} {}", self.keyword, self.name),
+            |value| format!("{} {}={value}", self.keyword, self.name),
+        );
+        format!("{}{command}; {}", self.indent, self.type_call())
     }
 
     fn type_call(&self) -> String {

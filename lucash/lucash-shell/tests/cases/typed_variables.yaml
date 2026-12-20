@@ -297,3 +297,15 @@ cases:
     expected_stdout: "1 3\n"
     expected_stderr: ""
     expected_exit_code: 0
+
+  - name: "A typed declaration after a failure that && allows keeps the status and does not stop a set -e script"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          set -e
+          trap 'echo "ERR trap"' ERR
+          false && echo "skipped"
+          declare status: number = $?
+          echo "status $status"
+    expected_stdout: "status 1\n"
