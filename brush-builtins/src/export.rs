@@ -2,7 +2,7 @@ use itertools::Itertools;
 use std::io::Write;
 
 use brush_core::{
-    ExecutionExitCode, ExecutionResult, builtins,
+    ExecutionResult, builtins,
     env::{self, EnvironmentScope},
     parser::ast,
     variables,
@@ -100,8 +100,9 @@ impl ExportCommand {
                             func.export();
                         }
                     } else {
-                        writeln!(context.stderr(), "{s}: not a function")?;
-                        return Ok(ExecutionExitCode::InvalidUsage.into());
+                        let command = &context.command_name;
+                        writeln!(context.stderr(), "{command}: {s}: not a function")?;
+                        return Ok(ExecutionResult::general_error());
                     }
                 }
                 // A word that expanded into an assignment (`export ${v}=x`): the
@@ -111,7 +112,15 @@ impl ExportCommand {
                         .strip_suffix('+')
                         .map_or((name, false), |name| (name, true));
                     if !env::valid_variable_name(name) {
-                        return Self::invalid_identifier(context, s);
+                        // Bash names only `name[subscript]` of a subscripted assignment.
+                        let subscripted = name
+                            .strip_suffix(']')
+                            .and_then(|name| name.split_once('['))
+                            .is_some_and(|(base, _)| env::valid_variable_name(base));
+                        return Self::invalid_identifier(
+                            context,
+                            if subscripted { name } else { s },
+                        );
                     }
 
                     let value = variables::ShellValueLiteral::Scalar(value.to_owned());

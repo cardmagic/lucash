@@ -1253,7 +1253,6 @@ cases:
       echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
 
   - name: "Declaration diagnostics name the builtin and quote the operand"
-    known_failure: true # TODO: declare improvements required
     # Covers every diagnostic the declaration builtins emit, so a new one cannot quietly omit the
     # builtin's name. The leading "file: line N:" a shell prefixes is stripped.
     stdin: |

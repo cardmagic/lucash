@@ -1,0 +1,74 @@
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index da0770d82fc28a632b38ae785f8cb2f86f6de04e..f51f04d32dd12cce58bd8a7703d3f7dcadeb5049 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -2,7 +2,7 @@ use itertools::Itertools;
+ use std::io::Write;
+ 
+ use brush_core::{
+-    ExecutionExitCode, ExecutionResult, builtins,
++    ExecutionResult, builtins,
+     env::{self, EnvironmentScope},
+     parser::ast,
+     variables,
+@@ -84,8 +84,9 @@ impl ExportCommand {
+                             func.export();
+                         }
+                     } else {
+-                        writeln!(context.stderr(), "{s}: not a function")?;
+-                        return Ok(ExecutionExitCode::InvalidUsage.into());
++                        let command = &context.command_name;
++                        writeln!(context.stderr(), "{command}: {s}: not a function")?;
++                        return Ok(ExecutionResult::general_error());
+                     }
+                 }
+                 // A word that expanded into an assignment (`export ${v}=x`): the
+@@ -95,7 +96,15 @@ impl ExportCommand {
+                         .strip_suffix('+')
+                         .map_or((name, false), |name| (name, true));
+                     if !env::valid_variable_name(name) {
+-                        return Self::invalid_identifier(context, s);
++                        // Bash names only `name[subscript]` of a subscripted assignment.
++                        let subscripted = name
++                            .strip_suffix(']')
++                            .and_then(|name| name.split_once('['))
++                            .is_some_and(|(base, _)| env::valid_variable_name(base));
++                        return Self::invalid_identifier(
++                            context,
++                            if subscripted { name } else { s },
++                        );
+                     }
+ 
+                     let value = variables::ShellValueLiteral::Scalar(value.to_owned());
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index afd8c1c134cb7b156837df94ddd4603df989b299..3a7a7152bef4fbf6c8917c0cff3af5dd46efce9d 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1261,7 +1261,6 @@ cases:
+       echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
+ 
+   - name: "Declaration diagnostics name the builtin and quote the operand"
+-    known_failure: true # TODO: declare improvements required
+     # Covers every diagnostic the declaration builtins emit, so a new one cannot quietly omit the
+     # builtin's name. The leading "file: line N:" a shell prefixes is stripped.
+     stdin: |
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index 9c983d927e5a28aa799c1445607a34efab5b40fe..7650e82195419a2118f30c486c63cf76fe1c6e37 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -434,7 +434,6 @@ cases:
+       echo "still running: $?"
+ 
+   - name: "export -f of a missing function"
+-    known_failure: true # TODO(export): fails with status 2, without attribution, where bash fails with 1
+     stdin: |
+       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+       export -f nofunc 2>&1 | strip
+@@ -493,7 +492,6 @@ cases:
+       export -f | grep -c 'declare -x '
+ 
+   - name: "export -nf of a name that isn't a function fails with status 1"
+-    known_failure: true # TODO(export): fails with status 2
+     ignore_stderr: true
+     stdin: |
+       export -nf nosuchfunction; echo "rc=$?"

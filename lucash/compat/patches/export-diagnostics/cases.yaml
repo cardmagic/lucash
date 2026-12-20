@@ -1,0 +1,35 @@
+name: "Compat patch export-diagnostics"
+cases:
+  - name: "export -f of a missing function"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      export -f nofunc 2>&1 | strip
+      echo "export: ${PIPESTATUS[0]}"
+
+  - name: "export -nf of a name that isn't a function fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      export -nf nosuchfunction; echo "rc=$?"
+
+  - name: "Declaration diagnostics name the builtin and quote the operand"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      local x=1 2>&1 | strip
+      v=w; declare -p missing=$v 2>&1 | strip
+      declare -p nosuchvar 2>&1 | strip
+      declare -a da=(1); declare +a da 2>&1 | strip
+      declare 'bad-name=1' 2>&1 | strip
+      f() { local 'bad-name2=1' 2>&1 | strip; }; f
+      readonly 'bad-name3=1' 2>&1 | strip
+      export -f nosuchfn 2>&1 | strip
+      export 'e[0]=1' 2>&1 | strip
+      readonly ro=1; declare -a ro 2>&1 | strip
+      declare -A am; declare -a am 2>&1 | strip
+      declare -a ia=(1); declare -A ia 2>&1 | strip
+
+  - name: "export names only the subscripted name in its message"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      { export 'e[0]+=1'; echo "status: $?"; } 2>&1 | strip
+      { export 'bad-name=1'; echo "status: $?"; } 2>&1 | strip
+      { export f e[1]=2 g; echo "status: $?"; } 2>&1 | strip
