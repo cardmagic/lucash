@@ -63,3 +63,4 @@ extdebug-trace-options
 trap-handler-lineno
 trap-inheritance-scope
 err-trap-compound-commands
+err-trap-loop-control

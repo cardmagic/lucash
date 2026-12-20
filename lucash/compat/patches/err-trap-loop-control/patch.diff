@@ -1,0 +1,39 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index b48f5f71b99c4e01a70748b73814e091ef19c181..3eb91ef6115a969fdb36e6661c65b771523d4f9b 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -439,16 +439,17 @@ impl Execute for ast::Pipeline {
+                     .await?;
+ 
+                 // An `exit` or `return` in the handler takes effect here, with its own status.
+-                //
+-                // TODO(traps): so should a `break` or `continue`, keeping the failed pipeline's
+-                // status, but the ERR trap also fires for the compound command around the
+-                // pipeline, where it would break again. Tracked by the compat case "trap ERR -
+-                // break in the handler ends the loop".
+                 if trap_result.is_return_or_exit() {
+                     result = trap_result;
+                     shell.set_last_exit_status(result.exit_code.into());
+                     break;
+                 }
++
++                // A `break` or `continue` takes effect too, and keeps the pipeline's status.
++                if trap_result.is_break() || trap_result.is_continue() {
++                    result.next_control_flow = trap_result.next_control_flow;
++                    break;
++                }
+             }
+         }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 5e02aa71ccd0e46486529e9689a95802d9e7a922..2a31cedb4628bdaffb9d23eb6c58ab2d9acddbd7 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -208,7 +208,6 @@ cases:
+       echo "g: $?"
+ 
+   - name: "trap ERR - break in the handler ends the loop"
+-    known_failure: true # TODO(traps): a break or continue in the ERR trap handler is dropped
+     stdin: |
+       for i in 1 2; do
+         trap 'break' ERR

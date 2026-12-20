@@ -440,14 +440,15 @@ impl Execute for ast::Pipeline {
                     .await?;
 
                 // An `exit` or `return` in the handler takes effect here, with its own status.
-                //
-                // TODO(traps): so should a `break` or `continue`, keeping the failed pipeline's
-                // status, but the ERR trap also fires for the compound command around the
-                // pipeline, where it would break again. Tracked by the compat case "trap ERR -
-                // break in the handler ends the loop".
                 if trap_result.is_return_or_exit() {
                     result = trap_result;
                     shell.set_last_exit_status(result.exit_code.into());
+                    break;
+                }
+
+                // A `break` or `continue` takes effect too, and keeps the pipeline's status.
+                if trap_result.is_break() || trap_result.is_continue() {
+                    result.next_control_flow = trap_result.next_control_flow;
                     break;
                 }
             }

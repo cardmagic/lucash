@@ -208,7 +208,6 @@ cases:
       echo "g: $?"
 
   - name: "trap ERR - break in the handler ends the loop"
-    known_failure: true # TODO(traps): a break or continue in the ERR trap handler is dropped
     stdin: |
       for i in 1 2; do
         trap 'break' ERR

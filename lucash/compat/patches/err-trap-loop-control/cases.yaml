@@ -1,0 +1,24 @@
+name: "Compat patch err-trap-loop-control"
+cases:
+  - name: "trap ERR - break in the handler ends the loop"
+    stdin: |
+      for i in 1 2; do
+        trap 'break' ERR
+        false
+        echo "i: $i"
+      done
+      echo "after: $?"
+
+  - name: "continue or break N in the ERR trap handler keeps the failed status"
+    stdin: |
+      for i in 1 2; do trap 'continue' ERR; false; echo "i: $i"; done
+      echo "after: $?"
+      trap - ERR
+      for i in 1 2; do
+        for j in a b; do trap 'break 2' ERR; (exit 3); echo "j $j"; done
+        echo "i $i"
+      done
+      echo "after2: $?"
+      trap - ERR
+      while true; do trap 'break' ERR; f() { return 4; }; f; echo no; done
+      echo "after3: $?"
