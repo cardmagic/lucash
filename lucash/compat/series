@@ -17,3 +17,4 @@ export-compound-reparse
 compound-indexed-key-arithmetic
 declare-display-diagnostics
 declare-filter-unset-arrays
+declare-plus-mode-options

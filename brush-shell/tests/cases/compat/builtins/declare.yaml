@@ -1453,14 +1453,12 @@ cases:
   # This also takes down any combined form that includes one of them, such as `+ft`.
   #
   - name: "declare +f drops the function restriction"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
       f() { :; }
       { declare +fp f; echo "status: $?"; } 2>&1 | strip
 
   - name: "declare +F drops names-only display and declares a variable instead"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       f() { :; }
       declare -F f
@@ -1469,7 +1467,6 @@ cases:
       declare -p f
 
   - name: "declare +g declares locally inside a function"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       g=outer
       f() { declare +g g=inner; echo "inside: $g"; }
@@ -1477,7 +1474,6 @@ cases:
       echo "outside: $g"
 
   - name: "declare +p displays just as -p does"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       x=1
       declare -p x
