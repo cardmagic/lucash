@@ -107,9 +107,24 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         }
 
-        let Some(handler) = self.traps.get_handler(signal).cloned() else {
+        let Some(mut handler) = self.traps.get_handler(signal).cloned() else {
             return Ok(ExecutionResult::success());
         };
+
+        // LINENO in the handler counts from the line of the command that ran the trap, or
+        // from 1 for a trap that doesn't come from a command.
+        let first_line = match signal {
+            TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => self
+                .call_stack()
+                .current_frame()
+                .and_then(|frame| frame.current_line()),
+            TrapSignal::Exit | TrapSignal::Signal(_) => None,
+        };
+        handler.source_info.start = Some(std::sync::Arc::new(crate::SourcePosition {
+            line: first_line.unwrap_or(1),
+            column: 1,
+            byte_offset: 0,
+        }));
 
         let mut params = params.clone();
         params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;

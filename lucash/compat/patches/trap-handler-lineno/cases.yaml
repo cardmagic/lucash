@@ -1,0 +1,33 @@
+name: "Compat patch trap-handler-lineno"
+cases:
+  - name: "DEBUG trap - sees LINENO"
+    stdin: |
+      trap 'echo "line: $LINENO"' DEBUG
+      echo first
+      echo second
+
+  - name: "trap ERR - has access to LINENO"
+    stdin: |
+      trap 'echo "ERR at line: $LINENO"' ERR
+      false
+      echo "after"
+
+  - name: "LINENO in a trap handler counts from the line of the command that ran the trap"
+    stdin: |
+      trap 'echo "err $LINENO"
+      echo "err2 $LINENO"' ERR
+
+      f() {
+        false
+      }
+      f
+      echo "main $LINENO"
+
+  - name: "LINENO in an EXIT trap handler starts at 1"
+    stdin: |
+      :
+
+      trap 'echo "exit $LINENO"' EXIT
+      true
+
+      true
