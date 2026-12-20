@@ -24,18 +24,23 @@ run() {
 }
 
 expect() {
-  local name=$1 status=$2 text=$3
+  local name=$1 wanted=$2 text=$3
   shift 3
   local output actual=0
   output=$(run "$@" 2>&1) || actual=$?
-  if [[ $actual == "$status" && $output == *"$text"* ]]; then
+  if [[ $actual == "$wanted" && $output == *"$text"* ]]; then
     echo "ok: $name"
     return
   fi
-  echo "FAILED: $name: status $actual (expected $status), output:" >&2
+  echo "FAILED: $name: status $actual (expected $wanted), output:" >&2
   echo "$output" >&2
   failures=$((failures + 1))
 }
+
+cat >"$work/plain.sh" <<'EOF'
+name=bash
+echo "hello from $name $((1 + 1))"
+EOF
 
 cat >"$work/typed.lsh" <<'EOF'
 function greet(name: string, times: number) {
@@ -62,11 +67,11 @@ echo "y=$y"
 double -1
 EOF
 
-expect "plain bash" 0 "hello from bash 2" lucash --norc -c 'name=bash; echo "hello from $name $((1 + 1))"'
-expect "typed call and type error" 2 'argument 2 of `greet` must be a number' lucash --norc /work/typed.lsh
+expect "plain bash" 0 "hello from bash 2" lucash --norc /work/plain.sh
+expect "typed call and type error" 2 "argument 2 of \`greet\` must be a number" lucash --norc /work/typed.lsh
 expect "strict file" 0 "replicas: 3" lucash --norc /work/strict.lsh
 expect "strict file from the gate cache" 0 "replicas: 3" lucash --norc /work/strict.lsh
-expect "ensures result" 2 '`double` breaks `ensures result >= 0`' lucash --norc /work/ensures.lsh
+expect "ensures result" 2 "\`double\` breaks \`ensures result >= 0\`" lucash --norc /work/ensures.lsh
 expect "lsc type error" 1 'typed.lsh:5:13: error:' lsc /work/typed.lsh
 expect "lsc strict file" 0 "" lsc /work/strict.lsh
 
