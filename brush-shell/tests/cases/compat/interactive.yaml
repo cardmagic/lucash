@@ -210,7 +210,6 @@ cases:
       #expect:done
 
   - name: "A fatal error in a function drops the rest of the interactive line"
-    known_failure: true # TODO(interactive): runs the rest of the line
     pty: true
     ignore_stdout: true # Prompts don't line up
     stdin: |
@@ -221,7 +220,6 @@ cases:
       #send:Ctrl+D
 
   - name: "A fatal error in a builtin drops the rest of the interactive line"
-    known_failure: true # TODO(interactive): runs the rest of the line
     pty: true
     ignore_stdout: true # Prompts don't line up
     stdin: |
@@ -232,7 +230,6 @@ cases:
       #send:Ctrl+D
 
   - name: "A fatal error in a builtin ends an interactive shell's subshell"
-    known_failure: true # TODO(interactive): the subshell carries on
     pty: true
     ignore_stdout: true # Prompts don't line up
     stdin: |

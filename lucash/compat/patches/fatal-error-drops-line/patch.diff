@@ -1,0 +1,55 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 2fdc92b477a75908e80630b6bf44e8e0a0d05946..ca93e5e4b0ca09a0c10910ce43e61f5a8686786c 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -795,7 +795,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+ /// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
+ /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
+ /// count, as `command` drops it.
+-fn holds_fatal_error(error: &error::Error) -> bool {
++pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+     let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
+         return error.is_fatal();
+     };
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 58e639758f11600c447a2a56049e762d67ecc115..2b5df7033390e20e0c51bf4293bc19c6d46a14d2 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1350,6 +1350,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+                 Err(err) if in_owned_shell => {
+                     Ok(parent_shell.end_subshell(Err(err), || Some(stderr)).into())
+                 }
++                // Like bash, a fatal error (but not the fatal mark of a special builtin's
++                // error) drops the rest of the line, as one in the command's words does.
++                Err(err) if commands::holds_fatal_error(&err) => Err(err),
+                 Err(err) => {
+                     let _ = parent_shell.display_error(&mut stderr, &err);
+ 
+diff --git a/brush-shell/tests/cases/compat/interactive.yaml b/brush-shell/tests/cases/compat/interactive.yaml
+index 3e41449746821e06718d8ebc54201e204770a491..447358ba4ca7a82fd5e5477a19c6e84613e8baaa 100644
+--- a/brush-shell/tests/cases/compat/interactive.yaml
++++ b/brush-shell/tests/cases/compat/interactive.yaml
+@@ -210,7 +210,6 @@ cases:
+       #expect:done
+ 
+   - name: "A fatal error in a function drops the rest of the interactive line"
+-    known_failure: true # TODO(interactive): runs the rest of the line
+     pty: true
+     ignore_stdout: true # Prompts don't line up
+     stdin: |
+@@ -221,7 +220,6 @@ cases:
+       #send:Ctrl+D
+ 
+   - name: "A fatal error in a builtin drops the rest of the interactive line"
+-    known_failure: true # TODO(interactive): runs the rest of the line
+     pty: true
+     ignore_stdout: true # Prompts don't line up
+     stdin: |
+@@ -232,7 +230,6 @@ cases:
+       #send:Ctrl+D
+ 
+   - name: "A fatal error in a builtin ends an interactive shell's subshell"
+-    known_failure: true # TODO(interactive): the subshell carries on
+     pty: true
+     ignore_stdout: true # Prompts don't line up
+     stdin: |

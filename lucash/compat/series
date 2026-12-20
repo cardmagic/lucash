@@ -52,3 +52,4 @@ complete-function-name-check
 complete-empty-function-name
 compopt-special-ignores-names
 compopt-plus-special-flags
+fatal-error-drops-line

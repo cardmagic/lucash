@@ -808,7 +808,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
 /// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
 /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
 /// count, as `command` drops it.
-fn holds_fatal_error(error: &error::Error) -> bool {
+pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
     let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
         return error.is_fatal();
     };
