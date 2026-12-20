@@ -57,7 +57,7 @@ function run-tests(...arguments: string[]) {
 - A rest parameter `...name: string[]` binds each remaining argument to one element of an array. It is the last parameter, or the parameter before a last `block` parameter. Its type is `string[]`, because each argument is text.
 - A function name can have a hyphen after its first character, as in bash: `function deploy-web(host: string) {`. A parameter name is a bash variable name.
 - A function without types is a bash function, and its parameters have the type `any`.
-- A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`".
+- A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`". A name that an import of the calling file binds becomes the name of the function that it calls, so the callee can run a function that its caller imported.
 - A `block` parameter can come after a rest parameter: `function it(name: string, ...options: string[], body: block)`. The block parameter gets the last argument, and the rest parameter gets each argument before it.
 
 ### 2.2 Typed variables
@@ -1140,7 +1140,7 @@ import { run-cli } from "std:cli"
 
 - A name has lowercase letters, digits, and `-`. It takes no version range and no path. The version of a module is the version of lucash.
 - An unknown name stops the script with status 2: `cannot import "std:nope": lucash has no standard module named nope`. `lsc` reports it at the import.
-- The runtime runs a module from a file, so that `BASH_SOURCE`, the place of an error, and the imports between the modules work. It writes the modules once into the cache, into `std/sha256-<hex>` (section 10.3.1). Without a cache folder, it writes them into a new private folder of the process, because a folder with a known name in a shared temporary folder is not safe.
+- The runtime runs a module from a file, so that `BASH_SOURCE`, the place of an error, and the imports between the modules work. It writes the modules once into the cache, into `std/sha256-<hex>` (section 10.3.1). Without a cache folder, a standard import stops the script with status 2, the same as a package import: `cannot find the package cache; set LUCASH_CACHE or HOME`.
 - `lsc` reads a module from its binary and never writes it. Each module is `# typed: strong`, so a strong file can import it (section 2.4.3).
 - The modules are in `lucash/std` of the repository. Their tests use lest, the test framework for lucash.
 
@@ -1176,4 +1176,5 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - The status of `run-cli` is the status of the function.
 - `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
 - Not in this version: short options such as `-r 5`, descriptions in the help, and completions.
-- `std:cli` reads the signature with the hidden builtin `__lucash_signature`, and checks a value with `__lucash_check`. Only the standard library uses these builtins. They are not a public API.
+- `run-cli` and `run-commands` also take a function that the calling file imported.
+- `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.

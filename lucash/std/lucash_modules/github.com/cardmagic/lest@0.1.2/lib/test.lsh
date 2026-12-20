@@ -17,14 +17,15 @@ function lest-selected(line: number, path: string, kind: string): boolean {
 }
 
 function lest-milliseconds(text: string): string {
-  if [[ "$text" =~ ^([0-9]+)(ms|s)?$ ]]; then
-    local count: string = "${BASH_REMATCH[1]}"
-    local unit: string = "${BASH_REMATCH[2]}"
-    if [[ "$unit" == s ]]; then
-      count="$((count * 1000))"
-    fi
-    echo "$count"
+  if [[ ! "$text" =~ ^([0-9]+)(ms|s)?$ ]]; then
+    return 0
   fi
+  local count: string = "${BASH_REMATCH[1]}"
+  local unit: string = "${BASH_REMATCH[2]}"
+  if [[ "$unit" == s ]]; then
+    count="$((count * 1000))"
+  fi
+  echo "$count"
 }
 
 function lest-timeout(...options: string[]): string {

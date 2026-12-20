@@ -84,6 +84,7 @@ fn typed_functions_lists_a_rest_parameter_before_a_block_with_its_dots() {
                 String::from("...string[]"),
                 String::from("block"),
             ],
+            takes_empty: vec![false, false, false],
         }]
     );
 }

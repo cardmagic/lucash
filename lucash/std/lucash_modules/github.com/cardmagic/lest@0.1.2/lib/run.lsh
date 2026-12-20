@@ -4,15 +4,14 @@ import { lest-set-run } from "./state.lsh"
 import { lest-fail } from "./hooks.lsh"
 
 function lest-status-error(code: number, want: string): string {
-  if [[ "$want" == "!" ]]; then
-    if ((code == 0)); then
-      echo "expected a status other than 0, but the status is 0"
-    fi
+  if [[ "$want" == "!" && "$code" == 0 ]]; then
+    echo "expected a status other than 0, but the status is 0"
     return 0
   fi
-  if [[ -n "$want" && "$code" != "${want#-}" ]]; then
-    echo "expected the status ${want#-}, but the status is $code"
+  if [[ -z "$want" || "$want" == "!" || "$code" == "${want#-}" ]]; then
+    return 0
   fi
+  echo "expected the status ${want#-}, but the status is $code"
 }
 
 export function lest-run(__lest_file: string, __lest_line: number, __lest_body: block, ...__lest_options: string[]): boolean {

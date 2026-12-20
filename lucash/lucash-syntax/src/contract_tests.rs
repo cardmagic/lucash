@@ -129,6 +129,7 @@ fn typed_functions_lists_a_function_with_a_contract() {
         vec![TypedFunction {
             name: String::from("deploy"),
             parameter_types: vec![String::from("string"), String::from("number")],
+            takes_empty: vec![false, false],
         }]
     );
 }

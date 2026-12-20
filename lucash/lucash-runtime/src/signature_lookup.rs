@@ -3,10 +3,10 @@
 //! example, `std:cli` maps the options of a command line to the parameters
 //! of a function.
 
-use std::io::Write as _;
+use std::{collections::BTreeMap, io::Write as _};
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, Shell, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 use lucash_syntax::session::{self, ParameterRecord};
@@ -14,6 +14,44 @@ use lucash_syntax::session::{self, ParameterRecord};
 use crate::{json, value::Value};
 
 const USAGE: &str = "usage: __lucash_signature NAME";
+
+/// The parameters of each typed function of a shell, by the name that the
+/// function got at its definition. A function of a module has the prefix of
+/// its module, so two functions with the same name in two files stay apart.
+#[derive(Clone, Default)]
+pub struct Signatures(BTreeMap<String, Vec<ParameterRecord>>);
+
+/// Records the parameters of a function at its definition. The translator
+/// keeps the parameters of the file that it translated last, which is the
+/// file that defines the function now.
+pub fn record<SE: ShellExtensions>(
+    shell: &mut Shell<SE>,
+    function: &str,
+    parameters: Option<Vec<ParameterRecord>>,
+) {
+    let Some(parameters) = parameters else {
+        return;
+    };
+    let mut signatures = shell
+        .builtin_state::<Signatures>()
+        .cloned()
+        .unwrap_or_default();
+    signatures.0.insert(function.to_owned(), parameters);
+    shell.set_builtin_state(signatures);
+}
+
+/// Records each typed function that the shell defined before the hook of
+/// definitions existed.
+pub fn record_defined<SE: ShellExtensions>(shell: &mut Shell<SE>) {
+    let names: Vec<String> = shell
+        .funcs()
+        .iter()
+        .map(|(name, _registration)| name.clone())
+        .collect();
+    for name in names {
+        record(shell, &name, session::signature(&name));
+    }
+}
 
 /// Prints `{"file": …, "parameters": […]}` for the typed function that a
 /// call of NAME runs. The file is the file that defines the function, for
@@ -60,11 +98,16 @@ impl SignatureLookup {
         let function =
             crate::modules::resolve(context.shell, &self.name).unwrap_or_else(|| self.name.clone());
         let defined = function.rsplit("::").next().unwrap_or(&function);
+        let recorded = context
+            .shell
+            .builtin_state::<Signatures>()
+            .and_then(|signatures| signatures.0.get(&function))
+            .cloned();
         let found = context
             .shell
             .funcs()
             .get(&function)
-            .zip(session::signature(defined));
+            .zip(recorded.or_else(|| session::signature(defined)));
         let Some((registration, parameters)) = found else {
             writeln!(context.stderr(), "`{}` has no typed signature", self.name)?;
             return Ok(ExecutionResult::new(1));

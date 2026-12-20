@@ -38,6 +38,11 @@ impl Signature<'_> {
                     }
                 })
                 .collect(),
+            takes_empty: self
+                .parameters
+                .iter()
+                .map(|parameter| matches!(parameter.kind(), "default" | "optional"))
+                .collect(),
         }
     }
 

@@ -20,6 +20,7 @@ mod declare;
 mod effects;
 mod ensure;
 mod evaluate;
+mod function_lookup;
 mod import;
 mod import_plan;
 mod inferred;
@@ -109,6 +110,10 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ),
         ("__lucash_type_alias", hidden::<SE, type_alias::TypeAlias>()),
         ("__lucash_check", hidden::<SE, quiet_check::QuietCheck>()),
+        (
+            "__lucash_function",
+            hidden::<SE, function_lookup::FunctionLookup>(),
+        ),
         (
             "__lucash_signature",
             hidden::<SE, signature_lookup::SignatureLookup>(),

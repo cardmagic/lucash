@@ -29,13 +29,7 @@ function cli-usage-word(index: number): string {
   case "${__cli_kinds[index]}" in
     required) cli-upper-name "$index" ;;
     rest) echo "[$(cli-upper-name "$index")...]" ;;
-    default | optional)
-      if [[ "${__cli_types[index]}" == boolean ]]; then
-        echo "[$(cli-option-name "$index")]"
-      else
-        echo "[$(cli-option-name "$index") $(cli-placeholder "$index")]"
-      fi
-      ;;
+    default | optional) echo "[$(cli-option-text "$index")]" ;;
   esac
 }
 

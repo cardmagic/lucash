@@ -1,7 +1,7 @@
 //! The `__lucash_check_argument` builtin.
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions, ShellVariable,
+    ExecutionContext, ExecutionResult, ShellExtensions, ShellValue, ShellVariable,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 use lucash_syntax::types::Type;
@@ -127,15 +127,39 @@ impl CheckArgument {
 
     /// Checks a block argument: it names a function that a call in the
     /// current file runs.
+    /// Checks a `block` argument. A name that an import of the calling file
+    /// binds becomes the name of the function that it calls, so that the
+    /// callee can run it from its own module.
     fn check_block<SE: ShellExtensions>(
         &self,
-        context: &ExecutionContext<'_, SE>,
+        context: &mut ExecutionContext<'_, SE>,
         place: &Place<'_>,
         argument: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        let imported = crate::modules::resolve_in(context.shell, &self.file, argument)
+            .filter(|function| context.shell.funcs().get(function).is_some());
+        if let Some(function) = imported {
+            return self.bind_function(context, function);
+        }
         if crate::modules::names_function(context.shell, argument) {
             return Ok(ExecutionResult::new(0));
         }
         fail(context, place, &self.message(&Type::Block, argument))
+    }
+
+    fn bind_function<SE: ShellExtensions>(
+        &self,
+        context: &mut ExecutionContext<'_, SE>,
+        function: String,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let Some((scope, _variable)) = context.shell.env().get(&self.name) else {
+            return Ok(ExecutionResult::new(0));
+        };
+        let parameter = ShellVariable::new(ShellValue::String(function));
+        context
+            .shell
+            .env_mut()
+            .add(self.name.clone(), parameter, scope)?;
+        Ok(ExecutionResult::new(0))
     }
 }

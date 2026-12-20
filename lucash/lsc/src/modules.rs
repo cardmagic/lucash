@@ -150,7 +150,7 @@ impl Import<'_> {
                 let function = exported.iter().find(|function| function.name == name)?;
                 Some(TypedFunction {
                     name: local.to_owned(),
-                    parameter_types: function.parameter_types.clone(),
+                    ..function.clone()
                 })
             })
             .collect()

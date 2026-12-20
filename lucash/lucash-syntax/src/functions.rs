@@ -12,6 +12,9 @@ pub struct TypedFunction {
     /// The canonical text of the type of each parameter, in order. The type
     /// of a rest parameter starts with `...`.
     pub parameter_types: Vec<String>,
+    /// For each parameter, `true` if it takes empty text in place of its
+    /// argument: a parameter with a default value or with `?`.
+    pub takes_empty: Vec<bool>,
 }
 
 /// Returns each function with a typed signature in a lucash program, also

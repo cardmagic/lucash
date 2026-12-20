@@ -65,10 +65,12 @@ fn typed_functions_lists_a_function_without_parameters_and_a_rest_parameter() {
             TypedFunction {
                 name: String::from("cleanup"),
                 parameter_types: Vec::new(),
+                takes_empty: Vec::new(),
             },
             TypedFunction {
                 name: String::from("run"),
                 parameter_types: vec![String::from("...string[]")],
+                takes_empty: vec![false],
             },
         ]
     );
@@ -198,6 +200,7 @@ fn typed_functions_lists_the_canonical_text_of_each_parameter_type() {
         vec![TypedFunction {
             name: String::from("deploy"),
             parameter_types: vec![String::from("\"a\" | \"b\""), String::from("boolean")],
+            takes_empty: vec![false, true],
         }]
     );
 }

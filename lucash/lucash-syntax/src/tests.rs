@@ -86,6 +86,7 @@ fn typed_functions_lists_each_typed_signature_with_its_parameter_types() {
         vec![crate::TypedFunction {
             name: String::from("check"),
             parameter_types: vec![String::from("string"), String::from("number")],
+            takes_empty: vec![false, true],
         }]
     );
 }
@@ -99,6 +100,7 @@ fn typed_functions_lists_an_exported_typed_signature() {
         vec![crate::TypedFunction {
             name: String::from("greet"),
             parameter_types: vec![String::from("string")],
+            takes_empty: vec![false],
         }]
     );
 }

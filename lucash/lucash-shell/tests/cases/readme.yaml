@@ -262,6 +262,8 @@ cases:
   - name: "README standard library: std:cli maps the command line to the typed signature"
     incompatible_platforms: ["windows"]
     args: ["deploy", "web1", "--replicas", "5", "--dry-run"]
+    env:
+      LUCASH_CACHE: "cache"
     test_files:
       - path: "deploy"
         contents: |
@@ -284,6 +286,8 @@ cases:
   - name: "README standard library: std:cli stops with the usage at a value of the wrong type"
     incompatible_platforms: ["windows"]
     args: ["deploy", "web1", "--replicas", "three"]
+    env:
+      LUCASH_CACHE: "cache"
     test_files:
       - path: "deploy"
         contents: |

@@ -3,7 +3,7 @@ version = 1
 
 [[package]]
 specifier = "gh:cardmagic/lest@^0"
-version = "0.1.1"
-tag = "v0.1.1"
-commit = "60715e18d7c7c2f42f6e0d5e423ad9bea150866a"
-hash = "sha256:d85c330556344257f05dfdf0660fa42b88e35c190a3dd585ea8058d9a0ad8532"
+version = "0.1.2"
+tag = "v0.1.2"
+commit = "c28b0d380388a94c133213655543ce42de431583"
+hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"

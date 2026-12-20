@@ -185,6 +185,7 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
             resolve: resolve::<SE>,
             define: define::<SE>,
         });
+        crate::signature_lookup::record_defined(shell);
     }
 }
 
@@ -192,6 +193,17 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
 pub fn names_function<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> bool {
     let function = resolve(shell, name).unwrap_or_else(|| name.to_owned());
     !name.is_empty() && shell.funcs().get(&function).is_some()
+}
+
+/// Returns the function that a call to `name` in `file` calls, if an import
+/// of that file binds the name.
+pub fn resolve_in<SE: ShellExtensions>(
+    shell: &Shell<SE>,
+    file: &str,
+    name: &str,
+) -> Option<String> {
+    let modules = shell.builtin_state::<Modules>()?;
+    modules.resolve(file, name).map(str::to_owned)
 }
 
 /// Returns the function that a call to `name` in the current file calls,
@@ -206,7 +218,16 @@ pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<Str
 /// Returns the name that a function gets when `file` defines it. A module
 /// gives each function its prefix, except a block on a call: a block stays
 /// global, so that the module that gets it can call it by its name.
+/// The definition also records the parameters of a typed function under
+/// its new name.
 fn define<SE: ShellExtensions>(shell: &mut Shell<SE>, name: String, file: &str) -> String {
+    let parameters = lucash_syntax::session::signature(&name);
+    let function = defined_name(shell, name, file);
+    crate::signature_lookup::record(shell, &function, parameters);
+    function
+}
+
+fn defined_name<SE: ShellExtensions>(shell: &mut Shell<SE>, name: String, file: &str) -> String {
     let Some(modules) = shell.builtin_state::<Modules>() else {
         return name;
     };

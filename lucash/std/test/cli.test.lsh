@@ -164,3 +164,15 @@ describe "a script" do
     expect "$stderr" to-be $'deploy.lsh: --replicas must be a number, but "three" is not a number\nusage: deploy.lsh HOST [--replicas NUMBER] [--dry-run]'
   done
 done
+
+describe "review fixes" do
+  it "checks an empty value of a required argument" do
+    run -2 { run-cli finish "" }
+    expect "$stderr" to-start-with 'cli.test.lsh: CODE must be a number, but "" is not a number'
+  done
+
+  it "does not keep the command of run-commands for a later run-cli" do
+    run -0 { run-commands deploy rollback -- deploy --help > /dev/null; run-cli main --help }
+    expect "${lines[0]}" to-be "usage: cli.test.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]"
+  done
+done

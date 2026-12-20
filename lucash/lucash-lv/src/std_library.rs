@@ -5,13 +5,13 @@
 //! The runtime runs a module from a file, so that `BASH_SOURCE`, the place
 //! of an error, and the relative imports between the modules work. Thus it
 //! writes the modules once into the cache, in a folder whose name is the
-//! hash of their text. lsc never writes, so it reads the text here.
+//! hash of their text. Without a cache folder, a standard import is an
+//! error, as a package import is. lsc never writes, so it reads the text
+//! here.
 
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use crate::{cache::Cache, sha256::Sha256};
@@ -23,9 +23,6 @@ pub(crate) const FILES: &[(&str, &str)] = &[
 ];
 
 const SCHEME: &str = "std:";
-
-/// The folder that a process without a cache folder writes, once.
-static PRIVATE_FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Returns `true` if the text of an import names a standard module.
 pub fn is_std(specifier: &str) -> bool {
@@ -82,18 +79,11 @@ pub(crate) fn digest_of(files: &[(&str, &str)]) -> String {
     hasher.finish_hex()
 }
 
-/// Returns the path of the file of a standard module.
-///
-/// With a cache folder, the modules are in `std/sha256-<digest>` of the
-/// cache. Without one, they are in a new private folder of this process,
-/// because a folder with a known name in a shared temporary folder is not
-/// safe.
-pub fn module_path(cache: Option<&Path>, name: &str) -> Result<PathBuf, String> {
-    let folder = match cache {
-        Some(root) => cached_folder(root, FILES)?,
-        None => private_folder()?,
-    };
-    Ok(folder.join(format!("{name}.lsh")))
+/// Returns the path of the file of a standard module in the cache. The
+/// modules are in `std/sha256-<digest>` of the cache, and the first import
+/// writes them there.
+pub fn module_path(cache: &Path, name: &str) -> Result<PathBuf, String> {
+    Ok(cached_folder(cache, FILES)?.join(format!("{name}.lsh")))
 }
 
 /// Returns the folder of the files in the cache, and writes it first if the
@@ -115,35 +105,6 @@ pub(crate) fn cached_folder(root: &Path, files: &[(&str, &str)]) -> Result<PathB
         Err(_error) if target.is_dir() => Ok(target),
         Err(error) => Err(cannot_write(&target, &error)),
     }
-}
-
-/// Returns the private folder of this process, and writes it the first
-/// time. The lock stays while the folder is written, so the threads of the
-/// process write one folder.
-fn private_folder() -> Result<PathBuf, String> {
-    let mut known = PRIVATE_FOLDER
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    let folder = if let Some(folder) = known.as_ref() {
-        folder.clone()
-    } else {
-        let folder = new_private_folder()?;
-        *known = Some(folder.clone());
-        folder
-    };
-    drop(known);
-    Ok(folder)
-}
-
-fn new_private_folder() -> Result<PathBuf, String> {
-    let nanoseconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |time| time.as_nanos());
-    let folder =
-        std::env::temp_dir().join(format!("lucash-std-{}-{nanoseconds}", std::process::id()));
-    fs::create_dir(&folder).map_err(|error| cannot_write(&folder, &error))?;
-    write_files(&folder, FILES)?;
-    Ok(folder)
 }
 
 fn write_files(folder: &Path, files: &[(&str, &str)]) -> Result<(), String> {
