@@ -168,7 +168,6 @@ cases:
       pushd +9 >/dev/null; echo "rc=$?"
 
   - name: "popd takes +N and -N"
-    known_failure: true # TODO(popd): +N and -N are not implemented
     ignore_stderr: true
     stdin: |
       cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
