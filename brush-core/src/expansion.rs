@@ -1551,9 +1551,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     ) => Ok(expanded_parameter),
                     _ => {
                         // As in bash, a tilde after a colon in this word stays as written,
-                        // also in the value of an assignment.
+                        // also in the value of an assignment, and its backslashes go, also in
+                        // a pattern.
                         let default_context = WordContext {
                             tilde_after_colon: false,
+                            unquoted_backslashes: UnquotedBackslashHandling::Strip,
                             ..context
                         };
                         let expanded_default = self
