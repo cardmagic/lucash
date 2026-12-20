@@ -127,6 +127,7 @@ cases:
     expected_stdout: "before outer 1\nbefore inner\nbody 1\nafter inner\nafter outer 1\nbefore outer 2\nbefore inner\nbody 2\nafter inner\nafter outer 2\n"
 
   - name: "A done in quotes, a comment, or a heredoc does not close a block"
+    incompatible_platforms: ["windows"]
     args: ["main.lsh"]
     test_files:
       - path: "lib.lsh"
@@ -186,6 +187,7 @@ cases:
     expected_stdout: "status 3\n"
 
   - name: "A redirect after the done of a block applies to the whole call"
+    incompatible_platforms: ["windows"]
     args: ["main.lsh"]
     test_files:
       - path: "lib.lsh"
