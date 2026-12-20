@@ -156,3 +156,4 @@ shift-numeric-argument
 exec-full-path
 startup-option-order
 startup-option-names
+hup-trap-command-boundary

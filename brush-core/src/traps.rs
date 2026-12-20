@@ -199,6 +199,8 @@ pub struct TrapHandlerConfig {
     /// The status from before the `return` builtin that last ran, for the `RETURN` trap.
     #[cfg_attr(feature = "serde", serde(default))]
     status_before_return: u8,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    observe_process_signals: bool,
 }
 
 /// A handler that a function doesn't inherit, kept until the function returns.
@@ -209,6 +211,14 @@ pub(crate) struct HiddenHandler {
 }
 
 impl TrapHandlerConfig {
+    /// Enables scoped observation of native process signals for this shell's traps.
+    ///
+    /// Call this from a host that owns the process's signal dispositions. Embedders
+    /// that receive or route signals themselves can leave native observation disabled.
+    pub const fn enable_process_signal_observation(&mut self) {
+        self.observe_process_signals = true;
+    }
+
     /// Iterates over the registered handlers for trap signals.
     pub fn iter_handlers(&self) -> impl Iterator<Item = (TrapSignal, &TrapHandler)> {
         self.handlers
@@ -228,6 +238,22 @@ impl TrapHandlerConfig {
     /// Returns whether a handler is registered for the given signal.
     pub fn handles(&self, signal_type: TrapSignal) -> bool {
         self.handlers.contains_key(&signal_type)
+    }
+
+    pub(crate) fn watch_process_signal(
+        &self,
+        name: &str,
+    ) -> std::io::Result<Option<crate::sys::signal::ScopedSignal>> {
+        if self.observe_process_signals
+            && let Ok(signal) = name.parse()
+            && let Some(handler) = self.get_handler(signal)
+        {
+            return crate::sys::signal::ScopedSignal::watch_with_disposition(
+                signal,
+                handler.command.is_empty(),
+            );
+        }
+        Ok(None)
     }
 
     /// Returns whether a handler is registered for the given signal and runs: a subshell
