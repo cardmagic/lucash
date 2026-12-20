@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a40948c28b0e1b3c179549d6dc331f59ea20c6dc..c044f1a5d840806b9bd2e843b07c5540af9dabc8 100644
+index 80b4c6ad724e8b04ffb5cfea6506669fdf24de73..7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -130,7 +130,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+@@ -140,7 +140,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
          };
  
          if matches!(verb, DeclareVerb::Local) && !context.shell.in_function() {
@@ -15,7 +15,7 @@ index a40948c28b0e1b3c179549d6dc331f59ea20c6dc..c044f1a5d840806b9bd2e843b07c5540
              return Ok(ExecutionResult::general_error());
          }
  
-@@ -142,10 +146,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+@@ -152,10 +156,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
                          result = ExecutionResult::general_error();
                      }
                  } else {
@@ -29,7 +29,7 @@ index a40948c28b0e1b3c179549d6dc331f59ea20c6dc..c044f1a5d840806b9bd2e843b07c5540
                          result = ExecutionResult::general_error();
                      }
                  }
-@@ -945,3 +949,44 @@ fn assign(
+@@ -1092,3 +1096,44 @@ fn assign(
          (_, value) => var.assign(value, append),
      }
  }
@@ -75,7 +75,7 @@ index a40948c28b0e1b3c179549d6dc331f59ea20c6dc..c044f1a5d840806b9bd2e843b07c5540
 +    Ok(false)
 +}
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index 0484c96777fddffd242b2234efa6c070f53ec4e8..afd8c1c134cb7b156837df94ddd4603df989b299 100644
+index fb83aff7ec65a2dcf82bec79ca235dccfd084daa..ce9c2ea974d1f447f943b53b789ffaf7939cf712 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
 @@ -214,7 +214,6 @@ cases:
@@ -87,10 +87,10 @@ index 0484c96777fddffd242b2234efa6c070f53ec4e8..afd8c1c134cb7b156837df94ddd4603d
      stdin: |
        readonly r=1
 diff --git a/brush-shell/tests/cases/compat/builtins/readonly.yaml b/brush-shell/tests/cases/compat/builtins/readonly.yaml
-index f97c543da16e7ef2fb52ca0fbfc7612d13101122..e2cc5afbfde5013717fe5186771af96ff7082385 100644
+index 027df4121c334a5db037f8823545ec6b20cabf75..ea89b4e0ce96c2be958795d14c1e6ea73fef72f1 100644
 --- a/brush-shell/tests/cases/compat/builtins/readonly.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/readonly.yaml
-@@ -66,7 +66,6 @@ cases:
+@@ -64,7 +64,6 @@ cases:
        echo "pipeline: ${PIPESTATUS[0]}"
  
    - name: "readonly reports a readonly variable and goes on"

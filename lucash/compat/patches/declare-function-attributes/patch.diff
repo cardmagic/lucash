@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a2c9d1caa9280e301ab04b4ad5ebdcf3e8ae2c82..a40948c28b0e1b3c179549d6dc331f59ea20c6dc 100644
+index d37c531ceedb5e4780422ce608116993d7c83ef3..80b4c6ad724e8b04ffb5cfea6506669fdf24de73 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -207,12 +207,10 @@ impl DeclareCommand {
+@@ -217,12 +217,10 @@ impl DeclareCommand {
  
          if self.function_names_only() || self.function_names_or_defs_only() {
              if let Some(func_registration) = context.shell.funcs().get(name) {
@@ -19,7 +19,7 @@ index a2c9d1caa9280e301ab04b4ad5ebdcf3e8ae2c82..a40948c28b0e1b3c179549d6dc331f59
                  } else {
                      writeln!(context.stdout(), "{}", func_registration.definition())?;
                  }
-@@ -274,8 +272,10 @@ impl DeclareCommand {
+@@ -288,8 +286,10 @@ impl DeclareCommand {
              Some(false) => func.unexport(),
              None => (),
          }
@@ -31,7 +31,7 @@ index a2c9d1caa9280e301ab04b4ad5ebdcf3e8ae2c82..a40948c28b0e1b3c179549d6dc331f59
          true
      }
  
-@@ -793,16 +793,58 @@ impl DeclareCommand {
+@@ -940,16 +940,58 @@ impl DeclareCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
          for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
@@ -152,10 +152,10 @@ index 3815cc1a38e2eff96ac37e4bcb7e9a0dfe8130e2..8e149c5cc98fcf863d83450718d29278
 +    }
  }
 diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
-index ec9aba0d1c37d187ed6c41569d369b5e4d171acc..0484c96777fddffd242b2234efa6c070f53ec4e8 100644
+index f64e3f5efe240ad5a91252a6a80510ecb46609e1..fb83aff7ec65a2dcf82bec79ca235dccfd084daa 100644
 --- a/brush-shell/tests/cases/compat/builtins/declare.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
-@@ -1300,7 +1300,6 @@ cases:
+@@ -1292,7 +1292,6 @@ cases:
        count_exported
  
    - name: "declare -F -x lists only exported functions"
@@ -163,7 +163,7 @@ index ec9aba0d1c37d187ed6c41569d369b5e4d171acc..0484c96777fddffd242b2234efa6c070
      stdin: |
        f() { :; }
        g() { :; }
-@@ -1319,7 +1318,6 @@ cases:
+@@ -1311,7 +1310,6 @@ cases:
        declare -fx nosuchfn 2>&1; echo "rc=$?"
  
    - name: "declare -ft records the trace attribute"
@@ -171,7 +171,7 @@ index ec9aba0d1c37d187ed6c41569d369b5e4d171acc..0484c96777fddffd242b2234efa6c070
      stdin: |
        f() { :; }
        declare -ft f
-@@ -1490,7 +1488,6 @@ cases:
+@@ -1481,7 +1479,6 @@ cases:
        echo "status: $?"
  
    - name: "declare +ft combines a mode option and an attribute option"

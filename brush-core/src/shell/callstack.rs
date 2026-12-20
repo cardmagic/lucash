@@ -132,6 +132,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         ShellGuard::new(self, Leave::Scope { scopes, scope })
     }
 
+    /// Enters the body of a loop on the shell, until the returned guard is dropped.
+    pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
+        let loops = self.call_stack.loop_depth();
+        self.call_stack.set_loop_depth(loops + 1);
+        ShellGuard::new(self, Leave::Loop { loops })
+    }
+
     /// Blocks the delivery of traps until the returned guard is dropped. Blocks nest: traps
     /// are delivered again only once every block is dropped.
     pub(crate) const fn block_trap_delivery(&mut self) -> ShellGuard<'_, SE> {
@@ -185,7 +192,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
 }
 
 /// Guards something entered on a shell -- a function call, a script, a trap handler, a
-/// variable scope, or a block on trap delivery -- and leaves it when dropped: when
+/// variable scope, a block on trap delivery, or a loop -- and leaves it when dropped: when
 /// whatever runs in it returns, fails, or is cancelled (its future dropped, as when the
 /// user hits Ctrl-C during completion).
 ///
@@ -215,6 +222,9 @@ enum Leave {
         scope: env::EnvironmentScope,
     },
     TrapBlock,
+    Loop {
+        loops: usize,
+    },
 }
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
@@ -308,6 +318,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
                 let blocked = self.shell.call_stack.is_trap_delivery_suppressed();
                 self.shell.call_stack.release_trap_delivery_block();
                 blocked
+            }
+            Leave::Loop { loops } => {
+                self.shell.call_stack.set_loop_depth(loops);
+                true
             }
         };
 

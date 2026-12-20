@@ -289,6 +289,7 @@ pub struct CallStack {
     script_source_depth: usize,
     active_trap_signals: HashSet<traps::TrapSignal>,
     trap_delivery_suppress_count: usize,
+    loop_depth: usize,
 }
 
 impl CallStack {
@@ -383,6 +384,16 @@ impl CallStack {
     /// Creates a new empty script call stack.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns how many loops enclose the command that runs now: the most that a
+    /// `break` or `continue` can leave.
+    pub const fn loop_depth(&self) -> usize {
+        self.loop_depth
+    }
+
+    pub(crate) const fn set_loop_depth(&mut self, loops: usize) {
+        self.loop_depth = loops;
     }
 
     /// Removes the top from from the stack. If the stack is empty, does nothing and

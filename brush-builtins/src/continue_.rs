@@ -33,9 +33,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand 
 
         let mut result = ExecutionResult::success();
 
+        let count = usize::from(self.which_loop.unsigned_abs());
         result.next_control_flow = ExecutionControlFlow::ContinueLoop {
-            #[expect(clippy::cast_sign_loss)]
-            levels: (self.which_loop - 1) as usize,
+            levels: count
+                .min(context.shell.call_stack().loop_depth())
+                .saturating_sub(1),
         };
 
         Ok(result)
