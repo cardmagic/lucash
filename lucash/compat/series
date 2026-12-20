@@ -130,3 +130,4 @@ history-delete-range
 history-option-off
 histignore
 history-list-without-option
+prompt-history-number

@@ -84,9 +84,11 @@ fn format_prompt_piece(
         brush_parser::prompt::PromptPiece::CurrentCommandNumber => {
             shell.command_number().to_string()
         }
-        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => {
-            return error::unimp("prompt: current history number");
-        }
+        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => shell
+            .history()
+            .filter(|_| shell.options().enable_command_history)
+            .map_or(1, |history| history.count() + 1)
+            .to_string(),
         brush_parser::prompt::PromptPiece::CurrentUser => users::get_current_username()?,
         brush_parser::prompt::PromptPiece::CurrentWorkingDirectory {
             tilde_replaced,

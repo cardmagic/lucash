@@ -638,7 +638,6 @@ cases:
       [[ ${expanded} == ${roundtripped} ]] && echo "Time matches"
 
   - name: "Current history number"
-    known_failure: true
     stdin: |
       prompt='\!'
       expanded=${prompt@P}

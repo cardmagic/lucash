@@ -1,0 +1,31 @@
+diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
+index f0e20930744f300666e94fd92988db78ddf65438..b36190831180a3c75c947e043d0e2b4209b5c6ff 100644
+--- a/brush-core/src/prompt.rs
++++ b/brush-core/src/prompt.rs
+@@ -84,9 +84,11 @@ fn format_prompt_piece(
+         brush_parser::prompt::PromptPiece::CurrentCommandNumber => {
+             shell.command_number().to_string()
+         }
+-        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => {
+-            return error::unimp("prompt: current history number");
+-        }
++        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => shell
++            .history()
++            .filter(|_| shell.options().enable_command_history)
++            .map_or(1, |history| history.count() + 1)
++            .to_string(),
+         brush_parser::prompt::PromptPiece::CurrentUser => users::get_current_username()?,
+         brush_parser::prompt::PromptPiece::CurrentWorkingDirectory {
+             tilde_replaced,
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 18dc50152a5162dd90960d7cd180e43ee1062939..8c6c7e11c01a6faab38aa3a353ce1a2b6b0170e7 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -640,7 +640,6 @@ cases:
+       [[ ${expanded} == ${roundtripped} ]] && echo "Time matches"
+ 
+   - name: "Current history number"
+-    known_failure: true
+     stdin: |
+       prompt='\!'
+       expanded=${prompt@P}
