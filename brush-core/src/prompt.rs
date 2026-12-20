@@ -191,7 +191,31 @@ fn format_current_working_directory(
         working_dir_str = working_dir_str.replace('\\', "/");
     }
 
+    if working_dir_str.is_ascii() || is_utf8_locale(shell) {
+        return working_dir_str;
+    }
     working_dir_str
+        .bytes()
+        .fold(String::new(), |mut shown, byte| {
+            if byte >= 0x80 {
+                shown.push_str("M-");
+            }
+            shown.push(char::from(byte & 0x7f));
+            shown
+        })
+}
+
+/// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
+/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
+/// byte without its high bit.
+fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|name| shell.env_str(name).filter(|value| !value.is_empty()))
+        .is_some_and(|locale| {
+            let locale = locale.to_ascii_lowercase();
+            locale.contains("utf-8") || locale.contains("utf8")
+        })
 }
 
 fn format_time(

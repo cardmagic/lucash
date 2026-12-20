@@ -1,0 +1,48 @@
+diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
+index 6b482f6771cfa25e9ab73f8df8a5f930175b1ea2..c14440d6f45a536ebd7401d996603aa118a14fcf 100644
+--- a/brush-core/src/prompt.rs
++++ b/brush-core/src/prompt.rs
+@@ -191,7 +191,31 @@ fn format_current_working_directory(
+         working_dir_str = working_dir_str.replace('\\', "/");
+     }
+ 
++    if working_dir_str.is_ascii() || is_utf8_locale(shell) {
++        return working_dir_str;
++    }
+     working_dir_str
++        .bytes()
++        .fold(String::new(), |mut shown, byte| {
++            if byte >= 0x80 {
++                shown.push_str("M-");
++            }
++            shown.push(char::from(byte & 0x7f));
++            shown
++        })
++}
++
++/// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
++/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
++/// byte without its high bit.
++fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
++    ["LC_ALL", "LC_CTYPE", "LANG"]
++        .into_iter()
++        .find_map(|name| shell.env_str(name).filter(|value| !value.is_empty()))
++        .is_some_and(|locale| {
++            let locale = locale.to_ascii_lowercase();
++            locale.contains("utf-8") || locale.contains("utf8")
++        })
+ }
+ 
+ fn format_time(
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 52f0542743b889cebbf11b2073d76db56591b71d..7502acaa2c101bd3d3f24d79c8c5d7ace906f2d4 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -153,7 +153,6 @@ cases:
+       rm script.sh
+ 
+   - name: "Working dir with non-ASCII characters"
+-    known_failure: true # outside a UTF-8 locale bash shows each byte above 0x7f as M-<char>
+     stdin: |
+       HOME=$(pwd)
+       for dir in 'aéb' '日本'; do

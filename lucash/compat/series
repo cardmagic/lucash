@@ -134,3 +134,4 @@ prompt-history-number
 prompt-command-number
 shell-tz
 prompt-shell-name
+prompt-dir-meta-bytes

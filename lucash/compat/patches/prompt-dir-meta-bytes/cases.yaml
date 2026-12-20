@@ -1,0 +1,22 @@
+name: "Compat patch prompt-dir-meta-bytes"
+cases:
+  - name: "Working dir with non-ASCII characters"
+    stdin: |
+      HOME=$(pwd)
+      for dir in 'aéb' '日本'; do
+        mkdir "$dir"
+        cd "$dir"
+        for prompt in '\w' '\W'; do
+          printf '%s' "${prompt@P}" | hexdump -C
+        done
+        cd "$HOME"
+      done
+
+  - name: "Only the working dir shows bytes above 0x7f as M- outside a UTF-8 locale"
+    stdin: |
+      mkdir 'aéb'; cd 'aéb'
+      x=é
+      p='é \W $x'
+      LC_ALL=C; echo "C: ${p@P}"
+      LC_ALL=; LANG=C.UTF-8; echo "UTF-8: ${p@P}"
+      LC_CTYPE=C; echo "C: ${p@P}"
