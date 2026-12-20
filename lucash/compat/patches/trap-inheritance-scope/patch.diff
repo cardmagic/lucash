@@ -1,0 +1,272 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 4c54c5da1a260e0b052743711cf708a7959f3e83..3795b314d3f95a3aebcc71e50c83b4808c92a9c2 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -399,6 +399,9 @@ impl Execute for ast::Pipeline {
+ 
+         let mut params = params.clone();
+ 
++        // The ERR trap runs for the pipeline only if it was set when the pipeline started.
++        let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
++
+         // If this pipeline is negated, suppress errexit for commands within it
+         if self.bang {
+             params.suppress_errexit = true;
+@@ -430,7 +433,7 @@ impl Execute for ast::Pipeline {
+         // `: | exit 3` comes back here as a plain failed status.
+         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
+         {
+-            if shell.traps().handles(crate::traps::TrapSignal::Err) {
++            if err_trap_set && shell.traps().handles(crate::traps::TrapSignal::Err) {
+                 let trap_result = shell
+                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
+                     .await?;
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index 80f7514e1218f5abc508a679bb980ca03be36508..64f2b4ae6573f9d88f1892410c98ab70e3d3700d 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -170,7 +170,13 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+             process_launcher: self.process_launcher.clone(),
+             task_spawner: self.task_spawner.clone(),
+             builtin_states: self.builtin_states.clone(),
+-            traps: self.traps.clone(),
++            traps: {
++                // A subshell lists the traps that it doesn't inherit, but doesn't run them.
++                let mut traps = self.traps.clone();
++                crate::traps::uninherited_traps(&self.options)
++                    .for_each(|signal| traps.deactivate(signal));
++                traps
++            },
+             open_files: self.open_files.clone(),
+             working_dir: self.working_dir.clone(),
+             env: self.env.clone(),
+diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
+index d86aa867bd879f1cfda7f4aefef10da761dc5619..c300ed91a8863fbd437db13725378ecdb7255b63 100644
+--- a/brush-core/src/shell/callstack.rs
++++ b/brush-core/src/shell/callstack.rs
+@@ -124,7 +124,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         };
+         self.call_stack.set_loop_depth(0);
+ 
+-        Ok(ShellGuard::new(self, leave))
++        // The function doesn't see a trap that it doesn't inherit, until it returns.
++        let hidden_traps = crate::traps::uninherited_traps(&self.options)
++            .filter_map(|signal| self.traps.hide(signal))
++            .collect();
++
++        let mut guard = ShellGuard::new(self, leave);
++        guard.hidden_traps = hidden_traps;
++        Ok(guard)
+     }
+ 
+     /// Enters a new variable scope on the shell, until the returned guard is dropped.
+@@ -208,6 +215,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
+ pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
+     shell: &'a mut crate::Shell<SE>,
+     leave: Leave,
++    hidden_traps: Vec<crate::traps::HiddenHandler>,
+ }
+ 
+ /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
+@@ -239,7 +247,11 @@ enum Leave {
+ 
+ impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
+     const fn new(shell: &'a mut crate::Shell<SE>, leave: Leave) -> Self {
+-        Self { shell, leave }
++        Self {
++            shell,
++            leave,
++            hidden_traps: Vec::new(),
++        }
+     }
+ }
+ 
+@@ -295,6 +307,11 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
+ 
+ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+     fn drop(&mut self) {
++        // A trap that the function didn't see comes back, unless the function set a new one.
++        for hidden in std::mem::take(&mut self.hidden_traps) {
++            self.shell.traps.restore(hidden);
++        }
++
+         // Whatever was entered on top of this has been left already, since its guard
+         // borrowed this one; so unless something left the shell out of balance, what this
+         // entered is on top. If it isn't, report that and pop nothing, rather than risk
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index e34ddc829819b0bc14a14cb7c44bd8fa96b904dd..d7155f899897c5ecd2710ed23dc9257707ee6d82 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -99,11 +99,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(ExecutionResult::success());
+         }
+ 
+-        // In functions and subshells, some traps are only inherited when the
+-        // corresponding option is enabled.
+-        if (self.in_function() || self.is_subshell())
+-            && !self.is_trap_inherited_in_current_scope(signal)
+-        {
++        // A subshell doesn't run a handler that it lists but doesn't inherit.
++        if !self.traps.runs_handler(signal) {
+             return Ok(ExecutionResult::success());
+         }
+ 
+@@ -134,20 +131,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             .run_string(&handler.command, &handler.source_info, &params)
+             .await
+     }
+-
+-    /// Returns whether the given trap signal is inherited in the current
+-    /// function or subshell scope.
+-    fn is_trap_inherited_in_current_scope(&self, signal: TrapSignal) -> bool {
+-        match signal {
+-            TrapSignal::Err => self.options().shell_functions_inherit_err_trap,
+-            TrapSignal::Debug | TrapSignal::Return => {
+-                self.options()
+-                    .shell_functions_inherit_debug_and_return_traps
+-            }
+-            // EXIT and system signals are always inherited — i.e. their visibility is
+-            // not gated by errtrace/functrace options. (The actual trap *state* for
+-            // subshells is managed separately via `Shell::clone`.)
+-            TrapSignal::Exit | TrapSignal::Signal(_) => true,
+-        }
+-    }
+ }
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index e4324889044b14cc5e7d2ef86a791e05918e8d45..6ad3e7bc28530c0dd96455541341f72dfe02af35 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -1,7 +1,10 @@
+ //! Facilities for configuring trap handlers.
+ 
+ use std::str::FromStr;
+-use std::{collections::HashMap, fmt::Display};
++use std::{
++    collections::{HashMap, HashSet},
++    fmt::Display,
++};
+ 
+ use itertools::Itertools as _;
+ 
+@@ -162,6 +165,18 @@ impl TryFrom<TrapSignal> for i32 {
+     }
+ }
+ 
++/// Returns the traps that a function or a subshell doesn't inherit with `options`: `ERR`
++/// without errtrace, and `DEBUG` and `RETURN` without functrace.
++pub(crate) fn uninherited_traps(
++    options: &crate::options::RuntimeOptions,
++) -> impl Iterator<Item = TrapSignal> {
++    let err = (!options.shell_functions_inherit_err_trap).then_some(TrapSignal::Err);
++    let debug_and_return = (!options.shell_functions_inherit_debug_and_return_traps)
++        .then_some([TrapSignal::Debug, TrapSignal::Return]);
++    err.into_iter()
++        .chain(debug_and_return.into_iter().flatten())
++}
++
+ /// A handler for a trap signal.
+ #[derive(Clone, Default)]
+ #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+@@ -178,6 +193,16 @@ pub struct TrapHandler {
+ pub struct TrapHandlerConfig {
+     /// Registered handlers for traps; maps signal type to command.
+     handlers: HashMap<TrapSignal, TrapHandler>,
++    /// Signals whose inherited handlers a subshell lists but doesn't run.
++    #[cfg_attr(feature = "serde", serde(default))]
++    inactive: HashSet<TrapSignal>,
++}
++
++/// A handler that a function doesn't inherit, kept until the function returns.
++pub(crate) struct HiddenHandler {
++    signal: TrapSignal,
++    handler: TrapHandler,
++    runs: bool,
+ }
+ 
+ impl TrapHandlerConfig {
+@@ -202,6 +227,43 @@ impl TrapHandlerConfig {
+         self.handlers.contains_key(&signal_type)
+     }
+ 
++    /// Returns whether a handler is registered for the given signal and runs: a subshell
++    /// lists the handlers that it doesn't inherit, but doesn't run them.
++    pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
++        self.handles(signal_type) && !self.inactive.contains(&signal_type)
++    }
++
++    /// Keeps the handler of `signal_type`, if any, for listing only, until a new handler
++    /// is registered.
++    pub(crate) fn deactivate(&mut self, signal_type: TrapSignal) {
++        if self.handles(signal_type) {
++            self.inactive.insert(signal_type);
++        }
++    }
++
++    /// Removes the handler of `signal_type`, if any, and returns it for [`Self::restore`].
++    pub(crate) fn hide(&mut self, signal_type: TrapSignal) -> Option<HiddenHandler> {
++        let runs = self.runs_handler(signal_type);
++        self.inactive.remove(&signal_type);
++        let handler = self.handlers.remove(&signal_type)?;
++        Some(HiddenHandler {
++            signal: signal_type,
++            handler,
++            runs,
++        })
++    }
++
++    /// Puts back a hidden handler, unless a new handler for its signal is registered.
++    pub(crate) fn restore(&mut self, hidden: HiddenHandler) {
++        if self.handles(hidden.signal) {
++            return;
++        }
++        if !hidden.runs {
++            self.inactive.insert(hidden.signal);
++        }
++        self.handlers.insert(hidden.signal, hidden.handler);
++    }
++
+     /// Registers a handler for a trap signal.
+     ///
+     /// # Arguments
+@@ -215,6 +277,7 @@ impl TrapHandlerConfig {
+         command: String,
+         source_info: crate::SourceInfo,
+     ) {
++        self.inactive.remove(&signal_type);
+         let _ = self.handlers.insert(
+             signal_type,
+             TrapHandler {
+@@ -230,6 +293,7 @@ impl TrapHandlerConfig {
+     ///
+     /// * `signal_type` - The type of signal to remove handlers for.
+     pub fn remove_handlers(&mut self, signal_type: TrapSignal) {
++        self.inactive.remove(&signal_type);
+         self.handlers.remove(&signal_type);
+     }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 6261f3cff211635c33e960577f2c992ab550f6b8..7bca5f93e87efffadb7fbf9817feb61f06dafde8 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -921,13 +921,11 @@ cases:
+       echo "status: $?"
+ 
+   - name: "ERR trap set inside a function runs there"
+-    known_failure: true # TODO(trap): an ERR trap set in a function body doesn't fire in it
+     stdin: |
+       f() { trap 'echo err' ERR; false; echo in-f; }
+       f
+ 
+   - name: "ERR trap doesn't run for the call that set it"
+-    known_failure: true # TODO(trap): the ERR trap runs for the failing call of the function that set it
+     stdin: |
+       f() { trap 'echo err' ERR; return 3; }
+       f
+@@ -936,7 +934,6 @@ cases:
+       echo "second call: $?"
+ 
+   - name: "ERR trap set inside a subshell runs there"
+-    known_failure: true # TODO(trap): an ERR trap set in a subshell doesn't fire in it
+     stdin: |
+       (trap 'echo err' ERR; false; echo in-sub)
+       echo after

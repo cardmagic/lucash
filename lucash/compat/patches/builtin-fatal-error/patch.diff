@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index d419cbd9c178b2aa170afd9a4aa125371aa022bd..2fdc92b477a75908e80630b6bf44e8e0a0d05946 100644
+index 8bbe476cf13347f56d8bd4087312458e17f018da..093233b8d0b8a5c97ff38268833fc5944b0e3274 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -784,11 +784,27 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -795,11 +795,27 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
                  }
              }
  

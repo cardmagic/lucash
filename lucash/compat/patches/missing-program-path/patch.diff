@@ -29,10 +29,10 @@ index d30dbdea9b9781dd81eaa92a531fa21d754b6208..8bbe476cf13347f56d8bd4087312458e
              error::ErrorKind::CommandNotFound(context.command_name).into()
          }
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index bb0690e17666376c7c0f61c3e51ed96e600da499..f43d8bdb9c554325d8ccb279dbc25ae0ee5ae4e5 100644
+index 7d19cbc58d2096a858504abd3c0e6889060b6bc2..36de9f74752310bffa4495b53f8749ddaaf678db 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
-@@ -70,6 +70,10 @@ pub enum ErrorKind {
+@@ -86,6 +86,10 @@ pub enum ErrorKind {
      #[error("command not found: {0}")]
      CommandNotFound(String),
  
@@ -43,7 +43,7 @@ index bb0690e17666376c7c0f61c3e51ed96e600da499..f43d8bdb9c554325d8ccb279dbc25ae0
      /// Not a builtin.
      #[error("not a shell builtin: {0}")]
      BuiltinNotFound(String),
-@@ -367,7 +371,7 @@ where
+@@ -383,7 +387,7 @@ where
  impl From<&ErrorKind> for results::ExecutionExitCode {
      fn from(value: &ErrorKind) -> Self {
          match value {

@@ -99,11 +99,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         }
 
-        // In functions and subshells, some traps are only inherited when the
-        // corresponding option is enabled.
-        if (self.in_function() || self.is_subshell())
-            && !self.is_trap_inherited_in_current_scope(signal)
-        {
+        // A subshell doesn't run a handler that it lists but doesn't inherit.
+        if !self.traps.runs_handler(signal) {
             return Ok(ExecutionResult::success());
         }
 
@@ -133,21 +130,5 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.enter_trap_handler(signal, Some(&handler))
             .run_string(&handler.command, &handler.source_info, &params)
             .await
-    }
-
-    /// Returns whether the given trap signal is inherited in the current
-    /// function or subshell scope.
-    fn is_trap_inherited_in_current_scope(&self, signal: TrapSignal) -> bool {
-        match signal {
-            TrapSignal::Err => self.options().shell_functions_inherit_err_trap,
-            TrapSignal::Debug | TrapSignal::Return => {
-                self.options()
-                    .shell_functions_inherit_debug_and_return_traps
-            }
-            // EXIT and system signals are always inherited — i.e. their visibility is
-            // not gated by errtrace/functrace options. (The actual trap *state* for
-            // subshells is managed separately via `Shell::clone`.)
-            TrapSignal::Exit | TrapSignal::Signal(_) => true,
-        }
     }
 }

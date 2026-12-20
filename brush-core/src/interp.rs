@@ -399,6 +399,9 @@ impl Execute for ast::Pipeline {
 
         let mut params = params.clone();
 
+        // The ERR trap runs for the pipeline only if it was set when the pipeline started.
+        let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
+
         // If this pipeline is negated, suppress errexit for commands within it
         if self.bang {
             params.suppress_errexit = true;
@@ -430,7 +433,7 @@ impl Execute for ast::Pipeline {
         // `: | exit 3` comes back here as a plain failed status.
         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
         {
-            if shell.traps().handles(crate::traps::TrapSignal::Err) {
+            if err_trap_set && shell.traps().handles(crate::traps::TrapSignal::Err) {
                 let trap_result = shell
                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                     .await?;

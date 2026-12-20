@@ -1,7 +1,10 @@
 //! Facilities for configuring trap handlers.
 
 use std::str::FromStr;
-use std::{collections::HashMap, fmt::Display};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Display,
+};
 
 use itertools::Itertools as _;
 
@@ -162,6 +165,18 @@ impl TryFrom<TrapSignal> for i32 {
     }
 }
 
+/// Returns the traps that a function or a subshell doesn't inherit with `options`: `ERR`
+/// without errtrace, and `DEBUG` and `RETURN` without functrace.
+pub(crate) fn uninherited_traps(
+    options: &crate::options::RuntimeOptions,
+) -> impl Iterator<Item = TrapSignal> {
+    let err = (!options.shell_functions_inherit_err_trap).then_some(TrapSignal::Err);
+    let debug_and_return = (!options.shell_functions_inherit_debug_and_return_traps)
+        .then_some([TrapSignal::Debug, TrapSignal::Return]);
+    err.into_iter()
+        .chain(debug_and_return.into_iter().flatten())
+}
+
 /// A handler for a trap signal.
 #[derive(Clone, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -178,6 +193,16 @@ pub struct TrapHandler {
 pub struct TrapHandlerConfig {
     /// Registered handlers for traps; maps signal type to command.
     handlers: HashMap<TrapSignal, TrapHandler>,
+    /// Signals whose inherited handlers a subshell lists but doesn't run.
+    #[cfg_attr(feature = "serde", serde(default))]
+    inactive: HashSet<TrapSignal>,
+}
+
+/// A handler that a function doesn't inherit, kept until the function returns.
+pub(crate) struct HiddenHandler {
+    signal: TrapSignal,
+    handler: TrapHandler,
+    runs: bool,
 }
 
 impl TrapHandlerConfig {
@@ -202,6 +227,43 @@ impl TrapHandlerConfig {
         self.handlers.contains_key(&signal_type)
     }
 
+    /// Returns whether a handler is registered for the given signal and runs: a subshell
+    /// lists the handlers that it doesn't inherit, but doesn't run them.
+    pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
+        self.handles(signal_type) && !self.inactive.contains(&signal_type)
+    }
+
+    /// Keeps the handler of `signal_type`, if any, for listing only, until a new handler
+    /// is registered.
+    pub(crate) fn deactivate(&mut self, signal_type: TrapSignal) {
+        if self.handles(signal_type) {
+            self.inactive.insert(signal_type);
+        }
+    }
+
+    /// Removes the handler of `signal_type`, if any, and returns it for [`Self::restore`].
+    pub(crate) fn hide(&mut self, signal_type: TrapSignal) -> Option<HiddenHandler> {
+        let runs = self.runs_handler(signal_type);
+        self.inactive.remove(&signal_type);
+        let handler = self.handlers.remove(&signal_type)?;
+        Some(HiddenHandler {
+            signal: signal_type,
+            handler,
+            runs,
+        })
+    }
+
+    /// Puts back a hidden handler, unless a new handler for its signal is registered.
+    pub(crate) fn restore(&mut self, hidden: HiddenHandler) {
+        if self.handles(hidden.signal) {
+            return;
+        }
+        if !hidden.runs {
+            self.inactive.insert(hidden.signal);
+        }
+        self.handlers.insert(hidden.signal, hidden.handler);
+    }
+
     /// Registers a handler for a trap signal.
     ///
     /// # Arguments
@@ -215,6 +277,7 @@ impl TrapHandlerConfig {
         command: String,
         source_info: crate::SourceInfo,
     ) {
+        self.inactive.remove(&signal_type);
         let _ = self.handlers.insert(
             signal_type,
             TrapHandler {
@@ -230,6 +293,7 @@ impl TrapHandlerConfig {
     ///
     /// * `signal_type` - The type of signal to remove handlers for.
     pub fn remove_handlers(&mut self, signal_type: TrapSignal) {
+        self.inactive.remove(&signal_type);
         self.handlers.remove(&signal_type);
     }
 }

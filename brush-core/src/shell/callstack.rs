@@ -124,7 +124,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         };
         self.call_stack.set_loop_depth(0);
 
-        Ok(ShellGuard::new(self, leave))
+        // The function doesn't see a trap that it doesn't inherit, until it returns.
+        let hidden_traps = crate::traps::uninherited_traps(&self.options)
+            .filter_map(|signal| self.traps.hide(signal))
+            .collect();
+
+        let mut guard = ShellGuard::new(self, leave);
+        guard.hidden_traps = hidden_traps;
+        Ok(guard)
     }
 
     /// Enters a new variable scope on the shell, until the returned guard is dropped.
@@ -208,6 +215,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
 pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
     shell: &'a mut crate::Shell<SE>,
     leave: Leave,
+    hidden_traps: Vec<crate::traps::HiddenHandler>,
 }
 
 /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
@@ -239,7 +247,11 @@ enum Leave {
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
     const fn new(shell: &'a mut crate::Shell<SE>, leave: Leave) -> Self {
-        Self { shell, leave }
+        Self {
+            shell,
+            leave,
+            hidden_traps: Vec::new(),
+        }
     }
 }
 
@@ -295,6 +307,11 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
 
 impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
     fn drop(&mut self) {
+        // A trap that the function didn't see comes back, unless the function set a new one.
+        for hidden in std::mem::take(&mut self.hidden_traps) {
+            self.shell.traps.restore(hidden);
+        }
+
         // Whatever was entered on top of this has been left already, since its guard
         // borrowed this one; so unless something left the shell out of balance, what this
         // entered is on top. If it isn't, report that and pop nothing, rather than risk

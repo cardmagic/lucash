@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 587ef39ebbd49b6cf56fa69cc2ff12429d5b5480..b0b4ea94425d1c914b15da3ed7169bd7849d6110 100644
+index 4cb84bd8e118e1be6296417c06ccf9a4ddd93d6c..fdcb14986cd049e4879049e28668de6587c23262 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -521,6 +521,12 @@ async fn spawn_pipeline_processes(
+@@ -522,6 +522,12 @@ async fn spawn_pipeline_processes(
                  && shell.options().run_last_pipeline_cmd_in_current_shell
                  && !shell.options().enable_job_control);
  
@@ -15,7 +15,7 @@ index 587ef39ebbd49b6cf56fa69cc2ff12429d5b5480..b0b4ea94425d1c914b15da3ed7169bd7
          // Set up parameters appropriate for this command.
          let mut cmd_params = params.clone();
  
-@@ -1194,9 +1200,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1211,9 +1217,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          mut context: PipelineExecutionContext<'_, SE>,
          mut params: ExecutionParameters,
      ) -> Result<ExecutionSpawnResult, error::Error> {

@@ -921,13 +921,11 @@ cases:
       echo "status: $?"
 
   - name: "ERR trap set inside a function runs there"
-    known_failure: true # TODO(trap): an ERR trap set in a function body doesn't fire in it
     stdin: |
       f() { trap 'echo err' ERR; false; echo in-f; }
       f
 
   - name: "ERR trap doesn't run for the call that set it"
-    known_failure: true # TODO(trap): the ERR trap runs for the failing call of the function that set it
     stdin: |
       f() { trap 'echo err' ERR; return 3; }
       f
@@ -936,7 +934,6 @@ cases:
       echo "second call: $?"
 
   - name: "ERR trap set inside a subshell runs there"
-    known_failure: true # TODO(trap): an ERR trap set in a subshell doesn't fire in it
     stdin: |
       (trap 'echo err' ERR; false; echo in-sub)
       echo after

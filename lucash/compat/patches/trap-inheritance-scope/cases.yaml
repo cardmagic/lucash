@@ -1,0 +1,69 @@
+name: "Compat patch trap-inheritance-scope"
+cases:
+  - name: "ERR trap set inside a function runs there"
+    stdin: |
+      f() { trap 'echo err' ERR; false; echo in-f; }
+      f
+
+  - name: "ERR trap doesn't run for the call that set it"
+    stdin: |
+      f() { trap 'echo err' ERR; return 3; }
+      f
+      echo "first call: $?"
+      f
+      echo "second call: $?"
+
+  - name: "ERR trap set inside a subshell runs there"
+    stdin: |
+      (trap 'echo err' ERR; false; echo in-sub)
+      echo after
+
+  - name: "A function without errtrace doesn't see the ERR trap, and gets it back on return"
+    stdin: |
+      trap 'echo outer' ERR
+      f() { trap -p ERR; echo "-"; false; }
+      f
+      trap -p ERR
+      g() { trap - ERR; false; echo in-g; }
+      g
+      trap -p ERR
+
+  - name: "An ERR trap set in a function stays after the function returns"
+    stdin: |
+      trap 'echo outer' ERR
+      f() { trap 'echo inner' ERR; return 3; }
+      f
+      echo "rc: $?"
+      trap -p ERR
+      false
+
+  - name: "The ERR trap doesn't run for a command that set it"
+    stdin: |
+      eval 'trap "echo err \$?" ERR; (exit 4)'
+      echo "rc: $?"
+      g() { f; echo "in g: $?"; false; echo "end g"; }
+      f() { trap 'echo err in f' ERR; return 3; }
+      trap - ERR
+      g
+
+  - name: "A subshell lists an ERR trap that it doesn't run"
+    stdin: |
+      trap 'echo err' ERR
+      (trap -p ERR; set -E; false; trap 'echo sub' ERR; false; echo end)
+      f() { (trap -p ERR); }
+      f
+
+  - name: "A DEBUG trap set in a function runs there and stays"
+    stdin: |
+      trap 'echo outer' DEBUG
+      f() { trap -p DEBUG; trap 'echo inner' DEBUG; echo a; }
+      f
+      trap -p DEBUG
+      trap - DEBUG
+
+  - name: "set -T in a function doesn't make the function inherit the DEBUG trap"
+    stdin: |
+      trap 'echo debug' DEBUG
+      f() { set -T; echo a; }
+      f
+      trap - DEBUG

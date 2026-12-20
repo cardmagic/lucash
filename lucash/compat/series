@@ -61,3 +61,4 @@ debug-trap-pipeline-stages
 debug-trap-compound-commands
 extdebug-trace-options
 trap-handler-lineno
+trap-inheritance-scope
