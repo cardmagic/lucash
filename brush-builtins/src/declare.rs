@@ -817,14 +817,10 @@ impl DeclareCommand {
         // Add filters depending on attribute flags. Only `-X` filters; `+X` doesn't.
         let given = |options: &[bool]| options.contains(&true);
         if given(&self.make_indexed_array) {
-            filters.push(Box::new(|(_, v)| {
-                matches!(v.value(), ShellValue::IndexedArray(_))
-            }));
+            filters.push(Box::new(|(_, v)| v.value().is_indexed_array()));
         }
         if given(&self.make_associative_array) {
-            filters.push(Box::new(|(_, v)| {
-                matches!(v.value(), ShellValue::AssociativeArray(_))
-            }));
+            filters.push(Box::new(|(_, v)| v.value().is_associative_array()));
         }
         if given(&self.make_integer) {
             filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));

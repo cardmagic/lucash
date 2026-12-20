@@ -1,0 +1,33 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 1de6259a5e934b4ce90b10ab0149f2605feb65d3..fbc7d185d8ddbd9e6d61131972f16a3f2e6b737d 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -671,14 +671,10 @@ impl DeclareCommand {
+         // Add filters depending on attribute flags. Only `-X` filters; `+X` doesn't.
+         let given = |options: &[bool]| options.contains(&true);
+         if given(&self.make_indexed_array) {
+-            filters.push(Box::new(|(_, v)| {
+-                matches!(v.value(), ShellValue::IndexedArray(_))
+-            }));
++            filters.push(Box::new(|(_, v)| v.value().is_indexed_array()));
+         }
+         if given(&self.make_associative_array) {
+-            filters.push(Box::new(|(_, v)| {
+-                matches!(v.value(), ShellValue::AssociativeArray(_))
+-            }));
++            filters.push(Box::new(|(_, v)| v.value().is_associative_array()));
+         }
+         if given(&self.make_integer) {
+             filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 5fb47e3d3be1f85ab8f44125ae3b5794b541dce4..d007c3eade538ba4621d85a65337f832fd1e9539 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1253,7 +1253,6 @@ cases:
+       declare -p zzat
+ 
+   - name: "Display filtered by array attributes includes unassigned arrays"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -a zzempty
+       declare -A zzemptyA
