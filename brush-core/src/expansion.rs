@@ -1299,6 +1299,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         word_piece: brush_parser::word::WordPiece,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
+        let backquoted = matches!(
+            word_piece,
+            brush_parser::word::WordPiece::BackquotedCommandSubstitution(_)
+        );
         let expansion: Expansion = match word_piece {
             brush_parser::word::WordPiece::Text(s) => {
                 Expansion::from(ExpansionPiece::UnquotedLiteral(s))
@@ -1332,8 +1336,30 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
             | brush_parser::word::WordPiece::CommandSubstitution(s) => {
                 let mut cmd_output = if !self.disable_command_substitutions {
-                    commands::invoke_command_in_subshell_and_get_output(self.shell, self.params, s)
-                        .await?
+                    match commands::invoke_command_in_subshell_and_get_output(
+                        self.shell,
+                        self.params,
+                        s,
+                    )
+                    .await
+                    {
+                        Ok(output) => output,
+                        // As in bash, a backquoted command that fails to parse gives no text.
+                        Err(err)
+                            if backquoted
+                                && matches!(
+                                    err.kind(),
+                                    error::ErrorKind::CommandSubstitutionParseError(..)
+                                ) =>
+                        {
+                            let _ = self
+                                .shell
+                                .display_error(&mut self.params.stderr(self.shell), &err);
+                            self.shell.set_last_exit_status(2);
+                            String::new()
+                        }
+                        Err(err) => return Err(err),
+                    }
                 } else {
                     String::new()
                 };

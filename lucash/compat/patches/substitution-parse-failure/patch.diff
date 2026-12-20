@@ -1,0 +1,104 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index ddabdaaa90666004cee97a1abeced9fa4fd5cee6..26eb5be87b94768d8dcf6f5ac0446469323ac0f3 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -890,8 +890,22 @@ async fn run_substitution_command(
+     mut params: ExecutionParameters,
+     command: String,
+ ) -> Result<ExecutionResult, error::Error> {
+-    // Parse the string into a whole shell program.
+-    let parse_result = shell.parse_string(command);
++    // Parse the string into a whole shell program. As in bash, a command that fails to
++    // parse fails the expansion, unless only a here doc in it is left open.
++    let parse_result = match shell.parse_string(command) {
++        Err(err)
++            if !matches!(
++                err,
++                brush_parser::ParseError::Tokenizing {
++                    inner: brush_parser::TokenizerError::UnterminatedHereDocuments(..),
++                    ..
++                }
++            ) =>
++        {
++            return Err(error::ErrorKind::CommandSubstitutionParseError(err).into());
++        }
++        result => result,
++    };
+ 
+     // Check for a command that is only an input redirection ("< file").
+     // If detected, emulate `cat file` to stdout and return immediately.
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index 7d19cbc58d2096a858504abd3c0e6889060b6bc2..ea415ce0852a0ebc881efcd2c4fdeaa31d956d30 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -78,6 +78,10 @@ pub enum ErrorKind {
+     #[error("expansion error: {0}")]
+     CheckedExpansionError(String),
+ 
++    /// The command of a command substitution failed to parse.
++    #[error("command substitution: {0}")]
++    CommandSubstitutionParseError(brush_parser::ParseError),
++
+     /// A reference was made to an unknown shell function.
+     #[error("function not found: {0}")]
+     FunctionNotFound(String),
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 71c3e4b06a1f2ec51199834353caac248f166d5e..b6c97d91296779fbea93ec09be0680b629fba542 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1299,6 +1299,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         word_piece: brush_parser::word::WordPiece,
+         context: WordContext,
+     ) -> Result<Expansion, error::Error> {
++        let backquoted = matches!(
++            word_piece,
++            brush_parser::word::WordPiece::BackquotedCommandSubstitution(_)
++        );
+         let expansion: Expansion = match word_piece {
+             brush_parser::word::WordPiece::Text(s) => {
+                 Expansion::from(ExpansionPiece::UnquotedLiteral(s))
+@@ -1332,8 +1336,30 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
+             | brush_parser::word::WordPiece::CommandSubstitution(s) => {
+                 let mut cmd_output = if !self.disable_command_substitutions {
+-                    commands::invoke_command_in_subshell_and_get_output(self.shell, self.params, s)
+-                        .await?
++                    match commands::invoke_command_in_subshell_and_get_output(
++                        self.shell,
++                        self.params,
++                        s,
++                    )
++                    .await
++                    {
++                        Ok(output) => output,
++                        // As in bash, a backquoted command that fails to parse gives no text.
++                        Err(err)
++                            if backquoted
++                                && matches!(
++                                    err.kind(),
++                                    error::ErrorKind::CommandSubstitutionParseError(..)
++                                ) =>
++                        {
++                            let _ = self
++                                .shell
++                                .display_error(&mut self.params.stderr(self.shell), &err);
++                            self.shell.set_last_exit_status(2);
++                            String::new()
++                        }
++                        Err(err) => return Err(err),
++                    }
+                 } else {
+                     String::new()
+                 };
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index 6fc7230827d5b8f2afdb2f18621da7038c8b2a0f..a918a40e9636540697f1c03e1b8c362d70f4f754 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -694,7 +694,6 @@ cases:
+       echo "rc=$?"
+ 
+   - name: "Here doc body with command substitution that doesn't parse"
+-    known_failure: true # TODO(expansion): bash fails the command when a substitution in the body doesn't parse; brush runs it with the substitution empty
+     ignore_stderr: true
+     stdin: |
+       cat <<X

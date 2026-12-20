@@ -906,8 +906,22 @@ async fn run_substitution_command(
     mut params: ExecutionParameters,
     command: String,
 ) -> Result<ExecutionResult, error::Error> {
-    // Parse the string into a whole shell program.
-    let parse_result = shell.parse_string(command);
+    // Parse the string into a whole shell program. As in bash, a command that fails to
+    // parse fails the expansion, unless only a here doc in it is left open.
+    let parse_result = match shell.parse_string(command) {
+        Err(err)
+            if !matches!(
+                err,
+                brush_parser::ParseError::Tokenizing {
+                    inner: brush_parser::TokenizerError::UnterminatedHereDocuments(..),
+                    ..
+                }
+            ) =>
+        {
+            return Err(error::ErrorKind::CommandSubstitutionParseError(err).into());
+        }
+        result => result,
+    };
 
     // Check for a command that is only an input redirection ("< file").
     // If detected, emulate `cat file` to stdout and return immediately.

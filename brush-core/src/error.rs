@@ -78,6 +78,10 @@ pub enum ErrorKind {
     #[error("expansion error: {0}")]
     CheckedExpansionError(String),
 
+    /// The command of a command substitution failed to parse.
+    #[error("command substitution: {0}")]
+    CommandSubstitutionParseError(brush_parser::ParseError),
+
     /// A reference was made to an unknown shell function.
     #[error("function not found: {0}")]
     FunctionNotFound(String),

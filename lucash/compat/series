@@ -94,3 +94,4 @@ bare-input-redirect-failure
 brace-skips-parameter-braces
 glob-across-pieces
 backquote-in-double-quotes
+substitution-parse-failure

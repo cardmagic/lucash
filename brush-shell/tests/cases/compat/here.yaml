@@ -694,7 +694,6 @@ cases:
       echo "rc=$?"
 
   - name: "Here doc body with command substitution that doesn't parse"
-    known_failure: true # TODO(expansion): bash fails the command when a substitution in the body doesn't parse; brush runs it with the substitution empty
     ignore_stderr: true
     stdin: |
       cat <<X
