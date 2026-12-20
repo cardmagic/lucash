@@ -183,7 +183,6 @@ cases:
       echo "target: $target"
 
   - name: "Nameref with integer attribute"
-    known_failure: true
     stdin: |
       target=0
       declare -ni ref=target
@@ -662,7 +661,6 @@ cases:
       echo "length: ${#ref}"
 
   - name: "Nameref to numeric-only target name"
-    known_failure: true
 
     ignore_stderr: true
     stdin: |
@@ -672,7 +670,6 @@ cases:
       echo "done"
 
   - name: "Nameref to name with special characters"
-    known_failure: true
 
     ignore_stderr: true
     stdin: |
@@ -685,7 +682,6 @@ cases:
       echo "done"
 
   - name: "Nameref to name with spaces"
-    known_failure: true
 
     ignore_stderr: true
     stdin: |
@@ -694,7 +690,6 @@ cases:
       echo "done"
 
   - name: "Nameref to positional parameter name"
-    known_failure: true
 
     ignore_stderr: true
     stdin: |
@@ -703,7 +698,6 @@ cases:
       echo "done"
 
   - name: "Nameref to @ or *"
-    known_failure: true
 
     ignore_stderr: true
     stdin: |
@@ -816,7 +810,6 @@ cases:
       declare -p MYVAR 2>/dev/null
 
   - name: "Nameref combined -na conflict"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       declare -na ref=target
@@ -824,7 +817,6 @@ cases:
       declare -p ref 2>/dev/null
 
   - name: "Nameref combined -nA conflict"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       declare -nA ref=target
@@ -1887,7 +1879,6 @@ cases:
       env | grep '^target=' || echo "target no longer exported"
 
   - name: "Declare -n with invalid target name containing spaces"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       declare -n ref='a b' 2>/dev/null
@@ -1897,7 +1888,6 @@ cases:
       echo "done"
 
   - name: "Declare -n with invalid target name special chars"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       declare -n ref='a+b' 2>/dev/null

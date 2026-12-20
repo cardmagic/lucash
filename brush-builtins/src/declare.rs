@@ -104,6 +104,16 @@ fn change(options: &[bool]) -> Option<bool> {
     }
 }
 
+/// Checks if a name reference can refer to the given name: the name of a variable, or of
+/// an array element such as `arr[1]`.
+fn valid_nameref_target(target: &str) -> bool {
+    let array = target
+        .strip_suffix(']')
+        .and_then(|element| element.split_once('['))
+        .map_or(target, |(array, _)| array);
+    env::valid_variable_name(array)
+}
+
 #[derive(Clone, Copy)]
 enum DeclareVerb {
     Declare,
@@ -416,9 +426,36 @@ impl DeclareCommand {
             return Ok(None);
         }
 
+        // An integer is never a variable name, so a new integer name reference with a value
+        // fails, without a message.
+        if self.makes_nameref()
+            && change(&self.make_integer) == Some(true)
+            && initial_value.is_some()
+        {
+            return Ok(None);
+        }
+
+        // A new name reference needs the name of a variable or of an array element.
+        if self.makes_nameref()
+            && let Some(ShellValueLiteral::Scalar(target)) = initial_value
+            && !valid_nameref_target(target)
+        {
+            let problem = if target.is_empty() {
+                "not a valid identifier"
+            } else {
+                "invalid variable name for name reference"
+            };
+            writeln!(
+                context.stderr(),
+                "{}: `{target}': {problem}",
+                context.command_name
+            )?;
+            return Ok(None);
+        }
+
         // Outside a function, a name reference can't refer to itself.
         let in_function = matches!(lookup, EnvironmentLookup::OnlyInCurrent(_));
-        if change(&self.make_nameref) == Some(true)
+        if self.makes_nameref()
             && !in_function
             && matches!(initial_value, Some(ShellValueLiteral::Scalar(target)) if *target == name)
         {
@@ -436,6 +473,14 @@ impl DeclareCommand {
 
         let resolved = context.shell.env().resolve_nameref(&name, lookup)?;
         Ok(Some(resolved.unwrap_or(name)))
+    }
+
+    /// Checks if the declaration makes a name reference. An array can't be one, so `-a`
+    /// and `-A` win over `-n`.
+    fn makes_nameref(&self) -> bool {
+        change(&self.make_nameref) == Some(true)
+            && change(&self.make_indexed_array) != Some(true)
+            && change(&self.make_associative_array) != Some(true)
     }
 
     #[expect(clippy::type_complexity)]
@@ -702,8 +747,8 @@ impl DeclareCommand {
                 var.set_update_transform(ShellVariableUpdateTransform::None);
             }
         }
-        if let Some(value) = change(&self.make_nameref) {
-            if value {
+        if change(&self.make_nameref).is_some() {
+            if self.makes_nameref() {
                 var.treat_as_nameref();
             } else {
                 var.unset_treat_as_nameref();

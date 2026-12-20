@@ -1,0 +1,169 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 774878168d3ae63061ee5b43806943e8b4c4d460..607f3ec48101373a0fb465641a1575ff23f4251a 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -104,6 +104,16 @@ fn change(options: &[bool]) -> Option<bool> {
+     }
+ }
+ 
++/// Checks if a name reference can refer to the given name: the name of a variable, or of
++/// an array element such as `arr[1]`.
++fn valid_nameref_target(target: &str) -> bool {
++    let array = target
++        .strip_suffix(']')
++        .and_then(|element| element.split_once('['))
++        .map_or(target, |(array, _)| array);
++    env::valid_variable_name(array)
++}
++
+ #[derive(Clone, Copy)]
+ enum DeclareVerb {
+     Declare,
+@@ -416,9 +426,36 @@ impl DeclareCommand {
+             return Ok(None);
+         }
+ 
++        // An integer is never a variable name, so a new integer name reference with a value
++        // fails, without a message.
++        if self.makes_nameref()
++            && change(&self.make_integer) == Some(true)
++            && initial_value.is_some()
++        {
++            return Ok(None);
++        }
++
++        // A new name reference needs the name of a variable or of an array element.
++        if self.makes_nameref()
++            && let Some(ShellValueLiteral::Scalar(target)) = initial_value
++            && !valid_nameref_target(target)
++        {
++            let problem = if target.is_empty() {
++                "not a valid identifier"
++            } else {
++                "invalid variable name for name reference"
++            };
++            writeln!(
++                context.stderr(),
++                "{}: `{target}': {problem}",
++                context.command_name
++            )?;
++            return Ok(None);
++        }
++
+         // Outside a function, a name reference can't refer to itself.
+         let in_function = matches!(lookup, EnvironmentLookup::OnlyInCurrent(_));
+-        if change(&self.make_nameref) == Some(true)
++        if self.makes_nameref()
+             && !in_function
+             && matches!(initial_value, Some(ShellValueLiteral::Scalar(target)) if *target == name)
+         {
+@@ -438,6 +475,14 @@ impl DeclareCommand {
+         Ok(Some(resolved.unwrap_or(name)))
+     }
+ 
++    /// Checks if the declaration makes a name reference. An array can't be one, so `-a`
++    /// and `-A` win over `-n`.
++    fn makes_nameref(&self) -> bool {
++        change(&self.make_nameref) == Some(true)
++            && change(&self.make_indexed_array) != Some(true)
++            && change(&self.make_associative_array) != Some(true)
++    }
++
+     #[expect(clippy::type_complexity)]
+     fn declaration_to_name_and_value(
+         declaration: &brush_core::CommandArg,
+@@ -702,8 +747,8 @@ impl DeclareCommand {
+                 var.set_update_transform(ShellVariableUpdateTransform::None);
+             }
+         }
+-        if let Some(value) = change(&self.make_nameref) {
+-            if value {
++        if change(&self.make_nameref).is_some() {
++            if self.makes_nameref() {
+                 var.treat_as_nameref();
+             } else {
+                 var.unset_treat_as_nameref();
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index b28340b53c7eceb4e057b17bf4a148d70bc02d6b..aabbb4f38cfe1d7ad0cc8db528380c90f6f46c08 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -183,7 +183,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Nameref with integer attribute"
+-    known_failure: true
+     stdin: |
+       target=0
+       declare -ni ref=target
+@@ -662,7 +661,6 @@ cases:
+       echo "length: ${#ref}"
+ 
+   - name: "Nameref to numeric-only target name"
+-    known_failure: true
+ 
+     ignore_stderr: true
+     stdin: |
+@@ -672,7 +670,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref to name with special characters"
+-    known_failure: true
+ 
+     ignore_stderr: true
+     stdin: |
+@@ -685,7 +682,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref to name with spaces"
+-    known_failure: true
+ 
+     ignore_stderr: true
+     stdin: |
+@@ -694,7 +690,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref to positional parameter name"
+-    known_failure: true
+ 
+     ignore_stderr: true
+     stdin: |
+@@ -703,7 +698,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref to @ or *"
+-    known_failure: true
+ 
+     ignore_stderr: true
+     stdin: |
+@@ -816,7 +810,6 @@ cases:
+       declare -p MYVAR 2>/dev/null
+ 
+   - name: "Nameref combined -na conflict"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -na ref=target
+@@ -824,7 +817,6 @@ cases:
+       declare -p ref 2>/dev/null
+ 
+   - name: "Nameref combined -nA conflict"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -nA ref=target
+@@ -1887,7 +1879,6 @@ cases:
+       env | grep '^target=' || echo "target no longer exported"
+ 
+   - name: "Declare -n with invalid target name containing spaces"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n ref='a b' 2>/dev/null
+@@ -1897,7 +1888,6 @@ cases:
+       echo "done"
+ 
+   - name: "Declare -n with invalid target name special chars"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n ref='a+b' 2>/dev/null

@@ -3,3 +3,4 @@ nameref-basic
 nameref-unset
 nameref-element
 nameref-indirect
+nameref-declare-target
