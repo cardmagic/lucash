@@ -855,6 +855,17 @@ fn parse_array_elements<'a>(
         .collect()
 }
 
+/// Joins the chars of a backquoted command.
+fn backquoted_text(chars: Vec<&str>) -> String {
+    let mut command: String = chars.into_iter().collect();
+    // TODO(tokenizer): A backslash ending the input is reported as an unterminated
+    // escape, where bash takes it literally; escape it so it stays literal.
+    if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
+        command.push('\\');
+    }
+    command
+}
+
 peg::parser! {
     grammar expansion_parser(parser_options: &ParserOptions) for str {
         // Helper rule that enables pegviz to be used to visualize debug peg traces.
@@ -1049,6 +1060,7 @@ peg::parser! {
         rule double_quoted_word_piece() -> WordPiece =
             arithmetic_expansion() /
             legacy_arithmetic_expansion() /
+            "`" c:double_quoted_backquoted_command() "`" { WordPiece::BackquotedCommandSubstitution(c) } /
             command_substitution() /
             parameter_expansion() /
             double_quoted_escape_sequence() /
@@ -1394,15 +1406,11 @@ peg::parser! {
         }}
 
         rule backquoted_command() -> String =
-            chars:(backquoted_char()*) {
-                let mut command: String = chars.into_iter().collect();
-                // TODO(tokenizer): A backslash ending the input is reported as an unterminated
-                // escape, where bash takes it literally; escape it so it stays literal.
-                if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
-                    command.push('\\');
-                }
-                command
-            }
+            chars:(backquoted_char()*) { backquoted_text(chars) }
+
+        // In backquotes right within double quotes, a backslash before `"` is removed too.
+        rule double_quoted_backquoted_command() -> String =
+            chars:(("\\" s:$("\"") { s } / backquoted_char())*) { backquoted_text(chars) }
 
         // As in bash, a backslash is removed only before `$`, `` ` ``, or `\`. (The tokenizer
         // already removed line continuations.)

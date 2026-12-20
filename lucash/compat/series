@@ -93,3 +93,4 @@ list-in-nested-replacement
 bare-input-redirect-failure
 brace-skips-parameter-braces
 glob-across-pieces
+backquote-in-double-quotes

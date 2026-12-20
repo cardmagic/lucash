@@ -1,0 +1,63 @@
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index c23b6b7990d56bb372e56fc140a8c485ce271e62..a1850e3ab3fe2fd99078011a98a22073427ba325 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -856,6 +856,17 @@ fn parse_array_elements<'a>(
+         .collect()
+ }
+ 
++/// Joins the chars of a backquoted command.
++fn backquoted_text(chars: Vec<&str>) -> String {
++    let mut command: String = chars.into_iter().collect();
++    // TODO(tokenizer): A backslash ending the input is reported as an unterminated
++    // escape, where bash takes it literally; escape it so it stays literal.
++    if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
++        command.push('\\');
++    }
++    command
++}
++
+ peg::parser! {
+     grammar expansion_parser(parser_options: &ParserOptions) for str {
+         // Helper rule that enables pegviz to be used to visualize debug peg traces.
+@@ -1050,6 +1061,7 @@ peg::parser! {
+         rule double_quoted_word_piece() -> WordPiece =
+             arithmetic_expansion() /
+             legacy_arithmetic_expansion() /
++            "`" c:double_quoted_backquoted_command() "`" { WordPiece::BackquotedCommandSubstitution(c) } /
+             command_substitution() /
+             parameter_expansion() /
+             double_quoted_escape_sequence() /
+@@ -1394,15 +1406,11 @@ peg::parser! {
+         }}
+ 
+         rule backquoted_command() -> String =
+-            chars:(backquoted_char()*) {
+-                let mut command: String = chars.into_iter().collect();
+-                // TODO(tokenizer): A backslash ending the input is reported as an unterminated
+-                // escape, where bash takes it literally; escape it so it stays literal.
+-                if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
+-                    command.push('\\');
+-                }
+-                command
+-            }
++            chars:(backquoted_char()*) { backquoted_text(chars) }
++
++        // In backquotes right within double quotes, a backslash before `"` is removed too.
++        rule double_quoted_backquoted_command() -> String =
++            chars:(("\\" s:$("\"") { s } / backquoted_char())*) { backquoted_text(chars) }
+ 
+         // As in bash, a backslash is removed only before `$`, `` ` ``, or `\`. (The tokenizer
+         // already removed line continuations.)
+diff --git a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+index 3e73f045cc8510c2b71dc42b585117365cd14701..c5d1314a862b0129f3115c44f846b4deb75f0706 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+@@ -73,7 +73,6 @@ cases:
+       echo "${y:-`echo \"q\"`}"
+ 
+   - name: "Backtick command substitution unescaping double quotes in double quotes"
+-    known_failure: true # TODO(parser): in backquotes directly within double quotes (not in a `${...}` within them), a backslash before `"` is removed
+     stdin: |
+       echo "`echo \"q\"`"
+       echo "`echo 'a\"b'`"

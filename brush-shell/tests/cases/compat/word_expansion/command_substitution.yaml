@@ -73,7 +73,6 @@ cases:
       echo "${y:-`echo \"q\"`}"
 
   - name: "Backtick command substitution unescaping double quotes in double quotes"
-    known_failure: true # TODO(parser): in backquotes directly within double quotes (not in a `${...}` within them), a backslash before `"` is removed
     stdin: |
       echo "`echo \"q\"`"
       echo "`echo 'a\"b'`"
