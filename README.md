@@ -4,7 +4,7 @@
 
 Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
-> **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them. Each one is a test.
+> **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
 
 ## How new keywords extend bash
 
@@ -20,11 +20,13 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | `if (…)`, `while (…)` | Conditions with lucash expressions | `if (replicas > 2) { … } else { … }` |
 | A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
 | `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
-| An imported function | A block on a call: the function gets the block and decides when it runs | `retry 3 do … done`, or `retry 3 { ./deploy.sh web1 }` on one line |
+| A call with a block | The function gets the block and decides when it runs. The name is an import, or a typed function of the file whose last parameter is a `block` | `retry 3 do … done`, or `retry 3 { ./deploy.sh web1 }` on one line |
 | `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
 | `needs` | A command that the script needs, in a range of versions. Lucash checks it before the first line runs | `needs jq ">=1.7"` |
 
-Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run. The `--posix-bash` flag turns the keywords off.
+Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run.
+
+`lucash --posix-bash` turns the keywords and the gate off, so the shell reads each program as bash. Put the flag before the script name or `-c`. After the script name, it is an argument of the script. With the flag, `const x = 1` runs a command named `const`.
 
 ## Add types one step at a time
 
@@ -91,6 +93,121 @@ hosts.each do |h|
 done
 ```
 
+## Conditions
+
+`if (expression)` and `while (expression)` take a lucash expression. The value must be a `boolean`. Lucash does not change other values into a `boolean`. A line without `) {` after the condition stays bash, so `if (cd /tmp && ls); then` keeps its bash meaning.
+
+```bash
+#!/usr/bin/env lucash
+var replicas: number = 2
+if (replicas > 2) {
+  echo "many"
+} else if (replicas == 2) {
+  echo "two"
+} else {
+  echo "few"
+}
+
+var left: number = 3
+while (left > 0) {
+  echo "web$left"
+  left=$((left - 1))
+}
+
+if (replicas > 2) { echo "big" } else { echo "small" }
+```
+
+A whole `if` or `while` can be on one line. In that form, each body is bash text.
+
+## Expressions and JSON
+
+The value of a `const` or `var` is a lucash expression. The same expressions appear in `if` and `while` conditions, in method arguments, in arrow functions, and in `requires` and `ensures` clauses. Section 4 of the [spec](docs/lucash/language.md) lists each form.
+
+```bash
+#!/usr/bin/env lucash
+const ports: number[] = [80, 443]
+const sum = ports.reduce((total, port) => total + port)
+const fallback = null ?? 8080
+const size = 3 > 2 ? "large" : "small"
+place=world
+const greeting = "${place}: ${2 * 21} ${1 > 2}"
+echo "$sum $fallback $size"
+echo "$greeting"
+```
+
+`+` joins two strings or adds two numbers. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error. `${expression}` in a lucash string gives the text of the value. An array or a record gives its JSON text.
+
+`${name@J}` gives the JSON text of a variable, as compact JSON on one line. Bash rejects the `J` operator, so the form is free. A `const` or `var` keeps numbers, booleans, `null`, and nested values. A bash variable gives a JSON string, an array of strings, or an object of strings. An unset name gives `null`.
+
+```bash
+#!/usr/bin/env lucash
+const hosts: string[] = ["web1", "web2"]
+const ports: Record<string, number> = { web1: 8080 }
+echo "${hosts@J}"
+echo "${ports@J}"
+echo "${missing@J}"
+```
+
+`export` of a lucash array, record, or `null` gives a child process that JSON text. A nested array or record goes into its bash element as JSON text.
+
+A typed `const` or `var` converts text with an expansion, because outside data comes in there. JSON text becomes an array or a record:
+
+```bash
+text='["web1", "web2"]'
+const hosts: string[] = "$text"
+echo "${#hosts[@]} ${hosts[1]}"
+```
+
+## Types and narrowing
+
+A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, and the types that it infers for bash words.
+
+`lsc` narrows a name in an `if` branch. `typeof x == "kind"` keeps the members of that kind. `x != null` removes `null`. `} else {` uses the opposite condition. Narrowing exists only in `lsc`. The runtime still checks each value against the declared type. A branch on one line does not narrow.
+
+```bash
+var port: number | null = null
+if (port != null) {
+  const next: number = port
+} else {
+  const missing: null = port
+}
+```
+
+Without the `if`, `lsc` reports the assignment:
+
+```console
+$ lsc narrow-bad.lsh
+narrow-bad.lsh:2:1: error: `next` must be a number, but the value is number | null
+```
+
+## Blocks on calls
+
+A function can take a block as its last argument. The function decides when the block runs, and how often. A block on a call starts after a name that `import` bound, or after a typed function of the file whose last parameter is a `block`.
+
+`retry.lsh`:
+
+```bash
+export function retry(times: number, body: block): boolean {
+  for ((attempt = 1; attempt <= times; attempt++)); do
+    "$body" && return 0
+  done
+  return 1
+}
+```
+
+```bash
+#!/usr/bin/env lucash
+import { retry } from "./retry.lsh"
+
+retry 3 do
+  curl -sf "http://web1/health"
+done
+
+retry 2 { ./deploy.sh web1 }
+```
+
+The `block` type checks that the argument names a function. A call without a block stops with `` `retry` needs a block: add `do … done` ``. A `block` parameter can come after a rest parameter.
+
 ## Split a script into modules
 
 `export` marks the public names of a file. `import` loads the file once and binds only the names that it lists. Each other name in the module stays private, so two modules can each have a function named `log`.
@@ -115,7 +232,31 @@ check web2 8081 || echo "web2 is down" >&2
 
 A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
 
-`lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`.
+`lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`. The runtime does not read declaration files.
+
+A `.d.lsh` file can also give the types of external commands. `lsc` then checks a call of that command the same way as a call of a typed function. The runtime does not check the arguments or the output of an external command.
+
+`tools.d.lsh`:
+
+```bash
+command nproc(): number
+command sleep(seconds: number): boolean
+command jq(...arguments: string[]): string
+```
+
+```bash
+import "./tools.d.lsh"
+
+local cores: number = $(nproc)
+sleep soon
+```
+
+```console
+$ lsc deploy.lsh
+deploy.lsh:4:7: error: argument 1 of `sleep` must be a number, but "soon" is not a number
+```
+
+A project can also list declaration files in `declarations` of the `[types]` table of `lucash.toml`.
 
 ## Use packages
 
@@ -130,14 +271,37 @@ retry 3 ./deploy.sh web1
 
 The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
 
-`lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. For example:
+A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
+
+```toml
+[package]
+retract = ["1.4.0", "~1.3"]
+```
+
+`needs` states a command that the file needs. Lucash checks each `needs` line before the first line of the file runs, and it stops with an install hint if the command is missing or its version does not match. Lucash does not install commands.
+
+```bash
+needs jq ">=1.7"
+needs git
+```
+
+```console
+$ lucash deploy.lsh
+deploy.lsh:1: error: needs jq ">=1.7": jq --version gives 1.6.0; install a matching version with a package manager, such as brew, apt, or mise
+```
+
+`lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. `lv help` prints each command. For example:
 
 ```sh
 lv add gh:acme/retry@^1      # add the package to lucash.toml and lock it
 lv sync                      # put each locked package in the cache
+lv search retry              # find packages on the module proxy
 lucash --offline deploy-all  # run without the network
 lvx gh:acme/deploy@^2 web1   # run a command of a package without an install
+lv lucash install VERSION    # install that release as lucash-VERSION
 ```
+
+`lv search` needs the network and the module proxy. `lv lucash install` does not change the `lucash` on `PATH`. Run the installed release by its link, for example `lucash-VERSION deploy.lsh`.
 
 Section 10 of the [spec](docs/lucash/language.md) gives the details.
 
