@@ -456,7 +456,6 @@ cases:
       echo "OPTIND: ${OPTIND}"
 
   - name: "getopts writes through nameref"
-    known_failure: true
     stdin: |
       declare -n ref=result
       getopts "a:b" ref -a value

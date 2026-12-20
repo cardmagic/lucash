@@ -876,14 +876,22 @@ impl Execute for ast::ForClauseCommand {
                 }
             }
 
-            // Update the variable.
-            shell.env_mut().update_or_add(
-                &self.variable_name,
-                ShellValueLiteral::Scalar(value),
-                |_| Ok(()),
-                EnvironmentLookup::Anywhere,
-                EnvironmentScope::Global,
-            )?;
+            // Update the variable. A name reference refers to each word in turn.
+            if let Some(nameref) = shell
+                .env_mut()
+                .get_mut_unresolved_using_policy(&self.variable_name, EnvironmentLookup::Anywhere)
+                .filter(|var| var.is_treated_as_nameref())
+            {
+                nameref.assign(ShellValueLiteral::Scalar(value), false)?;
+            } else {
+                shell.env_mut().update_or_add(
+                    &self.variable_name,
+                    ShellValueLiteral::Scalar(value),
+                    |_| Ok(()),
+                    EnvironmentLookup::Anywhere,
+                    EnvironmentScope::Global,
+                )?;
+            }
 
             result = self.body.list.execute(shell, params).await?;
             if result.is_return_or_exit() {
@@ -1631,6 +1639,12 @@ async fn apply_assignment(
             .trace_command(params, std::format!("{}{op}{new_value}", assignment.name))
             .await;
     }
+
+    // An assignment to a name reference goes to the variable it refers to.
+    let resolved_name = shell
+        .env()
+        .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
+    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
 
     // See if we need to eval an array index.
     if let Some(idx) = &array_index {

@@ -1,0 +1,1878 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8b4c4d460 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -197,7 +197,11 @@ impl DeclareCommand {
+                 // For some reason, bash does not print an error message in this case.
+                 Ok(false)
+             }
+-        } else if let Some(variable) = context.shell.env().get_using_policy(name, lookup) {
++        } else if let Some(variable) = context
++            .shell
++            .env()
++            .get_unresolved_using_policy(name, lookup)
++        {
+             let mut cs = variable.attribute_flags(context.shell);
+             if cs.is_empty() {
+                 cs.push('-');
+@@ -283,16 +287,6 @@ impl DeclareCommand {
+             return Ok(true);
+         }
+ 
+-        // Make sure it's a valid name.
+-        if !env::valid_variable_name(name.as_str()) {
+-            writeln!(
+-                context.stderr(),
+-                "{}: `{name}': not a valid identifier",
+-                context.command_name
+-            )?;
+-            return Ok(false);
+-        }
+-
+         // Figure out where we should look.
+         let lookup = if create_var_local {
+             EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
+@@ -300,6 +294,11 @@ impl DeclareCommand {
+             EnvironmentLookup::Anywhere
+         };
+ 
++        // Make sure it's a valid name, and find the variable it names.
++        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
++            return Ok(false);
++        };
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -339,7 +338,7 @@ impl DeclareCommand {
+         if let Some(var) = context
+             .shell
+             .env_mut()
+-            .get_mut_using_policy(name.as_str(), lookup)
++            .get_mut_unresolved_using_policy(name.as_str(), lookup)
+         {
+             // A bare `readonly -a name` doesn't retype an existing variable.
+             if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
+@@ -397,6 +396,48 @@ impl DeclareCommand {
+         Ok(true)
+     }
+ 
++    /// Checks the name of a declaration, and returns the name of the variable that the
++    /// declaration acts on: the variable that a name reference refers to, unless the
++    /// declaration changes the name reference attribute itself. Returns `None` after it
++    /// reports an error.
++    fn declared_name(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: String,
++        initial_value: Option<&ShellValueLiteral>,
++        lookup: EnvironmentLookup,
++    ) -> Result<Option<String>, brush_core::Error> {
++        if !env::valid_variable_name(name.as_str()) {
++            writeln!(
++                context.stderr(),
++                "{}: `{name}': not a valid identifier",
++                context.command_name
++            )?;
++            return Ok(None);
++        }
++
++        // Outside a function, a name reference can't refer to itself.
++        let in_function = matches!(lookup, EnvironmentLookup::OnlyInCurrent(_));
++        if change(&self.make_nameref) == Some(true)
++            && !in_function
++            && matches!(initial_value, Some(ShellValueLiteral::Scalar(target)) if *target == name)
++        {
++            writeln!(
++                context.stderr(),
++                "{}: {name}: nameref variable self references not allowed",
++                context.command_name
++            )?;
++            return Ok(None);
++        }
++
++        if change(&self.make_nameref).is_some() {
++            return Ok(Some(name));
++        }
++
++        let resolved = context.shell.env().resolve_nameref(&name, lookup)?;
++        Ok(Some(resolved.unwrap_or(name)))
++    }
++
+     #[expect(clippy::type_complexity)]
+     fn declaration_to_name_and_value(
+         declaration: &brush_core::CommandArg,
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index 6b03b8e450de3069a248f92798c7839c19ede419..4a5368456b197f52a15de0c541867798ceb5ccc9 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -177,6 +177,15 @@ fn get_var_value<'a>(
+     shell: &'a Shell<impl extensions::ShellExtensions>,
+     name: &str,
+ ) -> Result<Cow<'a, str>, EvalError> {
++    // A name reference to an array element evaluates the element.
++    if let Ok(Some(target)) = shell
++        .env()
++        .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
++        && !env::valid_variable_name(&target)
++    {
++        return Ok(target.into());
++    }
++
+     let value = shell.env_var(name).map(|var| var.resolve_value(shell));
+ 
+     if let Some(value) = value
+diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
+index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412d223aa2b 100644
+--- a/brush-core/src/env.rs
++++ b/brush-core/src/env.rs
+@@ -184,12 +184,28 @@ impl ShellEnvironment {
+     }
+ 
+     /// Tries to retrieve an immutable reference to the variable with the given name
+-    /// in the environment.
++    /// in the environment. A name reference is followed to the variable it refers to.
+     ///
+     /// # Arguments
+     ///
+     /// * `name` - The name of the variable to retrieve.
+     pub fn get<S: AsRef<str>>(&self, name: S) -> Option<(EnvironmentScope, &ShellVariable)> {
++        let name = self
++            .resolved_name(name.as_ref(), EnvironmentLookup::Anywhere)
++            .ok()?;
++        self.get_unresolved(name.as_ref())
++    }
++
++    /// Tries to retrieve an immutable reference to the variable with the given name
++    /// in the environment, without following a name reference.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the variable to retrieve.
++    pub fn get_unresolved<S: AsRef<str>>(
++        &self,
++        name: S,
++    ) -> Option<(EnvironmentScope, &ShellVariable)> {
+         // Look through scopes, from the top of the stack on down.
+         for (scope_type, map) in self.scopes.iter().rev() {
+             if let Some(var) = map.get(name.as_ref()) {
+@@ -200,8 +216,66 @@ impl ShellEnvironment {
+         None
+     }
+ 
++    /// Follows the name references that start at the variable with the given name, and
++    /// returns the name at the end of the chain. Returns `None` when the variable is not
++    /// a name reference to another variable. The name can have a subscript (`arr[1]`).
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the variable to start at.
++    /// * `lookup_policy` - The policy to use when looking up the first variable.
++    pub fn resolve_nameref(
++        &self,
++        name: &str,
++        lookup_policy: EnvironmentLookup,
++    ) -> Result<Option<String>, error::Error> {
++        let Some(mut target) = self
++            .get_unresolved_using_policy(name, lookup_policy)
++            .and_then(nameref_target)
++        else {
++            return Ok(None);
++        };
++
++        for _ in 1..MAX_NAMEREF_DEPTH {
++            if target == name {
++                return Err(error::ErrorKind::CircularNameReference(name.to_owned()).into());
++            }
++            match self
++                .get_unresolved(&target)
++                .and_then(|(_, v)| nameref_target(v))
++            {
++                Some(next) => target = next,
++                None => return Ok(Some(target)),
++            }
++        }
++
++        if target == name {
++            Err(error::ErrorKind::CircularNameReference(name.to_owned()).into())
++        } else if self
++            .get_unresolved(&target)
++            .and_then(|(_, v)| nameref_target(v))
++            .is_some()
++        {
++            Err(error::ErrorKind::NamerefDepthExceeded(name.to_owned()).into())
++        } else {
++            Ok(Some(target))
++        }
++    }
++
++    /// Returns the name that the given name refers to: the end of its chain of name
++    /// references, or the name itself.
++    fn resolved_name<'a>(
++        &self,
++        name: &'a str,
++        lookup_policy: EnvironmentLookup,
++    ) -> Result<Cow<'a, str>, error::Error> {
++        Ok(self
++            .resolve_nameref(name, lookup_policy)?
++            .map_or(Cow::Borrowed(name), Cow::Owned))
++    }
++
+     /// Tries to retrieve a mutable reference to the variable with the given name
+-    /// in the environment.
++    /// in the environment. A name reference is followed to the variable it refers to.
+     ///
+     /// # Arguments
+     ///
+@@ -210,6 +284,10 @@ impl ShellEnvironment {
+         &mut self,
+         name: S,
+     ) -> Option<(EnvironmentScope, &mut ShellVariable)> {
++        let name = self
++            .resolved_name(name.as_ref(), EnvironmentLookup::Anywhere)
++            .ok()?;
++
+         // Look through scopes, from the top of the stack on down.
+         for (scope_type, map) in self.scopes.iter_mut().rev() {
+             if let Some(var) = map.get_mut(name.as_ref()) {
+@@ -315,7 +393,8 @@ impl ShellEnvironment {
+     }
+ 
+     /// Tries to retrieve an immutable reference to a variable from the environment,
+-    /// using the given name and lookup policy.
++    /// using the given name and lookup policy. A name reference that the policy finds
++    /// is followed, and the policy then applies to the name it refers to.
+     ///
+     /// # Arguments
+     ///
+@@ -325,6 +404,22 @@ impl ShellEnvironment {
+         &self,
+         name: N,
+         lookup_policy: EnvironmentLookup,
++    ) -> Option<&ShellVariable> {
++        let name = self.resolved_name(name.as_ref(), lookup_policy).ok()?;
++        self.get_unresolved_using_policy(name.as_ref(), lookup_policy)
++    }
++
++    /// Tries to retrieve an immutable reference to a variable from the environment,
++    /// using the given name and lookup policy, without following a name reference.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the variable to retrieve.
++    /// * `lookup_policy` - The policy to use when looking up the variable.
++    pub fn get_unresolved_using_policy<N: AsRef<str>>(
++        &self,
++        name: N,
++        lookup_policy: EnvironmentLookup,
+     ) -> Option<&ShellVariable> {
+         let mut looks_in = lookup_policy.scope_filter();
+         self.scopes
+@@ -335,7 +430,8 @@ impl ShellEnvironment {
+     }
+ 
+     /// Tries to retrieve a mutable reference to a variable from the environment,
+-    /// using the given name and lookup policy.
++    /// using the given name and lookup policy. A name reference that the policy finds
++    /// is followed, and the policy then applies to the name it refers to.
+     ///
+     /// # Arguments
+     ///
+@@ -345,6 +441,22 @@ impl ShellEnvironment {
+         &mut self,
+         name: N,
+         lookup_policy: EnvironmentLookup,
++    ) -> Option<&mut ShellVariable> {
++        let name = self.resolved_name(name.as_ref(), lookup_policy).ok()?;
++        self.get_mut_unresolved_using_policy(name.as_ref(), lookup_policy)
++    }
++
++    /// Tries to retrieve a mutable reference to a variable from the environment,
++    /// using the given name and lookup policy, without following a name reference.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the variable to retrieve.
++    /// * `lookup_policy` - The policy to use when looking up the variable.
++    pub fn get_mut_unresolved_using_policy<N: AsRef<str>>(
++        &mut self,
++        name: N,
++        lookup_policy: EnvironmentLookup,
+     ) -> Option<&mut ShellVariable> {
+         let mut looks_in = lookup_policy.scope_filter();
+         self.scopes
+@@ -372,9 +484,10 @@ impl ShellEnvironment {
+         scope_if_creating: EnvironmentScope,
+     ) -> Result<(), error::Error> {
+         let name = name.into();
++        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
+ 
+         let auto_export = self.export_variables_on_modification;
+-        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
++        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
+             var.assign(value, false)?;
+             if auto_export {
+                 var.export();
+@@ -412,8 +525,9 @@ impl ShellEnvironment {
+         scope_if_creating: EnvironmentScope,
+     ) -> Result<(), error::Error> {
+         let name = name.into();
++        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
+ 
+-        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
++        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
+             var.assign_at_index(index, value, false)?;
+             updater(var)
+         } else {
+@@ -537,6 +651,19 @@ impl ShellVariableMap {
+     }
+ }
+ 
++/// The most name references that one lookup follows.
++const MAX_NAMEREF_DEPTH: usize = 8;
++
++/// Returns the name that a variable refers to, if it is a name reference with a target.
++fn nameref_target(var: &ShellVariable) -> Option<String> {
++    match var.value() {
++        ShellValue::String(target) if var.is_treated_as_nameref() && !target.is_empty() => {
++            Some(target.clone())
++        }
++        _ => None,
++    }
++}
++
+ /// Checks if the given name is a valid variable name.
+ pub fn valid_variable_name(s: &str) -> bool {
+     let mut cs = s.chars();
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index bb0690e17666376c7c0f61c3e51ed96e600da499..342ba66acdea4b337a31cd385601af6967013c27 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -58,6 +58,14 @@ pub enum ErrorKind {
+     #[error("cannot assign in this way")]
+     CannotAssignToSpecialParameter,
+ 
++    /// A chain of name references leads back to the variable it starts at.
++    #[error("warning: {0}: circular name reference")]
++    CircularNameReference(String),
++
++    /// A chain of name references is longer than the shell follows.
++    #[error("warning: {0}: maximum nameref depth (8) exceeded")]
++    NamerefDepthExceeded(String),
++
+     /// Checked expansion error.
+     #[error("expansion error: {0}")]
+     CheckedExpansionError(String),
+diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
+index 4ca6d8edd07806b48cfab372a21e1785f210efbe..73a967395dcc5da8ce920dbfda91fee8f0494785 100644
+--- a/brush-core/src/extendedtests.rs
++++ b/brush-core/src/extendedtests.rs
+@@ -195,10 +195,12 @@ pub(crate) fn apply_unary_predicate_to_str(
+             }
+         }
+         ast::UnaryPredicate::ShellVariableIsSetAndAssigned => Ok(shell.env().is_set(operand)),
+-        ast::UnaryPredicate::ShellVariableIsSetAndNameRef => match shell.env().get(operand) {
+-            Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
+-            None => Ok(false),
+-        },
++        ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
++            match shell.env().get_unresolved(operand) {
++                Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
++                None => Ok(false),
++            }
++        }
+     }
+ }
+ 
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 58e639758f11600c447a2a56049e762d67ecc115..8a4ea72766ce45c1c4b5c6f7e87e1cd4126aadc2 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -876,14 +876,22 @@ impl Execute for ast::ForClauseCommand {
+                 }
+             }
+ 
+-            // Update the variable.
+-            shell.env_mut().update_or_add(
+-                &self.variable_name,
+-                ShellValueLiteral::Scalar(value),
+-                |_| Ok(()),
+-                EnvironmentLookup::Anywhere,
+-                EnvironmentScope::Global,
+-            )?;
++            // Update the variable. A name reference refers to each word in turn.
++            if let Some(nameref) = shell
++                .env_mut()
++                .get_mut_unresolved_using_policy(&self.variable_name, EnvironmentLookup::Anywhere)
++                .filter(|var| var.is_treated_as_nameref())
++            {
++                nameref.assign(ShellValueLiteral::Scalar(value), false)?;
++            } else {
++                shell.env_mut().update_or_add(
++                    &self.variable_name,
++                    ShellValueLiteral::Scalar(value),
++                    |_| Ok(()),
++                    EnvironmentLookup::Anywhere,
++                    EnvironmentScope::Global,
++                )?;
++            }
+ 
+             result = self.body.list.execute(shell, params).await?;
+             if result.is_return_or_exit() {
+@@ -1631,6 +1639,12 @@ async fn apply_assignment(
+             .await;
+     }
+ 
++    // An assignment to a name reference goes to the variable it refers to.
++    let resolved_name = shell
++        .env()
++        .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
++    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
++
+     // See if we need to eval an array index.
+     if let Some(idx) = &array_index {
+         // An array subscript is arithmetically evaluated unless the target is an
+diff --git a/brush-shell/tests/cases/compat/arithmetic.yaml b/brush-shell/tests/cases/compat/arithmetic.yaml
+index 41b36e7cc6e3f41fe7675f900d02b2d4594510c0..1f125b268b681dce64462a46ec3221e20f6c3f0a 100644
+--- a/brush-shell/tests/cases/compat/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/arithmetic.yaml
+@@ -350,7 +350,6 @@ cases:
+       echo "exit: $?"
+ 
+   - name: "Arithmetic with nameref variable"
+-    known_failure: true
+     stdin: |
+       counter=10
+       declare -n ref=counter
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index fceaedc2387e65b7c056a4a11a5d629646cd0604..11a33fa243e96d25ed330e72a77355f787d17396 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -603,7 +603,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref declare -n with initial value"
+-    known_failure: true
+     stdin: |
+       target="original"
+       declare -n ref=target
+@@ -611,7 +610,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Nameref remove attribute with +n"
+-    known_failure: true
+     stdin: |
+       target="value"
+       declare -n ref=target
+@@ -621,7 +619,6 @@ cases:
+       declare -p ref
+ 
+   - name: "Nameref to array via declare"
+-    known_failure: true
+     stdin: |
+       arr=(one two three)
+       declare -n ref=arr
+@@ -631,7 +628,6 @@ cases:
+       echo "ref[*]: ${ref[*]}"
+ 
+   - name: "Nameref array modification via declare"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref=arr
+@@ -640,7 +636,6 @@ cases:
+       echo "ref[1]: ${ref[1]}"
+ 
+   - name: "Nameref to associative array via declare"
+-    known_failure: true
+     stdin: |
+       declare -A assoc=(["key1"]="val1" ["key2"]="val2")
+       declare -n ref=assoc
+@@ -648,7 +643,6 @@ cases:
+       echo "ref[key2]: ${ref[key2]}"
+ 
+   - name: "Nameref array iteration in function via local -n"
+-    known_failure: true
+     stdin: |
+       print_array() {
+           local -n arr=$1
+@@ -662,7 +656,6 @@ cases:
+       print_array myarr
+ 
+   - name: "Nameref get keys via declare"
+-    known_failure: true
+     stdin: |
+       declare -A assoc=(["a"]=1 ["b"]=2 ["c"]=3)
+       declare -n ref=assoc
+@@ -670,7 +663,6 @@ cases:
+       echo "count: ${#ref[@]}"
+ 
+   - name: "Nameref array length via declare"
+-    known_failure: true
+     stdin: |
+       arr=(one two three four five)
+       declare -n ref=arr
+@@ -1487,7 +1479,6 @@ cases:
+   # A declaration naming a nameref acts on the variable it references.
+   #
+   - name: "declare assigns through a nameref"
+-    known_failure: true # TODO: declaration builtins do not follow namerefs
+     stdin: |
+       declare -n nr=tgt
+       declare nr=hello
+diff --git a/brush-shell/tests/cases/compat/builtins/getopts.yaml b/brush-shell/tests/cases/compat/builtins/getopts.yaml
+index 3abd81b7a8d1c1eb2abd2f16900533e19f6e95de..61d0a154c499895c52aee56b5b92f02ac6265d6a 100644
+--- a/brush-shell/tests/cases/compat/builtins/getopts.yaml
++++ b/brush-shell/tests/cases/compat/builtins/getopts.yaml
+@@ -456,7 +456,6 @@ cases:
+       echo "OPTIND: ${OPTIND}"
+ 
+   - name: "getopts writes through nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=result
+       getopts "a:b" ref -a value
+diff --git a/brush-shell/tests/cases/compat/builtins/let.yaml b/brush-shell/tests/cases/compat/builtins/let.yaml
+index aefafccc09dc0372a70b7fd111b2ad8e319d4225..fa36f193371d668a28b4544a4179b3d929c86cce 100644
+--- a/brush-shell/tests/cases/compat/builtins/let.yaml
++++ b/brush-shell/tests/cases/compat/builtins/let.yaml
+@@ -16,7 +16,6 @@ cases:
+       let x=10; echo "x=10 => $?; x==${x}"
+ 
+   - name: "let assignment through nameref"
+-    known_failure: true
+     stdin: |
+       target=0
+       declare -n ref=target
+diff --git a/brush-shell/tests/cases/compat/builtins/mapfile.yaml b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+index cc9333287dfa309e185baa2c6f7f765829551b9a..3e5aac16d1ff40ac2a3ccce60158f43b25933849 100644
+--- a/brush-shell/tests/cases/compat/builtins/mapfile.yaml
++++ b/brush-shell/tests/cases/compat/builtins/mapfile.yaml
+@@ -202,7 +202,6 @@ cases:
+       declare -p arr
+ 
+   - name: "mapfile into nameref variable"
+-    known_failure: true
+     stdin: |
+       declare -a target
+       declare -n ref=target
+@@ -210,7 +209,6 @@ cases:
+       declare -p target
+ 
+   - name: "mapfile -O into nameref variable"
+-    known_failure: true
+     stdin: |
+       target=(x y)
+       declare -n ref=target
+diff --git a/brush-shell/tests/cases/compat/builtins/printf.yaml b/brush-shell/tests/cases/compat/builtins/printf.yaml
+index 575312822aff7e3b31a4a1ee35f1c880c176be37..31f151d469ce19a93da2fe819f02a34982a9afbf 100644
+--- a/brush-shell/tests/cases/compat/builtins/printf.yaml
++++ b/brush-shell/tests/cases/compat/builtins/printf.yaml
+@@ -397,7 +397,6 @@ cases:
+       printf '~%q\n' ''
+ 
+   - name: "printf -v through nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=target
+       printf -v ref "formatted %d" 42
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index 3f3016be6029da3f558bdfa2389557072c9aa3bc..081152e8ba2afc46ae993df6f01157cc24762287 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -393,7 +393,6 @@ cases:
+       echo "a b c" | { read -s v1 v2 v3; echo "v1='$v1' v2='$v2' v3='$v3'"; }
+ 
+   - name: "read into nameref variable"
+-    known_failure: true
+     stdin: |
+       declare -n ref=result
+       read ref <<< "input_value"
+@@ -401,7 +400,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "read -a into nameref array"
+-    known_failure: true
+     stdin: |
+       declare -n ref=myarr
+       read -a ref <<< "one two three"
+diff --git a/brush-shell/tests/cases/compat/builtins/readonly.yaml b/brush-shell/tests/cases/compat/builtins/readonly.yaml
+index f97c543da16e7ef2fb52ca0fbfc7612d13101122..027df4121c334a5db037f8823545ec6b20cabf75 100644
+--- a/brush-shell/tests/cases/compat/builtins/readonly.yaml
++++ b/brush-shell/tests/cases/compat/builtins/readonly.yaml
+@@ -32,7 +32,6 @@ cases:
+       declare -p first second
+ 
+   - name: "readonly on nameref makes nameref readonly"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       target="value"
+@@ -48,7 +47,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "readonly target through nameref assignment"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       target="value"
+diff --git a/brush-shell/tests/cases/compat/builtins/unset.yaml b/brush-shell/tests/cases/compat/builtins/unset.yaml
+index 50317922946b662480cdb8a1fe71cda7d21fbff9..2e945f4eb7181365a1f714236e64964a7e352648 100644
+--- a/brush-shell/tests/cases/compat/builtins/unset.yaml
++++ b/brush-shell/tests/cases/compat/builtins/unset.yaml
+@@ -231,7 +231,6 @@ cases:
+       declare -p target 2>/dev/null && echo "target still declared"
+ 
+   - name: "Unset array element through nameref"
+-    known_failure: true
+     stdin: |
+       target=(a b c d e)
+       declare -n ref=target
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
+index ea4867a082766a8ccfc1c5e63c7cfb24397dabbd..60a2c9bc976ac12e95b0cebc242571b49c395e57 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic_for.yaml
+@@ -194,7 +194,6 @@ cases:
+       for ((i = 0; i < 5; i++)) { echo "Iteration $i"; }
+ 
+   - name: "Arithmetic for loop with nameref"
+-    known_failure: true
+     stdin: |
+       target=0
+       declare -n ref=target
+diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
+index 5d1fcaa26de74bed216673bbf4a891688c6242b6..b9515ccc185cd9c921246a0bff69bbbcddee131f 100644
+--- a/brush-shell/tests/cases/compat/extended_tests.yaml
++++ b/brush-shell/tests/cases/compat/extended_tests.yaml
+@@ -465,7 +465,6 @@ cases:
+       [[ -R ref ]] && echo "still nameref" || echo "no longer a nameref"
+ 
+   - name: "Nameref -v follows nameref"
+-    known_failure: true
+     stdin: |
+       target="value"
+       declare -n ref=target
+@@ -474,7 +473,6 @@ cases:
+       [[ -v ref ]] && echo "ref still set" || echo "ref not set (target gone)"
+ 
+   - name: "Nameref -v to array element treats resolved name literally"
+-    known_failure: true
+     stdin: |
+       arr=(a b c d)
+       declare -n ref='arr[2]'
+@@ -495,7 +493,6 @@ cases:
+       [[ -v "ref2[2]" ]] && echo "set" || echo "unset"
+ 
+   - name: "Nameref -v to nonexistent array index"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[5]'
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index 9ce99e9c7dff09cf19b2c49d85ac62f9ebd52ab9..0d3d3b732a8d69a074cc0791cb3b13a6a8e7fd60 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -1,7 +1,6 @@
+ name: "Nameref variables"
+ cases:
+   - name: "Nameref basic read"
+-    known_failure: true
+     stdin: |
+       target="hello world"
+       declare -n ref=target
+@@ -9,7 +8,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Nameref write through reference"
+-    known_failure: true
+     stdin: |
+       target="original"
+       declare -n ref=target
+@@ -19,7 +17,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "Nameref append with +="
+-    known_failure: true
+     stdin: |
+       target="hello"
+       declare -n ref=target
+@@ -28,7 +25,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "Nameref to unset variable"
+-    known_failure: true
+     stdin: |
+       declare -n ref=nonexistent
+       echo "ref: '${ref}'"
+@@ -38,7 +34,6 @@ cases:
+       echo "nonexistent: $nonexistent"
+ 
+   - name: "Nameref reassignment - change target"
+-    known_failure: true
+     stdin: |
+       var1="first"
+       var2="second"
+@@ -51,7 +46,6 @@ cases:
+       echo "ref -> var2: $ref"
+ 
+   - name: "Nameref chained (A -> B -> C)"
+-    known_failure: true
+     stdin: |
+       ultimate="final_value"
+       declare -n middle=ultimate
+@@ -62,7 +56,6 @@ cases:
+       echo "ultimate: $ultimate"
+ 
+   - name: "Nameref circular reference"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n a=b
+@@ -71,7 +64,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref self-reference"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n self=self
+@@ -79,7 +71,6 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref in function - pass by reference"
+-    known_failure: true
+     stdin: |
+       modify_var() {
+           local -n ref=$1
+@@ -92,7 +83,6 @@ cases:
+       echo "after: $myvar"
+ 
+   - name: "Nameref in function scope - local nameref to outer var"
+-    known_failure: true
+     stdin: |
+       outer="outer_value"
+       inner_func() {
+@@ -105,7 +95,6 @@ cases:
+       echo "after: $outer"
+ 
+   - name: "Nameref in function - multiple namerefs (swap)"
+-    known_failure: true
+     stdin: |
+       swap() {
+           local -n x=$1
+@@ -140,7 +129,6 @@ cases:
+       declare -p target 2>/dev/null || echo "target is gone"
+ 
+   - name: "Nameref unset target directly"
+-    known_failure: true
+     stdin: |
+       target="exists"
+       declare -n ref=target
+@@ -149,7 +137,6 @@ cases:
+       echo "ref after unset: '${ref}'"
+ 
+   - name: "Nameref array append with +="
+-    known_failure: true
+     stdin: |
+       target=(a b)
+       declare -n ref=target
+@@ -159,7 +146,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref array element unset"
+-    known_failure: true
+     stdin: |
+       target=(a b c d)
+       declare -n ref=target
+@@ -167,7 +153,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref array slicing"
+-    known_failure: true
+     stdin: |
+       target=(a b c d e)
+       declare -n ref=target
+@@ -185,7 +170,6 @@ cases:
+       echo "arr[2]: ${arr[2]}"
+ 
+   - name: "Nameref in subshell"
+-    known_failure: true
+     stdin: |
+       target="original"
+       declare -n ref=target
+@@ -193,7 +177,6 @@ cases:
+       echo "outside: $target"
+ 
+   - name: "Nameref in command substitution"
+-    known_failure: true
+     stdin: |
+       target="original"
+       declare -n ref=target
+@@ -214,7 +197,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref with set -u and unset target"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       set -u
+@@ -231,7 +213,6 @@ cases:
+       echo "done"
+ 
+   - name: "Multiple namerefs to same target"
+-    known_failure: true
+     stdin: |
+       target="initial"
+       declare -n ref1=target
+@@ -244,7 +225,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Circular reference in assignment context"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n a=b
+@@ -261,7 +241,6 @@ cases:
+       echo "prefix: ${!ref_@}"
+ 
+   - name: "Nameref with local in nested functions"
+-    known_failure: true
+     stdin: |
+       outer() {
+           local myval="outer_value"
+@@ -276,7 +255,6 @@ cases:
+       outer
+ 
+   - name: "Nameref for-in loop changes target"
+-    known_failure: true
+     stdin: |
+       var1="a"
+       var2="b"
+@@ -354,7 +332,6 @@ cases:
+       echo "all: ${ref//hello/bye}"
+ 
+   - name: "Nameref to array element - default value"
+-    known_failure: true
+     stdin: |
+       arr=("" "val")
+       declare -n ref='arr[0]'
+@@ -385,7 +362,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref chain 4 levels"
+-    known_failure: true
+     stdin: |
+       final="deep"
+       declare -n c=final
+@@ -406,7 +382,6 @@ cases:
+       echo "arr[1]: ${arr[1]}"
+ 
+   - name: "Nameref to associative array - keys and values"
+-    known_failure: true
+     stdin: |
+       declare -A map=([x]=1 [y]=2)
+       declare -n ref=map
+@@ -423,7 +398,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref - test -v follows nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=nonesuch
+       [[ -v ref ]] && echo "set" || echo "unset"
+@@ -431,7 +405,6 @@ cases:
+       [[ -v ref ]] && echo "set" || echo "unset"
+ 
+   - name: "Nameref to array - length and keys"
+-    known_failure: true
+     stdin: |
+       arr=(a b c d e)
+       declare -n ref=arr
+@@ -440,14 +413,12 @@ cases:
+       echo "elem0len: ${#ref}"
+ 
+   - name: "Nameref with printf -v"
+-    known_failure: true
+     stdin: |
+       declare -n ref=formatted
+       printf -v ref "num=%d" 42
+       echo "formatted: $formatted"
+ 
+   - name: "Nameref - declare +n removes attribute"
+-    known_failure: true
+     stdin: |
+       target="value"
+       declare -n ref=target
+@@ -457,7 +428,6 @@ cases:
+       declare -p ref
+ 
+   - name: "Nameref to IFS"
+-    known_failure: true
+     stdin: |
+       declare -n ref=IFS
+       saved="$IFS"
+@@ -466,14 +436,12 @@ cases:
+       IFS="$saved"
+ 
+   - name: "Nameref to array - whole array assignment"
+-    known_failure: true
+     stdin: |
+       declare -n ref=myarr
+       ref=(x y z)
+       declare -p myarr
+ 
+   - name: "Nameref local -n recursive function"
+-    known_failure: true
+     stdin: |
+       count_down() {
+           local v=$1
+@@ -487,28 +455,24 @@ cases:
+       echo "result: $result"
+ 
+   - name: "Nameref to array - negative index access"
+-    known_failure: true
+     stdin: |
+       arr=(a b c d e)
+       declare -n ref=arr
+       echo "last: ${ref[-1]}"
+ 
+   - name: "Nameref in eval"
+-    known_failure: true
+     stdin: |
+       target="eval_val"
+       declare -n ref=target
+       eval 'echo "eval: $ref"'
+ 
+   - name: "Nameref in here-string"
+-    known_failure: true
+     stdin: |
+       target="here_data"
+       declare -n ref=target
+       cat <<< "$ref"
+ 
+   - name: "Nameref in extended test operators"
+-    known_failure: true
+     stdin: |
+       target="abc"
+       declare -n ref=target
+@@ -517,7 +481,6 @@ cases:
+       [[ $ref < bcd ]] && echo "lt ok"
+ 
+   - name: "Nameref to sparse array"
+-    known_failure: true
+     stdin: |
+       declare -a arr
+       arr[5]=five
+@@ -528,7 +491,6 @@ cases:
+       echo "elem5: ${ref[5]}"
+ 
+   - name: "Nameref concurrent writes through two refs"
+-    known_failure: true
+     stdin: |
+       target="init"
+       declare -n r1=target
+@@ -561,7 +523,6 @@ cases:
+       echo "unset: ${ref+SET}"
+ 
+   - name: "Nameref local -n overrides outer nameref"
+-    known_failure: true
+     stdin: |
+       a="A"
+       b="B"
+@@ -574,7 +535,6 @@ cases:
+       echo "outer: $ref"
+ 
+   - name: "Nameref target lowercase transform"
+-    known_failure: true
+     stdin: |
+       declare -l target=""
+       declare -n ref=target
+@@ -582,7 +542,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Nameref export -n unexports target"
+-    known_failure: true
+     stdin: |
+       export target="val"
+       declare -n ref=target
+@@ -590,7 +549,6 @@ cases:
+       env | grep "^target=" | head -1 || echo "not exported"
+ 
+   - name: "Nameref to array - push via index"
+-    known_failure: true
+     stdin: |
+       arr=(a b)
+       declare -n ref=arr
+@@ -609,7 +567,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Nameref - declare -a through nameref applies to target"
+-    known_failure: true
+     stdin: |
+       declare -n ref=myarr
+       declare -a ref
+@@ -617,7 +574,6 @@ cases:
+       declare -p myarr 2>/dev/null || echo "not found"
+ 
+   - name: "Nameref - declare -A through nameref applies to target"
+-    known_failure: true
+     stdin: |
+       declare -n ref=mymap
+       declare -A ref
+@@ -638,7 +594,6 @@ cases:
+       [[ -v ref ]] && echo "set" || echo "unset"
+ 
+   - name: "Nameref to array element - test -v with nonexistent index"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[5]'
+@@ -652,7 +607,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "Nameref circular with 3 nodes"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n c1=c2
+@@ -662,7 +616,6 @@ cases:
+       echo "exit: $?"
+ 
+   - name: "Nameref in case pattern"
+-    known_failure: true
+     stdin: |
+       target="hello"
+       declare -n ref=target
+@@ -672,7 +625,6 @@ cases:
+       esac
+ 
+   - name: "Nameref local shadowing in nested functions"
+-    known_failure: true
+     stdin: |
+       a="A"
+       b="B"
+@@ -690,7 +642,6 @@ cases:
+       echo "a=$a b=$b"
+ 
+   - name: "Nameref to special variable RANDOM"
+-    known_failure: true
+     stdin: |
+       declare -n ref=RANDOM
+       r1=$ref
+@@ -698,7 +649,6 @@ cases:
+       [[ "$r1" != "$r2" ]] && echo "different (dynamic)" || echo "same"
+ 
+   - name: "Nameref for-in loop retargets through iteration"
+-    known_failure: true
+     stdin: |
+       var1="A"
+       var2="B"
+@@ -714,7 +664,6 @@ cases:
+   #
+ 
+   - name: "Nameref declared without value - bare declare -n"
+-    known_failure: true
+     stdin: |
+       declare -n ref
+       echo "ref: '${ref}'"
+@@ -787,7 +736,6 @@ cases:
+   #
+ 
+   - name: "Nameref assignment writes to target not retargets"
+-    known_failure: true
+     stdin: |
+       var1="first"
+       var2="second"
+@@ -876,7 +824,6 @@ cases:
+   #
+ 
+   - name: "Nameref with uppercase attribute -u"
+-    known_failure: true
+     stdin: |
+       declare -u target
+       declare -n ref=target
+@@ -885,7 +832,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "Nameref combined -nx export"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -nx ref=MYVAR
+@@ -938,7 +884,6 @@ cases:
+       declare -p ref
+ 
+   - name: "Make target readonly through nameref"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       target="value"
+@@ -953,7 +898,6 @@ cases:
+   #
+ 
+   - name: "Export through nameref - child sees it"
+-    known_failure: true
+     stdin: |
+       declare -n ref=MY_EXPORT
+       ref="exported_value"
+@@ -961,7 +905,6 @@ cases:
+       bash -c 'echo "child: $MY_EXPORT"'
+ 
+   - name: "Unexport through nameref with declare +x"
+-    known_failure: true
+     stdin: |
+       export target="was_exported"
+       declare -n ref=target
+@@ -974,7 +917,6 @@ cases:
+   #
+ 
+   - name: "Nameref with := assign default creates target"
+-    known_failure: true
+     stdin: |
+       declare -n ref=brand_new
+       echo "before: '${brand_new}'"
+@@ -991,14 +933,12 @@ cases:
+       echo "outer continues"
+ 
+   - name: "Nameref with @E escape"
+-    known_failure: true
+     stdin: |
+       target='hello\tworld\n'
+       declare -n ref=target
+       echo "E: ${ref@E}"
+ 
+   - name: "Nameref substring with negatives"
+-    known_failure: true
+     stdin: |
+       target="abcdefghij"
+       declare -n ref=target
+@@ -1008,7 +948,6 @@ cases:
+       echo "negative offset len: ${ref: -3:2}"
+ 
+   - name: "Nameref with case modification operators"
+-    known_failure: true
+     stdin: |
+       target="hello world"
+       declare -n ref=target
+@@ -1018,7 +957,6 @@ cases:
+       echo ",,: ${ref,,}"
+ 
+   - name: "Nameref with pattern removal prefix and suffix anchors"
+-    known_failure: true
+     stdin: |
+       target="hello hello hello"
+       declare -n ref=target
+@@ -1049,7 +987,6 @@ cases:
+       echo "!nref (nameref): ${!nref}"
+ 
+   - name: "Nameref indirection with array nameref keys"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref=arr
+@@ -1091,7 +1028,6 @@ cases:
+       done
+ 
+   - name: "Nameref in arithmetic assignment chain"
+-    known_failure: true
+     stdin: |
+       a=0
+       b=0
+@@ -1105,7 +1041,6 @@ cases:
+   #
+ 
+   - name: "Nameref in pipe components"
+-    known_failure: true
+     stdin: |
+       target="pipe_test"
+       declare -n ref=target
+@@ -1113,7 +1048,6 @@ cases:
+       echo "$ref" | { read line; echo "pipe read: $line"; }
+ 
+   - name: "Nameref in trap handler"
+-    known_failure: true
+     stdin: |
+       target="before_trap"
+       declare -n ref=target
+@@ -1121,7 +1055,6 @@ cases:
+       ref="after_trap"
+ 
+   - name: "Nameref in brace group"
+-    known_failure: true
+     stdin: |
+       target="brace"
+       declare -n ref=target
+@@ -1129,7 +1062,6 @@ cases:
+       echo "outside: $target"
+ 
+   - name: "Nameref in while loop"
+-    known_failure: true
+     stdin: |
+       target=0
+       declare -n ref=target
+@@ -1140,7 +1072,6 @@ cases:
+       echo "final target: $target"
+ 
+   - name: "Nameref in until loop"
+-    known_failure: true
+     stdin: |
+       target=3
+       declare -n ref=target
+@@ -1151,7 +1082,6 @@ cases:
+       echo "final target: $target"
+ 
+   - name: "Nameref in here-doc"
+-    known_failure: true
+     stdin: |
+       target="heredoc_value"
+       declare -n ref=target
+@@ -1161,7 +1091,6 @@ cases:
+       EOF
+ 
+   - name: "Nameref in condition of if statement"
+-    known_failure: true
+     stdin: |
+       target=5
+       declare -n ref=target
+@@ -1173,7 +1102,6 @@ cases:
+       fi
+ 
+   - name: "Nameref in background job"
+-    known_failure: true
+     stdin: |
+       target="bg_test"
+       declare -n ref=target
+@@ -1186,7 +1114,6 @@ cases:
+   #
+ 
+   - name: "Nameref in function - target name same as local in caller"
+-    known_failure: true
+     stdin: |
+       f() {
+           local val="inner"
+@@ -1200,7 +1127,6 @@ cases:
+       f
+ 
+   - name: "Nameref scope - same name different targets in nested calls"
+-    known_failure: true
+     stdin: |
+       a="A"
+       b="B"
+@@ -1219,7 +1145,6 @@ cases:
+       echo "a=$a b=$b"
+ 
+   - name: "Nameref in function - ref to caller local"
+-    known_failure: true
+     stdin: |
+       wrapper() {
+           local secret="hidden"
+@@ -1234,7 +1159,6 @@ cases:
+       wrapper
+ 
+   - name: "Nameref in function - local var shadows nameref target"
+-    known_failure: true
+     stdin: |
+       target="global_target"
+       f() {
+@@ -1248,7 +1172,6 @@ cases:
+       echo "global target: $target"
+ 
+   - name: "Nameref - return value pattern via nameref"
+-    known_failure: true
+     stdin: |
+       compute() {
+           local -n _result=$1
+@@ -1259,7 +1182,6 @@ cases:
+       echo "answer: $answer"
+ 
+   - name: "Nameref - multiple out params via namerefs"
+-    known_failure: true
+     stdin: |
+       divide() {
+           local -n _quotient=$1
+@@ -1273,7 +1195,6 @@ cases:
+       echo "17/5 = $q remainder $r"
+ 
+   - name: "Nameref with declare -g in function"
+-    known_failure: true
+     stdin: |
+       f() {
+           declare -gn ref=global_target
+@@ -1284,7 +1205,6 @@ cases:
+       declare -p ref 2>/dev/null && echo "ref exists globally"
+ 
+   - name: "Nameref global pointing to local"
+-    known_failure: true
+     stdin: |
+       declare -n gref=local_var
+       f() {
+@@ -1299,7 +1219,6 @@ cases:
+   #
+ 
+   - name: "Circular nameref - 4 node cycle"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n a=b
+@@ -1337,14 +1256,12 @@ cases:
+       echo "done"
+ 
+   - name: "Nameref self-reference - declare -p"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n self=self
+       declare -p self
+ 
+   - name: "Circular nameref - write attempt"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n x=y
+@@ -1364,7 +1281,6 @@ cases:
+       echo "type check: $(( ref >= 0 ? 1 : 0 ))"
+ 
+   - name: "Nameref to FUNCNAME in function"
+-    known_failure: true
+     stdin: |
+       f() {
+           local -n ref=FUNCNAME
+@@ -1373,7 +1289,6 @@ cases:
+       f
+ 
+   - name: "Nameref to BASH_REMATCH"
+-    known_failure: true
+     stdin: |
+       [[ "hello123world" =~ ([0-9]+) ]]
+       declare -n ref=BASH_REMATCH
+@@ -1381,14 +1296,12 @@ cases:
+       echo "group1: ${ref[1]}"
+ 
+   - name: "Nameref to REPLY"
+-    known_failure: true
+     stdin: |
+       declare -n ref=REPLY
+       read ref <<< "input_data"
+       echo "REPLY: $REPLY"
+ 
+   - name: "Nameref to OPTIND"
+-    known_failure: true
+     stdin: |
+       OPTIND=1
+       declare -n ref=OPTIND
+@@ -1401,7 +1314,6 @@ cases:
+   #
+ 
+   - name: "Nameref -v with nameref chain"
+-    known_failure: true
+     stdin: |
+       val="exists"
+       declare -n mid=val
+@@ -1420,7 +1332,6 @@ cases:
+       [[ -R nonexistent ]] && echo "is nameref" || echo "not nameref"
+ 
+   - name: "Nameref in test -z / -n"
+-    known_failure: true
+     stdin: |
+       target=""
+       declare -n ref=target
+@@ -1435,14 +1346,12 @@ cases:
+   #
+ 
+   - name: "Nameref compound array assignment to nonexistent"
+-    known_failure: true
+     stdin: |
+       declare -n ref=newarray
+       ref=(alpha beta gamma)
+       declare -p newarray
+ 
+   - name: "Nameref compound assignment replaces"
+-    known_failure: true
+     stdin: |
+       target=(old1 old2 old3)
+       declare -n ref=target
+@@ -1450,7 +1359,6 @@ cases:
+       declare -p target
+ 
+   - name: "Nameref += integer append on integer var"
+-    known_failure: true
+     stdin: |
+       declare -i target=10
+       declare -n ref=target
+@@ -1464,7 +1372,6 @@ cases:
+   #
+ 
+   - name: "Nameref to array - copy array"
+-    known_failure: true
+     stdin: |
+       src=(1 2 3)
+       declare -n ref=src
+@@ -1486,7 +1393,6 @@ cases:
+       declare -p map
+ 
+   - name: "Nameref to array - string operations on element 0"
+-    known_failure: true
+     stdin: |
+       arr=("hello world" "foo")
+       declare -n ref=arr
+@@ -1495,7 +1401,6 @@ cases:
+       echo "sub: ${ref:0:5}"
+ 
+   - name: "Nameref to array - append to specific index"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref=arr
+@@ -1503,7 +1408,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref to associative array - delete key"
+-    known_failure: true
+     stdin: |
+       declare -A map=([x]=1 [y]=2 [z]=3)
+       declare -n ref=map
+@@ -1511,7 +1415,6 @@ cases:
+       for k in "${!ref[@]}"; do echo "$k=${ref[$k]}"; done | sort
+ 
+   - name: "Nameref to associative array - key existence"
+-    known_failure: true
+     stdin: |
+       declare -A map=([x]=1 [y]="")
+       declare -n ref=map
+@@ -1569,7 +1472,6 @@ cases:
+   #
+ 
+   - name: "Declare -i through nameref adds integer to target"
+-    known_failure: true
+     stdin: |
+       declare -n ref=myvar
+       declare -i ref
+@@ -1580,7 +1482,6 @@ cases:
+       declare -p myvar
+ 
+   - name: "Declare -u through nameref adds uppercase to target"
+-    known_failure: true
+     stdin: |
+       declare -n ref=myvar
+       declare -u ref
+@@ -1589,7 +1490,6 @@ cases:
+       declare -p myvar
+ 
+   - name: "Declare -x through nameref exports target"
+-    known_failure: true
+     stdin: |
+       target="value"
+       declare -n ref=target
+@@ -1601,7 +1501,6 @@ cases:
+   #
+ 
+   - name: "Typeset -n creates nameref"
+-    known_failure: true
+     stdin: |
+       target="typeset_val"
+       typeset -n ref=target
+@@ -1609,7 +1508,6 @@ cases:
+       declare -p ref
+ 
+   - name: "Typeset +n removes nameref attribute"
+-    known_failure: true
+     stdin: |
+       target="value"
+       typeset -n ref=target
+@@ -1623,7 +1521,6 @@ cases:
+   #
+ 
+   - name: "For loop nameref - modify each target"
+-    known_failure: true
+     stdin: |
+       a=1
+       b=2
+@@ -1639,7 +1536,6 @@ cases:
+   #
+ 
+   - name: "Nameref to variable with empty string value"
+-    known_failure: true
+     stdin: |
+       target=""
+       declare -n ref=target
+@@ -1649,7 +1545,6 @@ cases:
+       echo "nocolon default: ${ref-NOCOLON}"
+ 
+   - name: "Nameref to variable with newline value"
+-    known_failure: true
+     stdin: |
+       target=$'line1\nline2'
+       declare -n ref=target
+@@ -1662,7 +1557,6 @@ cases:
+   #
+ 
+   - name: "Nameref to set empty var with set -u"
+-    known_failure: true
+     stdin: |
+       set -u
+       target=""
+@@ -1671,7 +1565,6 @@ cases:
+       echo "survived"
+ 
+   - name: "Nameref with set -u and default expansion"
+-    known_failure: true
+     stdin: |
+       set -u
+       declare -n ref=missing
+@@ -1679,7 +1572,6 @@ cases:
+       echo "survived"
+ 
+   - name: "Nameref with set -u - ${ref+x} does not error"
+-    known_failure: true
+     stdin: |
+       set -u
+       declare -n ref=missing
+@@ -1691,7 +1583,6 @@ cases:
+   #
+ 
+   - name: "Nameref multiple declare -n retargets"
+-    known_failure: true
+     stdin: |
+       a="A"
+       b="B"
+@@ -1718,7 +1609,6 @@ cases:
+       echo "target: '${target}'"
+ 
+   - name: "Nameref with word splitting"
+-    known_failure: true
+     stdin: |
+       target="one two three"
+       declare -n ref=target
+@@ -1727,14 +1617,12 @@ cases:
+       for word in "$ref"; do echo "word: $word"; done
+ 
+   - name: "Nameref to _ (underscore variable)"
+-    known_failure: true
+     stdin: |
+       _="test_value"
+       declare -n ref=_
+       echo "ref: $ref"
+ 
+   - name: "Nameref preserves target type across reassignment"
+-    known_failure: true
+     stdin: |
+       declare -a arr=(x y)
+       declare -n ref=arr
+@@ -1742,14 +1630,12 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref with command in value is literal"
+-    known_failure: true
+     stdin: |
+       target='$(echo injected)'
+       declare -n ref=target
+       echo "ref: $ref"
+ 
+   - name: "Nameref target created by assignment"
+-    known_failure: true
+     stdin: |
+       declare -n ref=brand_new_var
+       ref="created"
+@@ -1757,7 +1643,6 @@ cases:
+       declare -p brand_new_var
+ 
+   - name: "Nameref array index assignment"
+-    known_failure: true
+     stdin: |
+       declare -a arr=(a b c)
+       declare -n ref=arr
+@@ -1766,7 +1651,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref assoc array assignment"
+-    known_failure: true
+     stdin: |
+       declare -A map
+       declare -n ref=map
+@@ -1775,7 +1659,6 @@ cases:
+       for k in "${!map[@]}"; do echo "$k=${map[$k]}"; done | sort
+ 
+   - name: "Nameref in source command"
+-    known_failure: true
+     stdin: |
+       tmp=$(mktemp)
+       echo 'declare -n ref=target; ref="from_source"' > "$tmp"
+@@ -1795,7 +1678,6 @@ cases:
+       echo "num after expr: $num"
+ 
+   - name: "Nameref with declare giving value"
+-    known_failure: true
+     stdin: |
+       declare -n ref=target
+       declare ref="value"
+@@ -1804,21 +1686,18 @@ cases:
+       declare -p ref
+ 
+   - name: "Read -r into nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=result
+       read -r ref <<< 'hello\tworld'
+       echo "result: $result"
+ 
+   - name: "Nameref in process substitution"
+-    known_failure: true
+     stdin: |
+       target="proc_sub"
+       declare -n ref=target
+       cat <(echo "$ref")
+ 
+   - name: "Nameref in environment prefix assignment"
+-    known_failure: true
+     stdin: |
+       target="old"
+       declare -n ref=target
+@@ -1826,7 +1705,6 @@ cases:
+       echo "target after: $target"
+ 
+   - name: "Local non-nameref shadows outer nameref"
+-    known_failure: true
+     stdin: |
+       f() {
+           local -n ref=target
+@@ -1842,7 +1720,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Local -n referencing same-scope local"
+-    known_failure: true
+     stdin: |
+       f() {
+           local target="local_val"
+@@ -1854,7 +1731,6 @@ cases:
+       f
+ 
+   - name: "Nameref with array slice reassignment"
+-    known_failure: true
+     stdin: |
+       arr=(1 2 3)
+       declare -n ref=arr
+@@ -1941,7 +1817,6 @@ cases:
+   #
+ 
+   - name: "Nameref retarget to self after creation is rejected"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       target="val"
+@@ -1953,7 +1828,6 @@ cases:
+       declare -p ref
+ 
+   - name: "Circular via retarget"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n a=b
+@@ -1970,7 +1844,6 @@ cases:
+   #
+ 
+   - name: "Self-reference by adding -n to existing var"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       x=x
+@@ -2010,13 +1883,11 @@ cases:
+       }
+ 
+   - name: "Nameref to LINENO"
+-    known_failure: true
+     stdin: |
+       declare -n ref=LINENO
+       echo "ref: $ref"
+ 
+   - name: "Nameref to BASH_SOURCE"
+-    known_failure: true
+     stdin: |
+       declare -n ref=BASH_SOURCE
+       echo "ref0: '${ref[0]}'"
+@@ -2032,7 +1903,6 @@ cases:
+       echo "arr: ${arr[@]}"
+ 
+   - name: "Readonly propagates through 2-level nameref chain"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       target="original"
+@@ -2049,7 +1919,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Export -n (remove export) through nameref"
+-    known_failure: true
+     stdin: |
+       target="exported_value"
+       export target
+@@ -2087,7 +1956,6 @@ cases:
+       echo "ref length: ${#ref}"
+ 
+   - name: "Subscripted nameref with [@] returns empty"
+-    known_failure: true
+     stdin: |
+       arr=(zero one two three)
+       declare -n ref='arr[2]'
+@@ -2095,7 +1963,6 @@ cases:
+       echo "count: ${#ref[@]}"
+ 
+   - name: "Subscripted nameref with explicit subscript returns empty"
+-    known_failure: true
+     stdin: |
+       arr=(zero one two three)
+       declare -n ref='arr[2]'
+@@ -2103,7 +1970,6 @@ cases:
+       echo "ref[1]: '${ref[1]}'"
+ 
+   - name: "Subscripted nameref - member keys returns empty"
+-    known_failure: true
+     stdin: |
+       arr=(zero one two three)
+       declare -n ref='arr[2]'
+@@ -2136,7 +2002,6 @@ cases:
+       echo "len: ${#ref}"
+ 
+   - name: "Long nameref chain (8 levels - at bash max)"
+-    known_failure: true
+     stdin: |
+       final_target="deep_value"
+       declare -n c8=final_target
+@@ -2152,7 +2017,6 @@ cases:
+       echo "final_target: $final_target"
+ 
+   - name: "Nameref chain exceeds max depth"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       final_target="deep_value"
+@@ -2195,7 +2059,6 @@ cases:
+       echo "ref: $ref"
+ 
+   - name: "Subscripted nameref with set -u when element is unset"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       set -u
+@@ -2205,7 +2068,6 @@ cases:
+       echo "should not print"
+ 
+   - name: "Nameref with := default creates target through nameref"
+-    known_failure: true
+     stdin: |
+       declare -n ref=new_var
+       echo "before: '${new_var:-}'"
+@@ -2214,7 +2076,6 @@ cases:
+       echo "new_var: $new_var"
+ 
+   - name: "Nameref with := default when target exists but is empty"
+-    known_failure: true
+     stdin: |
+       target=""
+       declare -n ref=target
+@@ -2223,7 +2084,6 @@ cases:
+       echo "target: $target"
+ 
+   - name: "Readonly nameref in for-in loop fails"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n ref=var1
+@@ -2235,7 +2095,6 @@ cases:
+       echo "done"
+ 
+   - name: "Circular nameref with set -e does not abort script"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       set -e
+@@ -2245,7 +2104,6 @@ cases:
+       echo "script continues"
+ 
+   - name: "Nameref to unset variable with set -eu errors and exits"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       set -eu
+diff --git a/brush-shell/tests/cases/compat/options/set-u.yaml b/brush-shell/tests/cases/compat/options/set-u.yaml
+index ed675f83c1c66cfc1f117479f3e8f8311468ba83..22dceb409f9ea8e45a215765394c9d1c451dfc6e 100644
+--- a/brush-shell/tests/cases/compat/options/set-u.yaml
++++ b/brush-shell/tests/cases/compat/options/set-u.yaml
+@@ -517,7 +517,6 @@ cases:
+       echo "should not print"
+ 
+   - name: "Nameref to set variable with set -u"
+-    known_failure: true
+     stdin: |
+       set -u
+       target="value"
+@@ -525,7 +524,6 @@ cases:
+       echo "$ref"
+ 
+   - name: "Nameref to unset variable with set -u errors"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       set -u
+diff --git a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
+index 8b227f8d817e1b3b598210eaa27d8db97135b881..e129e91ef59acd71211c164493c1e705dab8d896 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/param_transformation.yaml
+@@ -116,7 +116,6 @@ cases:
+       echo "\${!ref@a}: ${!ref@a}"
+ 
+   - name: "Parameter transformation @a through nameref"
+-    known_failure: true
+     stdin: |
+       declare -i target=42
+       declare -n ref=target
+@@ -124,7 +123,6 @@ cases:
+       echo "target @a: ${target@a}"
+ 
+   - name: "Parameter transformation @Q through nameref"
+-    known_failure: true
+     stdin: |
+       target="hello world"
+       declare -n ref=target
+diff --git a/brush-shell/tests/cases/compat/word_expansion/vars.yaml b/brush-shell/tests/cases/compat/word_expansion/vars.yaml
+index 1953fdf5748c36b41f2fb47eeb4532cb822043fc..14ffbb7277891dd7348b1a73914db4063ac46374 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/vars.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/vars.yaml
+@@ -32,7 +32,6 @@ cases:
+       echo "direct: $ref"
+ 
+   - name: "Nameref with string operations"
+-    known_failure: true
+     stdin: |
+       target="Hello World"
+       declare -n ref=target
+@@ -43,7 +42,6 @@ cases:
+       echo "replace: ${ref/World/Bash}"
+ 
+   - name: "Nameref with default value expansion"
+-    known_failure: true
+     stdin: |
+       declare -n ref=unset_var
+       echo "default: ${ref:-default_value}"
+@@ -51,14 +49,12 @@ cases:
+       echo "unset_var: $unset_var"
+ 
+   - name: "Nameref with error expansion"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       declare -n ref=unset_var
+       echo "${ref:?should error}" 2>/dev/null || echo "caught error"
+ 
+   - name: "Nameref with alternative expansion"
+-    known_failure: true
+     stdin: |
+       target="exists"
+       declare -n ref=target
+@@ -67,7 +63,6 @@ cases:
+       echo "'${ref:+alternative}'"
+ 
+   - name: "Nameref with pattern removal"
+-    known_failure: true
+     stdin: |
+       target="/usr/local/bin/bash"
+       declare -n ref=target

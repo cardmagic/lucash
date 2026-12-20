@@ -177,6 +177,15 @@ fn get_var_value<'a>(
     shell: &'a Shell<impl extensions::ShellExtensions>,
     name: &str,
 ) -> Result<Cow<'a, str>, EvalError> {
+    // A name reference to an array element evaluates the element.
+    if let Ok(Some(target)) = shell
+        .env()
+        .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+        && !env::valid_variable_name(&target)
+    {
+        return Ok(target.into());
+    }
+
     let value = shell.env_var(name).map(|var| var.resolve_value(shell));
 
     if let Some(value) = value

@@ -197,7 +197,11 @@ impl DeclareCommand {
                 // For some reason, bash does not print an error message in this case.
                 Ok(false)
             }
-        } else if let Some(variable) = context.shell.env().get_using_policy(name, lookup) {
+        } else if let Some(variable) = context
+            .shell
+            .env()
+            .get_unresolved_using_policy(name, lookup)
+        {
             let mut cs = variable.attribute_flags(context.shell);
             if cs.is_empty() {
                 cs.push('-');
@@ -283,21 +287,16 @@ impl DeclareCommand {
             return Ok(true);
         }
 
-        // Make sure it's a valid name.
-        if !env::valid_variable_name(name.as_str()) {
-            writeln!(
-                context.stderr(),
-                "{}: `{name}': not a valid identifier",
-                context.command_name
-            )?;
-            return Ok(false);
-        }
-
         // Figure out where we should look.
         let lookup = if create_var_local {
             EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
         } else {
             EnvironmentLookup::Anywhere
+        };
+
+        // Make sure it's a valid name, and find the variable it names.
+        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+            return Ok(false);
         };
 
         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
@@ -339,7 +338,7 @@ impl DeclareCommand {
         if let Some(var) = context
             .shell
             .env_mut()
-            .get_mut_using_policy(name.as_str(), lookup)
+            .get_mut_unresolved_using_policy(name.as_str(), lookup)
         {
             // A bare `readonly -a name` doesn't retype an existing variable.
             if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
@@ -395,6 +394,48 @@ impl DeclareCommand {
         }
 
         Ok(true)
+    }
+
+    /// Checks the name of a declaration, and returns the name of the variable that the
+    /// declaration acts on: the variable that a name reference refers to, unless the
+    /// declaration changes the name reference attribute itself. Returns `None` after it
+    /// reports an error.
+    fn declared_name(
+        &self,
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: String,
+        initial_value: Option<&ShellValueLiteral>,
+        lookup: EnvironmentLookup,
+    ) -> Result<Option<String>, brush_core::Error> {
+        if !env::valid_variable_name(name.as_str()) {
+            writeln!(
+                context.stderr(),
+                "{}: `{name}': not a valid identifier",
+                context.command_name
+            )?;
+            return Ok(None);
+        }
+
+        // Outside a function, a name reference can't refer to itself.
+        let in_function = matches!(lookup, EnvironmentLookup::OnlyInCurrent(_));
+        if change(&self.make_nameref) == Some(true)
+            && !in_function
+            && matches!(initial_value, Some(ShellValueLiteral::Scalar(target)) if *target == name)
+        {
+            writeln!(
+                context.stderr(),
+                "{}: {name}: nameref variable self references not allowed",
+                context.command_name
+            )?;
+            return Ok(None);
+        }
+
+        if change(&self.make_nameref).is_some() {
+            return Ok(Some(name));
+        }
+
+        let resolved = context.shell.env().resolve_nameref(&name, lookup)?;
+        Ok(Some(resolved.unwrap_or(name)))
     }
 
     #[expect(clippy::type_complexity)]

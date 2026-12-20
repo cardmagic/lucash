@@ -231,7 +231,6 @@ cases:
       declare -p target 2>/dev/null && echo "target still declared"
 
   - name: "Unset array element through nameref"
-    known_failure: true
     stdin: |
       target=(a b c d e)
       declare -n ref=target
