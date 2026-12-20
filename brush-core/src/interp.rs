@@ -372,7 +372,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
     });
 
-    shell.jobs_mut().add_as_current(jobs::Job::new(
+    shell.jobs_mut().add_background(jobs::Job::new(
         [jobs::JobTask::Internal(join_handle)],
         ao_list.to_string(),
         jobs::JobState::Running,
@@ -1045,12 +1045,12 @@ impl Execute for ast::CoprocessCommand {
             }
         });
 
-        let job = shell.jobs_mut().add_as_current(jobs::Job::new(
+        let job = shell.jobs_mut().add_background(jobs::Job::new(
             [jobs::JobTask::Internal(join_handle)],
             format!("coproc {name}"),
             jobs::JobState::Running,
         ));
-        let job_id = job.id;
+        let job_id = job.pid().unwrap_or_default();
 
         // Fill out the fd variable.
         let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);

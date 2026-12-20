@@ -6,6 +6,7 @@ use std::fmt::Display;
 
 use futures::FutureExt;
 
+use crate::ExecutionExitCode;
 use crate::ExecutionResult;
 use crate::error;
 use crate::processes;
@@ -16,11 +17,24 @@ use crate::traps;
 
 pub(crate) type JobResult = (Job, Result<ExecutionResult, error::Error>);
 
+/// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
+/// highest process ID of each system, so that no process has one.
+const FIRST_OWN_PID: sys::process::ProcessId = 1 << 22;
+
 /// Manages the jobs that are currently managed by the shell.
 #[derive(Default)]
 pub struct JobManager {
     /// The jobs that are currently managed by the shell.
     pub jobs: Vec<Job>,
+
+    /// The number of IDs of the shell's own that jobs got.
+    own_pids: sys::process::ProcessId,
+
+    /// The process ID of the last job started in the background: `$!`.
+    last_background_pid: Option<sys::process::ProcessId>,
+
+    /// The process IDs and statuses of the ended jobs that `wait` returned.
+    waited: Vec<(sys::process::ProcessId, ExecutionExitCode)>,
 }
 
 /// Represents a task that is part of a job.
@@ -108,6 +122,48 @@ impl JobManager {
         self.jobs.last().unwrap()
     }
 
+    /// Adds a job started in the background, as `add_as_current` does, and makes its process
+    /// ID the one that `$!` gives. A job with no process of its own gets an ID of the shell's
+    /// own, which `wait` and `kill` take.
+    pub(crate) fn add_background(&mut self, mut job: Job) -> &Job {
+        self.own_pids += 1;
+        job.own_pid = Some(FIRST_OWN_PID + self.own_pids);
+        self.last_background_pid = job.pid();
+        self.add_as_current(job)
+    }
+
+    /// Returns the process ID of the last job started in the background: `$!`.
+    pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
+        self.last_background_pid
+    }
+
+    /// Stops managing the job with the given ID if it has ended, and keeps its status for a
+    /// later `wait` on its process ID, as bash does. Returns whether the job had ended.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The ID of the job.
+    /// * `exit_code` - The status of the job.
+    pub fn remove_ended(&mut self, id: usize, exit_code: ExecutionExitCode) -> bool {
+        let ended = |job: &Job| job.id == id && matches!(job.state, JobState::Done);
+        let Some(index) = self.jobs.iter().position(ended) else {
+            return false;
+        };
+        let job = self.jobs.remove(index);
+        self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
+        true
+    }
+
+    /// Returns the status of the ended job with the given process ID that `wait` returned.
+    pub fn waited_status(&self, pid: sys::process::ProcessId) -> Option<ExecutionExitCode> {
+        let waited = self
+            .waited
+            .iter()
+            .rev()
+            .find(|(waited_pid, _)| *waited_pid == pid);
+        waited.map(|(_, exit_code)| *exit_code)
+    }
+
     /// Returns the current job, if there is one.
     pub fn current_job(&self) -> Option<&Job> {
         self.jobs
@@ -171,6 +227,7 @@ impl JobManager {
         for job in &mut self.jobs {
             let _ = job.wait().await?;
         }
+        self.waited.clear();
         Ok(())
     }
 
@@ -198,9 +255,7 @@ impl JobManager {
 
             let ((job_id, result), _, _) = futures::future::select_all(waits).await;
             let result = result?;
-            let ended = |job: &Job| job.id == job_id && matches!(job.state, JobState::Done);
-            if let Some(index) = self.jobs.iter().position(ended) {
-                self.jobs.remove(index);
+            if self.remove_ended(job_id, result.exit_code) {
                 return Ok(Some(result));
             }
         }
@@ -320,6 +375,9 @@ pub struct Job {
     // The builtin can observe completion just as a signal interrupts its wait.
     final_status: Option<crate::ExecutionExitCode>,
     wait_interrupted: bool,
+
+    /// The ID of the shell's own that `$!` gives for the job when it has no process.
+    own_pid: Option<sys::process::ProcessId>,
 }
 
 impl Display for Job {
@@ -352,6 +410,7 @@ impl Job {
             state,
             final_status: None,
             wait_interrupted: false,
+            own_pid: None,
         }
     }
 
@@ -498,6 +557,8 @@ impl Job {
             sys::signal::check_process_group_signalable(pgid)
         } else if let Some(pid) = self.representative_pid() {
             sys::signal::check_signalable(pid)
+        } else if self.own_pid.is_some() && !matches!(self.state, JobState::Done) {
+            Ok(())
         } else {
             Err(error::ErrorKind::FailedToSendSignal.into())
         }
@@ -525,6 +586,12 @@ impl Job {
         }
 
         Ok(())
+    }
+
+    /// Returns the process ID of the job for `$!`, `wait`, and `kill`: that of its first process,
+    /// or else its ID of the shell's own.
+    pub fn pid(&self) -> Option<sys::process::ProcessId> {
+        self.representative_pid().or(self.own_pid)
     }
 
     /// Tries to retrieve a "representative" pid for the job.

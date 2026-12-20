@@ -1,0 +1,125 @@
+name: "Compat patch job-shell-pids"
+cases:
+  - name: "$! names the last background job's process"
+    stdin: |
+      sleep 0.1 &
+      if [ -n "$!" ] && kill -0 "$!"; then echo "running"; fi
+      wait
+
+  - name: "wait for specific failed PID"
+    stdin: |
+      (exit 5) &
+      pid=$!
+      wait $pid
+      echo "status: $?"
+
+  - name: "wait in conditional for failed PID"
+    stdin: |
+      (exit 5) &
+      pid=$!
+      if wait $pid; then
+        echo "then"
+      else
+        echo "else"
+      fi
+
+  - name: "Background job failure with wait"
+    stdin: |
+      { sleep 0.01; exit 3; } &
+      pid=$!
+      wait $pid
+      echo "status: $?"
+
+  - name: "wait for a job's $! once it has finished"
+    stdin: |
+      (exit 5) &
+      pid=$!
+      sleep 0.1
+      wait $pid
+      echo "status: $?"
+      wait $pid
+      echo "status: $?"
+
+  - name: "Wait for specific coproc PID"
+    test_files:
+      - path: "test.sh"
+        contents: |
+          coproc { echo "done"; until [ -e go ]; do :; done; }
+          pid=$COPROC_PID
+          read -r line <&${COPROC[0]}
+          echo "$line"
+          touch go
+          wait "$pid"
+          echo "wait status: $?"
+    args: ["./test.sh"]
+
+  - name: "Coproc with failing body - wait captures exit status"
+    test_files:
+      - path: "test.sh"
+        contents: |
+          coproc { until [ -e go ]; do :; done; exit 42; }
+          pid=$COPROC_PID
+          touch go
+          wait "$pid"
+          echo "exit status: $?"
+    args: ["./test.sh"]
+
+  - name: "Wait for named coproc PID"
+    test_files:
+      - path: "test.sh"
+        contents: |
+          coproc MYPROC { echo "done"; until [ -e go ]; do :; done; }
+          pid=$MYPROC_PID
+          read -r line <&${MYPROC[0]}
+          echo "$line"
+          touch go
+          wait "$pid"
+          echo "status: $?"
+    args: ["./test.sh"]
+  # The PID is taken first: bash drops COPROC_PID once it has reaped the coprocess, which the
+  # kill may bring about before `wait` expands it.
+
+  - name: "coproc with failing command"
+    stdin: |
+      set -e
+      coproc { exit 5; }
+      wait $COPROC_PID
+      echo "after coproc wait, status: $?"
+
+  - name: "coproc with successful command"
+    stdin: |
+      set -e
+      coproc { echo "from coproc"; }
+      cat <&${COPROC[0]}
+      wait $COPROC_PID
+      echo "after coproc"
+
+  - name: "coproc in conditional"
+    stdin: |
+      set -e
+      coproc { exit 1; }
+      if wait $COPROC_PID; then
+        echo "then"
+      else
+        echo "else"
+      fi
+      echo "after"
+
+  - name: "Braced last background process ID"
+    stdin: |
+      echo "[${!:-none}]"
+      true &
+      wait
+      [ "${!}" = "$!" ] && echo same
+      echo "[${!:+set}]"
+      b=x x=y
+      echo "${!b}"
+
+  - name: "wait takes the $! of a job that wait %N returned, until wait for all jobs"
+    stdin: |
+      (exit 5) & pid=$!
+      wait %1; echo "wait %1: $?"
+      wait $pid; echo "wait \$!: $?"
+      (exit 6) & p2=$!
+      [ "$pid" != "$p2" ] && echo "each job has its own \$!"
+      wait; wait $p2 2>/dev/null; echo "after wait for all: $?"

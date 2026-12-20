@@ -144,6 +144,15 @@ fn send_signal(
     let Ok(pid) = operand.parse() else {
         return Err(format!("`{operand}': not a pid or valid job spec"));
     };
+    let job_id = shell
+        .jobs()
+        .jobs
+        .iter()
+        .find(|job| job.pid() == Some(pid))
+        .map(|job| job.id);
+    if let Some(id) = job_id {
+        return send_signal(shell, &format!("%{id}"), signal);
+    }
     let sent = signal.map_or_else(
         || sys::signal::check_signalable(pid),
         |signal| sys::signal::kill_process(pid, signal),

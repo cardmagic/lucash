@@ -172,3 +172,4 @@ disown-and-job-specs
 interactive-without-terminal
 wait-operands
 finished-jobs-kept
+job-shell-pids

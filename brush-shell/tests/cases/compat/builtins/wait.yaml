@@ -1,7 +1,6 @@
 name: "Builtins: wait"
 cases:
   - name: "wait for specific failed PID"
-    known_failure: true # TODO(jobs): wait should return job's exit status
     stdin: |
       (exit 5) &
       pid=$!
@@ -16,7 +15,6 @@ cases:
       echo "status: $?"
 
   - name: "wait in conditional for failed PID"
-    known_failure: true # TODO(jobs): wait should return job's exit status
     stdin: |
       (exit 5) &
       pid=$!
@@ -43,7 +41,6 @@ cases:
       echo "second done, status: $?"
 
   - name: "Background job failure with wait"
-    known_failure: true # TODO(jobs): wait should return job's exit status
     stdin: |
       { sleep 0.01; exit 3; } &
       pid=$!
@@ -105,7 +102,6 @@ cases:
       echo "status: $?"
 
   - name: "wait for a job's $! once it has finished"
-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
     stdin: |
       (exit 5) &
       pid=$!

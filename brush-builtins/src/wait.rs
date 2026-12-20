@@ -1,8 +1,6 @@
 use std::io::Write;
 
-use brush_core::{
-    ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager, jobs::JobState,
-};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager};
 
 /// Wait for jobs to terminate.
 #[derive(winnow_args::Args)]
@@ -34,6 +32,8 @@ enum Operand {
     Job(usize),
     /// A job spec that names no job.
     NoSuchJob,
+    /// The process ID of an ended job that `wait` returned, with its status.
+    Ended(ExecutionExitCode),
     /// A process ID that is no job's.
     NotAChild,
     /// Neither a process ID nor a job spec.
@@ -53,11 +53,10 @@ impl Operand {
         let Ok(pid) = operand.parse() else {
             return Self::NotAChild;
         };
-        let job = jobs
-            .jobs
-            .iter()
-            .find(|job| job.representative_pid() == Some(pid));
-        job.map_or(Self::NotAChild, |job| Self::Job(job.id))
+        if let Some(job) = jobs.jobs.iter().find(|job| job.pid() == Some(pid)) {
+            return Self::Job(job.id);
+        }
+        jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
     }
 }
 
@@ -133,8 +132,13 @@ impl WaitCommand {
                     };
                     // Take the job's status, but not its control flow: an `exit` in a
                     // background job ends only that job.
-                    result = job.wait().await?.exit_code.into();
-                    jobs.retain(|job| job.id != job_id || !matches!(job.state, JobState::Done));
+                    let exit_code = job.wait().await?.exit_code;
+                    context.shell.jobs_mut().remove_ended(job_id, exit_code);
+                    result = exit_code.into();
+                    continue;
+                }
+                Operand::Ended(exit_code) => {
+                    result = exit_code.into();
                     continue;
                 }
                 Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
@@ -195,7 +199,7 @@ impl WaitCommand {
                     continue;
                 }
                 Operand::NoSuchJob => format!("{id}: no such job"),
-                Operand::NotAChild | Operand::Invalid => {
+                Operand::Ended(_) | Operand::NotAChild | Operand::Invalid => {
                     format!("`{id}': not a pid or valid job spec")
                 }
             };
