@@ -303,7 +303,7 @@ async fn exec_hands_the_launcher_its_request() -> Result<()> {
 
     let launch = run_one(&launcher, "exec -a NAME ./prog x").await?;
     assert_eq!(launch.how, How::Exec);
-    assert_eq!(launch.program, Path::new("./prog"));
+    assert_eq!(launch.program, std::env::current_dir()?.join("prog"));
     assert_eq!(launch.argv0, "NAME");
     assert_eq!(launch.args, ["x"]);
 
@@ -328,7 +328,7 @@ async fn exec_launches_the_program_running_it_would() -> Result<()> {
     let launches = launcher.take()?;
     let hows: Vec<_> = launches.iter().map(|l| &l.how).collect();
     assert_eq!(hows, [&How::Spawn, &How::Exec]);
-    assert_eq!(launches[1].program, launches[0].program);
+    assert_eq!(launches[1].program, std::env::current_dir()?.join("prog"));
 
     Ok(())
 }

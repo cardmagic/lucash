@@ -95,7 +95,6 @@ cases:
       rm err.txt
 
   - name: "exec starts a program by its full path"
-    known_failure: true # TODO(exec): exec starts a program by the path it was found by, not its full path, so a script sees that as its $0
     test_files:
       - path: "sub/prog"
         executable: true

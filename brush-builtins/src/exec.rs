@@ -57,6 +57,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
             let error = ErrorKind::CommandNotFound(self.args[0].clone()).into();
             return Err(fatal_unless_kept(context.shell.options(), error));
         };
+        let relative = program.strip_prefix(".").unwrap_or(&program);
+        let program = context.shell.absolute_path(relative);
 
         let request = commands::compose_launch_request(
             &context,

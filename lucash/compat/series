@@ -153,3 +153,4 @@ printf-help
 pipeline-subshell-depth
 export-f-lists-functions
 shift-numeric-argument
+exec-full-path
