@@ -57,6 +57,9 @@ jobs:
       - name: Tests of the lucash crates
         run: just test
 
+      - name: The standard library, with lest and no network
+        run: just std
+
       - name: Coverage of the lucash crates (minimum 90%)
         run: just coverage
 
