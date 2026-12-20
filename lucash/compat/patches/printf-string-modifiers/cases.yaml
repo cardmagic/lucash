@@ -1,0 +1,47 @@
+name: "Compat patch printf-string-modifiers"
+cases:
+  - name: "printf %b (backslash escape expansion)"
+    stdin: |
+      printf "%b\n" "hello\\nworld"
+      printf "%b\n" "tab\\there"
+      printf "%b\n" "quote\\\"here"
+
+  - name: "printf %b with field width"
+    stdin: |
+      printf "%10b|\n" "hello\\nworld"
+      printf "%-10b|\n" "tab\\there"
+
+  - name: "printf %q width and precision semantics"
+    stdin: |
+      printf '<%12q>\n' 'foo bar'
+      printf '<%.5q>\n' 'foo bar'
+      printf '<%.5Q>\n' 'foo bar'
+
+  - name: "printf %q dynamic and positional modifiers"
+    ignore_stderr: true
+    stdin: |
+      printf '<%*q>\n' 12 'foo bar'
+      printf '<%.*Q>\n' 5 'foo bar'
+      printf '<%2$q>\n' first second
+
+  - name: "printf %q alternate form edge cases"
+    min_oracle_version: "5.3" # Alternate form forces single quoting starting in bash 5.3
+    stdin: |
+      printf '<%#q>\n' 'foo'
+      printf '<%#12q>\n' 'foo bar'
+
+  - name: "printf %b and %q take flags, a width, and a precision"
+    min_oracle_version: "5.3"
+    stdin: |
+      printf '<%-*q>|<%05q>|<%+q>|<% q>\n' -9 x a b c
+      printf '<%.0q>|<%.q>|<%5q>|<%-#12q>|<%#.3q>|<%#.3Q>\n' ab cd '' 'a b' 'a b' 'ab c'
+      printf '<%5.2b>|<%*b>|<%b>\n' '\tab' 4 x 'a\\"b\"c'
+      printf '<%b>|<%s>\n' 'stop\c here' more
+      echo
+      printf 'a\cb\n'
+
+  - name: "printf writes the output before an invalid spec"
+    ignore_stderr: true
+    stdin: |
+      printf 'a%yb\n'; echo "rc=$?"
+      printf '%s-%y\n' 1 2 3; echo "rc=$?"
