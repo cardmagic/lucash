@@ -495,6 +495,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
             return Ok(ExecutionResult::success());
         }
 
+        // Like bash, warn that a completion function or command runs outside of completion.
+        for (flag, given) in [
+            ("-F", self.common_args.function_name.is_some()),
+            ("-C", self.common_args.command.is_some()),
+        ] {
+            if given {
+                writeln!(
+                    context.stderr(),
+                    "{}: warning: {flag} option may not work as you expect",
+                    context.command_name
+                )?;
+            }
+        }
+
         let spec = self.common_args.create_spec();
         let word = self.words.first().map_or("", String::as_str);
         let candidates = spec.generate(context.shell, word).await?;

@@ -1,0 +1,37 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index 80f1adc3996e1816094dcbd9368ed1170fc5b412..c1e1dd777b6fa622fa0a5acadc73f499ebd1ebfa 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -495,6 +495,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+             return Ok(ExecutionResult::success());
+         }
+ 
++        // Like bash, warn that a completion function or command runs outside of completion.
++        for (flag, given) in [
++            ("-F", self.common_args.function_name.is_some()),
++            ("-C", self.common_args.command.is_some()),
++        ] {
++            if given {
++                writeln!(
++                    context.stderr(),
++                    "{}: warning: {flag} option may not work as you expect",
++                    context.command_name
++                )?;
++            }
++        }
++
+         let spec = self.common_args.create_spec();
+         let word = self.words.first().map_or("", String::as_str);
+         let candidates = spec.generate(context.shell, word).await?;
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index a9a2ef03a5497eed306dc62df4a871e8601f68cf..88020ebc99c8d8faf43e1b14aff8e0862aeb54f7 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -632,7 +632,6 @@ cases:
+       compgen -o nospace x; echo "rc=$?"
+ 
+   - name: "compgen -F and -C warn that they may not work as expected"
+-    known_failure: true # TODO(compgen): brush prints no warning
+     stdin: |
+       strip() { sed -E 's/^.*compgen:/compgen:/'; }
+       f() { COMPREPLY=(a); }

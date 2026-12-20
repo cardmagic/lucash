@@ -632,7 +632,6 @@ cases:
       compgen -o nospace x; echo "rc=$?"
 
   - name: "compgen -F and -C warn that they may not work as expected"
-    known_failure: true # TODO(compgen): brush prints no warning
     stdin: |
       strip() { sed -E 's/^.*compgen:/compgen:/'; }
       f() { COMPREPLY=(a); }
