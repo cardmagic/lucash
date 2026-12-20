@@ -543,7 +543,7 @@ Homebrew installs four commands:
 
 `lv` and `lvx` are other names of the `lucash` binary.
 
-Or, on macOS or Linux without Homebrew, run the install script. It downloads the newest release for your system, checks the SHA-256 hash of the archive, and installs the four commands in `~/.local/bin`:
+Or, without Homebrew, run the install script on macOS or on Linux with glibc, on x86-64 or ARM64. It downloads the newest release for your system, checks the SHA-256 hash of the archive, and installs the four commands in `~/.local/bin`. On other systems, such as Alpine Linux, build from source:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
