@@ -474,7 +474,6 @@ cases:
       echo "ref: ${ref}"
 
   - name: "getopts reads a leading -- as the end of its own options"
-    known_failure: true # TODO(getopts): its arguments are split at the first `--`, so a leading one isn't the end of getopts' own options
     stdin: |
       getopts -- ab opt -a
       echo "status=$? opt=$opt"

@@ -86,7 +86,7 @@ fn parse_option_spec(spec: &str) -> OptionSpec {
     }
 }
 
-brush_winnow_args_adapter::impl_parse_args!(GetOptsCommand, keep_double_dash = args);
+brush_winnow_args_adapter::impl_parse_args!(GetOptsCommand);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for GetOptsCommand {
     type Error = brush_core::Error;
