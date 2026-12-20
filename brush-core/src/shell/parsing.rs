@@ -1,6 +1,6 @@
 //! Parsing for shell instances.
 
-use std::{io::Read, path::Path};
+use std::io::Read;
 
 use crate::{Shell, extensions, trace_categories};
 
@@ -11,29 +11,10 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         &self,
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if crate::lucash::source_transform().is_some() {
-            let text = crate::lucash::transform_reader(self, reader, None)?;
-            return parse_string_impl(&text, &self.parser_options());
-        }
         let mut parser = create_parser(reader, &self.parser_options());
 
         tracing::debug!(target: trace_categories::PARSE, "Parsing reader as program...");
         parser.parse_program()
-    }
-
-    /// Parses a script file. The lucash source transform gets its absolute
-    /// path.
-    pub(crate) fn parse_script_file<R: Read>(
-        &self,
-        reader: R,
-        path: &Path,
-    ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if crate::lucash::source_transform().is_none() {
-            return self.parse(reader);
-        }
-        let absolute = self.absolute_path(path);
-        let text = crate::lucash::transform_reader(self, reader, Some(&absolute))?;
-        parse_string_impl(&text, &self.parser_options())
     }
 
     /// Parses the given string as a shell program, returning the resulting Abstract Syntax Tree
@@ -42,11 +23,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// # Arguments
     ///
     /// * `s` - The string to parse as a program.
-    pub fn parse_string<S: Into<String>>(
+    pub(crate) fn parse_bash_string<S: Into<String>>(
         &self,
         s: S,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        let s = crate::lucash::transform_string(self, s.into(), None);
+        let s: String = s.into();
         parse_string_impl(&s, &self.parser_options())
     }
 

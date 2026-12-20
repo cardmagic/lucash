@@ -121,6 +121,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let opened_file: openfiles::OpenFile = self
             .open_file(&options, path, params)
             .map_err(|e| error::ErrorKind::FailedSourcingFile(path.to_owned(), e))?;
+        let opened_file = crate::lucash::transform_file(self, opened_file, path);
 
         if opened_file.is_dir() {
             return Err(error::ErrorKind::FailedSourcingFile(
@@ -131,7 +132,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         let source_info = crate::SourceInfo::from(path.to_owned());
-        let parse_result = self.parse_script_file(opened_file, path);
+        let parse_result = self.parse(opened_file);
 
         self.run_in_script_frame(call_type, &source_info, args, parse_result, params)
             .await
