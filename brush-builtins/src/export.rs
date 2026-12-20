@@ -16,6 +16,10 @@ pub(crate) struct ExportCommand {
     #[arg(short = 'a')]
     make_indexed_array: bool,
 
+    /// Use associative arrays for assignments.
+    #[arg(short = 'A')]
+    make_associative_array: bool,
+
     /// Names are treated as function names.
     #[arg(short = 'f')]
     names_are_functions: bool,
@@ -222,7 +226,9 @@ impl ExportCommand {
         // With `-a`, a value in parentheses is a compound value.
         let mut value = match value {
             variables::ShellValueLiteral::Scalar(text)
-                if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
+                if (self.make_indexed_array || self.make_associative_array)
+                    && text.starts_with('(')
+                    && text.ends_with(')') =>
             {
                 let Some(literal) = context
                     .shell
@@ -241,6 +247,7 @@ impl ExportCommand {
             value => value,
         };
         if let variables::ShellValueLiteral::Array(literal) = &mut value
+            && !self.make_associative_array
             && !context
                 .shell
                 .env()
@@ -277,6 +284,8 @@ impl ExportCommand {
 
         let converted = if self.make_indexed_array {
             var.convert_to_indexed_array()
+        } else if self.make_associative_array {
+            var.convert_to_associative_array()
         } else {
             Ok(())
         };

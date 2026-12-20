@@ -1,0 +1,13 @@
+name: "Compat patch export-associative-flag"
+cases:
+  - name: "Export -A exports associative arrays"
+    stdin: |
+      export -A map=([key]=value) plain
+      echo "status: $?"
+      declare -p map plain
+
+  - name: "Export -A converts a variable to an associative array"
+    stdin: |
+      declare -A q=([a]=1)
+      export -A q s=1 'r=([x]=y)'
+      declare -p q s r
