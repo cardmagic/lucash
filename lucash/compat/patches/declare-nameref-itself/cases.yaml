@@ -1,0 +1,19 @@
+name: "Compat patch declare-nameref-itself"
+cases:
+  - name: "declare -n gives a name reference a new target whatever its old target is"
+    stdin: |
+      declare -i x=5; declare -n r=x; declare -n r=y; declare -p r
+      declare -a arr=(1); declare -n s=arr; declare -n s=other; declare -p s
+
+  - name: "local -n shadows a name reference to a readonly variable"
+    stdin: |
+      declare -r z=1; declare -n q=z
+      f() { local -n q=y; declare -p q; }
+      f
+
+  - name: "declare -g in a function names the global, not a local name reference"
+    stdin: |
+      x=before; y=keep
+      f() { local -n x=y; declare -g x=after; }
+      f
+      echo "$x $y"

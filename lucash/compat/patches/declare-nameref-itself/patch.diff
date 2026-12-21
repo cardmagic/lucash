@@ -1,0 +1,117 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index ac6fc1ccea9f107b6f83331f789ca1c1d87713ec..034aca70166fc3c57ac9746c3892c0067eaef05e 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -374,17 +374,25 @@ impl DeclareCommand {
+             return Ok(true);
+         }
+ 
++        // `-g` names the global, but an element operand still finds a local of the same name.
++        let global_lookup =
++            if !create_var_local && given(&self.create_global) && assigned_index.is_none() {
++                EnvironmentLookup::OnlyInGlobal
++            } else {
++                lookup
++            };
++
+         // Make sure it's a valid name, and find the variable it names.
+-        let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
++        let Some(name) =
++            self.declared_name(context, name, initial_value.as_ref(), global_lookup)?
++        else {
+             return Ok(false);
+         };
+ 
+         // Like bash, a local variable can't shadow a readonly global one.
+         if create_var_local
+-            && context
+-                .shell
+-                .env()
+-                .get_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
++            && self
++                .existing(context.shell.env(), &name, EnvironmentLookup::OnlyInGlobal)
+                 .is_some_and(ShellVariable::is_readonly)
+         {
+             let command = &context.command_name;
+@@ -395,13 +403,7 @@ impl DeclareCommand {
+             crate::export::trace_assignment(context, &name, value, append).await;
+         }
+ 
+-        // `-g` names the global, but an element operand still finds a local of the same name.
+-        let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
+-        {
+-            EnvironmentLookup::OnlyInGlobal
+-        } else {
+-            lookup
+-        };
++        let lookup = global_lookup;
+ 
+         let mut assigned_index = match assigned_index {
+             Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
+@@ -445,7 +447,7 @@ impl DeclareCommand {
+ 
+         // A variable with the integer attribute takes the arithmetic value of each value. A
+         // readonly one refuses the value without an evaluation.
+-        let existing = context.shell.env().get_using_policy(&name, lookup);
++        let existing = self.existing(context.shell.env(), &name, lookup);
+         let integer = change(&self.make_integer)
+             .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
+         if let Some(value) = &mut initial_value
+@@ -707,6 +709,22 @@ impl DeclareCommand {
+         Ok(context.shell.eval_arithmetic(&expression)?.to_string())
+     }
+ 
++    /// Returns the variable that a declaration of `name` finds with `lookup`: the name
++    /// reference itself when the declaration changes the name reference attribute, and else
++    /// the variable that a name reference refers to.
++    fn existing<'a>(
++        &self,
++        environment: &'a env::ShellEnvironment,
++        name: &str,
++        lookup: EnvironmentLookup,
++    ) -> Option<&'a ShellVariable> {
++        if change(&self.make_nameref).is_some() {
++            environment.get_unresolved_using_policy(name, lookup)
++        } else {
++            environment.get_using_policy(name, lookup)
++        }
++    }
++
+     /// Whether the variable that a declaration of `name` assigns is or becomes an
+     /// associative array.
+     fn associative_target(
+@@ -716,10 +734,8 @@ impl DeclareCommand {
+         lookup: EnvironmentLookup,
+     ) -> bool {
+         change(&self.make_associative_array) == Some(true)
+-            || context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
++            || self
++                .existing(context.shell.env(), name, lookup)
+                 .is_some_and(|var| var.value().is_associative_array())
+     }
+ 
+@@ -738,10 +754,8 @@ impl DeclareCommand {
+             return true;
+         }
+         !matches!(verb, DeclareVerb::Readonly)
+-            && context
+-                .shell
+-                .env()
+-                .get_using_policy(name, lookup)
++            && self
++                .existing(context.shell.env(), name, lookup)
+                 .is_some_and(|var| var.value().is_array())
+     }
+ 
+@@ -753,7 +767,7 @@ impl DeclareCommand {
+         name: &str,
+         lookup: EnvironmentLookup,
+     ) -> Result<bool, brush_core::Error> {
+-        let Some(var) = context.shell.env().get_using_policy(name, lookup) else {
++        let Some(var) = self.existing(context.shell.env(), name, lookup) else {
+             return Ok(false);
+         };
+         let indexed = matches!(

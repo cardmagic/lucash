@@ -246,3 +246,4 @@ coproc-own-ends
 compact-futures
 readline-variables-in-bindings
 globignore-sets-dotglob
+declare-nameref-itself
