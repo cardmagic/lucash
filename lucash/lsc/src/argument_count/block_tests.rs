@@ -77,3 +77,28 @@ fn assignment_words_count_toward_the_block_of_a_call() {
         [error(4, 1, "`it` takes 2 arguments, but the call gives 3")]
     );
 }
+
+#[test]
+fn a_process_substitution_at_the_block_is_not_a_block() {
+    assert_eq!(
+        messages(&format!(
+            "{IT}it first <(echo x)\nit first second <(echo x)\n"
+        )),
+        [
+            error(4, 1, "the call of `it` has no block; add `do … done`"),
+            error(5, 1, "`it` takes 2 arguments, but the call gives 3"),
+        ]
+    );
+}
+
+#[test]
+fn a_process_substitution_after_options_is_not_a_block() {
+    assert_eq!(
+        messages(&format!("{WITH_OPTIONS}it first -a <(echo x)\n")),
+        [error(
+            4,
+            1,
+            "the call of `it` has no block; add `do … done`"
+        )]
+    );
+}
