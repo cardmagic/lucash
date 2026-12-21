@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 23ef71e47f0f1450904b39d472de6c264298ced5..3717406d5e5a4b3bce0a9fae21da7e19db75b69f 100644
+index 4e22ae1c6c8ccec0736f8d9c61fec930935bd9dd..079a2f3021809f7c6dd3a8e7f855ec8a514d0237 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1159,7 +1159,10 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1162,7 +1162,10 @@ impl Execute for ast::ArithmeticCommand {
          let _ = shell
              .before_command(commands::arithmetic_text(self), params)
              .await;
@@ -14,7 +14,7 @@ index 23ef71e47f0f1450904b39d472de6c264298ced5..3717406d5e5a4b3bce0a9fae21da7e19
          let result = if value != 0 {
              ExecutionResult::success()
          } else {
-@@ -1172,6 +1175,22 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1175,6 +1178,22 @@ impl Execute for ast::ArithmeticCommand {
      }
  }
  
@@ -37,7 +37,7 @@ index 23ef71e47f0f1450904b39d472de6c264298ced5..3717406d5e5a4b3bce0a9fae21da7e19
  #[async_trait::async_trait]
  impl Execute for ast::ArithmeticForClauseCommand {
      async fn execute(
-@@ -1184,8 +1203,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1187,8 +1206,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
          let _ = shell
              .before_command(part_text(self.initializer.as_ref()), params)
              .await;
@@ -50,7 +50,7 @@ index 23ef71e47f0f1450904b39d472de6c264298ced5..3717406d5e5a4b3bce0a9fae21da7e19
          }
  
          let mut shell = shell.enter_loop();
-@@ -1195,10 +1216,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1198,10 +1219,12 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  .await;
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
@@ -67,7 +67,7 @@ index 23ef71e47f0f1450904b39d472de6c264298ced5..3717406d5e5a4b3bce0a9fae21da7e19
                  }
              }
  
-@@ -1218,8 +1241,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1221,8 +1244,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
              let _ = shell
                  .before_command(part_text(self.updater.as_ref()), params)
                  .await;

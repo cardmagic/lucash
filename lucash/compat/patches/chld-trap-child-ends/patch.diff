@@ -11,7 +11,7 @@ index a33ed7e9dae0e42f45a4ac4e7bd0152159889fb8..84065baddb52e2361067d9bec26246c7
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 08c6ad2c56d19349452407d132837c1962718d55..83268d7f9e9b4b0c936dfc1223dac57eae6549a0 100644
+index ac6ee510055e3ff4b687f8e4b79c0aa379050a66..ba1ee116b4debd0a7a764e16c2186340ef3773cd 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
@@ -31,7 +31,7 @@ index 08c6ad2c56d19349452407d132837c1962718d55..83268d7f9e9b4b0c936dfc1223dac57e
      });
  
      shell.jobs_mut().add_background(
-@@ -878,6 +881,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -881,6 +884,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -41,7 +41,7 @@ index 08c6ad2c56d19349452407d132837c1962718d55..83268d7f9e9b4b0c936dfc1223dac57e
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -892,6 +898,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -895,6 +901,9 @@ async fn wait_for_pipeline_processes_and_update_status(
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
@@ -51,7 +51,7 @@ index 08c6ad2c56d19349452407d132837c1962718d55..83268d7f9e9b4b0c936dfc1223dac57e
                  result = current_result;
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
-@@ -1020,6 +1029,7 @@ impl Execute for ast::CompoundCommand {
+@@ -1023,6 +1032,7 @@ impl Execute for ast::CompoundCommand {
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
                  let result = subshell.run_subshell_exit_trap(result, params).await;

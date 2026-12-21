@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 07382450ef34991b7c49da0206bab4fe95475b73..389d539c3f4bda3b94c7e606eca970abc4bb140a 100644
+index c881e51591f6ac26f1df2d9180dcd4a60a527e04..7b6c2ae64920371cacd02ee28087a9f4381d6fa0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {
@@ -50,7 +50,7 @@ index 07382450ef34991b7c49da0206bab4fe95475b73..389d539c3f4bda3b94c7e606eca970ab
          if result.is_normal_flow()
              && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
-@@ -554,6 +581,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -557,6 +584,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  

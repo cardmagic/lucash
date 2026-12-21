@@ -181,10 +181,10 @@ index d91e020b20b431baa6395a80edddff744becba12..9f1ec4baae6c16a9d4f3f30b001a335b
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index e733ab013c18a60680d3d7857cbd9a12f972c504..21051b804c35ed16fd78d43232f4b3f969f9762f 100644
+index 16719d441cb16722721938c8b7503d9a462bff12..dbeac4b7521519d43a2fdcd7ad175121bc96928a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -852,6 +852,28 @@ async fn spawn_pipeline_processes(
+@@ -855,6 +855,28 @@ async fn spawn_pipeline_processes(
      Ok(spawn_results)
  }
  
@@ -213,7 +213,7 @@ index e733ab013c18a60680d3d7857cbd9a12f972c504..21051b804c35ed16fd78d43232f4b3f9
  /// Applies a SIGINT that reached the foreground job alone.
  fn foreground_interrupt_exit(
      shell: &Shell<impl extensions::ShellExtensions>,
-@@ -1026,7 +1048,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1029,7 +1051,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
          pipeline_context.shell.set_current_cmd(self);
  
          match self {
@@ -224,7 +224,7 @@ index e733ab013c18a60680d3d7857cbd9a12f972c504..21051b804c35ed16fd78d43232f4b3f9
              Self::Compound(compound, redirects) => {
                  // Set up any additional redirects.
                  if let Some(redirects) = redirects {
-@@ -1043,7 +1067,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1046,7 +1070,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {
@@ -233,7 +233,7 @@ index e733ab013c18a60680d3d7857cbd9a12f972c504..21051b804c35ed16fd78d43232f4b3f9
                              Err(e) if redirects.is_some() => {
                                  Err(e.report_on(shell, params.stderr(shell)))
                              }
-@@ -1513,6 +1537,10 @@ fn arithmetic_command_failure(
+@@ -1516,6 +1540,10 @@ fn arithmetic_command_failure(
      ) {
          return Err(error::Error::from(err).into_fatal());
      }

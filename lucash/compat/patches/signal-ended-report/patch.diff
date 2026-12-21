@@ -11,10 +11,10 @@ index 891678f169b8755be187d85fc4fb0c5957d4f5bc..1a9d37cc28ad8ec3d47669c9ee2e336d
      // Command substitutions don't inherit errexit by default. Only inherit it when
      // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 7c8f01223b9d10768e78dc1539c2721fc7f645be..4686ac1884d55a00bcdcb51bc9b4799376feee38 100644
+index 571d16c7faad4626329b71a4dd0fbe525e92e3c5..2e6d1e9d9bf4678941adda23d247d65ff1b1d1e5 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -910,6 +910,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -913,6 +913,7 @@ async fn wait_for_pipeline_processes_and_update_status(
      let mut foreground_interrupted = false;
      let mut stopped_children = vec![];
      let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
@@ -22,7 +22,7 @@ index 7c8f01223b9d10768e78dc1539c2721fc7f645be..4686ac1884d55a00bcdcb51bc9b47993
  
      // Clear our the pipeline status so we can start filling it out.
      shell.last_pipeline_statuses_mut().clear();
-@@ -929,6 +930,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -932,6 +933,7 @@ async fn wait_for_pipeline_processes_and_update_status(
          } else {
              (child.poll().await?, None)
          };
@@ -30,7 +30,7 @@ index 7c8f01223b9d10768e78dc1539c2721fc7f645be..4686ac1884d55a00bcdcb51bc9b47993
          // An ordinary `exit 130` is not a signal delivered by the kernel.
          foreground_interrupted |= separate_group
              && signal.is_some_and(|number| {
-@@ -967,6 +969,13 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -970,6 +972,13 @@ async fn wait_for_pipeline_processes_and_update_status(
          }
      }
  
@@ -44,7 +44,7 @@ index 7c8f01223b9d10768e78dc1539c2721fc7f645be..4686ac1884d55a00bcdcb51bc9b47993
      // Apply pipefail semantics if enabled
      if shell.options().return_last_failure_from_pipeline {
          if let Some(failure_exit_code) = last_failure_exit_code {
-@@ -2519,6 +2528,7 @@ fn setup_process_substitution(
+@@ -2522,6 +2531,7 @@ fn setup_process_substitution(
      // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
      let mut subshell = shell.clone();
      subshell.traps_mut().remove_caught_signal_handlers();

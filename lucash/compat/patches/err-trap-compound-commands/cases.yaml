@@ -47,3 +47,7 @@ cases:
       set -o pipefail
       ( exit 2 ) | :
       echo "count: $count"
+
+  - name: "Under set -e, a pipeline that ends in a failed subshell runs ERR once"
+    stdin: |
+      set -e; trap 'echo ERR' ERR; : | (exit 3)

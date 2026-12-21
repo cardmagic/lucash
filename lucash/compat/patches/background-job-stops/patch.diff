@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a6331cb25b2778d54185d919c240759c3c0fc29d..70dd3b14086a69a0c620987a9b598e5d45ebb542 100644
+index b6b8d1e865163f4e241a5588541ac6fba6729093..8d69f923ca056e6f3874f670f2cca8e55c59a76e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -883,6 +883,23 @@ fn foreground_interrupt_exit(
+@@ -886,6 +886,23 @@ fn foreground_interrupt_exit(
      }))
  }
  
@@ -26,7 +26,7 @@ index a6331cb25b2778d54185d919c240759c3c0fc29d..70dd3b14086a69a0c620987a9b598e5d
  async fn wait_for_pipeline_processes_and_update_status(
      pipeline: &ast::Pipeline,
      mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
-@@ -901,9 +918,13 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -904,9 +921,13 @@ async fn wait_for_pipeline_processes_and_update_status(
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
          let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));

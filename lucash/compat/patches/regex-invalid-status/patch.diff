@@ -89,10 +89,10 @@ index 7e0fa8ee2c8cb615cfbd207227b8678001b4501d..669c4d03753cfdfe555dc425cbf2efe0
                      tracing::warn!("error using regex: {}", e);
                      (false, vec![])
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3717406d5e5a4b3bce0a9fae21da7e19db75b69f..6aa1148cf8f60b5e3b93ab3547c29af6f11e1e36 100644
+index 079a2f3021809f7c6dd3a8e7f855ec8a514d0237..065fe6b15f9f63b3d8004b03cdb9353c70e46bc0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -789,12 +789,7 @@ impl Execute for ast::CompoundCommand {
+@@ -792,12 +792,7 @@ impl Execute for ast::CompoundCommand {
                  let _ = shell
                      .before_command(commands::extended_test_text(e), params)
                      .await;

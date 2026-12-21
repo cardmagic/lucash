@@ -607,6 +607,8 @@ impl Execute for ast::Pipeline {
         // `: | exit 3` comes back here as a plain failed status.
         if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && checked {
             let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
+            let errexit = shell.options().exit_on_nonzero_command_exit;
+            let runs = if errexit { runs.min(1) } else { runs };
             for _ in 0..runs {
                 let trap_result = shell
                     .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
@@ -662,7 +664,8 @@ impl Execute for ast::Pipeline {
 
 /// Returns how many times the ERR trap runs for a failed pipeline. A lone compound command
 /// such as `{ ... }`, `if`, or a loop doesn't run it: the commands in it ran it. A subshell
-/// that ends a pipeline of more than one command runs it once, and the pipeline once more.
+/// that ends a pipeline of more than one command runs it once, and the pipeline once more;
+/// under `set -e`, it runs once.
 fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
     use ast::CompoundCommand as C;
     match (pipeline.seq.as_slice(), pipeline.seq.last()) {
