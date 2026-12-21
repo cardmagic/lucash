@@ -111,11 +111,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                         }
                         brush_parser::word::Parameter::Named(name) => {
                             context.shell.note_variable_assignment(&name);
-                            context
-                                .shell
-                                .env_mut()
-                                .unset(name.as_str())
-                                .map(|v| v.is_some())
+                            match referred_element(context.shell, &name) {
+                                Some((array, index)) => {
+                                    unset_array_index(context.shell, &array, &index)
+                                }
+                                None => context
+                                    .shell
+                                    .env_mut()
+                                    .unset(name.as_str())
+                                    .map(|v| v.is_some()),
+                            }
                         }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
                             unset_array_index(context.shell, name.as_str(), index.as_str())
@@ -150,6 +155,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
 
         failure.map_or(Ok(result), Err)
     }
+}
+
+/// Returns the array and the subscript of the element that `name` refers to, when `name` is a
+/// name reference to an array element.
+fn referred_element(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Option<(String, String)> {
+    let target = shell
+        .env()
+        .resolve_nameref(name, brush_core::env::EnvironmentLookup::Anywhere)
+        .ok()??;
+    let (array, index) = target.strip_suffix(']')?.split_once('[')?;
+    Some((array.to_owned(), index.to_owned()))
 }
 
 /// Unsets a name reference itself, and not the variable it refers to. A variable that is

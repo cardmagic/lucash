@@ -1,0 +1,16 @@
+name: "Compat patch unset-nameref-element"
+cases:
+  - name: "unset through a name reference evaluates the subscript of the element"
+    stdin: |
+      a=(zero one two); i=1
+      declare -n ref='a[i]'
+      unset ref
+      declare -p a
+      b=(x y z); j=0
+      declare -n br='b[j+2]'
+      unset br
+      declare -p b
+      declare -A m=([k]=v [i]=w)
+      declare -n mr='m[i]'
+      unset mr
+      declare -p m

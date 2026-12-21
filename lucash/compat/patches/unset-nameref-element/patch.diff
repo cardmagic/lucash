@@ -1,0 +1,47 @@
+diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
+index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..0a266ff443c040272e8fe53e9fbc13c17b2fb27d 100644
+--- a/brush-builtins/src/unset.rs
++++ b/brush-builtins/src/unset.rs
+@@ -111,11 +111,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+                         }
+                         brush_parser::word::Parameter::Named(name) => {
+                             context.shell.note_variable_assignment(&name);
+-                            context
+-                                .shell
+-                                .env_mut()
+-                                .unset(name.as_str())
+-                                .map(|v| v.is_some())
++                            match referred_element(context.shell, &name) {
++                                Some((array, index)) => {
++                                    unset_array_index(context.shell, &array, &index)
++                                }
++                                None => context
++                                    .shell
++                                    .env_mut()
++                                    .unset(name.as_str())
++                                    .map(|v| v.is_some()),
++                            }
+                         }
+                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
+                             unset_array_index(context.shell, name.as_str(), index.as_str())
+@@ -152,6 +157,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+     }
+ }
+ 
++/// Returns the array and the subscript of the element that `name` refers to, when `name` is a
++/// name reference to an array element.
++fn referred_element(
++    shell: &Shell<impl brush_core::ShellExtensions>,
++    name: &str,
++) -> Option<(String, String)> {
++    let target = shell
++        .env()
++        .resolve_nameref(name, brush_core::env::EnvironmentLookup::Anywhere)
++        .ok()??;
++    let (array, index) = target.strip_suffix(']')?.split_once('[')?;
++    Some((array.to_owned(), index.to_owned()))
++}
++
+ /// Unsets a name reference itself, and not the variable it refers to. A variable that is
+ /// not a name reference stays.
+ fn unset_nameref(
