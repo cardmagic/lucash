@@ -124,6 +124,9 @@ fn value_one_word(value: &str) -> bool {
 }
 
 fn parameter_one_word(expression: &ParameterExpr) -> bool {
+    if matches!(expression, ParameterExpr::FunctionSubstitution { .. }) {
+        return true;
+    }
     parameter_of(expression).is_some_and(|parameter| {
         !matches!(
             parameter,
