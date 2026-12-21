@@ -245,3 +245,28 @@ fn a_quoted_export_command_and_a_quoted_call_count_as_bash_runs_them() {
         ["main.lsh:1:16: error: \"./quoted.lsh\" does not export `greet`"]
     );
 }
+
+#[test]
+fn an_export_command_without_exactly_one_name_exports_nothing() {
+    let greet = "export function greet(): boolean {\n  echo hi\n}\n";
+    let extra = "extra() { echo extra; }\n";
+    let two = format!("{greet}{extra}__lucash_export extra more\ntrue\n");
+    let two_only = format!("greet() {{ echo hi; }}\n{extra}__lucash_export extra more\ntrue\n");
+    let none = "greet() { echo hi; }\n__lucash_export\ntrue\n";
+    let expanded = format!("greet() {{ echo hi; }}\n{extra}__lucash_export extra $more\ntrue\n");
+    let directory = with_files(&[
+        ("two.lsh", &two),
+        ("two_only.lsh", &two_only),
+        ("none.lsh", none),
+        ("expanded.lsh", &expanded),
+    ]);
+    let source = "import { greet, extra } from \"./two.lsh\"\nimport { greet, extra } from \"./two_only.lsh\"\nimport { greet, nope } from \"./none.lsh\"\nimport { nope } from \"./expanded.lsh\"\n";
+
+    assert_eq!(
+        messages_in(directory.path(), source),
+        [
+            "main.lsh:1:17: error: \"./two.lsh\" does not export `extra`",
+            "main.lsh:3:17: error: \"./none.lsh\" does not export `nope`",
+        ]
+    );
+}

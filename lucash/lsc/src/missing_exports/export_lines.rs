@@ -21,19 +21,20 @@ pub struct ExportLines {
     pub called: BTreeSet<String>,
 }
 
-/// One `__lucash_export` command.
+/// One `__lucash_export` command that can export a name.
 enum Line {
     /// The command exports this name.
     Name(String),
-    /// The command exports a name that `lsc` cannot read as fixed text,
-    /// such as `"$name"`, or it has no name.
+    /// The command has an argument that `lsc` cannot read as fixed text,
+    /// such as `"$name"`, so the run decides its name or its count of
+    /// arguments.
     Unknown,
 }
 
 /// Returns the export lines of a module. Returns `None` if an export line
 /// is in a branch, a loop, or a group at the top level, because the run
-/// decides if that line runs. Returns `None` also for an export line whose
-/// name is not fixed text.
+/// decides if that line runs. Returns `None` also for an export line with
+/// an argument that is not fixed text.
 pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<ExportLines> {
     let top = load_commands(program);
     let bodies: Vec<_> = found
@@ -71,14 +72,20 @@ pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<Export
 
 /// Returns the export line of a command, `__lucash_export NAME`, or
 /// `None` for another command. Bash removes the quotes of the command
-/// name, so `"__lucash_export"` is an export line too.
+/// name, so `"__lucash_export"` is an export line too. The runtime refuses
+/// `__lucash_export` with no name or with two or more names, and exports
+/// nothing, so such a command is not an export line.
 fn export_line(command: &SimpleCommand) -> Option<Line> {
-    let (name, mut arguments) = words::invocation(command)?;
-    if brush_parser::unquote_str(&name.value) != "__lucash_export" {
+    let (command_name, arguments) = words::invocation(command)?;
+    if brush_parser::unquote_str(&command_name.value) != "__lucash_export" {
         return None;
     }
-    let fixed = arguments.next().and_then(|word| fixed_name(&word.value));
-    Some(fixed.map_or(Line::Unknown, Line::Name))
+    let names: Option<Vec<String>> = arguments.map(|word| fixed_name(&word.value)).collect();
+    match names.as_deref() {
+        None => Some(Line::Unknown),
+        Some([name]) => Some(Line::Name(name.clone())),
+        Some(_) => None,
+    }
 }
 
 /// Returns the name in a word if the word is fixed text: no expansion, and

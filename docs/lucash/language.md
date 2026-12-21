@@ -772,7 +772,9 @@ const all = hosts.port
 ```
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
-- `lsc` reports each name that an `import { … }` line lists and the module does not export. The runtime stops at such an import with the same error, so `lsc` finds the error before the first line runs. `lsc` reports it at each level except `off`.
+- `lsc` reports each name that an `import { … }` line lists and the module does not export. `lsc` reports the error before the file runs, at each level except `off`. The runtime gives the same error text.
+  - At `basic`, the runtime stops at the import line, so the lines before it can run.
+  - At `strict` and `strong`, the gate runs `lsc` first, so no line of the file runs.
 
   ```bash
   import { check, ping } from "./hosts.lsh"
@@ -792,6 +794,7 @@ const all = hosts.port
     - A command name of the module gives the name of the function after bash removes the quotes, such as `"set""up"`.
 
     This rule can only add exports. Thus it can hide an error, but it does not cause a false error.
+  - A module-export line runs the command `__lucash_export NAME`. With no name or with two or more names, this command gives a usage error and exports nothing. Thus `lsc` does not count it.
   - The body function of a function with an `ensures` clause (`__lucash_body_NAME`) is not an export. A function that lucash makes for a block on a call (section 3.2.1) is not an export. A name that a module imports is not an export of the module.
   - `lsc` reads the exports in the module: a relative file, a `std:` module, or a `gh:` or `git:` package in the cache. A declaration file can leave out exports, so `lsc` does not use it for this check.
   - An import of names from a declaration file has its own error (section 9.6.1). An import from a WebAssembly extension package gets the check of its declarations (section 10.7.2).
@@ -800,7 +803,7 @@ const all = hosts.port
     - The module has `eval` in any place, also after `builtin` or `command`. Such code can define any function or export.
     - The module has a command name from an expansion in any place, other than a `block` parameter alone, such as `"$body"`. Such code can define any function or export.
     - The module has a module-export line in a place that is not the top level and not a function body, such as in a branch, a loop, or a group. The run decides if that line runs.
-    - A module-export line runs the command `__lucash_export NAME`. The module has this command in any place with no name, or with a name that is not fixed text, such as `"$name"` or `"$(…)"`. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
+    - The module has a `__lucash_export` command in any place with an argument that is not fixed text, such as `"$name"` or `"$(…)"`. The run decides the name or the count of names. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).
