@@ -1,14 +1,11 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index f765202a12185183f26679135e958c4f0bfc1a5c..fd08826447f23278f595b95a1fa42359a6b398ec 100644
+index f765202a12185183f26679135e958c4f0bfc1a5c..04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -1273,6 +1273,21 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1273,6 +1273,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
              // Handle being in a here document.
              //
              } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
-+                // In a command substitution, as in bash, a body line that starts with the tag
-+                // ends the body there when the rest of the line closes the substitution, and
-+                // the rest of the line is read as commands.
 +                if c != '\n'
 +                    && matches!(
 +                        self.cross_state.frame.expansion,
@@ -24,7 +21,7 @@ index f765202a12185183f26679135e958c4f0bfc1a5c..fd08826447f23278f595b95a1fa42359
                  //
                  // For now, just include the character in the current token. We also check
                  // if there are leading tabs to be removed.
-@@ -1607,6 +1622,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1607,6 +1619,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
          Ok(result)
      }
  
@@ -75,7 +72,7 @@ index f765202a12185183f26679135e958c4f0bfc1a5c..fd08826447f23278f595b95a1fa42359
      fn remove_here_end_tag(
          &mut self,
          state: &mut TokenParseState,
-@@ -1765,6 +1824,32 @@ const fn is_quoting_char(c: char) -> bool {
+@@ -1765,6 +1821,32 @@ const fn is_quoting_char(c: char) -> bool {
      matches!(c, '\\' | '\'' | '\"')
  }
  

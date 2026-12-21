@@ -71,7 +71,7 @@ index 7dcebf2c852424b689d74bd4781ba4985603981b..0af1a70190b55243c26b8a0c44b4f4c0
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index e56af3bc03ef436dba01a14724d85d6dac26aba7..865ddb0dc86fc70afa6188cf2fc4f672969ff35d 100644
+index 08923d34b2f9186f5723a1718403cb3119f66161..03344618287965df0c1ff6135435fdb4b028066a 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -239,7 +239,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..865ddb0dc86fc70afa6188cf2fc4f672
                  }
                  // `$$` is a parameter of its own; whatever follows it starts nothing.
                  Some('$') => {
-@@ -1418,6 +1483,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1415,6 +1480,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                  && !state.in_operator()
                  && closing_char == Some(c)
                  && self.cross_state.frame.closers_needed == 1

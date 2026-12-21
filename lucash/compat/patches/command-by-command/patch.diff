@@ -428,7 +428,7 @@ index fc84324e62283cabad2d936335a3885136e4af89..99576a9a81b09dc377d854a328589e29
          tracing::debug!(target: "tokenize", "Tokenizing...");
  
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index c61e3faefefe75d71be7186e42bcb5c197dc0b14..072987412a907a8c98805165c1d20cc445790e28 100644
+index d87a02c8dae93e0180ecb6379354ae1aabbaac8a..cc98ef82067b068ec7da624c5167beb7312a4b27 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -914,6 +914,10 @@ fn expansion_body<'a>(

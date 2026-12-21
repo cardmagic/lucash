@@ -1436,9 +1436,6 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
             // Handle being in a here document.
             //
             } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
-                // In a command substitution, as in bash, a body line that starts with the tag
-                // ends the body there when the rest of the line closes the substitution, and
-                // the rest of the line is read as commands.
                 if c != '\n'
                     && matches!(
                         self.cross_state.frame.expansion,
