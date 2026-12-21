@@ -129,7 +129,7 @@ impl JobsCommand {
         }
 
         if self.show_pids_only {
-            if let Some(pid) = job.representative_pid() {
+            if let Some(pid) = job.pid() {
                 writeln!(context.stdout(), "{pid}")?;
             }
         } else {

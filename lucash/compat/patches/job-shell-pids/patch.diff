@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 363d3c217541e17d47f44d95d828fc0d759e8989..14c4ae45055d27fe1c052825e9bba3e7545e0492 100644
+index 363d3c217541e17d47f44d95d828fc0d759e8989..018d79da2c83618649335f7d44f31939ded9f938 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
 @@ -49,22 +49,41 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
@@ -60,6 +60,15 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..14c4ae45055d27fe1c052825e9bba3e7
          }
          Ok(result)
      }
+@@ -101,7 +123,7 @@ impl JobsCommand {
+         }
+ 
+         if self.show_pids_only {
+-            if let Some(pid) = job.representative_pid() {
++            if let Some(pid) = job.pid() {
+                 writeln!(context.stdout(), "{pid}")?;
+             }
+         } else {
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
 index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
 --- a/brush-builtins/src/kill.rs
@@ -145,7 +154,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index ed336f344987d8faa8dfddb38688b45b84d6b151..513b1484b2cbfc8a16c9d04429a48f385c6522b7 100644
+index ed336f344987d8faa8dfddb38688b45b84d6b151..39ae8354508ff9e175318c2acade85a883045fd6 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2709,12 +2709,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -159,7 +168,7 @@ index ed336f344987d8faa8dfddb38688b45b84d6b151..513b1484b2cbfc8a16c9d04429a48f38
 -                }
 -                Expansion::from(String::new())
 +                let pid = self.shell.jobs().last_background_pid();
-+                Expansion::from(pid.map_or_else(String::new, |pid| pid.to_string()))
++                pid.map_or_else(Expansion::undefined, |pid| Expansion::from(pid.to_string()))
              }
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell

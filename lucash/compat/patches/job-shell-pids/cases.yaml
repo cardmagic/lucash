@@ -149,3 +149,8 @@ cases:
       jobs >/dev/null
       jobs %+ >/dev/null; echo "current: $?"
       kill %+; wait
+
+  - name: "$! is unset before a background job, and jobs -p %1 gives it"
+    stdin: |
+      echo "${!-none}:${!+set}"
+      sleep .2 & [ "$(jobs -p %1)" = "$!" ]; echo $?; wait
