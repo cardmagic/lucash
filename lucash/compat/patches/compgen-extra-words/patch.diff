@@ -1,22 +1,20 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index 2a04650700ec4d4355aad5a9708ee4b45163003d..c4d38764739c871214b1f02cb3ba7edde556a668 100644
+index 2a04650700ec4d4355aad5a9708ee4b45163003d..91b0bb066bffe24d71e6105fdab69b6777331212 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
-@@ -458,9 +458,10 @@ pub(crate) struct CompGenCommand {
+@@ -458,9 +458,8 @@ pub(crate) struct CompGenCommand {
      #[arg(flatten)]
      common_args: CommonCompleteCommandArgs,
  
 -    // N.B. The word can only start with a hyphen if it's after a --.
 -    #[arg(positional)]
 -    word: Option<String>,
-+    // N.B. The word can only start with a hyphen if it's after a --. Like bash, the
-+    // options end at the word, and the words after it are ignored.
 +    #[arg(positional, double_dash = "automatic", value_name = "WORD")]
 +    words: Vec<String>,
  }
  
  brush_winnow_args_adapter::impl_parse_args!(CompGenCommand);
-@@ -473,7 +474,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -473,7 +472,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
          let spec = self.common_args.create_spec();

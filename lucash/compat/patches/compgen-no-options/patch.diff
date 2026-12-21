@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index c4d38764739c871214b1f02cb3ba7edde556a668..80f1adc3996e1816094dcbd9368ed1170fc5b412 100644
+index 91b0bb066bffe24d71e6105fdab69b6777331212..11cca45afe397433405f74fd1cd8ae25360df784 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
 @@ -208,6 +208,23 @@ impl CommonCompleteCommandArgs {
@@ -26,7 +26,7 @@ index c4d38764739c871214b1f02cb3ba7edde556a668..80f1adc3996e1816094dcbd9368ed117
      /// Returns the actions selected, like bash, each once, in the fixed order bash runs them
      /// in (that of [`CompleteAction`]'s variants), however they were given.
      fn resolve_actions(&self) -> Vec<CompleteAction> {
-@@ -473,6 +490,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -471,6 +488,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {

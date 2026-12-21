@@ -517,8 +517,6 @@ pub(crate) struct CompGenCommand {
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    // N.B. The word can only start with a hyphen if it's after a --. Like bash, the
-    // options end at the word, and the words after it are ignored.
     #[arg(positional, double_dash = "automatic", value_name = "WORD")]
     words: Vec<String>,
 }

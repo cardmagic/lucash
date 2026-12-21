@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index 80f1adc3996e1816094dcbd9368ed1170fc5b412..c1e1dd777b6fa622fa0a5acadc73f499ebd1ebfa 100644
+index 11cca45afe397433405f74fd1cd8ae25360df784..207c00e2041681f34d93e6162e639343eb453b56 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
-@@ -495,6 +495,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -493,6 +493,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
              return Ok(ExecutionResult::success());
          }
  
