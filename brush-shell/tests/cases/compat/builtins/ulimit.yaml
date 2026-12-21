@@ -74,7 +74,6 @@ cases:
       ulimit -S -n 500 abc; echo "rc=$?"; ulimit -S -n
 
   - name: "ulimit in a subshell stays there"
-    known_failure: true # TODO(ulimit): a subshell runs in the shell's own process, so its limits are the shell's
     stdin: |
       ulimit -S -n 512
       ( ulimit -S -n 256 )

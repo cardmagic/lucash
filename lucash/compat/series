@@ -230,3 +230,4 @@ ulimit-all-only
 ulimit-option-order
 ulimit-value-after-separator
 ulimit-missing-resource
+ulimit-subshell-limits

@@ -1,6 +1,7 @@
 use std::{
     io::{self, ErrorKind, Write},
     str::FromStr,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use brush_core::{ExecutionResult, builtins};
@@ -90,6 +91,54 @@ impl Resource {
             Self::Virt(res) => res.is_supported(),
         }
     }
+}
+
+/// The limits that a subshell set, as they were before. A subshell runs in the process of its
+/// shell, so it sets them back when it ends, and the shell keeps its own limits.
+#[derive(Clone, Default)]
+struct SubshellLimits(Option<Arc<SavedLimits>>);
+
+/// The limits before each change that the subshell at `depth` made, in order.
+struct SavedLimits {
+    depth: usize,
+    limits: Mutex<Vec<(Resource, u64, u64)>>,
+}
+
+impl Drop for SavedLimits {
+    fn drop(&mut self) {
+        let limits = self
+            .limits
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (resource, soft, hard) in limits.drain(..).rev() {
+            let _ = resource.set(soft, hard);
+        }
+    }
+}
+
+/// Keeps the limits of `resource` before a subshell changes them.
+fn save_in_subshell<SE: brush_core::ShellExtensions>(
+    context: &mut brush_core::ExecutionContext<'_, SE>,
+    resource: Resource,
+) -> io::Result<()> {
+    let depth = context.shell.depth();
+    if depth == 0 {
+        return Ok(());
+    }
+    let state = context.state_mut::<SubshellLimits>();
+    let saved = match &state.0 {
+        Some(saved) if saved.depth == depth => saved.clone(),
+        _ => {
+            let limits = Mutex::default();
+            state
+                .0
+                .insert(Arc::new(SavedLimits { depth, limits }))
+                .clone()
+        }
+    };
+    let (soft, hard) = resource.get()?;
+    (saved.limits.lock().unwrap_or_else(PoisonError::into_inner)).push((resource, soft, hard));
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -539,7 +588,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
 
     async fn execute(
         self,
-        context: brush_core::ExecutionContext<'_, SE>,
+        mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         let exit_code = ExecutionResult::success();
         let mut options = Vec::new();
@@ -618,7 +667,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
                     )?;
                     return Ok(ExecutionResult::general_error());
                 }
-                value => resource.set(self.hard, &value)?,
+                value => {
+                    save_in_subshell(&mut context, resource.resource)?;
+                    resource.set(self.hard, &value)?;
+                }
             }
         }
 
