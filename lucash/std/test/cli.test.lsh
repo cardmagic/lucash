@@ -1,6 +1,6 @@
 # typed: strong
 import { describe, it, expect, run } from "gh:lucash-org/lest@^0"
-import { run-cli, run-commands } from "../cli.lsh"
+import { cli-short, run-cli, run-commands } from "../cli.lsh"
 
 function main(host: string, replicas: number = 3, stage: "build" | "deploy" = "deploy", dry_run?: boolean): boolean {
   echo "host=$host replicas=$replicas stage=$stage dry_run=$dry_run"
@@ -24,6 +24,26 @@ function rollback(host: string): boolean {
 
 function move-by(delta: number): boolean {
   echo "delta=$delta"
+}
+
+function paint(color: "red" | "green" | "blue" = "red"): boolean {
+  echo "color=$color"
+}
+
+function pick(mode: "a | b" | "c" = "c"): boolean {
+  echo "mode=$mode"
+}
+
+function tint(shade: "a" | "" = "a"): boolean {
+  echo "shade=$shade"
+}
+
+function dash(mode: "-n" = "-n"): boolean {
+  echo "mode=$mode"
+}
+
+function nested(host: string): boolean {
+  run-cli rollback "$host"
 }
 
 function with-body(name: string, body: block): boolean {
@@ -120,7 +140,13 @@ describe "mistakes" do
 
   it "shows the members of a literal union" do
     run -2 { run-cli main web1 --stage test }
-    expect "$stderr" to-start-with 'cli.test.lsh: --stage must be "build" | "deploy", but "test" is not "build" | "deploy"'
+    expect "$stderr" to-start-with $'cli.test.lsh: --stage must be build or deploy, not "test"\nusage:'
+    run -2 { run-cli paint --color pink }
+    expect "$stderr" to-start-with $'cli.test.lsh: --color must be red, green, or blue, not "pink"\nusage:'
+    run -2 { run-cli pick --mode d }
+    expect "$stderr" to-start-with $'cli.test.lsh: --mode must be a | b or c, not "d"\nusage:'
+    run -2 { run-cli tint --shade b }
+    expect "$stderr" to-start-with $'cli.test.lsh: --shade must be a or "", not "b"\nusage:'
   done
 
   it "checks a positional argument against its type" do
@@ -211,5 +237,121 @@ describe "review fixes" do
   it "does not keep the command of run-commands for a later run-cli" do
     run -0 { run-commands deploy rollback -- deploy --help > /dev/null; run-cli main --help }
     expect "${lines[0]}" to-be "usage: cli.test.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]"
+  done
+done
+
+describe "short options" do
+  it "gives the value after a short option to its long option" do
+    run -0 { cli-short -r --replicas; run-cli main web1 -r 5 }
+    expect "$output" to-be "host=web1 replicas=5 stage=deploy dry_run="
+    run -0 { cli-short -r --replicas; run-cli main web1 --replicas 4 }
+    expect "$output" to-be "host=web1 replicas=4 stage=deploy dry_run="
+  done
+
+  it "gives true to a boolean option after its short option" do
+    run -0 { cli-short -d --dry-run; run-cli main web1 -d }
+    expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run=true"
+  done
+
+  it "names the short option when its value is missing" do
+    run -2 { cli-short -r --replicas; run-cli main web1 -r }
+    expect "$output" to-be-empty
+    expect "$stderr" to-start-with 'cli.test.lsh: -r needs a value'
+  done
+
+  it "stops at a short option that holds its value or a second letter" do
+    run -2 { cli-short -r --replicas; run-cli main web1 -r5 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "-r5"'
+    run -2 { cli-short -r --replicas; run-cli main web1 -r=5 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "-r=5"'
+    run -2 { cli-short -d --dry-run; cli-short -r --replicas; run-cli main web1 -dr }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "-dr"'
+  done
+
+  it "shows each short option in the usage and in the help" do
+    run -0 { cli-short -r --replicas; cli-short -d --dry-run; run-cli main --help }
+    expect "$output" to-be $'usage: cli.test.lsh HOST [-r NUMBER] [--stage build|deploy] [-d]\n\noptions:\n  -r, --replicas NUMBER  default: 3\n  --stage build|deploy   default: deploy\n  -d, --dry-run\n  -h, --help'
+  done
+
+  it "stops when the function has no option for a short option" do
+    run -2 { cli-short -n --name; run-cli main web1 }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "cli.test.lsh: -n names no option --name"
+    run -2 { cli-short -H --host; run-cli main web1 }
+    expect "$stderr" to-be "cli.test.lsh: -H names no option --host"
+  done
+
+  it "stops at a short option that is not one letter, and run-cli then calls nothing" do
+    run -2 { cli-short -rr --replicas }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs a letter such as -t, not "-rr"'
+    run -2 { cli-short r --replicas }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs a letter such as -t, not "r"'
+    run -2 { cli-short -3 --replicas }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs a letter such as -t, not "-3"'
+    run -2 { cli-short -rr --replicas; run-cli main web1 }
+    expect "$output" to-be-empty
+  done
+
+  it "stops at an option name without two minus signs" do
+    run -2 { cli-short -r replicas }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "replicas"'
+  done
+
+  it "stops at an option that is not two minus signs and a name" do
+    run -2 { cli-short -r --- }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "---"'
+    run -2 { cli-short -r --replicas=3 }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "--replicas=3"'
+    run -2 { cli-short -r -- }
+    expect "$stderr" to-be 'cli.test.lsh: cli-short needs an option such as --name, not "--"'
+  done
+
+  it "keeps -h for --help" do
+    run -2 { cli-short -h --host }
+    expect "$stderr" to-be "cli.test.lsh: -h is the short option of --help"
+  done
+
+  it "stops at a letter that already has an option" do
+    run -2 { cli-short -r --replicas; cli-short -r --stage }
+    expect "$stderr" to-be "cli.test.lsh: -r is already the short option of --replicas"
+  done
+
+  it "shows a short option that echo reads as a flag" do
+    run -0 { cli-short -n --replicas; cli-short -e --dry-run; run-cli main --help }
+    expect "${lines[0]}" to-be "usage: cli.test.lsh HOST [-n NUMBER] [--stage build|deploy] [-e]"
+    expect "${lines[5]}" to-be "  -e, --dry-run"
+    run -0 { cli-short -n --replicas; run-cli main web1 -n 7 }
+    expect "$output" to-be "host=web1 replicas=7 stage=deploy dry_run="
+  done
+
+  it "gives a short option to each command of run-commands that has its long option" do
+    run -0 { cli-short -r --replicas; run-commands deploy rollback -- deploy web1 -r 2 }
+    expect "$output" to-be "deploy web1 2"
+    run -2 { cli-short -r --replicas; run-commands deploy rollback -- rollback web1 -r 2 }
+    expect "$stderr" to-start-with 'cli.test.lsh: unknown option "-r"'
+  done
+
+  it "stops run-commands when no command has the option of a short option" do
+    run -2 { cli-short -n --name; run-commands deploy rollback -- deploy web1 }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "cli.test.lsh: -n names no option --name"
+  done
+
+  it "stops at a second letter for an option that already has one" do
+    run -2 { cli-short -r --replicas; cli-short -R --replicas }
+    expect "$stderr" to-be "cli.test.lsh: --replicas already has the short option -r"
+  done
+
+  it "checks a run-cli that a command of run-commands calls" do
+    run -2 { cli-short -r --replicas; run-commands deploy nested -- nested web1 }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "cli.test.lsh: -r names no option --replicas"
+  done
+
+  it "prints a choice and a default that echo reads as a flag" do
+    run -2 { run-cli dash --mode x }
+    expect "$stderr" to-be $'cli.test.lsh: --mode must be -n, not "x"\nusage: cli.test.lsh [--mode -n]'
+    run -0 { run-cli dash --help }
+    expect "$output" to-be $'usage: cli.test.lsh [--mode -n]\n\noptions:\n  --mode -n   default: -n\n  -h, --help'
   done
 done

@@ -342,7 +342,7 @@ options:
   -h, --help
 ```
 
-Section 12 of the [spec](docs/lucash/language.md) gives the details.
+To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
 ## Contracts
 
