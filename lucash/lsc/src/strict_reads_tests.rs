@@ -111,3 +111,32 @@ fn a_positional_parameter_in_the_value_of_a_typed_local_is_an_error() {
         ["deploy.lsh:3:3: error: a typed function uses its parameter names, not `$1`"]
     );
 }
+
+#[test]
+fn untyped_positional_reads_are_not_environment_reads() {
+    assert_eq!(
+        strict(
+            r#"const name = "$1"
+const script = "$0"
+const tenth = "${10}"
+"#
+        ),
+        none()
+    );
+}
+
+#[test]
+fn typed_functions_cannot_read_positional_parameters_inside_const_expressions() {
+    let source = r#"function first(name: string) {
+  const argument: string = "$1"
+  var tenth: number = "${010}"
+  const literal: string = '$1'
+  const escaped: string = "\$1"
+  const script: string = "$0"
+}
+"#;
+    let errors = strict(source);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].contains("parameter names"));
+    assert!(errors[1].contains("parameter names"));
+}

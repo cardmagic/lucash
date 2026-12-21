@@ -128,7 +128,7 @@ Each level keeps all the rules of the levels below it.
 
 - **In the file:** the directive `# typed: <level>` on line 1, or on line 2 after the shebang. The form is the same as the file directive of Sorbet for Ruby. The directive is a bash comment, so bash, shellcheck, and editors ignore it. A file without a directive is `basic`.
 - **In the project:** `level = "strict"` in the `[types]` table of `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the file or in a parent folder. A `lucash.toml` that is not valid TOML, or that has an unknown level, is an error for each file of the project.
-- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script.
+- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --strict`, `lsc --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. In `lucash`, `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script. In `lsc`, options may come before or after filenames; `--` makes every remaining word a filename. Unknown options are invalid usage and exit with status 2.
 
 The project, the command line, and the environment each set a floor. A file can set a higher level, but not a lower one. The highest of these levels applies. An unknown level name is an error with status 2.
 
@@ -185,7 +185,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 #### 2.4.6 Auditing Bash with `lsc --audit`
 
-Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level` or `--verify`.
+Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level`, `--strict`, `--strong`, or `--verify`.
 
 | Rule | What to review |
 |---|---|
@@ -466,6 +466,7 @@ Expressions occur:
 
 - A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). A `const` or `var` without a type keeps the type of its first value for its reads. Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
+  - Quoted positional parameters such as `"$1"`, `"$2"` and `"${10}"` read the current script or function arguments and convert at a typed boundary. Unbraced `$10` means `$1` followed by literal `0`. `$0` gives the script or shell name; an unset positional parameter gives empty text. A numeric expression in braces can be written with spaces (e.g. `"${ 2 }"`); exact digits without spaces identify a positional parameter.
   - `$name` and `${name}` keep the bash rules. A name that is not set gives empty text, and `\$` is a literal `$`. An array gives its first element, and a record gives empty text (section 5.1).
   - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
   - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.

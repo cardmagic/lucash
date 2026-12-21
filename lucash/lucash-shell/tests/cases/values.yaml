@@ -129,3 +129,49 @@ cases:
     expected_stdout: ""
     expected_stderr: "check:2: error: `check` cannot check `requires valid(host)`: a call of `valid` can run only in the value of a const or var\n"
     expected_exit_code: 2
+
+  - name: "Typed positional arguments expand with Bash digit boundaries"
+    args: ["positionals.lsh", "7", "42", "3", "4", "5", "6", "7", "8", "9", "99"]
+    test_files:
+      - path: positionals.lsh
+        contents: |
+          const first: number = "$1"
+          const age: number = "$2"
+          const second: number = "${2}"
+          const ten: number = "${10}"
+          const unbraced: number = "$10"
+          const zero: string = "$0"
+          const missing: string = "${11}"
+          const literal: string = '$2'
+          const escaped: string = "\$2"
+          [[ "$zero" == "$0" ]] && echo "script name matches"
+          echo "$first $age $second $ten $unbraced [$missing] $literal $escaped"
+          const arithmetic = "${ 2 } and ${1 + 2}"
+          echo "$arithmetic"
+          check() {
+            const argument: number = "$1"
+            echo "$argument"
+          }
+          check 67
+          shift
+          const shifted: number = "$1"
+          echo "$shifted"
+    expected_stdout: |
+      script name matches
+      7 42 42 99 70 [] $2 $2
+      2 and 3
+      67
+      42
+    expected_stderr: ""
+
+  - name: "Non-numeric positional argument fails the runtime type boundary"
+    args: ["positionals.lsh", "abc"]
+    test_files:
+      - path: positionals.lsh
+        contents: |
+          const value: number = "$1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: |
+      positionals.lsh:1: error: `value` must be a number, but "abc" is not a number
+    expected_exit_code: 2

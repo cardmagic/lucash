@@ -66,9 +66,10 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
 /// uppercase letters, digits, and `_`. A lowercase name that the file does
 /// not declare is a variable of a caller or of sourced code.
 fn is_environment_name(name: &str) -> bool {
-    name.chars().all(|character| {
-        character == '_' || character.is_ascii_uppercase() || character.is_ascii_digit()
-    })
+    name.starts_with(|character: char| character == '_' || character.is_ascii_uppercase())
+        && name.chars().all(|character| {
+            character == '_' || character.is_ascii_uppercase() || character.is_ascii_digit()
+        })
 }
 
 /// Returns each name that the file declares or sets.
