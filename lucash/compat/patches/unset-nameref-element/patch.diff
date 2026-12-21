@@ -132,10 +132,10 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f
          // First evaluate the index expression.
          let index_as_expr = brush_parser::arithmetic::parse(index)?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1752019929e6c20657c354189fb2b362cd0a928f..fb1cbf5e54c79bbe5c3261e3ffe2cf070ab1f368 100644
+index 1c9a026b50ae30ab31eefb677872680692484792..f2aeb31a1f2d05de537d1a0045a1fb713b00a662 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1749,6 +1749,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1746,6 +1746,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                                      && r.declaration_role() == builtins::DeclarationRole::Utility
                              });
  
@@ -146,7 +146,7 @@ index 1752019929e6c20657c354189fb2b362cd0a928f..fb1cbf5e54c79bbe5c3261e3ffe2cf07
                      let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
                      args.append(&mut next_args);
                  }
-@@ -2612,6 +2616,37 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
+@@ -2609,6 +2613,37 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
  }
  
  // Sizes depend on the platform's types, so they're only checked where they were measured.

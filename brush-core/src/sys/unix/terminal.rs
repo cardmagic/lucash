@@ -130,7 +130,6 @@ pub fn move_self_to_foreground() -> Result<(), std::io::Error> {
             sys::stat::Mode,
         };
 
-        // A foreground child can have both standard streams redirected.
         let Ok(controlling_terminal) = open(
             c"/dev/tty",
             OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NOCTTY,
@@ -142,8 +141,6 @@ pub fn move_self_to_foreground() -> Result<(), std::io::Error> {
         tty.as_fd()
     };
     let pgid = nix::unistd::getpgid(None)?;
-    // The caller may already be in the new background group. Block SIGTTOU
-    // during the handoff so the child cannot stop before it execs.
     let mut blocked = SigSet::empty();
     blocked.add(Signal::SIGTTOU);
     let mut previous = SigSet::empty();

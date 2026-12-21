@@ -90,8 +90,6 @@ impl ExecutionParameters {
     }
 
     fn refresh_process_group_policy(&mut self, monitor: bool) {
-        // Default parameters follow `set -m` and `set +m` within a script or
-        // submission. An assignment to the public field can override them.
         if self.default_process_group_policy == Some(self.process_group_policy) {
             self.set_default_process_group_policy(monitor);
         }
@@ -808,7 +806,6 @@ async fn spawn_pipeline_processes(
         };
 
         let pipeline_context = if !run_in_current_shell {
-            // The first external process leads the group, even after a builtin.
             if process_group_id.is_some() {
                 cmd_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
             }

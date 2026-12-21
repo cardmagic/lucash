@@ -11,10 +11,10 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 2c4154c0c3e661d5547009333f5d5871e431879f..5e0c7f903970bc2ade711fe15fa179d7ef68aec1 100644
+index aa4b1385d5c60102bc51f9a62625752be82d3026..2fbf9f83ce87e6f924931e8166fac74a4a78b5b4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -495,8 +495,7 @@ impl Execute for ast::Pipeline {
+@@ -493,8 +493,7 @@ impl Execute for ast::Pipeline {
  
          // Wait for the processes. This also has a side effect of updating pipeline status.
          let (mut result, foreground_interrupted) =
@@ -24,7 +24,7 @@ index 2c4154c0c3e661d5547009333f5d5871e431879f..5e0c7f903970bc2ade711fe15fa179d7
  
          if self.bang
              && matches!(
-@@ -656,6 +655,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -654,6 +653,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  

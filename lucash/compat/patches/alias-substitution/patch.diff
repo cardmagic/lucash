@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 6db075b687860fba9d3625ef3602f241ce25003c..460be9ab49d3ada51d0fe2c270ade11ce9f5ecfb 100644
+index 13d9ac663806720c1994b16b392dfff606a80374..7a0f5194855695a83d48d23a5940ebbcb071a027 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -31,7 +31,7 @@ index 6db075b687860fba9d3625ef3602f241ce25003c..460be9ab49d3ada51d0fe2c270ade11c
  use std::io::Write;
  use std::path::{Path, PathBuf};
  
-@@ -718,7 +718,7 @@ async fn spawn_pipeline_processes(
+@@ -716,7 +716,7 @@ async fn spawn_pipeline_processes(
  
          // A simple command in a shell of its own has its DEBUG trap run in this shell first.
          if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
@@ -40,7 +40,7 @@ index 6db075b687860fba9d3625ef3602f241ce25003c..460be9ab49d3ada51d0fe2c270ade11c
              let _ = shell.before_command(text, params).await;
          }
  
-@@ -1513,7 +1513,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1510,7 +1510,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          mut params: ExecutionParameters,
      ) -> Result<ExecutionSpawnResult, error::Error> {
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
@@ -49,7 +49,7 @@ index 6db075b687860fba9d3625ef3602f241ce25003c..460be9ab49d3ada51d0fe2c270ade11c
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
-@@ -1614,29 +1614,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1611,29 +1611,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      }
                  }
                  CommandPrefixOrSuffixItem::Word(arg) => {
@@ -80,7 +80,7 @@ index 6db075b687860fba9d3625ef3602f241ce25003c..460be9ab49d3ada51d0fe2c270ade11c
                      // Like bash, only a command name written as a plain word that names a
                      // declaration builtin, also after `command` in POSIX mode, declares.
                      let plain = declaration_name
-@@ -1802,78 +1783,6 @@ async fn execute_command(
+@@ -1799,78 +1780,6 @@ async fn execute_command(
      cmd.execute().await
  }
  

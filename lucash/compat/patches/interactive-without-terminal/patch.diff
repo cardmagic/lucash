@@ -40,7 +40,7 @@ index 328ee40eaa2c20715014eb981cbe551367bdd1f6..27a5caea3d322a2047fd8a3978c1baa0
  ///
  /// This is a stub implementation that returns `None`.
 diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
-index 61c1863937addc92ff64190c158e195849e733d9..d1ab3b3c5561aa89f56e6f0bda23a0d3f3b45a8d 100644
+index 2362ba3dae0c6405df829c2e06bc9b4a380e958a..79c927a0e3b07dfd46a50ad539155095bce2e162 100644
 --- a/brush-core/src/sys/unix/terminal.rs
 +++ b/brush-core/src/sys/unix/terminal.rs
 @@ -89,6 +89,11 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {

@@ -12,7 +12,7 @@ index 429d7e15f3f07e3260c7c48f604917986838b386..fe6a9ca60e12ff8c4267fbd618228ba4
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362cd0a928f 100644
+index d568970698dcd78da8289061efedab5cbcbd4517..1c9a026b50ae30ab31eefb677872680692484792 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {
@@ -52,7 +52,7 @@ index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362
      }
  
      /// Uses the given process-group policy even when the shell changes its monitor option.
-@@ -513,11 +518,11 @@ impl Execute for ast::Pipeline {
+@@ -511,11 +516,11 @@ impl Execute for ast::Pipeline {
  
          // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
          // as needed.
@@ -66,7 +66,7 @@ index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362
  
          if self.bang
              && matches!(
-@@ -548,13 +553,13 @@ impl Execute for ast::Pipeline {
+@@ -546,13 +551,13 @@ impl Execute for ast::Pipeline {
          if result.is_normal_flow()
              && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
@@ -82,7 +82,7 @@ index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362
              .await?;
              if !trap.is_normal_flow() {
                  return Ok(trap);
-@@ -582,7 +587,7 @@ impl Execute for ast::Pipeline {
+@@ -580,7 +585,7 @@ impl Execute for ast::Pipeline {
          }
  
          if result.is_normal_flow()
@@ -91,7 +91,7 @@ index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362
          {
              return Ok(trap);
          }
-@@ -1775,7 +1780,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1772,7 +1777,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  

@@ -11,10 +11,10 @@ index 1029abaf173391024d4deb9d91abbedcb363c914..5a083bc3eb444feb5a2d020c1aa37efe
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5e0c7f903970bc2ade711fe15fa179d7ef68aec1..c7e337c881f0e481765511ad03bfd73b9e5e078a 100644
+index 2fbf9f83ce87e6f924931e8166fac74a4a78b5b4..a05b4fd54b41433d0422df32ffeae80b23241666 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+@@ -376,11 +376,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      };
      let (abort, registration) = futures::future::AbortHandle::new_pair();
@@ -31,7 +31,7 @@ index 5e0c7f903970bc2ade711fe15fa179d7ef68aec1..c7e337c881f0e481765511ad03bfd73b
      });
  
      shell.jobs_mut().add_background(
-@@ -873,6 +876,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -870,6 +873,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -41,7 +41,7 @@ index 5e0c7f903970bc2ade711fe15fa179d7ef68aec1..c7e337c881f0e481765511ad03bfd73b
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -887,6 +893,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -884,6 +890,9 @@ async fn wait_for_pipeline_processes_and_update_status(
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
@@ -51,7 +51,7 @@ index 5e0c7f903970bc2ade711fe15fa179d7ef68aec1..c7e337c881f0e481765511ad03bfd73b
                  result = current_result;
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
-@@ -1015,6 +1024,7 @@ impl Execute for ast::CompoundCommand {
+@@ -1012,6 +1021,7 @@ impl Execute for ast::CompoundCommand {
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
                  let result = subshell.run_subshell_exit_trap(result, params).await;
