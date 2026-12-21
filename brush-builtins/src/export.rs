@@ -256,7 +256,7 @@ impl ExportCommand {
                 .shell
                 .env()
                 .get(name)
-                .is_some_and(|(_, var)| var.value().is_associative_array())
+                .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
         {
             context
                 .shell

@@ -443,9 +443,12 @@ impl DeclareCommand {
             assigned_index = None;
         }
 
-        // The keys of a compound value for an indexed array are arithmetic.
+        // The keys of a compound value for an indexed array are arithmetic. A readonly array
+        // refuses the value without an evaluation.
         if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
             && !self.associative_target(context, &name, attribute_lookup)
+            && !(self.existing(context.shell.env(), &name, attribute_lookup))
+                .is_some_and(ShellVariable::is_readonly)
         {
             context
                 .shell
