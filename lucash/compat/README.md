@@ -67,6 +67,16 @@ To change the last patch of the series, change the brush files, then run
 one. A patch must not need the glue: `record` stops when the change does not
 apply to the pin and the patches.
 
+To fix a patch that is not the last:
+
+1. Add a case for the fix to the `cases.yaml` of the patch.
+2. Change the brush files.
+3. Run `scripts/lucash/compat-queue.sh absorb ID`. It adds the brush changes
+   since `HEAD` to the `patch.diff` of the patch, and refreshes the series.
+   When a later patch changes the same lines, `absorb` stops and keeps the
+   patch as it was.
+4. Run `just compat-patch ID`, and commit.
+
 ## Combine patches from two branches
 
 Two branches can each add patches to the same pin. After a merge of the two

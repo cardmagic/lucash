@@ -320,6 +320,26 @@ test_record_refuses_a_change_on_a_glue_line() {
   assert_contains "${output}" "glue"
 }
 
+test_absorb_adds_a_change_to_a_patch_that_is_not_the_last() {
+  add_patch alpha 20
+  add_patch beta 10
+  replace_line brush-core/src/lib.rs "line 22" "line 22 fixed too"
+  run queue absorb alpha
+  assert_status 0
+  assert_contains "$(cat lucash/compat/patches/alpha/patch.diff)" "+line 22 fixed too"
+  assert_not_contains "$(cat lucash/compat/patches/beta/patch.diff)" "line 22"
+  run queue check
+  assert_status 0
+}
+
+test_absorb_refuses_a_change_of_a_lucash_path() {
+  add_patch alpha 20
+  echo "more" >>README.md
+  run queue absorb alpha
+  assert_status 1
+  assert_contains "${output}" "no brush file changed"
+}
+
 test_refresh_rewrites_patches_that_were_recorded_apart() {
   git switch -q -c one
   add_patch alpha 20

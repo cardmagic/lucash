@@ -12,6 +12,8 @@
 #                                     Runs the cases of each patch on a shell.
 #   compat-queue.sh refresh           Applies the series to the pin again with a
 #                                     3-way apply, and writes each patch.diff again.
+#   compat-queue.sh absorb ID         Adds the brush changes since HEAD to patch ID,
+#                                     which need not be the last, then refreshes.
 #   compat-queue.sh sync [--report FILE] REF
 #   compat-queue.sh sync --continue | --abort
 #                                     Moves the pin to REF, retires each patch
@@ -317,6 +319,23 @@ command_refresh() {
   echo "refreshed $(plural "${count}" patch): each patch.diff applies to the pin and the patches before it."
 }
 
+command_absorb() {
+  local id=${1:-}
+  grep -qxF "${id}" < <(series_ids) || die "the series has no patch ${id}"
+  local patch="${patches_dir}/${id}/patch.diff"
+  local working
+  working=$(working_tree)
+  git diff --full-index --binary HEAD "${working}" -- "${brush_pathspec[@]}" >"${scratch}/absorb.diff"
+  [[ -s "${scratch}/absorb.diff" ]] || die "no brush file changed since HEAD"
+  cp "${patch}" "${scratch}/absorb.backup"
+  cat "${scratch}/absorb.diff" >>"${patch}"
+  if ! (command_refresh >/dev/null); then
+    cp "${scratch}/absorb.backup" "${patch}"
+    die "the change conflicts with a patch after ${id}. Absorb it into a later patch, or record it as a new patch."
+  fi
+  echo "absorbed the brush changes since HEAD into ${id}, and refreshed the series."
+}
+
 case_folder() {
   local id=$1
   if [[ -d "${patches_dir}/${id}" ]]; then
@@ -374,9 +393,10 @@ main() {
     record) command_record "$@" ;;
     test) command_test "$@" ;;
     refresh) command_refresh ;;
+    absorb) command_absorb "$@" ;;
     sync) command_sync "$@" ;;
     *)
-      sed -n '6,19p' "$0" >&2
+      sed -n '6,21p' "$0" >&2
       exit 2
       ;;
   esac
