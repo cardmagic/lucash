@@ -1,10 +1,14 @@
 //! End-to-end verification diagnostics.
 
 #[cfg(test)]
+#[path = "verify/diagnostics.rs"]
+mod diagnostics;
+
+#[cfg(test)]
 mod tests {
     use std::{fs, process::Command};
 
-    fn check(source: &str) -> (Option<i32>, String) {
+    pub fn check(source: &str) -> (Option<i32>, String) {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("check.lsh"), source).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
