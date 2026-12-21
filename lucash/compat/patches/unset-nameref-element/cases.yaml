@@ -33,3 +33,13 @@ cases:
     stdin: |
       a=(one two); unset -n 'a[1]'; echo "s=$? ${a[*]}"
       declare -n r=a; unset -n 'r[0]'; echo "s=$? ${a[*]}"
+
+  - name: "unset expands the subscript of a name[...] word only once"
+    stdin: |
+      set -f; declare -A a; k='$x'; x=other
+      a[$k]=one; a[other]=two; unset a[$k]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset a["$k"]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset a[\$x]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset -v a[$k]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset "a[$k]"; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[other]=two; w='a[$k]'; unset $w; echo "${a['$x']-gone} ${a[other]-gone}"

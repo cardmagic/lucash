@@ -1785,7 +1785,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                                     && r.declaration_role() == builtins::DeclarationRole::Utility
                             });
 
-                    let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
+                    let mut next_args = quote_unset_subscripts(&args, &arg.value, next_args)
+                        .into_iter()
+                        .map(CommandArg::String)
+                        .collect();
                     args.append(&mut next_args);
                 }
             }
@@ -2650,6 +2653,34 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
 }
 
 // Sizes depend on the platform's types, so they're only checked where they were measured.
+/// Returns the expanded fields of a word of an `unset` command, with the subscript of each
+/// `name[...]` field in single quotes when the source wrote the word as `name[...]`. As in
+/// bash, the expansion of such a word is the only expansion of its subscript, and `unset`
+/// doesn't expand it again.
+fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) -> Vec<String> {
+    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset");
+    let names_an_element = word
+        .split_once('[')
+        .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
+    if !is_unset || !names_an_element {
+        return fields;
+    }
+    fields
+        .into_iter()
+        .map(|field| {
+            match field
+                .strip_suffix(']')
+                .and_then(|text| text.split_once('['))
+            {
+                Some((name, subscript)) => {
+                    std::format!("{name}['{}']", subscript.replace('\'', r"'\''"))
+                }
+                None => field,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[cfg(target_os = "linux")] // ast-grep-ignore: platform-cfg-outside-sys
 #[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
