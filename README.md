@@ -1,10 +1,48 @@
-# lucash
+# Lucash: Provably Safe Bash for Agents
 
-**A regular old bash shell with modern gradual typing.**
+Lucash is bash with types, contracts, and Z3 proofs: a guardrail against AI hallucinations in the scripts that agents run.
 
-Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+Agents already write bash. Lucash makes sure it's safe and correct before it runs.
 
-> **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
+TypeScript stops AI hallucinations before code runs. Lucash does the same for bash.
+
+Lucash is a regular old bash shell with modern gradual typing. Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+
+> **Status: early.** Latest release: [v0.6.0](https://github.com/lucash-org/lucash/releases/tag/v0.6.0) (2026-12-21). Bash compatibility is 75.3% (2,766 of 3,671 cases; goal 95%). Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
+
+## Three checks
+
+1. **Before it runs.** `lsc` finds type errors and broken contracts. In a `# typed: strong` file, it also refuses `eval` and unquoted variables.
+2. **With proofs.** `lsc --verify` asks Z3 to prove contracts, or to show a concrete counterexample.
+3. **While it runs.** The runtime checks types and contracts on values that come from outside.
+
+Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid, so run agents in a sandbox too.
+
+An agent wrote this script. It has four mistakes. Lucash finds all four, and nothing runs:
+
+```lucash
+#!/usr/bin/env lucash
+# typed: strong
+# rollout.lsh
+function scale(service: string, replicas: number): boolean
+  requires replicas >= 1 && replicas <= 20
+{
+  ./scale-service $service "$replicas"
+}
+
+const timeout: number = "30s"
+scale web --replicas=3
+scale api 50
+```
+
+```console
+$ lucash rollout.lsh
+rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+```
 
 ## How new keywords extend bash
 
@@ -262,7 +300,7 @@ A project can also list declaration files in `declarations` of the `[types]` tab
 
 A package is a git repository with version tags, such as `v0.1.2`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range.
 
-[`lest`](https://github.com/lucash-org/lest) (`lucash-org/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.1.2`. An import takes the range `^0`:
+[`lest`](https://github.com/lucash-org/lest) (`lucash-org/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.2.0`. An import takes the range `^0`:
 
 ```bash
 #!/usr/bin/env lucash
@@ -277,6 +315,36 @@ done
 ```
 
 The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
+
+[`lanoda`](https://github.com/lucash-org/lanoda) (`lucash-org/lanoda`) is a Lean 4 NDJSON checker written in Lucash. `gh:lucash-org/lanoda@^0` currently resolves to `0.1.0`. It can check a real Lean 4 proof export, `audit-quotientSound.ndjson`:
+
+```lucash
+#!/usr/bin/env lucash
+# check-quot.lsh
+import { lanoda } from "gh:lucash-org/lanoda@^0"
+
+# audit-quotientSound.ndjson is the Lean 4 export of:
+#   theorem quotientSound.{u} {α : Sort u}
+#       {r : α → α → Prop} {a b : α} (h : r a b) :
+#       Quot.mk r a = Quot.mk r b := Quot.sound h
+curl -fsSLO https://lucash.org/audit-quotientSound.ndjson
+lanoda audit-quotientSound.ndjson
+```
+
+```console
+$ lv add gh:lucash-org/lanoda@^0
+added lanoda = "gh:lucash-org/lanoda@^0" (0.1.0)
+$ lv sync
+synced 2 packages
+$ lucash check-quot.lsh
+Assumption: Quot.sound (type 101)
+Checked 1 theorem(s), 1 axiom assumption(s)
+$ lvx lanoda --verbose audit-quotientSound.ndjson
+Assumption: Quot.sound (type 101)
+Checked axiom Quot.sound
+Checked thm quotientSound
+Checked 1 theorem(s), 1 axiom assumption(s)
+```
 
 ### WebAssembly extensions
 
@@ -407,6 +475,28 @@ scale-web:11:1: error: call of `scale` breaks `requires replicas >= 1 && replica
 
 For a strong file, `lsc --verify script.lsh` can prove postconditions and call-site preconditions across symbolic inputs. Install Z3 and put `z3` on `PATH` to enable proofs. A counterexample shows the failing clause and input values. A skip note means a check remains open, including when Z3 is missing. The runtime still checks every call. See [contract verification and a Riemann sum example](docs/lucash/language.md#265-checking-contracts-with-lsc---verify) for the supported expressions and exact arithmetic model.
 
+```lucash
+# typed: strong
+# scale.lsh
+function scale(replicas: number): boolean
+  requires replicas >= 1 && replicas <= 20
+{
+  ./scale-service web "$replicas"
+}
+
+function scale_up(current: number): boolean
+  requires current >= 1
+{
+  const next: number = current + 1
+  scale "$next"
+}
+```
+
+```console
+$ lsc --verify scale.lsh
+scale.lsh:13:3: error: cannot prove `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals); counterexample: current=20, next=21
+```
+
 ## Strict and strong files
 
 A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after the shebang. Bash reads the line as a comment.
@@ -470,7 +560,7 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 1. **A real shell, not a compiler.** You run lucash as your shell and as your script interpreter. Typed projects such as Amber and Lash compile a new language to bash, and you then debug bash code that you did not write.
 2. **Plain bash is valid lucash.** Lucash syntax starts only after a lucash keyword, so lucash reads most bash scripts as bash, the same way each JavaScript file is valid TypeScript. A bash command with the name of a keyword, such as a function named `const`, reads as lucash. `lucash --posix-bash` turns the keywords off. You add types to one function at a time. You do not rewrite the script in a new language. Bash compatibility is not complete yet: see [Bash compatibility](#bash-compatibility).
-3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
+3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. `lsc --verify` can prove contracts with Z3, or show a counterexample. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
 
 | Project | What it is | The difference |
 |---|---|---|
@@ -482,7 +572,7 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
+Lucash v0.6.0 passes 75.3% of the bash test cases (2,766 of 3,671). The goal is 95%. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
 
 [lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` prints the score of your checkout from the case files, and `just compat` runs the cases against real bash.
 
