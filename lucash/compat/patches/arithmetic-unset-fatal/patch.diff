@@ -27,6 +27,27 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f2
  
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index dff580f1f8a53e8afa685ad85ad07e0c5debf8c0..533544613089156aef1dede113f0f2b65a90f305 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2755,7 +2755,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         &mut self,
+         expr: brush_parser::ast::UnexpandedArithmeticExpr,
+     ) -> Result<String, error::Error> {
+-        let value = expr.eval(self.shell, self.params, false).await?;
++        let value = expr
++            .eval(self.shell, self.params, false)
++            .await
++            .map_err(|err| match err {
++                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
++                    error::Error::from(err).into_fatal()
++                }
++                err => err.into(),
++            })?;
+         Ok(value.to_string())
+     }
+ 
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
 index 221153fbcf2bff6e5242d26b334ac312a8c74100..f60a3faba7bfd021d1544fcc4ad1cd202e5e1092 100644
 --- a/brush-core/src/interp.rs

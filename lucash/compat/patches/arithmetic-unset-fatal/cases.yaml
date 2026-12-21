@@ -21,3 +21,18 @@ cases:
       (set -u; (( nope + 1 )) || echo "or-ran"; echo "not reached"); echo "subshell: $?"
       (set -u; let 'x = nope' || echo "or-ran"; echo "not reached"); echo "let: $?"
       (( nope + 1 )); echo "without set -u: $?"
+
+  - name: "An unset variable in arithmetic under set -u ends a command string with status 127"
+    ignore_stderr: true
+    stdin: |
+      "$0" -c 'set -u; (( nope + 1 )); echo no'; echo "command: $?"
+      "$0" -c 'set -u; let "x = nope"; echo no'; echo "let: $?"
+      "$0" -c 'set -u; echo $((nope)); echo no'; echo "substitution: $?"
+
+  - name: "An unset variable in an arithmetic expansion under set -u ends a script"
+    ignore_stderr: true
+    stdin: |
+      echo 'set -u; echo $((nope)); echo "same line"' > script.sh
+      echo 'echo "not reached"' >> script.sh
+      "$0" script.sh; echo "rc=$?"
+      rm script.sh
