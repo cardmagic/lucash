@@ -15,7 +15,7 @@ index 8153fdf72ef6a540b9f3a76a78c7eee4529ee2d2..bead0b6d7bbd7601411c6a3deea36592
      }
  
 diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
-index 69e253e62f8b8cf819230364ed393d5d0bf990d0..53b6e0933a5db4062a7d9f0e98335cd1b77ef3e0 100644
+index 69e253e62f8b8cf819230364ed393d5d0bf990d0..767ad8d21fd243d832b06291ce1cd83fa60c55bd 100644
 --- a/brush-core/src/traps.rs
 +++ b/brush-core/src/traps.rs
 @@ -218,6 +218,9 @@ pub struct TrapHandlerConfig {
@@ -52,11 +52,14 @@ index 69e253e62f8b8cf819230364ed393d5d0bf990d0..53b6e0933a5db4062a7d9f0e98335cd1
      /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
      pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
          let interrupt = TrapSignal::try_from("SIGINT").ok()?;
-@@ -343,7 +363,8 @@ impl TrapHandlerConfig {
+@@ -341,9 +361,9 @@ impl TrapHandlerConfig {
+         if !self.observe_process_signals || !(sys::signal::can_catch(signal) || interrupt) {
+             return Ok(());
          }
-         // A trap of SIGINT has its own handling.
-         if interrupt {
+-        // A trap of SIGINT has its own handling.
+-        if interrupt {
 -            return match self.interrupt_ending_shell() {
++        if interrupt && !self.handles(signal) {
 +            let caught = self.interrupt_ending_shell();
 +            return match caught.or_else(|| self.interrupt_aborting_line()) {
                  Some(_) => sys::signal::catch(native),

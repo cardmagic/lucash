@@ -361,8 +361,7 @@ impl TrapHandlerConfig {
         if !self.observe_process_signals || !(sys::signal::can_catch(signal) || interrupt) {
             return Ok(());
         }
-        // A trap of SIGINT has its own handling.
-        if interrupt {
+        if interrupt && !self.handles(signal) {
             let caught = self.interrupt_ending_shell();
             return match caught.or_else(|| self.interrupt_aborting_line()) {
                 Some(_) => sys::signal::catch(native),
