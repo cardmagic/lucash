@@ -30,3 +30,17 @@ cases:
       }
 
       f
+
+  - name: "caller trims its operand, and rejects an option only in a function"
+    ignore_stderr: true
+    stdin: |
+      f() {
+        caller 0 >/dev/null; echo "plain: $?"
+        caller " 0" >/dev/null; echo "spaces: $?"
+        caller -1; echo "negative: $?"
+        caller -x; echo "option: $?"
+        caller -- -1; echo "after --: $?"
+        caller 0 1 >/dev/null; echo "two operands: $?"
+      }
+      f
+      caller -x; echo "outside: $?"
