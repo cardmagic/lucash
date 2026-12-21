@@ -113,3 +113,17 @@ fn a_text_with_an_expansion_converts_at_runtime_so_it_has_no_error() {
         ["deploy.lsh:4:1: error: `word` must be a number, but the value is \"web\""]
     );
 }
+
+#[test]
+fn positional_expansions_convert_at_runtime_but_literal_dollars_do_not() {
+    let source = r#"const first: number = "$1"
+const age: number = "$2"
+const tenth: number = "${10}"
+const literal: number = '$2'
+const escaped: number = "\$2"
+"#;
+    let errors = messages(source);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].starts_with("deploy.lsh:4:1: error:"));
+    assert!(errors[1].starts_with("deploy.lsh:5:1: error:"));
+}
