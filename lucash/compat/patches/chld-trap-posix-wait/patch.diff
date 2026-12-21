@@ -12,16 +12,15 @@ index ea3d202f100fc11c038386a05f69869aff18ec12..43b53679f16a65e4c51f7b17691a0dec
              return Ok(self.finish_wait(&mut context, result));
          };
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445..a3296069c0015b3201a77bee16efca6d84743a3f 100644
+index 44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445..064853ef4aef28ac482e120c0ee5353ec5e1360c 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -116,6 +116,19 @@ impl JobManager {
+@@ -116,6 +116,18 @@ impl JobManager {
          self.ended_children.clone()
      }
  
 +    /// Takes one ended child, whose `CHLD` trap ran.
 +    pub(crate) fn take_ended_child(&self) {
-+        // Only the shell takes from the count, so it stays above 0 until this subtracts.
 +        if self
 +            .ended_children
 +            .load(std::sync::atomic::Ordering::Acquire)

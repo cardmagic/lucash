@@ -53,7 +53,7 @@ index b021010df2eb859c97cf4ea590847f80ffb19d1a..7057acfabf697f63764dc6daf193f991
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 3c0904e69d83d7a9232c2901bfcd4a9b4c7b3cdc..c4da19c9fbcaa83ebef1255613ed746d76d60274 100644
+index d5e6812198aea30eb8942008804bc347d493f235..796ca40646dc3f219f9ac00c28eb0dcae9e34e75 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -86,6 +86,10 @@ pub struct JobManager {

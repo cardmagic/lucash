@@ -171,7 +171,6 @@ impl JobManager {
 
     /// Takes one ended child, whose `CHLD` trap ran.
     pub(crate) fn take_ended_child(&self) {
-        // Only the shell takes from the count, so it stays above 0 until this subtracts.
         if self
             .ended_children
             .load(std::sync::atomic::Ordering::Acquire)

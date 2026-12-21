@@ -34,7 +34,7 @@ index 02f5f6c7b54266de1b652f87f8ed58a1cdbb69c7..c600833a5c899543ffe130e4f4cc1995
          });
  
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index a3296069c0015b3201a77bee16efca6d84743a3f..e7db065d78322b4bf76ccc7649cc14ef1e4fc596 100644
+index 064853ef4aef28ac482e120c0ee5353ec5e1360c..f40b8bbc617ac0d8d5be5154de5afe27b71de893 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -58,8 +58,8 @@ pub enum JobTask {
@@ -59,7 +59,7 @@ index a3296069c0015b3201a77bee16efca6d84743a3f..e7db065d78322b4bf76ccc7649cc14ef
                  }
              }
              Self::Internal(handle) => Ok(JobTaskWaitResult::Completed(handle.await??)),
-@@ -569,9 +571,9 @@ impl Job {
+@@ -568,9 +570,9 @@ impl Job {
                      result = execution_result;
                      self.tasks.pop_back();
                  }
