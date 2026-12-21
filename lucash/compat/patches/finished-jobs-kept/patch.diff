@@ -18,7 +18,7 @@ index 8c194f390caef840b5bc7da6a494da50cf89a73c..363d3c217541e17d47f44d95d828fc0d
          }
  
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 7280fc2a0b7c73eee93b6c12d503b71ae1bee57a..b07de5e6e900d3979659f863f124137f08555794 100644
+index 809d7e7762c712ec0339185652f28ccd73cbacb3..064ee67818fca6636bbfa35ebf2237a64fb6af87 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -1,6 +1,8 @@
@@ -31,7 +31,7 @@ index 7280fc2a0b7c73eee93b6c12d503b71ae1bee57a..b07de5e6e900d3979659f863f124137f
  
  /// Wait for jobs to terminate.
  #[derive(winnow_args::Args)]
-@@ -132,6 +134,7 @@ impl WaitCommand {
+@@ -130,6 +132,7 @@ impl WaitCommand {
                      // Take the job's status, but not its control flow: an `exit` in a
                      // background job ends only that job.
                      result = job.wait().await?.exit_code.into();
@@ -40,7 +40,7 @@ index 7280fc2a0b7c73eee93b6c12d503b71ae1bee57a..b07de5e6e900d3979659f863f124137f
                  }
                  Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 9938a46005a212cf811f6f30372f114758be6a03..048bfda9c5e5c74eb337e30d52d9bd4310388a4c 100644
+index a67a5a01d24e309acc7efa747746bb18cc4fec39..9fc64e968cc18357c6a841ac455a123185f571ea 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -100,8 +100,7 @@ impl JobManager {

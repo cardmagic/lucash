@@ -104,8 +104,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
         };
 
         self.set_wait_interrupted(context.shell.jobs_mut(), true);
-        // Release the job-table borrow before running the trap. A later wait
-        // can still collect the background job's result.
         context
             .shell
             .finish_interrupted_wait(interrupted, &context.params)

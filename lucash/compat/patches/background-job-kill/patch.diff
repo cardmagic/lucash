@@ -69,7 +69,7 @@ index b7bcae2a1fb864501e84e3c39170a4300439fbc5..e0234a1c612cdbcf3958837807c37900
  
  #[async_trait::async_trait]
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe24207def 100644
+index 84502dbff830738b7ffb89ed0117b2627c37daf2..3a8e17be0ec572d5b807cf9edc702615875b83dc 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -3,6 +3,7 @@
@@ -90,7 +90,7 @@ index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe
  /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
  /// highest process ID of each system, so that no process has one.
  const FIRST_OWN_PID: sys::process::ProcessId = 1 << 22;
-@@ -393,6 +397,16 @@ pub struct Job {
+@@ -390,6 +394,16 @@ pub struct Job {
  
      /// The ID of the shell's own that `$!` gives for the job when it has no process.
      own_pid: Option<sys::process::ProcessId>,
@@ -107,7 +107,7 @@ index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe
  }
  
  impl Display for Job {
-@@ -426,9 +440,23 @@ impl Job {
+@@ -423,9 +437,23 @@ impl Job {
              final_status: None,
              wait_interrupted: false,
              own_pid: None,
@@ -131,7 +131,7 @@ index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe
      /// Returns a pid-style string for the job.
      pub fn to_pid_style_string(&self) -> String {
          let display_pid = self
-@@ -519,7 +547,7 @@ impl Job {
+@@ -516,7 +544,7 @@ impl Job {
          self.state = JobState::Done;
          self.final_status = Some(result.exit_code);
  
@@ -140,7 +140,7 @@ index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe
      }
  
      /// Moves the job to execute in the background.
-@@ -591,7 +619,7 @@ impl Job {
+@@ -588,7 +616,7 @@ impl Job {
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::kill_process(pid, signal)?;
          } else {
@@ -149,7 +149,7 @@ index b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69..c70e151cb55a395c5f658102cc9dddfe
          }
  
          // As bash does, continue a stopped job sent SIGTERM or SIGHUP, so that it acts on it;
-@@ -603,6 +631,34 @@ impl Job {
+@@ -600,6 +628,34 @@ impl Job {
          Ok(())
      }
  
@@ -246,7 +246,7 @@ index c25303571bdff009de505cfb3b161d167e8f75d9..4a04ec0a4cd96e0bd96caed94ee24ea3
      Ok(())
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 94846946ca241cb28f897bd6c84f05dc4fe35cb9..4a491c9843402f25c51db61fb6a0cdbd2bcde88f 100644
+index 26c5fc053288987e27c0312615fb27a40688719b..4aa60ab79c9ddadff1d3b233092aba290788635f 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -63,6 +63,27 @@ pub(crate) const fn continue_stopped_on(signal: traps::TrapSignal) -> bool {

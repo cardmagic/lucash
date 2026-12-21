@@ -169,7 +169,7 @@ index a50b32fa881751840a0b21a1f6a92e0720364c3d..da124cbddbe576fd9d5690e05d892231
  
  pub use builder::ShellBuilderExt;
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 07d5542104967ec268b1ea711f8d63a215c70a84..ea0fa56ac1a094ce0cfb9548d7376e008a6df9f6 100644
+index 10a522bd4181c2c5243c222f16838745750cad0f..c3d110d04b4eac9eaab74f505eef2108477b19a3 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -137,6 +137,16 @@ impl JobManager {

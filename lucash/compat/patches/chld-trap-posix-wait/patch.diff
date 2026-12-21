@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb0181454981 100644
+index ea3d202f100fc11c038386a05f69869aff18ec12..43b53679f16a65e4c51f7b17691a0decbaa4cb12 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -78,7 +78,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
@@ -12,7 +12,7 @@ index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb01
              return Ok(self.finish_wait(&mut context, result));
          };
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 1f4bcce261fda2a4c1dbe28c8b630c70312d33f2..53b0ba2f8de6e275eda76a5bed8a798c7b53fc8f 100644
+index 44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445..a3296069c0015b3201a77bee16efca6d84743a3f 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -116,6 +116,19 @@ impl JobManager {

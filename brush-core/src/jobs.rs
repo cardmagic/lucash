@@ -405,8 +405,6 @@ impl JobManager {
 
         let mut i = 0;
         while i != self.jobs.len() {
-            // Keep a job whose wait was interrupted until the caller can
-            // collect it, even if normal command-boundary polling reaps it.
             if self.jobs[i].wait_interrupted {
                 if self.jobs[i].final_status.is_none()
                     && let Some(Ok(result)) = self.jobs[i].poll_done()?
@@ -516,7 +514,6 @@ pub struct Job {
 
     /// The current operational state of the job.
     pub state: JobState,
-    // The builtin can observe completion just as a signal interrupts its wait.
     final_status: Option<crate::ExecutionExitCode>,
     wait_interrupted: bool,
 

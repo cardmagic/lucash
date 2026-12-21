@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 1b454f4b1e57832bd6a1b2105896fb0181454981..667a1b0e11fcea369c7770674c0495284fd231b5 100644
+index 43b53679f16a65e4c51f7b17691a0decbaa4cb12..de0e50f58b220b6912b0083a96f328b510615836 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
-@@ -180,6 +180,7 @@ impl WaitCommand {
+@@ -178,6 +178,7 @@ impl WaitCommand {
          if self.ids.is_empty() {
              context.shell.jobs_mut().take_completed_jobs();
          }
@@ -31,7 +31,7 @@ index c56549aa140f06e7c17b8a5a5eaadaea4a5b5fb6..686071902e9a203ee403bccbd28d6e55
  
          // Fill out the fd variable.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 7e34bdd23b2be0e5b530b932ef38c770016ab292..7b8813ea916bd115e2d73701e67858860eb9128a 100644
+index d624efd09a0ebf705a97ad64154c86f374596c9a..fda5b82c5b14a16afeca782fa7d93c7f6f37609e 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -85,6 +85,9 @@ pub struct JobManager {
@@ -52,7 +52,7 @@ index 7e34bdd23b2be0e5b530b932ef38c770016ab292..7b8813ea916bd115e2d73701e6785886
          true
      }
  
-@@ -398,7 +402,9 @@ impl JobManager {
+@@ -396,7 +400,9 @@ impl JobManager {
          let mut i = 0;
          while i != self.jobs.len() {
              if self.jobs[i].tasks.is_empty() {
@@ -63,7 +63,7 @@ index 7e34bdd23b2be0e5b530b932ef38c770016ab292..7b8813ea916bd115e2d73701e6785886
              } else {
                  i += 1;
              }
-@@ -485,6 +491,9 @@ pub struct Job {
+@@ -482,6 +488,9 @@ pub struct Job {
  
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
@@ -73,7 +73,7 @@ index 7e34bdd23b2be0e5b530b932ef38c770016ab292..7b8813ea916bd115e2d73701e6785886
  }
  
  impl Display for Job {
-@@ -521,6 +530,7 @@ impl Job {
+@@ -518,6 +527,7 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index 3347a1981191ba961456143f5c191e5963481ec0..7280fc2a0b7c73eee93b6c12d503b71ae1bee57a 100644
+index 0b97f6a1d191af4def27edebc97e11455bcd4d02..809d7e7762c712ec0339185652f28ccd73cbacb3 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -1,6 +1,6 @@
@@ -82,7 +82,7 @@ index 3347a1981191ba961456143f5c191e5963481ec0..7280fc2a0b7c73eee93b6c12d503b71a
              },
          };
  
-@@ -83,36 +113,40 @@ impl WaitCommand {
+@@ -81,36 +111,40 @@ impl WaitCommand {
          &self,
          context: &mut brush_core::ExecutionContext<'_, SE>,
      ) -> Result<ExecutionResult, error::Error> {
@@ -150,7 +150,7 @@ index 3347a1981191ba961456143f5c191e5963481ec0..7280fc2a0b7c73eee93b6c12d503b71a
          Ok(result)
      }
  
-@@ -134,11 +168,44 @@ impl WaitCommand {
+@@ -132,11 +166,44 @@ impl WaitCommand {
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          result: ExecutionResult,
@@ -198,7 +198,7 @@ index 3347a1981191ba961456143f5c191e5963481ec0..7280fc2a0b7c73eee93b6c12d503b71a
      }
  }
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index ea0fa56ac1a094ce0cfb9548d7376e008a6df9f6..9938a46005a212cf811f6f30372f114758be6a03 100644
+index c3d110d04b4eac9eaab74f505eef2108477b19a3..a67a5a01d24e309acc7efa747746bb18cc4fec39 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -185,6 +185,38 @@ impl JobManager {

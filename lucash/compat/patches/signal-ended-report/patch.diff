@@ -53,7 +53,7 @@ index 686071902e9a203ee403bccbd28d6e557175f7dd..9d96d529ef2f4fe3f4211ae2ed879c93
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 53e117ac9d501634e7f76b28a85587497709d150..715098371436ca3fda1a49969cdaa1ce27ca2ce6 100644
+index 3c0904e69d83d7a9232c2901bfcd4a9b4c7b3cdc..c4da19c9fbcaa83ebef1255613ed746d76d60274 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -86,6 +86,10 @@ pub struct JobManager {
@@ -83,10 +83,10 @@ index 8b3c9c1f30b5b4c9a75fefcebd9032a1a748ae6b..df9a21951224e74378e6adef880f6353
      Ok(())
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 0020eb842f1b19fded6a0f923aab68e7ea8db4d7..1ab9f3e87362c10768b55d441db63f3af7b930dd 100644
+index 3e15b82c9b5624afdb3424189bead045e504027b..3f74aad3924078614bdd3a70b51174763eb4bb3a 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -277,6 +277,27 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+@@ -276,6 +276,27 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
          )
  }
  

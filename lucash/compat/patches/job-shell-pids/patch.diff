@@ -90,7 +90,7 @@ index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e3
          || sys::signal::check_signalable(pid),
          |signal| sys::signal::kill_process(pid, signal),
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8cddc730a4 100644
+index 064ee67818fca6636bbfa35ebf2237a64fb6af87..ea3d202f100fc11c038386a05f69869aff18ec12 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
 @@ -1,8 +1,6 @@
@@ -128,7 +128,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
      }
  }
  
-@@ -133,8 +132,13 @@ impl WaitCommand {
+@@ -131,8 +130,13 @@ impl WaitCommand {
                      };
                      // Take the job's status, but not its control flow: an `exit` in a
                      // background job ends only that job.
@@ -144,7 +144,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                      continue;
                  }
                  Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
-@@ -195,7 +199,7 @@ impl WaitCommand {
+@@ -193,7 +197,7 @@ impl WaitCommand {
                      continue;
                  }
                  Operand::NoSuchJob => format!("{id}: no such job"),
@@ -201,7 +201,7 @@ index d2871697f1384e86d9f5a774b838cd16c242e87f..b7bcae2a1fb864501e84e3c39170a430
          // Fill out the fd variable.
          let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69 100644
+index 9fc64e968cc18357c6a841ac455a123185f571ea..84502dbff830738b7ffb89ed0117b2627c37daf2 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -6,6 +6,7 @@ use std::fmt::Display;
@@ -310,8 +310,8 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1
                  return Ok(Some(result));
              }
          }
-@@ -330,6 +390,9 @@ pub struct Job {
-     // The builtin can observe completion just as a signal interrupts its wait.
+@@ -327,6 +387,9 @@ pub struct Job {
+     pub state: JobState,
      final_status: Option<crate::ExecutionExitCode>,
      wait_interrupted: bool,
 +
@@ -320,7 +320,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1
  }
  
  impl Display for Job {
-@@ -362,6 +425,7 @@ impl Job {
+@@ -359,6 +422,7 @@ impl Job {
              state,
              final_status: None,
              wait_interrupted: false,
@@ -328,7 +328,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1
          }
      }
  
-@@ -508,6 +572,8 @@ impl Job {
+@@ -505,6 +569,8 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -337,7 +337,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -537,6 +603,12 @@ impl Job {
+@@ -534,6 +600,12 @@ impl Job {
          Ok(())
      }
  

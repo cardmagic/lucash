@@ -273,7 +273,7 @@ index 4a16ffe8f8544fd21d8fb57fe9272bb9e3995af7..4d7541c1da168afec5a746858f6b5bbf
      context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      signals: &[String],
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index d13dfe5248598200284abdf23fdbca6c3e30b33e..94846946ca241cb28f897bd6c84f05dc4fe35cb9 100644
+index d31a4a3e69777dd91e5179c2f0ef196b1c14d379..26c5fc053288987e27c0312615fb27a40688719b 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -33,7 +33,7 @@ pub fn kill_process(

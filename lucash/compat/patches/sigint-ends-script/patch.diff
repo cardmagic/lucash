@@ -98,7 +98,7 @@ index 19686fbf792967a64c33ee93053e7ef20ffc22d7..ebace2520d7778273a50188577d71048
              signals.extend(self.traps.caught_signals());
              signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 5594a1aa04a6209746e60e85d0a77cb044109840..509afe27a54682864adc354b90ec8d7f82a21fb4 100644
+index ba33179d1ceb1b41db1aa0d36c0bd187e29fe43e..a748812b02dd28648673beae9963626024eecaf0 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -157,7 +157,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {

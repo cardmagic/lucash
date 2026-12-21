@@ -369,10 +369,10 @@ index 54506f98e2f5e4c5312dfd4a739421d44486b79c..1ad27146e5eb5802bf430eb47ced0105
              Err(nix::errno::Errno::EINTR) => (), // Retry on signal with recalculated timeout.
              Err(e) => return Err(std::io::Error::from_raw_os_error(e as i32)),
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index aff171f0561b3b6b126cfe188c0b391979aae480..5594a1aa04a6209746e60e85d0a77cb044109840 100644
+index 5cd31b49555f2629a3be8a74d1388d7528a9ef79..ba33179d1ceb1b41db1aa0d36c0bd187e29fe43e 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -201,14 +201,21 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+@@ -200,14 +200,21 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
      )
  }
  

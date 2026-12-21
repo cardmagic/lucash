@@ -44,7 +44,7 @@ index 78ed1e2352bb345d7bf09cbc7fec9d857008efd0..c56549aa140f06e7c17b8a5a5eaadaea
          } else {
              (child.poll().await?, None)
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 45d24692f3b5d2e49c46c36ae09bfcd528550086..51b1edee8d1075aae54d39e0de1f85687e993d63 100644
+index e7db065d78322b4bf76ccc7649cc14ef1e4fc596..1363f1d9b435dd1f228c31b7a279f46eaf9460ec 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -18,8 +18,49 @@ use crate::traps;
@@ -99,7 +99,7 @@ index 45d24692f3b5d2e49c46c36ae09bfcd528550086..51b1edee8d1075aae54d39e0de1f8568
  
  /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
  /// highest process ID of each system, so that no process has one.
-@@ -535,6 +576,9 @@ impl Job {
+@@ -532,6 +573,9 @@ impl Job {
  
          tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);
  
@@ -109,7 +109,7 @@ index 45d24692f3b5d2e49c46c36ae09bfcd528550086..51b1edee8d1075aae54d39e0de1f8568
          while !self.tasks.is_empty() {
              let task = &mut self.tasks[0];
              match task.poll() {
-@@ -569,7 +613,14 @@ impl Job {
+@@ -566,7 +610,14 @@ impl Job {
          let mut result = ExecutionResult::success();
  
          while let Some(task) = self.tasks.back_mut() {
@@ -125,7 +125,7 @@ index 45d24692f3b5d2e49c46c36ae09bfcd528550086..51b1edee8d1075aae54d39e0de1f8568
                  JobTaskWaitResult::Completed(execution_result) => {
                      result = execution_result;
                      self.tasks.pop_back();
-@@ -626,6 +677,9 @@ impl Job {
+@@ -623,6 +674,9 @@ impl Job {
              sys::signal::continue_process_group(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::continue_process(pid)
@@ -135,7 +135,7 @@ index 45d24692f3b5d2e49c46c36ae09bfcd528550086..51b1edee8d1075aae54d39e0de1f8568
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -681,6 +735,7 @@ impl Job {
+@@ -678,6 +732,7 @@ impl Job {
          }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
              processes

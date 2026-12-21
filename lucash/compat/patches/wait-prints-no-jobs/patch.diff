@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
-index e1098f73b2628cdc979c0a1e662e4684b1f5d29b..3347a1981191ba961456143f5c191e5963481ec0 100644
+index 3d1805e3ee4ad19d1ad9cb94840fbe6ec4048427..0b97f6a1d191af4def27edebc97e11455bcd4d02 100644
 --- a/brush-builtins/src/wait.rs
 +++ b/brush-builtins/src/wait.rs
-@@ -137,12 +137,7 @@ impl WaitCommand {
+@@ -135,12 +135,7 @@ impl WaitCommand {
      ) -> Result<ExecutionResult, error::Error> {
          self.set_wait_interrupted(context.shell.jobs_mut(), false);
          if self.ids.is_empty() {

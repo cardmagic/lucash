@@ -34,7 +34,7 @@ index ce16edf9f458200576cb958c2706824a75781486..78ed1e2352bb345d7bf09cbc7fec9d85
          });
  
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 53b0ba2f8de6e275eda76a5bed8a798c7b53fc8f..45d24692f3b5d2e49c46c36ae09bfcd528550086 100644
+index a3296069c0015b3201a77bee16efca6d84743a3f..e7db065d78322b4bf76ccc7649cc14ef1e4fc596 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -58,8 +58,8 @@ pub enum JobTask {
@@ -59,7 +59,7 @@ index 53b0ba2f8de6e275eda76a5bed8a798c7b53fc8f..45d24692f3b5d2e49c46c36ae09bfcd5
                  }
              }
              Self::Internal(handle) => Ok(JobTaskWaitResult::Completed(handle.await??)),
-@@ -572,9 +574,9 @@ impl Job {
+@@ -569,9 +571,9 @@ impl Job {
                      result = execution_result;
                      self.tasks.pop_back();
                  }
@@ -171,10 +171,10 @@ index a125e628e184f421c93d4e55153c50658507c447..8b3c9c1f30b5b4c9a75fefcebd9032a1
  
  pub(crate) struct ScopedSignal;
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 424e536bc5b4a48957a586efef8a1ae84f6da3ee..0020eb842f1b19fded6a0f923aab68e7ea8db4d7 100644
+index 4e6669d2cfce035e68197da2d183eacfbd7fec7b..3e15b82c9b5624afdb3424189bead045e504027b 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -295,7 +295,7 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+@@ -294,7 +294,7 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
      Ok(())
  }
  
@@ -183,7 +183,7 @@ index 424e536bc5b4a48957a586efef8a1ae84f6da3ee..0020eb842f1b19fded6a0f923aab68e7
  /// other children's stops to whoever waits on them. On NetBSD and OpenBSD, where one child
  /// can't be looked at (see `waitid_one`), any child's stop counts, as before.
  ///
-@@ -304,8 +304,8 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+@@ -303,8 +303,8 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
  /// * `pid` - The child's process ID.
  pub(crate) fn poll_for_stopped_children(
      pid: sys::process::ProcessId,
@@ -194,7 +194,7 @@ index 424e536bc5b4a48957a586efef8a1ae84f6da3ee..0020eb842f1b19fded6a0f923aab68e7
  
      loop {
          let wait_status = waitid_for(
-@@ -313,8 +313,8 @@ pub(crate) fn poll_for_stopped_children(
+@@ -312,8 +312,8 @@ pub(crate) fn poll_for_stopped_children(
              nix::sys::wait::WaitPidFlag::WUNTRACED | nix::sys::wait::WaitPidFlag::WNOHANG,
          );
          match wait_status {
@@ -205,7 +205,7 @@ index 424e536bc5b4a48957a586efef8a1ae84f6da3ee..0020eb842f1b19fded6a0f923aab68e7
              }
              Ok(_) => break,
              Err(nix::errno::Errno::ECHILD) => break,
-@@ -325,17 +325,19 @@ pub(crate) fn poll_for_stopped_children(
+@@ -324,17 +324,19 @@ pub(crate) fn poll_for_stopped_children(
      Ok(found_stopped)
  }
  
