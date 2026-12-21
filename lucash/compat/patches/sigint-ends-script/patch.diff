@@ -38,7 +38,7 @@ index d78329010464b95df27ba20d1545c58ce52fcb3b..40e8d3ee48640eafc61f4d71e672c4ee
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 9158fb97a9dbcf40f8b445381d1eaa2c8ef18c03..54024d98995eab824194506d11cd85b9305b2d7c 100644
+index dad065268fa14e92faeef2d26b21fe5e7353f19d..3aea2cc44565c0de8341d654e64a6eaa1afbb74b 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -82,7 +82,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -96,7 +96,7 @@ index 9158fb97a9dbcf40f8b445381d1eaa2c8ef18c03..54024d98995eab824194506d11cd85b9
 +        signals.extend(self.interrupt_ending_shell());
          if self.options().posix_mode && !self.is_subshell() {
              signals.extend(self.traps.caught_signals());
-         }
+             signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
 index 5594a1aa04a6209746e60e85d0a77cb044109840..509afe27a54682864adc354b90ec8d7f82a21fb4 100644
 --- a/brush-core/src/sys/unix/signal.rs

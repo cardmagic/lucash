@@ -200,6 +200,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         signals.extend(self.interrupt_ending_shell());
         if self.options().posix_mode && !self.is_subshell() {
             signals.extend(self.traps.caught_signals());
+            signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
+                (self.traps.get_handler(*interrupt)).is_some_and(|trap| !trap.command.is_empty())
+            }));
         }
         signals
     }

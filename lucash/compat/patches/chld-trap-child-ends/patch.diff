@@ -100,7 +100,7 @@ index c70e151cb55a395c5f658102cc9dddfe24207def..1f4bcce261fda2a4c1dbe28c8b630c70
      /// returns an immutable reference to the job.
      ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 1ad7ac4ef7431bf1f75c6dd4992aa7b81ffef3a9..9158fb97a9dbcf40f8b445381d1eaa2c8ef18c03 100644
+index 7d7ea9d346b56379a0556c46a6f7c2acd0ec06c2..dad065268fa14e92faeef2d26b21fe5e7353f19d 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -113,7 +113,7 @@ index 1ad7ac4ef7431bf1f75c6dd4992aa7b81ffef3a9..9158fb97a9dbcf40f8b445381d1eaa2c
          for signal in self.signals_ending_shell() {
              if let TrapSignal::Signal(native) = signal
                  && crate::sys::signal::take_caught(native)
-@@ -127,6 +130,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -130,6 +133,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(result)
      }
  

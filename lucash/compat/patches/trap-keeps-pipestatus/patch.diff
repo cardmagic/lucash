@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index eb90930469a4e0e151cd70cdb8d9c146065c4c80..1ad7ac4ef7431bf1f75c6dd4992aa7b81ffef3a9 100644
+index 9b991173b66946044cc3186541a0066c4c85530d..7d7ea9d346b56379a0556c46a6f7c2acd0ec06c2 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -338,8 +338,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -341,8 +341,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
  
          // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.

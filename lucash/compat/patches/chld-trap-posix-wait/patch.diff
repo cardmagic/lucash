@@ -36,10 +36,10 @@ index 1f4bcce261fda2a4c1dbe28c8b630c70312d33f2..53b0ba2f8de6e275eda76a5bed8a798c
      pub(crate) fn take_ended_children(&self) -> usize {
          self.ended_children
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 3fbff4900bd0e39c721ced343069d2c9c4163e72..a1b271f5d820ca710975de2c98d6edae8d405066 100644
+index e5b39187d9bef7a03b1a3f5035b31e54d300f8e2..cf2770e48ac666cfae1ac5b7e9ffcbb8edf0c3a1 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -288,6 +288,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -291,6 +291,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .count()
      }
  
@@ -72,7 +72,7 @@ index 3fbff4900bd0e39c721ced343069d2c9c4163e72..a1b271f5d820ca710975de2c98d6edae
      /// Runs the trap for a signal that interrupted an explicit job wait.
      ///
      /// The trap sees the interrupted status. If it returns normally the wait
-@@ -304,6 +330,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -307,6 +333,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if self.traps.ends_after_exit_trap(signal) {
              return self.end_for_signal(signal).await;
          }

@@ -33,3 +33,11 @@ cases:
       read -t 1 x < /dev/null; echo "read -t=$?"
       trap 'echo exit-trap' EXIT
       read y < /dev/null; echo "read=$?"
+
+  - name: "A trapped SIGINT interrupts read in POSIX mode"
+    stdin: |
+      set -o posix
+      trap 'echo got-int' INT
+      exec 3< <(sleep 0.2; kill -INT $$; sleep 1; echo late)
+      read -r -u 3 x
+      echo "rc=$? x=$x"
