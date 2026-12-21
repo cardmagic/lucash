@@ -114,7 +114,7 @@ index 09c83052821ceeaa92ecda8793ece5df028f3192..ccd1fca87a56f14891425f56521d6496
      // Set up pipe so we can connect to the command.
      let (reader, writer) = sys::pipes::pipe()?;
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 36389f20d57134dbe80e0e569153b9a5e2d6642d..d24c7cf35d4ca4e79d497e356ff7ee00a0363c75 100644
+index 471245fa19e6144327d0edc86200a5eacbc200e9..58381d2c7d7e97338b92e9f15b3c430035d9008d 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -3,7 +3,7 @@

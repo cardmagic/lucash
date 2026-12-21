@@ -39,3 +39,11 @@ cases:
       set -o posix
       eval 'if'
       echo "not reached"
+
+  - name: "eval runs each command before its syntax error, with the aliases of earlier lines"
+    ignore_stderr: true
+    stdin: |
+      shopt -s expand_aliases
+      eval $'alias say=echo\nsay hi'
+      eval $'echo a\n)'
+      echo "status $?"

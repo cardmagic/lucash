@@ -477,7 +477,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                     source_info.clone(),
                 ));
                 // Outside POSIX mode, a syntax error in a sourced file fails only the source.
-                if self.in_sourced_script() && !self.options.posix_mode {
+                if (self.in_sourced_script() || self.call_stack.in_eval())
+                    && !self.options.posix_mode
+                {
                     Err(err)
                 } else {
                     Err(err.into_fatal())
@@ -498,6 +500,20 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 Ok(result)
             }
         }
+    }
+
+    /// Runs the string of an `eval`. Outside POSIX mode, a syntax error in it fails only the
+    /// `eval`, with status 2.
+    pub async fn run_eval_string(
+        &mut self,
+        command: String,
+        source_info: &crate::SourceInfo,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        self.call_stack.change_eval_depth(1);
+        let result = self.run_string(command, source_info, params).await;
+        self.call_stack.change_eval_depth(-1);
+        result
     }
 
     /// Executes the given parsed shell program, returning the resulting exit status.

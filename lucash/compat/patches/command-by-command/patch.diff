@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index fd2f5b8e139355499c08f23d179d02315fc000dc..fc2c671a0f5b1798a4a40a40263aa14999a97234 100644
+index 410455f7d3c04240260ee0cbbe793bca9215a228..c100080d50ad7e7aa293d67e967df08e6dad9536 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,8 +1,10 @@
@@ -308,7 +308,7 @@ index fd2f5b8e139355499c08f23d179d02315fc000dc..fc2c671a0f5b1798a4a40a40263aa149
      }
  
      /// Executes the given command, provided to a shell executable on the command
-@@ -350,3 +503,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -366,3 +519,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(expr.eval(self)?)
      }
  }

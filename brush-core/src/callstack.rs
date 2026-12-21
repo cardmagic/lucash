@@ -291,6 +291,8 @@ pub struct CallStack {
     trap_delivery_suppress_count: usize,
     #[cfg_attr(feature = "serde", serde(default))]
     loop_depth: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    eval_depth: usize,
 }
 
 impl CallStack {
@@ -385,6 +387,16 @@ impl CallStack {
     /// Creates a new empty script call stack.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns whether the string of an `eval` runs now.
+    pub const fn in_eval(&self) -> bool {
+        self.eval_depth > 0
+    }
+
+    /// Adds `change` to the count of `eval` strings that run now.
+    pub(crate) const fn change_eval_depth(&mut self, change: isize) {
+        self.eval_depth = self.eval_depth.saturating_add_signed(change);
     }
 
     /// Returns how many loops enclose the command that runs now: the most that a

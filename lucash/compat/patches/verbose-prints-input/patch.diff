@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/eval.rs b/brush-builtins/src/eval.rs
-index f757428b029b42979e47c4e4326632677de43eab..f30b6c522d099d598d4756dee8082b432f29020e 100644
+index 1a10a584caa154eac9d9ed9f35b1ecc86625e324..3f96c0e6474f9e9d7d062dbc80e1df5be79fd7dd 100644
 --- a/brush-builtins/src/eval.rs
 +++ b/brush-builtins/src/eval.rs
 @@ -1,3 +1,5 @@
@@ -19,7 +19,7 @@ index f757428b029b42979e47c4e4326632677de43eab..f30b6c522d099d598d4756dee8082b43
              // Our new source context is relative to the current position because we are only
              // providing the raw string being eval'd.
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 3b80cb905621340fb95d2ba260f2185424ba4b72..c36513cc999ba7bdc8df2962a6e46d9ae85694d5 100644
+index 5a7124c984e3509785c9f09fad7af40da6c1d550..1499f87380eda82bfa0b89b7e0d5eb51ffd77d32 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -211,6 +211,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
