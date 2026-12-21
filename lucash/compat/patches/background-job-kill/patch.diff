@@ -290,7 +290,7 @@ index da5e62a7eb029dae575815b51d22f0f52cdb23df..80f0bc8d9fb7977bab7c06eb20fd86d9
      stdin: |
        sleep 3 | sleep 3 &
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index 898803942512ffdef3c464047cc114491e5d9cf3..04040c46d29e8c2aa3ef3e521966a2497615747e 100644
+index ef58256b27d2ea5365e62e3bd14ae6df8d0cb30d..31084a3740095406f5f0450a9e32e2b0539cc22b 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
 @@ -83,7 +83,6 @@ cases:

@@ -311,7 +311,7 @@ index a5040dae40104ce443473b3bf543693bf8c17cd7..da5e62a7eb029dae575815b51d22f0f5
        sleep 0.1 &
        if [ -n "$!" ] && kill -0 "$!"; then echo "running"; fi
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index cfd7177045510c6390e67ed5167f9c1a36a58e70..898803942512ffdef3c464047cc114491e5d9cf3 100644
+index c82af80220bf01c3a899e5eaf39450399b1193d2..ef58256b27d2ea5365e62e3bd14ae6df8d0cb30d 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
 @@ -1,7 +1,6 @@

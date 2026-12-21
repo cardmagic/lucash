@@ -72,17 +72,20 @@ index 2ddb350aeac10e9ce9278034a69ca37370e8c3d0..61653f72339fb60c167ce37615d8ee1c
  
          if self.options.enable_job_control {
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..cfd7177045510c6390e67ed5167f9c1a36a58e70 100644
+index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..c82af80220bf01c3a899e5eaf39450399b1193d2 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
-@@ -34,7 +34,6 @@ cases:
+@@ -34,9 +34,8 @@ cases:
        echo "after wait all"
  
    - name: "wait -n not implemented"
 -    known_failure: true # TODO(builtins): wait -n not implemented
      stdin: |
-       (exit 0) &
+-      (exit 0) &
++      (sleep 1; exit 0) &
        (exit 5) &
+       wait -n
+       echo "first done, status: $?"
 @@ -71,7 +70,6 @@ cases:
        echo "still here"
  

@@ -2,7 +2,7 @@ name: "Compat patch finished-jobs-kept"
 cases:
   - name: "wait -n not implemented"
     stdin: |
-      (exit 0) &
+      (sleep 1; exit 0) &
       (exit 5) &
       wait -n
       echo "first done, status: $?"
