@@ -242,3 +242,4 @@ coproc-waited-unset
 stage-lists-jobs
 signal-ended-report
 coproc-kill
+coproc-own-ends
