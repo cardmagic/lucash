@@ -215,3 +215,10 @@ f() {
     }
     assert_eq!(output.len(), 4, "{output:?}");
 }
+
+#[test]
+fn command_prefixes_neither_declare_globals_nor_overwrite_callers() {
+    let output = findings("NAME=temporary true\nf() { OTHER=temporary echo ok; NAME=persistent; }");
+    assert_eq!(output.len(), 1, "{output:?}");
+    assert!(output.first().unwrap().contains("[missing-local] `NAME`"));
+}
