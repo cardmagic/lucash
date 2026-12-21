@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736a278401f 100644
+index 7848ee37bd9a82e4b350af48c5e573ba158203eb..88993f38f8f9f23a79f25bf88977a54cad5f70a5 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -30,7 +30,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
              Ok(numbers) => numbers,
              Err(message) => {
                  writeln!(context.stderr(), "{}: {message}", context.command_name)?;
-@@ -122,37 +118,55 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -122,37 +118,51 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                  .try_fd(fd)
                  .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
          }
@@ -68,8 +68,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
 -            // No -O: replace the entire variable (clears existing).
 +        }
 +
-+        // Without -O, the array is cleared first. Each line is stored after the callback that
-+        // its group of lines runs, with the index and the text of the line.
 +        if origin.is_none() {
 +            let empty = variables::ShellValueLiteral::from(Vec::<String>::new());
              context.shell.env_mut().update_or_add(
@@ -81,7 +79,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
 +                env::EnvironmentScope::Global,
 +            )?;
 +        }
-+        // Each line is read after the callback before it ran, which can read the input too.
 +        let quantum = u64::from(quantum.unwrap_or(5000));
 +        let max_count = u64::from(max_count.unwrap_or(0));
 +        for done in 1_u64.. {
@@ -91,7 +88,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
 +            let Some(value) = self.next_line(&mut input_file).await? else {
 +                break;
 +            };
-+            // Like bash, the index wraps past 32 bits.
 +            let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
 +            if let Some(callback) = self.callback.as_ref().filter(|_| done % quantum == 0) {
 +                let line = escape::force_quote(&value, escape::QuoteMode::SingleQuote);
@@ -112,7 +108,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
                  |_| Ok(()),
                  env::EnvironmentLookup::Anywhere,
                  env::EnvironmentScope::Global,
-@@ -164,69 +178,48 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -164,69 +174,46 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
  }
  
  impl MapFileCommand {
@@ -176,8 +172,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
 -                    Err(e) => return Err(e.into()),
                  }
 +                Ok(_) => unreachable!("input can only be 0, 1, or error"),
-+                // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
-+                // on wasm whose writer, another task, hasn't finished): let it run.
 +                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
 +                    tokio::task::yield_now().await;
 +                }
@@ -213,7 +207,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736
      }
  }
  
-@@ -271,7 +264,11 @@ mod tests {
+@@ -271,7 +258,11 @@ mod tests {
              ignored: vec![],
          };
  

@@ -127,8 +127,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             }
         }
 
-        // Without -O, the array is cleared first. Each line is stored after the callback that
-        // its group of lines runs, with the index and the text of the line.
         if origin.is_none() {
             let empty = variables::ShellValueLiteral::from(Vec::<String>::new());
             context.shell.env_mut().update_or_add(
@@ -139,7 +137,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                 env::EnvironmentScope::Global,
             )?;
         }
-        // Each line is read after the callback before it ran, which can read the input too.
         let quantum = u64::from(quantum.unwrap_or(5000));
         let max_count = u64::from(max_count.unwrap_or(0));
         for done in 1_u64.. {
@@ -149,7 +146,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
             let Some(value) = self.next_line(&mut input_file).await? else {
                 break;
             };
-            // Like bash, the index wraps past 32 bits.
             let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
             if let Some(callback) = self.callback.as_ref().filter(|_| done % quantum == 0) {
                 let line = escape::force_quote(&value, escape::QuoteMode::SingleQuote);
@@ -205,8 +201,6 @@ impl MapFileCommand {
                     }
                 }
                 Ok(_) => unreachable!("input can only be 0, 1, or error"),
-                // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
-                // on wasm whose writer, another task, hasn't finished): let it run.
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     tokio::task::yield_now().await;
                 }
