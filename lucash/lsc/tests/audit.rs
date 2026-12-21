@@ -203,11 +203,9 @@ END
             vec!["--audit", "--level", "off", "file"],
             vec!["--verify", "--audit", "file"],
         ] {
-            lsc(&directory)
-                .args(arguments)
-                .assert()
-                .code(2)
-                .stderr("lsc: --audit cannot be combined with --level or --verify\n");
+            lsc(&directory).args(arguments).assert().code(2).stderr(
+                "lsc: --audit cannot be combined with --level, --strict, --strong, or --verify\n",
+            );
         }
     }
 

@@ -102,9 +102,9 @@ pub fn check(
 /// Returns the value of each parameter at the call, or `None` if an
 /// argument is not literal text or does not fit a `number` parameter.
 fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(String, Literal)>> {
-    let words: Vec<&str> = crate::arguments(command)
-        .map(|word| word.value.trim_end_matches('\r'))
-        .collect();
+    let words: Vec<&str> = crate::words::call_arguments(command)
+        .map(|argument| argument.map(|word| word.value.trim_end_matches('\r')))
+        .collect::<Option<_>>()?;
     if words.iter().any(|word| word.contains(['$', '`'])) {
         return None;
     }

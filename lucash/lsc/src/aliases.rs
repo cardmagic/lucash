@@ -273,8 +273,11 @@ pub fn problem_at(
         .name
         .as_deref()
         .and_then(|name| word_column(text, name));
-    let column = found.or(column).unwrap_or(1);
-    Diagnostic::at(script.name, line, column, problem.message.clone())
+    let Some(source_column) = found else {
+        let column = column.unwrap_or(1);
+        return Diagnostic::at(script.name, line, column, problem.message.clone());
+    };
+    Diagnostic::at(script.name, line, source_column, problem.message.clone()).in_source()
 }
 
 /// Returns the column of the first place where `name` is a whole word.

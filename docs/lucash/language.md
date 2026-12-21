@@ -2,7 +2,7 @@
 
 **Status:** Lucash implements each section of this spec. One goal is not met yet: goal 5 of section 1, 95% of the bash compatibility cases. `just compat` prints the current score. Section 11 records the decisions on the questions of the draft.
 
-Lucash is a regular old bash shell with modern gradual typing. This spec defines:
+Lucash is Provably Safe Bash for Agents: a bash shell with gradual typing and contracts. This spec defines:
 
 - how types attach to plain bash,
 - the new keywords,
@@ -59,6 +59,14 @@ function run-tests(...arguments: string[]) {
 - A function without types is a bash function, and its parameters have the type `any`.
 - A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`". A name that an import of the calling file binds becomes the name of the function that it calls, so the callee can run a function that its caller imported.
 - A `block` parameter can come after a rest parameter: `function it(name: string, ...options: string[], body: block)`. The block parameter gets the last argument, and the rest parameter gets each argument before it.
+- `lsc` reports a call that gives too few or too many arguments, at each level except `off`. It counts the arguments of a typed function of the file, of an imported function, and of a declared command (section 9.6.1):
+  - The minimum is the number of parameters up to the last parameter that has no default value, no `?`, and no `...`. A rest parameter does not count. Thus the minimum of `function it(name: string, ...options: string[], body: block)` is 2. Each argument binds by its position, so a parameter with a default value or `?` before that last parameter still needs a word. Empty text keeps its default value.
+  - The maximum is the number of parameters. A function with a rest parameter has no maximum.
+  - The block of a call with a block (section 3.2.1) is the last argument of the call, so it counts as one argument.
+  - `lsc` counts only when it knows the number of words: each argument is a literal word, text in quotes, a tilde expansion, a process substitution, or an expansion in double quotes that gives one word, such as `"$name"`, `"${name}"`, or `"$(command)"`. A call with an argument that can give zero words or more than one word gets no count: `"$@"`, `"${list[@]}"`, an indirect expansion such as `"${!name}"`, a parameter expansion, a command substitution, or an arithmetic expansion outside quotes, a glob, or a brace expansion such as `{web,db}` or `web{1..3}`. Braces without a comma or a range, such as `{web}`, are text.
+  - The error is at the name of the call: ``main.lsh:5:1: error: `scale` takes 2 arguments, but the call gives 3``. When the minimum and the maximum are different, the error says "at least" or "at most", for example `` `check` takes at most 3 arguments, but the call gives 4 ``.
+  - A call with the wrong number of arguments gets only this error. Its arguments are not at the positions that the caller wanted, so `lsc` does not check their types.
+  - The runtime does not count the arguments, the same as bash. A required parameter without an argument gets empty text, and the check of its type runs. An extra argument stays in `$@` and `$#`. Thus a function with new types keeps its callers, and a function in a `basic` file can still read `$3` or `"$@"`.
 
 ### 2.2 Typed variables
 
@@ -128,7 +136,7 @@ Each level keeps all the rules of the levels below it.
 
 - **In the file:** the directive `# typed: <level>` on line 1, or on line 2 after the shebang. The form is the same as the file directive of Sorbet for Ruby. The directive is a bash comment, so bash, shellcheck, and editors ignore it. A file without a directive is `basic`.
 - **In the project:** `level = "strict"` in the `[types]` table of `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the file or in a parent folder. A `lucash.toml` that is not valid TOML, or that has an unknown level, is an error for each file of the project.
-- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script.
+- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --strict`, `lsc --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. In `lucash`, `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script. In `lsc`, options may come before or after filenames; `--` makes every remaining word a filename. Unknown options encountered before help, version, or the terminator are invalid usage and exit with status 2; help and version return immediately.
 
 The project, the command line, and the environment each set a floor. A file can set a higher level, but not a lower one. The highest of these levels applies. An unknown level name is an error with status 2.
 
@@ -185,7 +193,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 #### 2.4.6 Auditing Bash with `lsc --audit`
 
-Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level` or `--verify`.
+Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level`, `--strict`, `--strong`, or `--verify`.
 
 | Rule | What to review |
 |---|---|
@@ -398,6 +406,7 @@ export function retry(times: number, body: block): boolean {
   - The callee gets the file and the line of the head from `${BASH_SOURCE[1]}` and `${BASH_LINENO[0]}`.
   - `$LINENO` in the body is the line in the file.
 - A redirect or a pipe after the `done` or the `}` applies to the whole call.
+- `lsc` counts the block as the last argument of the call (section 2.1). A call of a function whose last parameter is a `block` and that has no block, such as `retry 3`, gets the error `` the call of `retry` has no block; add `do … done` ``. A process substitution in the place of the block, such as `retry 3 <(echo x)`, gives a path and not a function, so it gets the same error. A call with a block and too few other arguments, such as `retry do … done`, gets the error `` `retry` takes 2 arguments, but the call gives 1 ``. An error in the head of a call with a block is at its column in the file, also for a call in a block on one line.
 - A block on a call can be in the body of an `if (…)`, `while (…)`, `for (… of …)`, or `.each` block. A line in a quoted string over several lines or in a heredoc stays text, so a `do` or a `{` there opens no block.
 - The function of a block is global, also in a module, so that the callee can call it from its own module. Names in the body resolve in the file of the block, so a block in a module can call the private functions of that module.
 - A `block` argument can also be the name of a function. The name must call a function in the file of the caller. The runtime then gives the callee a name that calls that function from the module of the callee, also when the module has a function with the same name.
@@ -466,6 +475,7 @@ Expressions occur:
 
 - A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). A `const` or `var` without a type keeps the type of its first value for its reads. Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
+  - Quoted positional parameters such as `"$1"`, `"$2"` and `"${10}"` read the current script, sourced-script, or function arguments and convert at a typed boundary. A sourced script with no explicit arguments inherits the current arguments. Unbraced `$10` means `$1` followed by literal `0`. `$0` gives the script or shell name; an unset positional parameter gives empty text. A numeric expression in braces can be written with spaces (e.g. `"${ 2 }"`); exact digits without spaces identify a positional parameter.
   - `$name` and `${name}` keep the bash rules. A name that is not set gives empty text, and `\$` is a literal `$`. An array gives its first element, and a record gives empty text (section 5.1).
   - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
   - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.
@@ -864,7 +874,7 @@ export const port: Port
   - Each clause has the names that it can use (section 2.6.2).
 - `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
-- `lsc` checks the arguments of each call to an imported function with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
+- `lsc` checks the arguments of each call to an imported function and their number (section 2.1) with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
 - The runtime does not read declaration files.
 
 #### 9.6.1 Declarations of commands
@@ -896,7 +906,7 @@ deploy.lsh:4:7: error: argument 1 of `sleep` must be a number, but "soon" is not
 - A file gets the commands of a declaration file in two ways:
   1. An import of the file: `import "./tools.d.lsh"`, or a file of a package, such as `import "gh:acme/types@^1/curl.d.lsh"`. The import binds no names. The runtime loads nothing for it, and it does not look for the file.
   2. `declarations = ["types/tools.d.lsh"]` in the `[types]` table of `lucash.toml`. Each entry is a path from the folder of `lucash.toml`, or a package specifier with a file. The commands apply to each file of the project.
-- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
+- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number, and the call must give the number of arguments that the declaration takes (section 2.1). Thus `sleep 1 2` is an error for `command sleep(seconds: number): boolean`. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
 - A typed function of the file or an imported function comes before a declared command with the same name, as a function comes before a command in bash.
 - `lsc` reports these errors at each level except `off`:
   - At an import: a declaration file that does not exist, a declaration file with a line that is not a declaration, and an import of a declaration file with names.

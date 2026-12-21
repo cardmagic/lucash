@@ -3,7 +3,7 @@
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...\n       lsc --audit FILE...";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] [--strict] [--strong] [--] FILE...\n       lsc --audit [--] FILE...";
 
 /// What one run of `lsc` checks.
 pub struct Options {
@@ -33,46 +33,72 @@ pub enum Action {
 /// what the command line asks for, or the message for standard error if
 /// the command line is not valid.
 pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Action, String> {
-    let mut floor = None;
-    let mut audit = false;
-    let mut verify = false;
-    let mut paths = Vec::new();
+    let mut requested = Requested::default();
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-V" => return Ok(Action::Version),
-            "--audit" => audit = true,
-            "--verify" => verify = true,
+            "--audit" => requested.audit = true,
+            "--verify" => requested.verify = true,
+            "--strict" => requested.raise_floor(Level::Strict),
+            "--strong" => requested.raise_floor(Level::Strong),
             "--level" => {
                 let name = words.next().ok_or_else(|| String::from(USAGE))?;
-                floor = Some(
-                    floor
-                        .unwrap_or(Level::Off)
-                        .max(parse_level("--level", name)?),
+                requested.raise_floor(parse_level("--level", name)?);
+            }
+            "--" => {
+                requested.paths.extend(words.cloned());
+                break;
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(format!("lsc: unknown option \"{flag}\""));
+            }
+            _ => requested.paths.push(word.clone()),
+        }
+    }
+    requested.action(environment_level)
+}
+
+#[derive(Default)]
+struct Requested {
+    floor: Option<Level>,
+    audit: bool,
+    verify: bool,
+    paths: Vec<String>,
+}
+
+impl Requested {
+    fn raise_floor(&mut self, level: Level) {
+        self.floor = Some(self.floor.unwrap_or(Level::Off).max(level));
+    }
+
+    fn action(self, environment_level: Option<&str>) -> Result<Action, String> {
+        if self.paths.is_empty() {
+            return Err(String::from(USAGE));
+        }
+        let check = match (self.audit, self.verify, self.floor) {
+            (true, false, None) => Check::Audit,
+            (true, ..) => {
+                return Err(
+                    "lsc: --audit cannot be combined with --level, --strict, --strong, or --verify"
+                        .to_owned(),
                 );
             }
-            _ => paths.push(word.clone()),
-        }
-    }
-    if paths.is_empty() {
-        return Err(String::from(USAGE));
-    }
-    let check = match (audit, verify, floor) {
-        (true, false, None) => Check::Audit,
-        (true, ..) => {
-            return Err("lsc: --audit cannot be combined with --level or --verify".to_owned());
-        }
-        (false, _, level) => {
-            let minimum = type_floor(environment_level, level)?;
-            if verify {
-                Check::Verify(minimum)
-            } else {
-                Check::Types(minimum)
+            (false, _, level) => {
+                let minimum = type_floor(environment_level, level)?;
+                if self.verify {
+                    Check::Verify(minimum)
+                } else {
+                    Check::Types(minimum)
+                }
             }
-        }
-    };
-    Ok(Action::Check(Options { check, paths }))
+        };
+        Ok(Action::Check(Options {
+            check,
+            paths: self.paths,
+        }))
+    }
 }
 
 fn type_floor(environment: Option<&str>, level: Option<Level>) -> Result<Level, String> {

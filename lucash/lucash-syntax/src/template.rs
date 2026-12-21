@@ -10,7 +10,7 @@ use crate::expression::{Expression, ParseError, Parser};
 pub enum TemplatePart {
     /// Text that stays as it is.
     Text(String),
-    /// The name of a variable whose value goes in its place.
+    /// A variable name or decimal positional parameter whose value goes in its place.
     Name(String),
     /// The text of a command substitution, `$( … )`, whose output goes in
     /// its place.
@@ -81,9 +81,15 @@ impl Template {
 }
 
 /// Reads the expression after `${`, up to and including its `}`. An
-/// expression that is only a name gives that name, so that it keeps the
-/// rules of `$name`.
+/// expression that is only a name gives that name. An exact sequence of
+/// digits followed by `}` gives a positional parameter as in bash.
 fn braced(characters: &mut Peekable<Chars<'_>>) -> Result<TemplatePart, ParseError> {
+    let mut positional = characters.clone();
+    let digits: String = std::iter::from_fn(|| positional.next_if(char::is_ascii_digit)).collect();
+    if !digits.is_empty() && positional.next_if_eq(&'}').is_some() {
+        *characters = positional;
+        return Ok(TemplatePart::Name(digits));
+    }
     let mut parser = Parser {
         characters: characters.clone(),
     };
@@ -100,6 +106,9 @@ fn braced(characters: &mut Peekable<Chars<'_>>) -> Result<TemplatePart, ParseErr
 /// Reads the variable name after a `$`. Returns `None` if no name follows,
 /// so that the `$` stays text.
 fn variable(characters: &mut Peekable<Chars<'_>>) -> Option<String> {
+    if let Some(digit) = characters.next_if(char::is_ascii_digit) {
+        return Some(digit.to_string());
+    }
     let starts = characters
         .peek()
         .is_some_and(|character| *character == '_' || character.is_ascii_alphabetic());

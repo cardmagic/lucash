@@ -164,3 +164,19 @@ cases:
     expected_stdout: ""
     expected_stderr: "main.lsh:3:3: error: the command name `\"$command\"` comes from an expansion; use a fixed name\nlucash: main.lsh is strong and has 1 type error. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strong file with a wrong number of arguments in a call runs no line"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          function scale(service: string, replicas: number): boolean {
+            printf 'scale %s %s\n' "$service" "$replicas"
+          }
+          scale web
+          scale web 3 extra
+    expected_stdout: ""
+    expected_stderr: "main.lsh:6:1: error: `scale` takes 2 arguments, but the call gives 1\nmain.lsh:7:1: error: `scale` takes 2 arguments, but the call gives 3\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2

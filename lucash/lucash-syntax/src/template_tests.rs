@@ -137,3 +137,30 @@ fn children_of_a_template_are_its_expressions_in_braces() {
 
     assert_eq!(parsed.children(), vec![&parse("b + 1").unwrap()]);
 }
+
+#[test]
+fn positional_parameters_use_bash_digit_boundaries() {
+    assert_eq!(
+        parse(r#""$0/$1/$10/${02}/${10}/${ 2 }""#),
+        Ok(Expression::Template(vec![
+            name("0"),
+            text("/"),
+            name("1"),
+            text("/"),
+            name("1"),
+            text("0/"),
+            name("02"),
+            text("/"),
+            name("10"),
+            text("/"),
+            embedded("2"),
+        ]))
+    );
+}
+
+#[test]
+fn quoted_literal_positional_dollars_stay_text() {
+    for source in ["'$2'", r#""\$2""#] {
+        assert_eq!(parse(source), Ok(Expression::Text(String::from("$2"))));
+    }
+}
