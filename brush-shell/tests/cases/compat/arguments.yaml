@@ -553,7 +553,6 @@ cases:
     args: ["-O", "nosuch", "-c", "echo after"]
 
   - name: "-o with no option name lists the options"
-    known_failure: true # brush fails with "`-o` needs a value" (exit 2)
     args: ["-o"]
 
   - name: "-O with no option name lists the shopt options"

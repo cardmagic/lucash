@@ -597,6 +597,7 @@ async fn instantiate_shell_from_args(
     let mut listings = Ok(());
     let mut shell = shell
         .build_with_runtime_options(|options| {
+            options.emacs_mode |= !options.interactive;
             for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
                 if name == argv::LIST_OPTIONS {
                     if listings.is_ok() {
@@ -611,6 +612,8 @@ async fn instantiate_shell_from_args(
                     definition.set(options, on);
                 }
             }
+            options.emacs_mode &= options.interactive;
+            options.vi_mode &= options.interactive;
         })
         .await?;
     listings?;
