@@ -876,6 +876,23 @@ fn foreground_interrupt_exit(
     }))
 }
 
+/// Waits for a program of a job in the background through its stops: each stop stops the job,
+/// until `fg` or `bg` continues it.
+async fn wait_in_background_job(
+    mut child: ExecutionSpawnResult,
+    programs: &jobs::JobProcesses,
+) -> Result<(ExecutionWaitResult, Option<i32>), error::Error> {
+    loop {
+        match child.wait_with_signal().await? {
+            (ExecutionWaitResult::Stopped(stopped), _) => {
+                programs.stopped(stopped.stopped_result().exit_code);
+                child = ExecutionSpawnResult::StartedProcess(stopped);
+            }
+            waited => return Ok(waited),
+        }
+    }
+}
+
 async fn wait_for_pipeline_processes_and_update_status(
     pipeline: &ast::Pipeline,
     mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
@@ -896,7 +913,9 @@ async fn wait_for_pipeline_processes_and_update_status(
         let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
         // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
         let child_process = pipeline.seq.len() > 1 || program;
-        let (wait_result, signal) = if stopped_children.is_empty() {
+        let (wait_result, signal) = if let Some(programs) = &params.job_processes {
+            wait_in_background_job(child, programs).await?
+        } else if stopped_children.is_empty() {
             child.wait_with_signal().await?
         } else {
             (child.poll().await?, None)

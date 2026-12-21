@@ -31,7 +31,7 @@ pub struct ChildProcess {
 impl Drop for ChildProcess {
     fn drop(&mut self) {
         if let (Some(processes), Some(pid)) = (&self.job_processes, self.pid) {
-            let mut processes = processes.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut processes = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
             processes.retain(|running| *running != pid);
         }
     }
@@ -68,6 +68,7 @@ impl ChildProcess {
     pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
         if let (Some(processes), Some(pid)) = (processes, self.pid) {
             processes
+                .running
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(pid);

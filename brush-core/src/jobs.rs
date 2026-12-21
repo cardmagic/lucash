@@ -18,8 +18,49 @@ use crate::traps;
 
 pub(crate) type JobResult = (Job, Result<ExecutionResult, error::Error>);
 
-/// The process IDs of the running programs of a job in the background.
-pub(crate) type JobProcesses = std::sync::Arc<std::sync::Mutex<Vec<sys::process::ProcessId>>>;
+/// The running programs of a job in the background.
+pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
+
+/// The running programs of a job in the background, and their status while they're stopped.
+#[derive(Default)]
+pub(crate) struct JobPrograms {
+    /// The process IDs of the running programs.
+    pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
+    stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
+}
+
+impl JobPrograms {
+    /// Records that a program of the job stopped, with the given status.
+    pub(crate) fn stopped(&self, status: ExecutionExitCode) {
+        self.stop.send_replace(Some(status));
+    }
+
+    /// Returns the status of the programs while they're stopped.
+    fn stop_status(&self) -> Option<ExecutionExitCode> {
+        *self.stop.borrow()
+    }
+
+    /// Waits until the programs stop, and returns their status.
+    async fn next_stop(&self) -> ExecutionResult {
+        let mut stops = self.stop.subscribe();
+        let status = stops.wait_for(Option::is_some).await.map(|status| *status);
+        status.ok().flatten().unwrap_or_default().into()
+    }
+
+    /// Continues the stopped programs, with each of their process groups.
+    fn continue_all(&self) {
+        self.stop.send_replace(None);
+        for pid in self
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+        {
+            let _ = sys::signal::continue_process_group(*pid)
+                .or_else(|_| sys::signal::continue_process(*pid));
+        }
+    }
+}
 
 /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
 /// highest process ID of each system, so that no process has one.
@@ -520,6 +561,9 @@ impl Job {
 
         tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);
 
+        if (self.processes.as_ref()).is_some_and(|programs| programs.stop_status().is_some()) {
+            self.state = JobState::Stopped;
+        }
         while !self.tasks.is_empty() {
             let task = &mut self.tasks[0];
             match task.poll() {
@@ -554,7 +598,14 @@ impl Job {
         let mut result = ExecutionResult::success();
 
         while let Some(task) = self.tasks.back_mut() {
-            match task.wait().await? {
+            let waited = match &self.processes {
+                Some(programs) => tokio::select! {
+                    waited = task.wait() => waited?,
+                    status = programs.next_stop() => JobTaskWaitResult::Stopped(status),
+                },
+                None => task.wait().await?,
+            };
+            match waited {
                 JobTaskWaitResult::Completed(execution_result) => {
                     result = execution_result;
                     self.tasks.pop_back();
@@ -611,6 +662,9 @@ impl Job {
             sys::signal::continue_process_group(pgid)
         } else if let Some(pid) = self.representative_pid() {
             sys::signal::continue_process(pid)
+        } else if let Some(programs) = &self.processes {
+            programs.continue_all();
+            Ok(())
         } else {
             Err(error::ErrorKind::FailedToSendSignal.into())
         }
@@ -666,6 +720,7 @@ impl Job {
         }
         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
             processes
+                .running
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone()
