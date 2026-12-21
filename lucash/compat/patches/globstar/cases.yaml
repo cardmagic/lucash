@@ -30,3 +30,9 @@ cases:
       echo 12 **/*.txt
       shopt -u globstar
       echo 13 **/b/*.txt
+
+  - name: "A second ** does not match the working directory itself"
+    stdin: |
+      mkdir -p d/e; touch d/e/f
+      shopt -s globstar
+      for p in **/**; do [[ $p == "$PWD" ]] && echo cwd; echo "[$p]"; done

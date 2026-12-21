@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index 4a01be10ef319ef5826c0c09b67dbc98f072f008..eddec6be5697838a5a4a493eee0838d09e25e540 100644
+index fb613782e8982903126c60acc1dd94182d6b6c4a..8bb3cf797cc997ff7c24f2b47a0827d05c53c706 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
 @@ -232,10 +232,7 @@ impl Pattern {
@@ -14,7 +14,7 @@ index 4a01be10ef319ef5826c0c09b67dbc98f072f008..eddec6be5697838a5a4a493eee0838d0
              let concatenated: String = self.pieces.iter().map(|piece| piece.as_str()).collect();
  
              if let Some(filter) = path_filter
-@@ -335,10 +332,7 @@ impl Pattern {
+@@ -336,10 +333,7 @@ impl Pattern {
                  continue;
              }
  
@@ -26,7 +26,7 @@ index 4a01be10ef319ef5826c0c09b67dbc98f072f008..eddec6be5697838a5a4a493eee0838d0
                  let flattened = component
                      .iter()
                      .map(PatternPiece::to_unescaped_str)
-@@ -560,6 +554,26 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
+@@ -561,6 +555,26 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
      brush_parser::pattern::pattern_has_glob_metacharacters(s, enable_extended_globbing)
  }
  
@@ -53,7 +53,7 @@ index 4a01be10ef319ef5826c0c09b67dbc98f072f008..eddec6be5697838a5a4a493eee0838d0
  fn pattern_to_regex_str(
      pattern: &str,
      enable_extended_globbing: bool,
-@@ -739,6 +753,20 @@ mod tests {
+@@ -740,6 +754,20 @@ mod tests {
          Ok(())
      }
  

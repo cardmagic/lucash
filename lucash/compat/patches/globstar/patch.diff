@@ -11,7 +11,7 @@ index 95978a7a8bab7c1f0833348c855fd3341d9de493..402dbb3cbd3483bdc88f719e2ba4ffc2
  
          // On error (e.g. malformed pattern), default to NoGlob so the field
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98f072f008 100644
+index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd94182d6b6c4a 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
 @@ -1,7 +1,11 @@
@@ -69,7 +69,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98
  }
  
  /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
-@@ -268,7 +307,34 @@ impl Pattern {
+@@ -268,7 +307,35 @@ impl Pattern {
              vec![working_dir.to_path_buf()]
          };
  
@@ -88,7 +88,8 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98
 +                let at_start = index == 0 && prefix_to_remove.is_some();
 +                let mut found = vec![];
 +                for mut base in std::mem::take(&mut paths_so_far) {
-+                    if base.is_dir() && !(listing.with_files && at_start) {
++                    let start = at_start || (prefix_to_remove.is_some() && base == working_dir);
++                    if base.is_dir() && !(listing.with_files && start) {
 +                        if listing.with_files && !glob_before {
 +                            sys::fs::push_path_for_pattern(&mut base, "");
 +                        }
@@ -105,7 +106,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98
              if !component.iter().any(|piece| {
                  matches!(piece, PatternPiece::Pattern(_))
                      && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-@@ -292,6 +358,7 @@ impl Pattern {
+@@ -292,6 +359,7 @@ impl Pattern {
                  continue;
              }
  
@@ -113,7 +114,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98
              let current_paths = std::mem::take(&mut paths_so_far);
              for current_path in current_paths {
                  let subpattern = Self::from(&component)
-@@ -336,7 +403,7 @@ impl Pattern {
+@@ -336,7 +404,7 @@ impl Pattern {
              }
          }
  
@@ -122,7 +123,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..4a01be10ef319ef5826c0c09b67dbc98
              .into_iter()
              .filter_map(|path| {
                  if let Some(filter) = path_filter
-@@ -364,6 +431,11 @@ impl Pattern {
+@@ -364,6 +432,11 @@ impl Pattern {
              .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
              .collect();
  

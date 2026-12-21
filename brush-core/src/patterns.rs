@@ -318,7 +318,8 @@ impl Pattern {
                 let at_start = index == 0 && prefix_to_remove.is_some();
                 let mut found = vec![];
                 for mut base in std::mem::take(&mut paths_so_far) {
-                    if base.is_dir() && !(listing.with_files && at_start) {
+                    let start = at_start || (prefix_to_remove.is_some() && base == working_dir);
+                    if base.is_dir() && !(listing.with_files && start) {
                         if listing.with_files && !glob_before {
                             sys::fs::push_path_for_pattern(&mut base, "");
                         }
