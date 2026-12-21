@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 5dcedccc0ebcd43fd5502f631ba20c25d564f310..927cf95e0a4e9796b7cdc263fa496ec13af5e973 100644
+index 8556bac04e5c8fd9a10042c70d6e43ab39a96274..deec08abea2e81b52f87668af4d372c0c11e7c4a 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -65,12 +65,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

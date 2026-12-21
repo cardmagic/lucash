@@ -398,13 +398,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
-    /// with `result`. An `exit` in the handler takes the place of the result.
+    /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
+    /// ends the shell runs no handler.
     pub(crate) async fn run_return_trap(
         &mut self,
         result: ExecutionResult,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        if !self.traps.runs_handler(TrapSignal::Return) {
+        if result.is_exit() || !self.traps.runs_handler(TrapSignal::Return) {
             return Ok(result);
         }
 

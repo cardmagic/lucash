@@ -78,21 +78,22 @@ index 3fe01545fad7dd1aca4be69b47af10075cd52e83..74ff63c41ad505b7e6d3eba4b5c3048d
          // other control flow is preserved.
          if matches!(
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index bf09daabc8fcf84f7624ea96c56b2eb7c9ea4139..dcc80c2e873e2a6014511540e240098de2874b0f 100644
+index bf09daabc8fcf84f7624ea96c56b2eb7c9ea4139..8379242ca0e5c636fe8e388fc275a732e81d21b3 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -56,6 +56,33 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -56,6 +56,34 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          })
      }
  
 +    /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
-+    /// with `result`. An `exit` in the handler takes the place of the result.
++    /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
++    /// ends the shell runs no handler.
 +    pub(crate) async fn run_return_trap(
 +        &mut self,
 +        result: ExecutionResult,
 +        params: &ExecutionParameters,
 +    ) -> Result<ExecutionResult, error::Error> {
-+        if !self.traps.runs_handler(TrapSignal::Return) {
++        if result.is_exit() || !self.traps.runs_handler(TrapSignal::Return) {
 +            return Ok(result);
 +        }
 +

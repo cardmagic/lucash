@@ -65,3 +65,16 @@ cases:
       f() { echo in-f; false; }
       f
       echo never
+
+  - name: "An exit in a function runs no RETURN trap"
+    stdin: |
+      f() { trap 'echo trap; exit 0' RETURN; exit 17; }
+      f
+      echo after
+
+  - name: "set -e that ends the shell in a function runs no RETURN trap"
+    stdin: |
+      set -e
+      f() { trap 'echo trap; exit 0' RETURN; false; echo no; }
+      f
+      echo after

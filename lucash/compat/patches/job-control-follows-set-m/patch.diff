@@ -153,10 +153,10 @@ index 5a65d5c6ffc57e2b06e6730764a7f6d5b73bb608..a8338430f209a951505df6da5fe0ba4f
          if self.options.login_shell {
              // --noprofile means skip this.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 1ac88d2ac565f582624ae0888b0ae00d6452d6c6..5dcedccc0ebcd43fd5502f631ba20c25d564f310 100644
+index 817235959d9232d0ddcbfc8b3dbd05639d477552..8556bac04e5c8fd9a10042c70d6e43ab39a96274 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -221,7 +221,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -222,7 +222,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }));
  
          let mut params = params.clone();

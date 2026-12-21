@@ -21,7 +21,7 @@ index 916517f73a6953558783f7c424d08e75e8ac5988..1b3745f4e06eb7b5ffa70ef780ffbcf4
          }
  
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index dcc80c2e873e2a6014511540e240098de2874b0f..269cbf36fda7505afbfe7cd53ecc7693f0b13e84 100644
+index 8379242ca0e5c636fe8e388fc275a732e81d21b3..72208abf7ff5e0acea1ada9fefd67dda64184c88 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -56,6 +56,27 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -50,5 +50,5 @@ index dcc80c2e873e2a6014511540e240098de2874b0f..269cbf36fda7505afbfe7cd53ecc7693
 +    }
 +
      /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
-     /// with `result`. An `exit` in the handler takes the place of the result.
-     pub(crate) async fn run_return_trap(
+     /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
+     /// ends the shell runs no handler.
