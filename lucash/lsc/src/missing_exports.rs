@@ -15,6 +15,8 @@ use crate::{
     numbers, strong, words,
 };
 
+mod export_lines;
+
 /// Returns an error for each name that an import lists and its module does
 /// not export. A module that `lsc` cannot read or parse gives no error here.
 pub fn check(script: &Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
@@ -75,13 +77,16 @@ fn listed_names(line: &str) -> Vec<(&str, usize)> {
     names
 }
 
-/// Returns the names that a module exports: the names of its `export`
-/// lines, or each function that it defines if it has none, as the runtime
-/// does. The body function of a function with an `ensures` clause is not
-/// an export.
+/// Returns the names that a module exports, as the runtime does: the
+/// names of its export lines at the top level, or each function that it
+/// defines if it has none there. The names of the export lines in a function
+/// that the module can call also count, because the call can run them when
+/// the module loads. The body function of a function with an `ensures`
+/// clause is not an export.
 ///
 /// Returns `None` if `lsc` cannot know the exports: the module is a
-/// declaration file, `lsc` cannot read or parse it, or it runs code that
+/// declaration file, `lsc` cannot read or parse it, it has an export line
+/// in a branch, a loop, or a group at the top level, or it runs code that
 /// `lsc` cannot see, such as `eval`.
 fn module_exports(script: &Script<'_>, import: &Import<'_>) -> Option<BTreeSet<String>> {
     if is_declaration_file(&import.specifier) {
@@ -98,33 +103,24 @@ fn module_exports(script: &Script<'_>, import: &Import<'_>) -> Option<BTreeSet<S
     {
         return None;
     }
-    let exported: BTreeSet<String> = found
-        .commands
-        .iter()
-        .filter_map(|command| export_name(command))
-        .collect();
-    if !exported.is_empty() {
-        return Some(exported);
-    }
-    Some(
-        found
-            .functions
-            .iter()
-            .map(|definition| definition.fname.value.clone())
-            .filter(|name| !name.starts_with(BODY_PREFIX) && !name.starts_with(BLOCK_PREFIX))
-            .collect(),
-    )
+    let lines = export_lines::read(&program, &found, &source)?;
+    let mut exported = if lines.top.is_empty() {
+        defined_functions(&found)
+    } else {
+        lines.top
+    };
+    exported.extend(lines.called);
+    Some(exported)
 }
 
-/// Returns the name of an `export` line: `__lucash_export NAME`.
-fn export_name(command: &SimpleCommand) -> Option<String> {
-    let (name, mut arguments) = words::invocation(command)?;
-    if name.value != "__lucash_export" {
-        return None;
-    }
-    arguments
-        .next()
-        .map(|word| brush_parser::unquote_str(&word.value))
+/// Returns the name of each function that a module defines, at any depth.
+fn defined_functions(found: &Found<'_>) -> BTreeSet<String> {
+    found
+        .functions
+        .iter()
+        .map(|definition| definition.fname.value.clone())
+        .filter(|name| !name.starts_with(BODY_PREFIX) && !name.starts_with(BLOCK_PREFIX))
+        .collect()
 }
 
 /// Returns `true` for a command that can define a function or an export
@@ -138,3 +134,6 @@ fn runs_unknown_code(command: &SimpleCommand, blocks: &BTreeSet<&str>) -> bool {
     brush_parser::unquote_str(&name.value) == "eval"
         || (expansions::has_expansion(&name.value) && !strong::is_block(&name.value, blocks))
 }
+
+#[cfg(test)]
+mod tests;
