@@ -221,7 +221,7 @@ mod proof {
         fs::write(directory.path().join("lib.d.lsh"), module).unwrap();
         fs::write(
             directory.path().join("lib.lsh"),
-            format!("# typed: strong\n{module}{{\n return 0\n}}\n"),
+            format!("# typed: strong\n{module}{{\n return 0\n}}\nexport function any_number(value: number): boolean {{ return 0; }}\n"),
         )
         .unwrap();
         fs::write(directory.path().join("main.lsh"), source).unwrap();
@@ -276,5 +276,11 @@ mod proof {
             output.contains("main.lsh:9:") && output.contains("counterexample: n="),
             "{output}"
         );
+    }
+
+    #[test]
+    fn imported_function_without_clauses_hides_a_local_precondition() {
+        let source = "# typed: strong\nimport { any_number as accept } from \"./lib.lsh\"\nfunction accept(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\nfunction caller(x: number): boolean { accept \"$x\"; }\n";
+        assert_eq!(check(source), (Some(0), String::new()));
     }
 }
