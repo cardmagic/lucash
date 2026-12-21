@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index 88807529a2a6f2465c2a181d0b582fef2b365fe8..151bb0c5d42d7003739b2701bc02ab288702517d 100644
+index 2cdaebc1fc08cc8a3788b8144938b57bf8bdeac7..f52cb89e98a1ce8b071d58a7b1b7298f7db550a5 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -126,6 +126,7 @@ impl History {
+@@ -130,6 +130,7 @@ impl History {
          if n >= len {
              return false;
          }
@@ -10,7 +10,7 @@ index 88807529a2a6f2465c2a181d0b582fef2b365fe8..151bb0c5d42d7003739b2701bc02ab28
  
          // Take off the items from the nth on, and put back those after it: so removing a
          // recent item (as `fc -s` does its own) touches only the few after it.
-@@ -138,6 +139,12 @@ impl History {
+@@ -142,6 +143,12 @@ impl History {
          for item in after {
              self.items.push_back_mut(item);
          }

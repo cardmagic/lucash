@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
-index 19b71e61e79f7ecbe2e8f212db2d58728cb0bc4b..427e6d86ba170dbcece8d43a250e1818523e0369 100644
+index f0088bb25d016b5d959b7d4571b356bc08af36ed..2ad55221ce45bf05a287a5939393571edfb972fa 100644
 --- a/brush-builtins/src/history.rs
 +++ b/brush-builtins/src/history.rs
-@@ -211,6 +211,10 @@ impl HistoryCommand {
+@@ -212,6 +212,10 @@ impl HistoryCommand {
                  writeln!(stderr, "history: {arg}: numeric argument required")?;
                  return Ok(ExecutionExitCode::InvalidUsage.into());
              };

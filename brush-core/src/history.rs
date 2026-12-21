@@ -24,6 +24,10 @@ pub struct History {
     /// `fc` replace.
     #[cfg_attr(feature = "serde", serde(default))]
     pub has_current_line: bool,
+    /// Whether the newest item is the one that `history -s` put in place of the command line
+    /// that runs now, which `fc` takes as that line, but a second `history -s` doesn't replace.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub replaced_line: bool,
     /// The count of history file lines that the shell has read, or appended to the file.
     /// `history -n` reads the lines after them.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -182,6 +186,7 @@ impl History {
         item.id = id;
         self.next_id += 1;
         self.has_current_line = false;
+        self.replaced_line = false;
 
         self.items.push_back_mut(item);
 
