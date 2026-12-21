@@ -123,6 +123,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                                     .map(|v| v.is_some()),
                             }
                         }
+                        brush_parser::word::Parameter::NamedWithIndex { .. }
+                            if self.name_interpretation.name_references =>
+                        {
+                            Ok(true)
+                        }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
                             unset_element(context.shell, &context.params, &name, &index).await
                         }

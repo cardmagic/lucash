@@ -28,3 +28,8 @@ cases:
       unset 'm[$kk]'
       echo "${m[x y]-gone} ${m[k]-gone} ${m[z]}"
       a=(0 1 2); i=1; unset 'a[$i]'; echo "${a[*]}"
+
+  - name: "unset -n of an array element removes nothing"
+    stdin: |
+      a=(one two); unset -n 'a[1]'; echo "s=$? ${a[*]}"
+      declare -n r=a; unset -n 'r[0]'; echo "s=$? ${a[*]}"

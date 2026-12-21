@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..6f6e3f044fa5888aca16b2de05c03456967eccc1 100644
+index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..9a2444204645af5214eccda11739e7526b5ec5c5 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
-@@ -111,14 +111,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -111,14 +111,25 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                          }
                          brush_parser::word::Parameter::Named(name) => {
                              context.shell.note_variable_assignment(&name);
@@ -22,6 +22,11 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..6f6e3f044fa5888aca16b2de05c03456
 +                                    .unset(name.as_str())
 +                                    .map(|v| v.is_some()),
 +                            }
++                        }
++                        brush_parser::word::Parameter::NamedWithIndex { .. }
++                            if self.name_interpretation.name_references =>
++                        {
++                            Ok(true)
                          }
                          brush_parser::word::Parameter::NamedWithIndex { name, index } => {
 -                            unset_array_index(context.shell, name.as_str(), index.as_str())
@@ -29,7 +34,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..6f6e3f044fa5888aca16b2de05c03456
                          }
                          brush_parser::word::Parameter::NamedWithAllIndices {
                              name: _,
-@@ -152,6 +158,32 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -152,6 +163,32 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
      }
  }
  
@@ -62,7 +67,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..6f6e3f044fa5888aca16b2de05c03456
  /// Unsets a name reference itself, and not the variable it refers to. A variable that is
  /// not a name reference stays.
  fn unset_nameref(
-@@ -193,6 +225,14 @@ fn unset_array_index(
+@@ -193,6 +230,14 @@ fn unset_array_index(
      // the index string as an arithmetic expression first.
      let index_to_use: Cow<'_, str> = if is_assoc_array {
          index.into()
