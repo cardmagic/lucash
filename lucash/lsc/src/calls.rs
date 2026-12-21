@@ -2,27 +2,22 @@
 //! `case` commands, and the redirects of a bash program, at any depth. It
 //! also looks inside process substitutions.
 
+use brush_parser::SourceSpan;
 use brush_parser::ast::{
     AndOr, AndOrList, CaseClauseCommand, Command, CommandPrefixOrSuffixItem, CompoundCommand,
     CompoundList, CompoundListItem, ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition,
     IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList,
-    SimpleCommand,
+    SeparatorOperator, SimpleCommand, UnexpandedArithmeticExpr,
 };
 
 /// Returns the parts of the program that the checks read, in source order.
 pub fn walk(program: &Program) -> Found<'_> {
-    let mut found = Found::default();
-    for list in &program.complete_commands {
-        found.list(list);
-    }
-    found
+    Walker::default().program(program).found
 }
 
 /// Returns the parts of the body of one function, in source order.
 pub fn walk_function(definition: &FunctionDefinition) -> Found<'_> {
-    let mut found = Found::default();
-    found.compound(&definition.body.0);
-    found
+    Walker::default().body(definition).found
 }
 
 /// The parts of a program that the checks read.
@@ -42,9 +37,53 @@ pub struct Found<'program> {
     pub redirects: Vec<&'program IoRedirect>,
 }
 
-impl<'program> Found<'program> {
+#[derive(Default)]
+struct Walker<'program> {
+    found: Found<'program>,
+    current_scope_only: bool,
+    scope: Vec<ScopeItem<'program>>,
+}
+
+pub enum ScopeItem<'program> {
+    Command(&'program SimpleCommand),
+    Function(&'program FunctionDefinition),
+    Loop(&'program ForClauseCommand),
+    Arithmetic(&'program UnexpandedArithmeticExpr, &'program SourceSpan),
+}
+
+pub fn script_scope(program: &Program) -> Vec<ScopeItem<'_>> {
+    Walker::single_scope().program(program).scope
+}
+
+pub fn function_scope(definition: &FunctionDefinition) -> Vec<ScopeItem<'_>> {
+    Walker::single_scope().body(definition).scope
+}
+
+impl<'program> Walker<'program> {
+    fn single_scope() -> Self {
+        Self {
+            current_scope_only: true,
+            ..Self::default()
+        }
+    }
+
+    fn program(mut self, program: &'program Program) -> Self {
+        for list in &program.complete_commands {
+            self.list(list);
+        }
+        self
+    }
+
+    fn body(mut self, definition: &'program FunctionDefinition) -> Self {
+        self.compound(&definition.body.0);
+        self
+    }
+
     fn list(&mut self, list: &'program CompoundList) {
-        for CompoundListItem(and_or, _separator) in &list.0 {
+        for CompoundListItem(and_or, separator) in &list.0 {
+            if self.current_scope_only && matches!(separator, SeparatorOperator::Async) {
+                continue;
+            }
             self.and_or(and_or);
         }
     }
@@ -59,6 +98,9 @@ impl<'program> Found<'program> {
     }
 
     fn pipeline(&mut self, pipeline: &'program Pipeline) {
+        if self.current_scope_only && pipeline.seq.len() > 1 {
+            return;
+        }
         for command in &pipeline.seq {
             match command {
                 Command::Simple(simple) => self.simple(simple),
@@ -66,28 +108,44 @@ impl<'program> Found<'program> {
                     self.compound(compound);
                     self.redirect_list(redirects.as_ref());
                 }
-                Command::Function(definition) => {
-                    self.functions.push(definition);
-                    self.compound(&definition.body.0);
-                    self.redirect_list(definition.body.1.as_ref());
-                }
+                Command::Function(definition) => self.function(definition),
             }
         }
     }
 
+    fn function(&mut self, definition: &'program FunctionDefinition) {
+        if self.current_scope_only {
+            self.scope.push(ScopeItem::Function(definition));
+            return;
+        }
+        self.found.functions.push(definition);
+        self.compound(&definition.body.0);
+        self.redirect_list(definition.body.1.as_ref());
+    }
+
     fn simple(&mut self, command: &'program SimpleCommand) {
-        self.commands.push(command);
+        if self.current_scope_only {
+            self.scope.push(ScopeItem::Command(command));
+            return;
+        }
+        self.found.commands.push(command);
         let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
         let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
         for item in prefix.chain(suffix) {
             match item {
                 CommandPrefixOrSuffixItem::IoRedirect(redirect) => self.redirect(redirect),
                 CommandPrefixOrSuffixItem::ProcessSubstitution(_kind, subshell) => {
-                    self.list(&subshell.list);
+                    self.subshell(&subshell.list);
                 }
                 CommandPrefixOrSuffixItem::Word(_)
                 | CommandPrefixOrSuffixItem::AssignmentWord(..) => {}
             }
+        }
+    }
+
+    fn subshell(&mut self, list: &'program CompoundList) {
+        if !self.current_scope_only {
+            self.list(list);
         }
     }
 
@@ -98,39 +156,63 @@ impl<'program> Found<'program> {
     }
 
     fn redirect(&mut self, redirect: &'program IoRedirect) {
-        self.redirects.push(redirect);
+        self.found.redirects.push(redirect);
         if let IoRedirect::File(
             _fd,
             _kind,
             IoFileRedirectTarget::ProcessSubstitution(_, subshell),
         ) = redirect
         {
-            self.list(&subshell.list);
+            self.subshell(&subshell.list);
         }
     }
 
     fn compound(&mut self, compound: &'program CompoundCommand) {
         match compound {
             CompoundCommand::BraceGroup(group) => self.list(&group.list),
-            CompoundCommand::Subshell(subshell) => self.list(&subshell.list),
+            CompoundCommand::Subshell(subshell) => self.subshell(&subshell.list),
             CompoundCommand::ForClause(clause) => {
-                self.loops.push(clause);
+                if self.current_scope_only {
+                    self.scope.push(ScopeItem::Loop(clause));
+                } else {
+                    self.found.loops.push(clause);
+                }
                 self.list(&clause.body.list);
             }
-            CompoundCommand::ArithmeticForClause(clause) => self.list(&clause.body.list),
+            CompoundCommand::ArithmeticForClause(clause) => {
+                self.arithmetic(clause.initializer.as_ref(), &clause.loc);
+                self.arithmetic(clause.condition.as_ref(), &clause.loc);
+                self.list(&clause.body.list);
+                self.arithmetic(clause.updater.as_ref(), &clause.loc);
+            }
             CompoundCommand::WhileClause(clause) | CompoundCommand::UntilClause(clause) => {
                 self.list(&clause.0);
                 self.list(&clause.1.list);
             }
             CompoundCommand::IfClause(clause) => self.if_clause(clause),
             CompoundCommand::CaseClause(clause) => {
-                self.cases.push(clause);
+                self.found.cases.push(clause);
                 for list in clause.cases.iter().filter_map(|item| item.cmd.as_ref()) {
                     self.list(list);
                 }
             }
-            CompoundCommand::ExtendedTest(test) => self.tests.push(test),
-            CompoundCommand::Arithmetic(_) | CompoundCommand::Coprocess(_) => {}
+            CompoundCommand::ExtendedTest(test) => self.found.tests.push(test),
+            CompoundCommand::Arithmetic(command) => {
+                self.arithmetic(Some(&command.expr), &command.loc);
+            }
+            CompoundCommand::Coprocess(_) => {}
+        }
+    }
+
+    fn arithmetic(
+        &mut self,
+        expression: Option<&'program UnexpandedArithmeticExpr>,
+        location: &'program SourceSpan,
+    ) {
+        if self.current_scope_only
+            && let Some(expression) = expression
+        {
+            self.scope.push(ScopeItem::Arithmetic(expression, location));
         }
     }
 

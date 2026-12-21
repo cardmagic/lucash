@@ -497,6 +497,20 @@ $ lsc --verify scale.lsh
 scale.lsh:13:3: error: cannot prove `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals); counterexample: current=20, next=21
 ```
 
+## Audit existing Bash scripts
+
+Run `lsc --audit script.sh helpers.sh` to check plain Bash without running it or adding types. The [audit rules](docs/lucash/language.md#246-auditing-bash-with-lsc---audit) flag possible scope leaks, unquoted arguments to commands such as `rm` and `curl`, and dynamic operations such as `eval`.
+
+For example, save `clean() { target=$1; rm -- $target; }` in `clean.sh`.
+
+```console
+$ lsc --audit clean.sh
+clean.sh:1:11: error: [missing-local] `target` can overwrite a caller’s variable or a global. Declare it with `local target`
+clean.sh:1:28: error: [unsafe-split] `$target` can split into multiple arguments to `rm`. Put it in double quotes
+```
+
+With `clean() { local target=$1; rm -- "$target"; }`, the name stays local and a path with spaces stays one argument.
+
 ## Strict and strong files
 
 A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after the shebang. Bash reads the line as a comment.
