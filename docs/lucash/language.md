@@ -564,6 +564,42 @@ Expressions occur:
 
 - `record.keys` without parentheses reads the key `keys` of the record. A method needs its parentheses.
 - The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
+- `lsc` reports a member that a value does not have, before a run, at each level except `off`. The error is at the name of the member.
+  - A method that the kind of the value does not have. A number and a boolean have no methods.
+  - A property of a string or an array other than `length`, and each property of a number or a boolean.
+  - A field that an object type does not name. An optional field, such as `port?: number`, is a field of the type.
+
+  ```bash
+  # typed: strong
+  type Config = { host: string; port: number }
+  const config: Config = { host: "web1", port: 8080 }
+  const ports: number[] = [80, 443]
+  const first: number = ports.first()
+  if (config.prot > 1024) { echo high }
+  ```
+
+  ```console
+  $ lsc main.lsh
+  main.lsh:5:29: error: an array has no method `first`
+  main.lsh:6:12: error: a record { host, port } has no field `prot`
+  ```
+
+  - The runtime and `lsc` read one table of the methods and the properties of each kind of value. Thus a method or a property error from `lsc` has the same text as the error of the runtime.
+  - At runtime, a key that a record does not have gives `null` and no error, so without `lsc` the error comes later or never. An object type accepts a record with more keys (section 6), but `lsc` still reports a field that the type does not name, as TypeScript does. To read such a key, add the field to the type, as an optional field if a record can omit it.
+  - `lsc` reads the value of each `const` and `var`, each `if`, `else if`, and `while` condition, and each `requires` and `ensures` clause. It reads each part of the expression: the arguments of calls, `${…}` in strings, the bodies of arrow functions, and chains such as `ports.filter(p => p > 80).length`. After `?.`, the value is not `null`.
+  - `lsc` reports a member only where it knows the type of the value for certain:
+    - A `const` with a type, or a `const` whose value has a type that `lsc` knows (section 6).
+    - A `var` with a type.
+    - In a contract clause, a parameter of the function, and `status` and `result` in an `ensures` clause.
+    - A literal, such as `"web1".trim()`, and the result of a method or an operator whose type `lsc` knows.
+    - In an `if` branch, a name has its narrowed type (section 6.2).
+  - `lsc` does not report a member in these cases:
+    - `lsc` does not know the type of the value, for example the result of a call.
+    - The type is `any`, `unknown`, `Record<K, V>`, or a union of more than one kind, such as `string | null`. A union of objects is a union of one kind, but `lsc` does not check its fields.
+    - The value is a `var` without a type. Bash can give it a value of another kind (section 5.1).
+    - The file declares the name more than once, for example as a `const` and as a parameter, or with `local` in a function. Bash can then read another variable with that name.
+    - An arrow function binds the name.
+  - A `const` without a type and with the value `"$(command)"` is a `string`, also when the command prints JSON. Thus `raw.host` is an error for `const raw = "$(cat config.json)"`. To read the fields of JSON text, give the `const` a type, such as `Record<string, any>` or an object type (section 5.3).
 
 ## 5. Values at the bash boundary
 
@@ -666,6 +702,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
   - An array literal has the union of the types of its elements, and `[]` is `any[]`. A record literal is an object type. A literal in an array or a record becomes its primitive type.
   - A comparison, `&&`, `||`, and `!` give a `boolean`.
   - `filter`, `slice`, and `sort` keep the type of the array. `startsWith`, `endsWith`, `includes`, `some`, and `every` give a `boolean`. `join`, `trim`, `toUpperCase`, and `toLowerCase` give a `string`. `split` and `keys` give a `string[]`.
+  - A method that the value does not have gives no type.
   - The name of a `const` or `var` has its declared type. Without a declared type, a `const` keeps the type of its value, and a `var` changes a literal type to its primitive type, because a later assignment can change the value.
   - `lsc` does not know the type of each other name or expression, so these values get no check before the run.
 

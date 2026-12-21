@@ -133,7 +133,12 @@ fn object_type(entries: &[(String, Expression)], names: &Names) -> Type {
     )
 }
 
+/// Returns the type of the result of a method. A method that the receiver
+/// does not have gives no type.
 fn method_type(receiver: &Type, method: &str) -> Option<Type> {
+    if crate::missing_members::kind_of(receiver).is_some_and(|kind| !kind.has_method(method)) {
+        return None;
+    }
     if SAME_TYPE_METHODS.contains(&method) && matches!(receiver, Type::Array(_)) {
         return Some(receiver.clone());
     }
@@ -238,17 +243,19 @@ fn update(names: &mut Names, name: &str, found: Option<Type>) {
 
 /// The words of a translated `const` or `var`:
 /// `__lucash_declare KIND NAME TYPE EXPRESSION FILE LINE`.
-struct Declaration<'program> {
-    kind: String,
-    name: &'program str,
-    type_text: String,
-    expression: String,
-    line: usize,
+pub struct Declaration<'program> {
+    pub kind: String,
+    pub name: &'program str,
+    pub type_text: String,
+    pub expression: String,
+    pub line: usize,
     column: usize,
 }
 
 impl<'program> Declaration<'program> {
-    fn of(command: &'program brush_parser::ast::SimpleCommand) -> Option<Self> {
+    /// Returns the declaration of a `__lucash_declare` command, or `None`
+    /// for another command.
+    pub fn of(command: &'program brush_parser::ast::SimpleCommand) -> Option<Self> {
         let command_name = command.word_or_name.as_ref()?;
         if command_name.value != "__lucash_declare" {
             return None;

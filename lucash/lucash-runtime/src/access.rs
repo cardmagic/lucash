@@ -2,7 +2,10 @@
 //! and `value.method(arguments)`. After a `?.` that finds `null`, the rest
 //! of the chain gives `null`, as in TypeScript.
 
-use lucash_syntax::expression::Expression;
+use lucash_syntax::{
+    expression::Expression,
+    members::{self, LENGTH},
+};
 
 use crate::{
     calls,
@@ -106,15 +109,15 @@ fn property(value: Value, key: &str) -> Result<Value, EvaluationError> {
             .into_iter()
             .find(|(entry_key, _entry)| entry_key == key)
             .map_or(Value::Null, |(_key, entry)| entry)),
-        (Value::Array(elements), "length") => Ok(count(elements.len())),
-        (Value::Text(text), "length") => Ok(count(text.chars().count())),
+        (Value::Array(elements), LENGTH) => Ok(count(elements.len())),
+        (Value::Text(text), LENGTH) => Ok(count(text.chars().count())),
         (Value::Null, _) => Err(EvaluationError::new(format!(
             "null has no property `{key}`: use `?.`"
         ))),
         (other @ (Value::Text(_) | Value::Number(_) | Value::Boolean(_) | Value::Array(_)), _) => {
-            Err(EvaluationError::new(format!(
-                "{} has no property `{key}`",
-                other.kind()
+            Err(EvaluationError::new(members::unknown_property(
+                other.kind(),
+                key,
             )))
         }
     }

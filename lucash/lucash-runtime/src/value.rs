@@ -1,7 +1,10 @@
 //! Runtime values of lucash expressions.
 
 use brush_core::ShellValue;
-use lucash_syntax::operators::{Operator, Scalar, compare};
+use lucash_syntax::{
+    members::Kind,
+    operators::{Operator, Scalar, compare},
+};
 
 /// A runtime value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,13 +26,22 @@ pub enum Value {
 impl Value {
     /// Names the kind of the value, for error messages.
     pub const fn kind(&self) -> &'static str {
+        match self.member_kind() {
+            Some(kind) => kind.noun(),
+            None => "null",
+        }
+    }
+
+    /// Returns the kind of the value in the table of built-in members, or
+    /// `None` for `null`, which has no members.
+    pub const fn member_kind(&self) -> Option<Kind> {
         match self {
-            Self::Text(_) => "a string",
-            Self::Number(_) => "a number",
-            Self::Boolean(_) => "a boolean",
-            Self::Null => "null",
-            Self::Array(_) => "an array",
-            Self::Record(_) => "a record",
+            Self::Text(_) => Some(Kind::String),
+            Self::Number(_) => Some(Kind::Number),
+            Self::Boolean(_) => Some(Kind::Boolean),
+            Self::Null => None,
+            Self::Array(_) => Some(Kind::Array),
+            Self::Record(_) => Some(Kind::Record),
         }
     }
 

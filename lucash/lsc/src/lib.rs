@@ -44,6 +44,7 @@ mod level;
 mod literals;
 mod located_contract;
 mod missing_exports;
+mod missing_members;
 mod module_resolution;
 mod modules;
 mod name_types;

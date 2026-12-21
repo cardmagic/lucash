@@ -57,13 +57,24 @@ pub fn basic_errors(
             .flat_map(|command| calls.check_call(command)),
     );
     diagnostics.extend(typed_names::literal_errors(script.name, found, &context));
-    diagnostics.extend(expression_types::errors(
-        script.name,
-        found,
-        &context.aliases,
-        &narrowing::regions(script.source),
-    ));
+    diagnostics.extend(expression_errors(script, found, &context));
     diagnostics.extend(typed_names::value_errors(script.name, found));
+    diagnostics
+}
+
+/// Returns the errors in expressions: the type of the value of each
+/// `const` or `var`, its operators, and each member that a value does not
+/// have.
+fn expression_errors(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    context: &TypeContext,
+) -> Vec<Diagnostic> {
+    let regions = narrowing::regions(script.source);
+    let mut diagnostics = expression_types::errors(script.name, found, &context.aliases, &regions);
+    diagnostics.extend(crate::missing_members::errors(
+        script, found, context, &regions,
+    ));
     diagnostics
 }
 

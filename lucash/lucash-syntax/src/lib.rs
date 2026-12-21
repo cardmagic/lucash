@@ -7,6 +7,7 @@ pub mod arithmetic;
 pub mod contract;
 pub mod exports;
 pub mod expression;
+pub mod members;
 pub mod needs;
 mod nested_calls;
 pub mod operators;
@@ -84,6 +85,8 @@ mod exports_tests;
 mod expression_tests;
 #[cfg(test)]
 mod json_operator_tests;
+#[cfg(test)]
+mod members_tests;
 #[cfg(test)]
 mod module_tests;
 #[cfg(test)]
