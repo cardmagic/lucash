@@ -83,7 +83,7 @@ index 8b3c9c1f30b5b4c9a75fefcebd9032a1a748ae6b..df9a21951224e74378e6adef880f6353
      Ok(())
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 0020eb842f1b19fded6a0f923aab68e7ea8db4d7..6f069a4f4e0bc4291eb34631a53b24ffa5daadfb 100644
+index 0020eb842f1b19fded6a0f923aab68e7ea8db4d7..1ab9f3e87362c10768b55d441db63f3af7b930dd 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -277,6 +277,27 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
@@ -93,10 +93,10 @@ index 0020eb842f1b19fded6a0f923aab68e7ea8db4d7..6f069a4f4e0bc4291eb34631a53b24ff
 +/// Returns the system's description of a signal that ended a program, for the shell to report,
 +/// or `None` for SIGINT and SIGPIPE, which it doesn't report.
 +pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
++    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 +    if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
 +        return None;
 +    }
-+    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 +    let _lock = STRSIGNAL
 +        .lock()
 +        .unwrap_or_else(std::sync::PoisonError::into_inner);

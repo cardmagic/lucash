@@ -280,10 +280,10 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
 /// Returns the system's description of a signal that ended a program, for the shell to report,
 /// or `None` for SIGINT and SIGPIPE, which it doesn't report.
 pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
+    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
         return None;
     }
-    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _lock = STRSIGNAL
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
