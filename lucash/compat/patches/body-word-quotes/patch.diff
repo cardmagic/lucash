@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 38f722f5e618438be689185c53ff90011dbad267..25db333d1236196e2950422ea2b3950977cb07e5 100644
+index 38f722f5e618438be689185c53ff90011dbad267..58c82eaa3a45cf908f0b58b1d9f7390d748f3f33 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -688,6 +688,10 @@ pub fn parse_double_quoted_text(
@@ -13,12 +13,10 @@ index 38f722f5e618438be689185c53ff90011dbad267..25db333d1236196e2950422ea2b39509
      expansion_parser::unexpanded_double_quoted_text(text, options, &kind.rules())
          .map_err(|err| error::WordParseError::Word(text.to_owned(), err.into()))
  }
-@@ -1136,6 +1140,21 @@ peg::parser! {
+@@ -1136,6 +1140,18 @@ peg::parser! {
          pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
              runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
  
-+        // The word of `${param:-word}` in a here doc body or a prompt with its own quotes
-+        // removed, so that what they held joins the text around them, as in `$"name"`.
 +        pub(crate) rule quotes_joined_text() -> String =
 +            runs:quotes_joined_run()* ![_] { runs.concat() }
 +
@@ -26,7 +24,6 @@ index 38f722f5e618438be689185c53ff90011dbad267..25db333d1236196e2950422ea2b39509
 +            "\"" pieces:quotes_joined_piece(true)* "\""? { pieces.concat() } /
 +            quotes_joined_piece(false)
 +
-+        // Between the quotes, a backslash escapes any character.
 +        rule quotes_joined_piece(quoted: bool) -> String =
 +            s:$(dollar_sign_word_piece()) { s.to_owned() } /
 +            "\\" c:$([^ '$' | '`' | '\\' | '"' | '}' | '\n']) {? if quoted { Ok(c.to_owned()) } else { Err("kept") } } /
@@ -35,7 +32,7 @@ index 38f722f5e618438be689185c53ff90011dbad267..25db333d1236196e2950422ea2b39509
          // Either the text between a pair of quotes that are themselves removed, or one piece.
          // (A pair left open runs to the end of the text.)
          rule quoted_text_run(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
-@@ -1921,10 +1940,7 @@ mod tests {
+@@ -1921,10 +1937,7 @@ mod tests {
          use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
  
          // The word's own quotes are removed.
@@ -47,7 +44,7 @@ index 38f722f5e618438be689185c53ff90011dbad267..25db333d1236196e2950422ea2b39509
          assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
          assert_eq!(quoted_text(r#""""#, Word)?, []);
          assert_eq!(quoted_text("", Word)?, []);
-@@ -1940,24 +1956,15 @@ mod tests {
+@@ -1940,24 +1953,15 @@ mod tests {
                  text("d")
              ]
          );

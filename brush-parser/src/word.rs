@@ -1143,8 +1143,6 @@ peg::parser! {
         pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
             runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
 
-        // The word of `${param:-word}` in a here doc body or a prompt with its own quotes
-        // removed, so that what they held joins the text around them, as in `$"name"`.
         pub(crate) rule quotes_joined_text() -> String =
             runs:quotes_joined_run()* ![_] { runs.concat() }
 
@@ -1152,7 +1150,6 @@ peg::parser! {
             "\"" pieces:quotes_joined_piece(true)* "\""? { pieces.concat() } /
             quotes_joined_piece(false)
 
-        // Between the quotes, a backslash escapes any character.
         rule quotes_joined_piece(quoted: bool) -> String =
             s:$(dollar_sign_word_piece()) { s.to_owned() } /
             "\\" c:$([^ '$' | '`' | '\\' | '"' | '}' | '\n']) {? if quoted { Ok(c.to_owned()) } else { Err("kept") } } /
