@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 40818ee32dc3bb92307372f6d2697278a5108181..204feb0538ac0181ab9857c582494804601c5be0 100644
+index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2202,6 +2202,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {

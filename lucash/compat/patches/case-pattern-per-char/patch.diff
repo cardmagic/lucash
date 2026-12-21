@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 4ab2077a8941a03fc14f727f9ba083f5b7f40699..2e1887f20198ab5b2d8fbc7928dca185b230e7e2 100644
+index 4ab2077a8941a03fc14f727f9ba083f5b7f40699..e0497ea0256fb546b1962b2a2d7426dc260287a0 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2539,12 +2539,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2539,12 +2539,20 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      {
          if let Some(pattern) = pattern {
              if !pattern.is_empty() {
@@ -15,8 +15,10 @@ index 4ab2077a8941a03fc14f727f9ba083f5b7f40699..2e1887f20198ab5b2d8fbc7928dca185
 +                // As in bash, the pattern is matched against each character alone.
 +                let regex = pattern.to_regex(true, true)?;
 +                let mut result = String::with_capacity(s.len());
++                let mut text = String::with_capacity(4);
 +                for c in s.chars() {
-+                    let text = c.to_string();
++                    text.clear();
++                    text.push(c);
 +                    if regex.is_match(&text)? {
 +                        result.push_str(&transform(&text));
 +                    } else {
