@@ -816,8 +816,6 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
                 return Err(e);
             }
 
-            // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-            // variable under `set -u`, in a word it expanded) is fatal for the command too.
             let fatal = mark_errors_fatal || holds_fatal_error(&e);
             let e = if holds_error(&e, error::Error::is_reported) {
                 e.into_reported()

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 1707da318a607dc340082f2ae74f1ebb74df2e14..5aed4d9d7350ec8869f7081e0b48988c749f54ed 100644
+index 6c74f5cae346f2d0846b5506b4f87a7f46918e3c..f7b022f25a498e6343fab217bbe428decb3dd24b 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -505,6 +505,7 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
@@ -25,7 +25,7 @@ index 1707da318a607dc340082f2ae74f1ebb74df2e14..5aed4d9d7350ec8869f7081e0b48988c
          Ok(result.into())
      }
  
-@@ -775,12 +784,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+@@ -773,12 +782,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
          .is_some_and(holds_fatal_error)
  }
  

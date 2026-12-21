@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index b1a781e6e0d431e3e83a8b6cc617d99767b63c90..58e150187a20c29582889f029c9e02243951637a 100644
+index b42c8b197f9e520c4c7c475ed5ac46072921b5b8..af02a6a8d82ba6fd52dd021b7965ac6e8c0b1bdc 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -773,13 +773,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -771,13 +771,23 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
  /// count, as `command` drops it.
  pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {

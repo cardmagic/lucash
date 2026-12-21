@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index c686b976b0c4d39280671ed4deddf33a034fd619..75abb40a6c5694ade8a4e8563a717e0e3f90bb6b 100644
+index 7e450247a5137fc1aff9a98bbc8afc1d289c19c7..6aafe3a66234f6f93f60fb3353729063a4c370d3 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -526,6 +526,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
@@ -48,8 +48,8 @@ index c686b976b0c4d39280671ed4deddf33a034fd619..75abb40a6c5694ade8a4e8563a717e0e
 +                return Err(e);
              }
  
-             // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-@@ -825,6 +825,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+             let fatal = mark_errors_fatal || holds_fatal_error(&e);
+@@ -823,6 +823,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
      }
  }
  

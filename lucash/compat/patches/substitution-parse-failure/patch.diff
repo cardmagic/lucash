@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 9f6efd97241ddba572324d1a06d7fd28e78d4902..332e30c1c71eba775dd7400e5f6b0a21826905e4 100644
+index 9d3833d4962ee71f13fcd639b04796b73b3d1b40..ae1755da843525509edfdfe4d3ff85e987f6aa3c 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -910,8 +910,22 @@ async fn run_substitution_command(
+@@ -908,8 +908,22 @@ async fn run_substitution_command(
      mut params: ExecutionParameters,
      command: String,
  ) -> Result<ExecutionResult, error::Error> {

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 48a7de13152166d91b57c49f4829b20068beb8ea..d1965ed650b0a813d0a4bc0fd1a4766674f8d404 100644
+index a7530742a989b38cca9431f0c8079453d99eee5b..bd6a93e0c75481a9f1e8ff5d3bd50006aa3e3a5d 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -794,6 +794,16 @@ pub(crate) async fn invoke_shell_function(
+@@ -792,6 +792,16 @@ pub(crate) async fn invoke_shell_function(
              .shell
              .enter_function(context.command_name.as_str(), &function, positional_args)?;
  

@@ -13,12 +13,12 @@ index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e8
  
      if count < 1 {
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index e6803a538ad34a515a4017893c3a00e41c21a662..af58c0a4c58042c806f4813aad75dec606507440 100644
+index 8182cdfa17d7ce6dd59e250eb7752947c88c3714..64d7c8498186b9e0e4d9625832af1b50215cc00f 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -768,6 +768,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
-             // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-             // variable under `set -u`, in a word it expanded) is fatal for the command too.
+@@ -766,6 +766,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+             }
+ 
              let fatal = mark_errors_fatal || holds_fatal_error(&e);
 +            let e = if holds_error(&e, error::Error::is_reported) {
 +                e.into_reported()
@@ -28,7 +28,7 @@ index e6803a538ad34a515a4017893c3a00e41c21a662..af58c0a4c58042c806f4813aad75dec6
              Err(if fatal { e.into_fatal() } else { e })
          }
      }
-@@ -852,8 +857,13 @@ pub(crate) async fn invoke_shell_function(
+@@ -850,8 +855,13 @@ pub(crate) async fn invoke_shell_function(
      // Leave the function: pop its frame and its local variables.
      drop(shell);
  

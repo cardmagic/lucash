@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 0b17c2b0c2c1b9589019dc1946c022ef09fa4ceb..e45b2efc8f1809cb6376c6dd8f8fb3a1c3e5aa98 100644
+index fcc912c382dc67d8ca30c3a4dff837f38bd695ac..0d1cfa4e2bb05e58fba471a1123f2cf9a054184d 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -808,7 +808,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -806,7 +806,7 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  /// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
  /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
  /// count, as `command` drops it.
