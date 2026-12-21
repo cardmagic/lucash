@@ -8,6 +8,7 @@ pub struct Diagnostic {
     file: String,
     location: Option<(usize, usize)>,
     message: String,
+    note: bool,
 }
 
 impl Diagnostic {
@@ -17,6 +18,7 @@ impl Diagnostic {
             file: file.to_owned(),
             location: Some((line, column)),
             message,
+            note: false,
         }
     }
 
@@ -26,11 +28,21 @@ impl Diagnostic {
             file: file.to_owned(),
             location: None,
             message,
+            note: false,
         }
     }
 }
 
 impl Diagnostic {
+    pub(crate) const fn into_note(mut self) -> Self {
+        self.note = true;
+        self
+    }
+
+    pub(crate) const fn is_error(&self) -> bool {
+        !self.note
+    }
+
     /// Returns the line of the error, or `None` for an error in a whole
     /// file.
     pub fn line(&self) -> Option<usize> {
@@ -50,13 +62,14 @@ impl Diagnostic {
 
 impl fmt::Display for Diagnostic {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = if self.note { "note" } else { "error" };
         match self.location {
             Some((line, column)) => write!(
                 formatter,
-                "{}:{line}:{column}: error: {}",
+                "{}:{line}:{column}: {kind}: {}",
                 self.file, self.message
             ),
-            None => write!(formatter, "{}: error: {}", self.file, self.message),
+            None => write!(formatter, "{}: {kind}: {}", self.file, self.message),
         }
     }
 }
