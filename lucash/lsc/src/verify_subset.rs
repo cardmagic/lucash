@@ -25,11 +25,12 @@ pub enum Statement {
     Assign(String, String),
     Branch(Expression, Vec<Self>, Vec<Self>),
     Return(u8),
+    Unsupported(&'static str),
     Call(crate::verify_calls::Call),
 }
 
 pub fn body(
-    contract: &Contract,
+    (contract, prefix_length): (&Contract, usize),
     found: &Found<'_>,
     signatures: &[lucash_syntax::TypedFunction],
 ) -> Checked<Vec<Statement>> {
@@ -65,11 +66,18 @@ pub fn body(
     if definition.body.1.is_some() {
         return Err("redirect");
     }
-    group
-        .list
-        .0
+    Ok(statements(&group.list, opening, prefix_length))
+}
+
+fn statements(list: &CompoundList, opening: usize, prefix_length: usize) -> Vec<Statement> {
+    list.0
         .iter()
-        .filter(|item| item.location().is_none_or(|span| span.start.line > opening))
+        .filter(|item| {
+            item.location().is_none_or(|span| {
+                span.start.line > opening
+                    || (span.start.line == opening && span.start.column > prefix_length)
+            })
+        })
         .map(statement)
         .collect()
 }
@@ -103,15 +111,16 @@ pub fn top_level(program: &brush_parser::ast::Program) -> Vec<Statement> {
             }
             _ => {}
         }
-        let Ok(next) = statement(item) else {
-            break;
-        };
-        body.push(next);
+        body.push(statement(item));
     }
     body
 }
 
-fn statement(item: &CompoundListItem) -> Checked<Statement> {
+fn statement(item: &CompoundListItem) -> Statement {
+    supported(item).unwrap_or_else(Statement::Unsupported)
+}
+
+fn supported(item: &CompoundListItem) -> Checked<Statement> {
     match command(item)? {
         Command::Simple(simple) => simple_statement(simple),
         Command::Compound(CompoundCommand::IfClause(branch), None) => conditional(branch),
@@ -122,24 +131,14 @@ fn statement(item: &CompoundListItem) -> Checked<Statement> {
 fn conditional(branch: &IfClauseCommand) -> Checked<Statement> {
     let mut otherwise = Vec::new();
     for alternative in branch.elses.iter().flatten().rev() {
-        let body = alternative
-            .body
-            .0
-            .iter()
-            .map(statement)
-            .collect::<Checked<_>>()?;
+        let body = alternative.body.0.iter().map(statement).collect();
         otherwise = if let Some(test) = &alternative.condition {
             vec![Statement::Branch(condition(test)?, body, otherwise)]
         } else {
             body
         };
     }
-    let then = branch
-        .then
-        .0
-        .iter()
-        .map(statement)
-        .collect::<Checked<_>>()?;
+    let then = branch.then.0.iter().map(statement).collect();
     Ok(Statement::Branch(
         condition(&branch.condition)?,
         then,
@@ -180,10 +179,10 @@ fn words(simple: &SimpleCommand) -> Checked<(&str, Vec<&str>)> {
             Ok(word.value.trim_end_matches('\r'))
         })
         .collect::<Checked<_>>()?;
-    Ok((&name.value, arguments))
+    Ok((name.value.trim_end_matches('\r'), arguments))
 }
 
-fn simple_statement(simple: &SimpleCommand) -> Checked<Statement> {
+pub fn simple_statement(simple: &SimpleCommand) -> Checked<Statement> {
     if simple.word_or_name.is_none() {
         return assignment(simple);
     }

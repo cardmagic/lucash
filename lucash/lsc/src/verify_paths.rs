@@ -18,6 +18,7 @@ pub struct Path {
     version: usize,
     returned: Option<u8>,
     pub call: Option<crate::verify_calls::Call>,
+    pub skipped: Option<&'static str>,
 }
 
 impl Path {
@@ -88,10 +89,11 @@ impl Path {
     }
 
     fn step(mut self, statement: &Statement) -> Checked<Vec<Self>> {
-        if self.returned.is_some() || self.call.is_some() {
+        if self.returned.is_some() || self.call.is_some() || self.skipped.is_some() {
             return Ok(vec![self]);
         }
         match statement {
+            Statement::Unsupported(reason) => self.skipped = Some(reason),
             Statement::Call(call) => self.call = Some(call.clone()),
             Statement::Return(status) => self.returned = Some(*status),
             Statement::Declare {
@@ -197,12 +199,15 @@ pub fn argument(word: &str, sort: Sort, names: &Names) -> Checked<Term> {
 
 pub fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>> {
     for statement in statements {
-        if paths.iter().any(|path| path.call.is_some()) {
-            break;
-        }
         let mut next = Vec::new();
         for path in paths {
-            next.extend(path.step(statement)?);
+            match path.step(statement) {
+                Ok(successors) => next.extend(successors),
+                Err(reason) => next.push(Path {
+                    skipped: Some(reason),
+                    ..Path::default()
+                }),
+            }
             if next.len() > 128 {
                 return Err("too many paths");
             }
@@ -215,7 +220,7 @@ pub fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>
 pub fn extract(contract: &Contract, body: &[Statement]) -> Checked<Vec<Path>> {
     let mut paths = walk(vec![Path::enter(contract)?], body)?;
     for path in &mut paths {
-        if path.call.is_none() {
+        if path.call.is_none() && path.skipped.is_none() {
             path.finish(contract)?;
         }
     }

@@ -91,11 +91,11 @@ fn functions(
 ) -> Vec<Diagnostic> {
     let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
-    for contract in verify_calls::callers(script.source) {
+    for (contract, prefix_length) in verify_calls::callers(script.source) {
         if solver.unavailable {
             break;
         }
-        let extracted = verify_subset::body(&contract, found, &signatures)
+        let extracted = verify_subset::body((&contract, prefix_length), found, &signatures)
             .and_then(|body| verify_paths::extract(&contract, &body));
         match extracted {
             Ok(paths) => {
@@ -127,13 +127,16 @@ fn proofs(
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
     let mut reports = verify_calls::check(file, paths, contracts, solver);
-    if paths.iter().any(|path| path.call.is_some()) {
+    let reason = paths.iter().find_map(|path| {
+        path.skipped.or_else(|| {
+            path.call
+                .as_ref()
+                .map(|_| "body contains a call or external command")
+        })
+    });
+    if let Some(reason) = reason {
         if contract.has_ensures() {
-            reports.push(skipped(
-                file,
-                contract,
-                "body contains a call or external command",
-            ));
+            reports.push(skipped(file, contract, reason));
         }
         return reports;
     }
@@ -153,15 +156,23 @@ fn proofs(
 }
 
 fn prove(paths: &[Path], clause: &Clause, solver: &mut Solver) -> Checked<Answer> {
-    let mut answer = Answer::Proven;
-    for path in paths {
-        match query(path, &path.names, clause, solver)? {
-            failure @ Answer::Refuted(_) => return Ok(failure),
-            Answer::Unknown => answer = Answer::Unknown,
-            Answer::Proven => {}
+    combine(
+        paths
+            .iter()
+            .map(|path| query(path, &path.names, clause, solver)),
+    )
+}
+
+pub fn combine(answers: impl Iterator<Item = Checked<Answer>>) -> Checked<Answer> {
+    let mut outcome = Ok(Answer::Proven);
+    for answer in answers {
+        match answer {
+            Ok(Answer::Refuted(_)) => return answer,
+            Ok(Answer::Proven) => {}
+            Ok(Answer::Unknown) | Err(_) => outcome = answer,
         }
     }
-    Ok(answer)
+    outcome
 }
 
 pub fn query(path: &Path, names: &Names, clause: &Clause, solver: &mut Solver) -> Checked<Answer> {
@@ -182,6 +193,9 @@ pub fn report(
             "proven {target} (exact reals, excluding runtime rounding and overflow)"
         ))
         .into_note(),
+        Ok(Answer::Refuted(model)) if model.is_empty() => {
+            at(format!("cannot prove {target} (exact reals)"))
+        }
         Ok(Answer::Refuted(model)) => at(format!(
             "cannot prove {target} (exact reals); counterexample: {model}"
         )),

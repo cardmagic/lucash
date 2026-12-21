@@ -25,10 +25,13 @@ pub struct Call {
     pub arguments: Vec<Argument>,
 }
 
-pub fn callers(source: &str) -> Vec<Contract> {
-    let mut functions = contracts(source);
+pub fn callers(source: &str) -> Vec<(Contract, usize)> {
+    let mut functions = contracts(source)
+        .into_iter()
+        .map(|contract| (contract, usize::MAX))
+        .collect::<Vec<_>>();
     for (line, text) in source.lines().enumerate() {
-        let Some(head) = text.trim_end().strip_suffix('{') else {
+        let Some((head, _)) = text.split_once('{') else {
             continue;
         };
         if !head.contains("function ") {
@@ -39,7 +42,8 @@ pub fn callers(source: &str) -> Vec<Contract> {
         };
         signature.line = line + 1;
         signature.opening = Opening::Line(line + 1);
-        functions.push(signature);
+        let prefix = lucash_syntax::translate(&format!("{head}{{"));
+        functions.push((signature, prefix.trim_end().chars().count()));
     }
     functions
 }
@@ -74,8 +78,12 @@ pub fn skips(
         if checked.contains(&(start.line, start.column)) {
             continue;
         }
+        let called = match crate::verify_subset::simple_statement(command) {
+            Ok(crate::verify_subset::Statement::Call(call)) => call.name,
+            _ => name.value.trim_end_matches('\r').to_owned(),
+        };
         if contracts.iter().any(|callee| {
-            callee.contract.name == name.value
+            callee.contract.name == called
                 && callee
                     .contract
                     .clauses
@@ -88,8 +96,7 @@ pub fn skips(
                     start.line,
                     start.column,
                     format!(
-                        "verification skipped for call of `{}`: outside a supported pure path",
-                        name.value
+                        "verification skipped for call of `{called}`: outside a supported pure path"
                     ),
                 )
                 .into_note(),
@@ -160,17 +167,11 @@ impl Call {
         (callee, clause): (&Contract, &Clause),
         solver: &mut Solver,
     ) -> Checked<Answer> {
-        let mut answer = Answer::Proven;
-        for path in paths {
-            let mut state = (*path).clone();
+        verify::combine(paths.iter().map(|path| {
+            let mut state = (**path).clone();
             let names = self.bind(callee, &mut state)?;
-            match verify::query(&state, &names, clause, solver)? {
-                failure @ Answer::Refuted(_) => return Ok(failure),
-                Answer::Unknown => answer = Answer::Unknown,
-                Answer::Proven => {}
-            }
-        }
-        Ok(answer)
+            verify::query(&state, &names, clause, solver)
+        }))
     }
 
     fn bind(&self, callee: &Contract, path: &mut Path) -> Checked<Names> {

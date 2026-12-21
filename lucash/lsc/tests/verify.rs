@@ -219,4 +219,45 @@ function trimmed(name: string): boolean
             assert!(error.contains("counterexample: n=0"), "{error}");
         }
     }
+
+    #[test]
+    fn keeps_obligations_on_pure_prefixes_and_sibling_paths() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let header = "# typed: strong\nfunction need(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\n";
+        for caller in [
+            "function use(x: number): boolean { need \"$x\"; }",
+            "function use(x: number): boolean {\n  need \"$x\"\n  echo after | cat\n}",
+            "function use(x: number): boolean {\n  if (x > 0) {\n    need \"$x\"\n  }\n  need \"$x\"\n}",
+            "function use(x: number): boolean {\n  if (x > 0) {\n    const value: string = \"a\"\n  } else {\n    const value: number = x\n  }\n  need \"$value\"\n}",
+        ] {
+            let (status, text) = check(&format!("{header}{caller}\n"));
+            assert_eq!(status, Some(1), "{caller} {text}");
+            assert!(
+                text.contains("cannot prove `requires n > 0`") && text.contains("x="),
+                "{caller} {text}"
+            );
+        }
+        let (status, text) = check(&format!(
+            "{header}function use(x: number): boolean {{\n  echo first\n  const flag: boolean = need(x)\n}}\n"
+        ));
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("skipped for call of `need`"), "{text}");
+    }
+
+    #[test]
+    fn no_dangling_label_for_an_empty_model() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let (status, text) = check(
+            "# typed: strong\nfunction need(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\nconst flag: boolean = need(-1)\n",
+        );
+        assert_eq!(status, Some(1), "{text}");
+        assert!(
+            text.contains("cannot prove") && !text.contains("counterexample:"),
+            "{text}"
+        );
+    }
 }
