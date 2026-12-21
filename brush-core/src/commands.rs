@@ -1030,7 +1030,7 @@ async fn run_substitution_command(
     // A command that parses runs one complete command at a time, as a script does, so that a
     // command can change how the next ones parse.
     let result = match parse_result {
-        Ok(_) => shell.run_bash_string(command, &source_info, &params).await,
+        Ok(_) => shell.run_string(command, &source_info, &params).await,
         Err(_) => {
             shell
                 .run_parsed_result(parse_result, &source_info, &params)

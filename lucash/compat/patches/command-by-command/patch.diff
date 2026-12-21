@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index ef60bd6a07a9f7718c210c30eb34877a8ebc9628..cbb2f397ce0b5a2b430d3cd301977fd03ac35ec0 100644
+index ef60bd6a07a9f7718c210c30eb34877a8ebc9628..486f9bdac78b86e3328bd6b5cd11e0db9a4337af 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -976,7 +976,7 @@ async fn run_substitution_command(
@@ -22,7 +22,7 @@ index ef60bd6a07a9f7718c210c30eb34877a8ebc9628..cbb2f397ce0b5a2b430d3cd301977fd0
 +    // A command that parses runs one complete command at a time, as a script does, so that a
 +    // command can change how the next ones parse.
 +    let result = match parse_result {
-+        Ok(_) => shell.run_bash_string(command, &source_info, &params).await,
++        Ok(_) => shell.run_string(command, &source_info, &params).await,
 +        Err(_) => {
 +            shell
 +                .run_parsed_result(parse_result, &source_info, &params)
