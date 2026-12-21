@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 7cde4c62fcde2a18b2b1549a316f67534584e9f2..93ee13a825380a272c43e50be0883c80675b98ce 100644
+index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe1ba08dd1 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -264,6 +264,7 @@ impl DeclareCommand {
@@ -46,7 +46,7 @@ index 7cde4c62fcde2a18b2b1549a316f67534584e9f2..93ee13a825380a272c43e50be0883c80
                  ShellValueUnsetType::AssociativeArray
              } else if name_is_array {
                  ShellValueUnsetType::IndexedArray
-@@ -539,6 +544,42 @@ impl DeclareCommand {
+@@ -536,6 +541,42 @@ impl DeclareCommand {
              && change(&self.make_associative_array) != Some(true)
      }
  

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index b8147a438e3889d971c1d0383ba93f3edf4dc7a8..5874d8007e529ec7f59424156d56664339eb8cd5 100644
+index aad6c1fc0a65be847c97d19a03441f014b8bcc70..0ece7ba42a8619861ed989159c51d65a2bdd21bf 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -817,14 +817,10 @@ impl DeclareCommand {
+@@ -814,14 +814,10 @@ impl DeclareCommand {
          // Add filters depending on attribute flags. Only `-X` filters; `+X` doesn't.
          let given = |options: &[bool]| options.contains(&true);
          if given(&self.make_indexed_array) {

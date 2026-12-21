@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index d37c531ceedb5e4780422ce608116993d7c83ef3..80b4c6ad724e8b04ffb5cfea6506669fdf24de73 100644
+index 6fed678d29cc3f32aba14d2ca3eb8430100ae002..c55d46ec40085f4179f0ff63be16aebb94cac47b 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -217,12 +217,10 @@ impl DeclareCommand {
@@ -31,7 +31,7 @@ index d37c531ceedb5e4780422ce608116993d7c83ef3..80b4c6ad724e8b04ffb5cfea6506669f
          true
      }
  
-@@ -940,16 +940,58 @@ impl DeclareCommand {
+@@ -937,16 +937,58 @@ impl DeclareCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
          for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 607f3ec48101373a0fb465641a1575ff23f4251a..7cde4c62fcde2a18b2b1549a316f67534584e9f2 100644
+index b12e30b36c7365876fa4ef6ef57d5ee00651417d..4988c59914113c431c7cb8f000f429418bba1dcd 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -285,6 +285,17 @@ impl DeclareCommand {
@@ -34,7 +34,7 @@ index 607f3ec48101373a0fb465641a1575ff23f4251a..7cde4c62fcde2a18b2b1549a316f6753
          // Make sure it's a valid name, and find the variable it names.
          let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
              return Ok(false);
-@@ -472,7 +476,59 @@ impl DeclareCommand {
+@@ -469,7 +473,59 @@ impl DeclareCommand {
          }
  
          let resolved = context.shell.env().resolve_nameref(&name, lookup)?;

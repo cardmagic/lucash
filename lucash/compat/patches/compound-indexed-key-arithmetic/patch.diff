@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17d42ccf8c 100644
+index 12b2a149fb567b012d1262f4e40a352b5a0e0fa4..c84fbd8b065553eab08346c9201ed88256f25b91 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -365,6 +365,16 @@ impl DeclareCommand {
@@ -19,7 +19,7 @@ index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -607,25 +617,29 @@ impl DeclareCommand {
+@@ -604,25 +614,29 @@ impl DeclareCommand {
              .shell
              .basic_expand_string(&context.params, index)
              .await?;

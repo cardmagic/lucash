@@ -623,8 +623,6 @@ impl DeclareCommand {
             return Ok(None);
         }
 
-        // An integer is never a variable name, so a new integer name reference with a value
-        // fails, without a message.
         if self.makes_nameref()
             && change(&self.make_integer) == Some(true)
             && initial_value.is_some()
@@ -632,7 +630,6 @@ impl DeclareCommand {
             return Ok(None);
         }
 
-        // A new name reference needs the name of a variable or of an array element.
         if self.makes_nameref()
             && let Some(ShellValueLiteral::Scalar(target)) = initial_value
             && !valid_nameref_target(target)
