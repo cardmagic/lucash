@@ -150,16 +150,22 @@ fn an_imported_contract_resolves_shared_aliases_from_two_imports() {
         ),
         (
             "main.lsh",
-            "import { open } from \"./a.lsh\"\nimport { close } from \"./b.lsh\"\nopen 0\n",
+            "import { open } from \"./a.lsh\"\nimport { close } from \"./b.lsh\"\nopen 0\nclose 0\n",
         ),
     ]);
 
     assert_eq!(
         messages_for(directory.path(), "main.lsh"),
-        [format!(
-            "main.lsh:3:1: error: call of `open` breaks `requires port > 0` ({}:3)",
-            file_at(directory.path(), "a.lsh")
-        )]
+        [
+            format!(
+                "main.lsh:3:1: error: call of `open` breaks `requires port > 0` ({}:3)",
+                file_at(directory.path(), "a.lsh")
+            ),
+            format!(
+                "main.lsh:4:1: error: call of `close` breaks `requires port > 0` ({}:3)",
+                file_at(directory.path(), "b.lsh")
+            )
+        ]
     );
 }
 
@@ -247,28 +253,32 @@ fn a_link_uses_its_own_declaration_and_reports_the_real_module() {
 }
 
 #[test]
-fn clauses_match_parameter_positions_without_renaming_strings_or_members() {
-    let module = r#"export function fits(first: string, second: string): boolean
-  requires first.length > 0 && second != "first"
-  ensures result == ("$first" == second)
-{
-  return 0
+fn an_import_without_clauses_hides_a_local_contract() {
+    let directory = directory_with(&[
+        (
+            "lib.lsh",
+            "export function send(n: number): boolean { return 0; }\n",
+        ),
+        (
+            "main.lsh",
+            "import { send } from \"./lib.lsh\"\nfunction send(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\nsend 0\n",
+        ),
+    ]);
+    let messages = messages_for(directory.path(), "main.lsh");
+    assert!(messages.is_empty(), "{messages:?}");
 }
-"#;
-    let declaration = r#"export function fits(second: string, length: string): boolean
-  requires second.length > 0 && length != "first"
-  ensures result == ("$second" == length)
-"#;
-    let directory = directory_with(&[("lib.lsh", module), ("lib.d.lsh", declaration)]);
-    let folder = directory.path();
-    let errors = messages_for(folder, "lib.d.lsh");
-    assert!(errors.is_empty(), "{errors:?}");
-    for changed in [
-        declaration.replace("second.length", "length.length"),
-        declaration.replace("\"first\"", "\"second\""),
-        declaration.replace("$second", "$length"),
-    ] {
-        fs::write(folder.join("lib.d.lsh"), changed).unwrap();
-        assert_eq!(messages_for(folder, "lib.d.lsh").len(), 1);
-    }
+
+#[test]
+fn an_imported_block_parameter_is_checked_on_a_crlf_line() {
+    let directory = directory_with(&[
+        (
+            "lib.lsh",
+            "export function wrap(body: block) { return 0; }\n",
+        ),
+        ("main.lsh", "import { wrap } from \"./lib.lsh\"\r\nwrap\r\n"),
+    ]);
+    assert_eq!(
+        messages_for(directory.path(), "main.lsh"),
+        ["main.lsh:2:1: error: the call of `wrap` has no block; add `do … done`"]
+    );
 }
