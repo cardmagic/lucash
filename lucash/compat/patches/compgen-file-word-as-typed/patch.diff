@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e4d24e4c0 100644
+index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d66b74a096 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -319,6 +319,58 @@ pub struct InProgressCompletion {
@@ -72,15 +72,12 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
      /// The line a completion function or command is told about: the one being completed,
      /// or for [`Spec::generate`], like bash, an empty one being completed for `compgen`.
      line: LineContext<'a>,
-@@ -503,9 +559,17 @@ impl Spec {
+@@ -503,9 +559,14 @@ impl Spec {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          word: &str,
      ) -> Result<Vec<String>, crate::error::Error> {
 -        let word = unquote_str(word);
 +        let dequoted = unquote_str(word);
-+        // Like bash's, file names are completed for the word as given, except in a
-+        // completion function, which dequotes the word by the quoting of the word being
-+        // completed.
 +        let file_word = match shell.in_progress_completion() {
 +            Some(in_progress) => in_progress.word_quoting.file_word(word),
 +            None => word.to_owned(),
@@ -92,7 +89,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
              line: LineContext {
                  input: "",
                  cursor: 0,
-@@ -544,6 +608,7 @@ impl Spec {
+@@ -544,6 +605,7 @@ impl Spec {
              InProgressCompletion {
                  spec_name,
                  options: self.options.clone(),
@@ -100,7 +97,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
              },
          );
  
-@@ -698,8 +763,7 @@ impl Spec {
+@@ -698,8 +760,7 @@ impl Spec {
          if options.get(CompleteOption::PlusDirs)
              || (options.get(CompleteOption::DirNames) && candidates.is_empty())
          {
@@ -110,7 +107,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
  
              // If directories are all we have, let them be marked as such.
              if candidates.is_empty() && shell.completion_config().fallback_options.mark_directories
-@@ -730,8 +794,7 @@ impl Spec {
+@@ -730,8 +791,7 @@ impl Spec {
              // dir completions.
              let must_be_dir = options.get(CompleteOption::DirNames);
  
@@ -120,7 +117,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
              candidates.append(&mut default_candidates);
  
              if shell.completion_config().fallback_options.mark_directories {
-@@ -782,7 +845,7 @@ impl Spec {
+@@ -782,7 +842,7 @@ impl Spec {
                  }
                  CompleteAction::Command => c.extend(command_completions(shell, prefix)),
                  CompleteAction::Directory => {
@@ -129,7 +126,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
                      file_names |= !dirs.is_empty();
                      c.extend(dirs);
                  }
-@@ -816,7 +879,7 @@ impl Spec {
+@@ -816,7 +876,7 @@ impl Spec {
                  ),
                  CompleteAction::File => {
                      file_names = true;
@@ -138,7 +135,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
                  }
                  CompleteAction::Function => extend_matching(
                      c,
-@@ -1231,6 +1294,7 @@ pub(crate) async fn complete(
+@@ -1231,6 +1291,7 @@ pub(crate) async fn complete(
      let line_words = find_line_words(input, &word_breaks, cursor);
      let context = Context {
          word: &word.text,
@@ -146,7 +143,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
          line: LineContext::new(input, cursor, &line_words),
      };
  
-@@ -1291,37 +1355,92 @@ async fn complete_word(
+@@ -1291,37 +1352,92 @@ async fn complete_word(
          })
  }
  
@@ -255,7 +252,7 @@ index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e
  
      let mut completions: Vec<String> = pattern
          .expand(
-@@ -1338,7 +1457,7 @@ async fn get_file_completions(
+@@ -1338,7 +1454,7 @@ async fn get_file_completions(
          })
          .collect();
  

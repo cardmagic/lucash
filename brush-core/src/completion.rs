@@ -560,9 +560,6 @@ impl Spec {
         word: &str,
     ) -> Result<Vec<String>, crate::error::Error> {
         let dequoted = unquote_str(word);
-        // Like bash's, file names are completed for the word as given, except in a
-        // completion function, which dequotes the word by the quoting of the word being
-        // completed.
         let file_word = match shell.in_progress_completion() {
             Some(in_progress) => in_progress.word_quoting.file_word(word),
             None => word.to_owned(),
