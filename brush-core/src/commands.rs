@@ -994,6 +994,8 @@ async fn run_substitution_command(
     mut params: ExecutionParameters,
     command: String,
 ) -> Result<ExecutionResult, error::Error> {
+    // As in bash, `set -v` prints no line that a command substitution reads.
+    shell.options_mut().print_shell_input_lines = false;
     // Parse the string into a whole shell program. As in bash, a command that fails to
     // parse fails the expansion, unless only a here doc in it is left open.
     let parse_result = match shell.parse_string(command.clone()) {

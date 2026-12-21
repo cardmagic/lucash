@@ -84,3 +84,6 @@ cases:
       alias a=$'echo A\nalias b=echo\necho B'
       eval a
       a
+
+  - name: "-v prints no line of a command substitution, also of an eval in it"
+    args: ["-v", "-c", "x=$(echo a; echo b); echo $x\ny=$(eval 'echo hi'); echo $y"]

@@ -1,9 +1,13 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index da6ca04dda67e3fcb4aa6d99074ff256b7d980b3..a33ed7e9dae0e42f45a4ac4e7bd0152159889fb8 100644
+index da6ca04dda67e3fcb4aa6d99074ff256b7d980b3..39cb98538951f21962b767d44cf41d040ddf39a9 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -981,7 +981,7 @@ async fn run_substitution_command(
+@@ -979,9 +979,11 @@ async fn run_substitution_command(
+     mut params: ExecutionParameters,
+     command: String,
  ) -> Result<ExecutionResult, error::Error> {
++    // As in bash, `set -v` prints no line that a command substitution reads.
++    shell.options_mut().print_shell_input_lines = false;
      // Parse the string into a whole shell program. As in bash, a command that fails to
      // parse fails the expansion, unless only a here doc in it is left open.
 -    let parse_result = match shell.parse_string(command) {
@@ -11,7 +15,7 @@ index da6ca04dda67e3fcb4aa6d99074ff256b7d980b3..a33ed7e9dae0e42f45a4ac4e7bd01521
          Err(err)
              if !matches!(
                  err,
-@@ -1017,10 +1017,16 @@ async fn run_substitution_command(
+@@ -1017,10 +1019,16 @@ async fn run_substitution_command(
      // TODO(source-info): review this
      let source_info = crate::SourceInfo::from("main");
  
