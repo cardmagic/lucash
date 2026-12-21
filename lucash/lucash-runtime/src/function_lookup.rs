@@ -5,15 +5,42 @@
 use std::io::Write as _;
 
 use brush_core::{
-    ExecutionContext, ExecutionResult, ShellExtensions,
+    ExecutionContext, ExecutionResult, Shell, ShellExtensions,
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
 const USAGE: &str = "usage: __lucash_function NAME FILE";
 
-/// Prints the function that a call of NAME in FILE runs: the function that
-/// an import of FILE binds to NAME, else NAME itself. A name that runs no
-/// function gives status 1 and no output.
+/// The prefix of a name that runs a function of the global scope from each
+/// file, also from a module with a function of the same name.
+pub const GLOBAL_PREFIX: &str = "__lucash_global::";
+
+/// Returns a name that runs, from any file, the function that a call of
+/// `name` in `file` runs: the function that `file` binds to the name, else
+/// the global function. A name that `file` binds to a function that is
+/// gone runs no function, as a call of it in `file` does. A global function that the current file hides with
+/// its own function gets [`GLOBAL_PREFIX`]. Returns `None` if the call in
+/// `file` runs no function.
+pub fn function_in<SE: ShellExtensions>(
+    shell: &Shell<SE>,
+    file: &str,
+    name: &str,
+) -> Option<String> {
+    if let Some(bound) = crate::modules::resolve_in(shell, file, name) {
+        return shell.funcs().get(&bound).is_some().then_some(bound);
+    }
+    let global = name.strip_prefix(GLOBAL_PREFIX).unwrap_or(name);
+    shell.funcs().get(global)?;
+    let hidden = crate::modules::resolve(shell, global).is_some_and(|function| function != global);
+    if hidden {
+        return Some(format!("{GLOBAL_PREFIX}{global}"));
+    }
+    Some(global.to_owned())
+}
+
+/// Prints a name that runs the function that a call of NAME in FILE runs,
+/// as [`function_in`] gives it. A name that runs no function gives status 1
+/// and no output.
 pub struct FunctionLookup {
     name: String,
     file: String,
@@ -54,11 +81,9 @@ impl FunctionLookup {
         &self,
         context: &ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        let function = crate::modules::resolve_in(context.shell, &self.file, &self.name)
-            .unwrap_or_else(|| self.name.clone());
-        if self.name.is_empty() || context.shell.funcs().get(&function).is_none() {
+        let Some(function) = function_in(context.shell, &self.file, &self.name) else {
             return Ok(ExecutionResult::new(1));
-        }
+        };
         writeln!(context.stdout(), "{function}")?;
         Ok(ExecutionResult::success())
     }

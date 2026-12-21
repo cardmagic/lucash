@@ -2,7 +2,7 @@
 
 **A regular old bash shell with modern gradual typing.**
 
-Each bash script is a lucash script. You add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
 > **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
 
@@ -260,16 +260,23 @@ A project can also list declaration files in `declarations` of the `[types]` tab
 
 ## Use packages
 
-A package is a git repository with version tags, such as `v1.4.0`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range:
+A package is a git repository with version tags, such as `v0.1.2`. An import names a package with `gh:` for GitHub or `git:` for any git host, and a semver range.
+
+[`lest`](https://github.com/lucash-org/lest) (`lucash-org/lest`) is the official standard unit testing package in Lucash, written in pure strongly typed Lucash. The newest tag is `v0.1.2`. An import takes the range `^0`:
 
 ```bash
 #!/usr/bin/env lucash
-import { retry } from "gh:acme/retry@^1"
+# typed: strong
+import { describe, it, expect } from "gh:lucash-org/lest@^0"
 
-retry 3 ./deploy.sh web1
+describe "math" do
+  it "adds two numbers" do
+    expect "$((2 + 3))" to-be 5
+  done
+done
 ```
 
-The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops.
+The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
 
 A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
 
@@ -293,12 +300,12 @@ deploy.lsh:1: error: needs jq ">=1.7": jq --version gives 1.6.0; install a match
 `lv` and `lvx` are other names of the `lucash` binary. Homebrew installs them. After a cargo install, make them as [Get started](#get-started) shows. `lv help` prints each command. For example:
 
 ```sh
-lv add gh:acme/retry@^1      # add the package to lucash.toml and lock it
-lv sync                      # put each locked package in the cache
-lv search retry              # find packages on the module proxy
-lucash --offline deploy-all  # run without the network
-lvx gh:acme/deploy@^2 web1   # run a command of a package without an install
-lv lucash install VERSION    # install that release as lucash-VERSION
+lv add gh:lucash-org/lest@^0     # add the package to lucash.toml and lock it
+lv sync                         # put each locked package in the cache
+lv search lest                  # find packages on the module proxy
+lucash --offline math.test.lsh  # run without the network
+lvx gh:lucash-org/lest@^0        # run a command of a package without an install
+lv lucash install VERSION       # install that release as lucash-VERSION
 ```
 
 `lv search` needs the network and the module proxy. `lv lucash install` does not change the `lucash` on `PATH`. Run the installed release by its link, for example `lucash-VERSION deploy.lsh`.
@@ -335,7 +342,7 @@ options:
   -h, --help
 ```
 
-Section 12 of the [spec](docs/lucash/language.md) gives the details.
+To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
 ## Contracts
 
@@ -435,7 +442,7 @@ To allow one error, put `# lsc-expect-error: <reason>` on the line before it. If
 Other projects add types to shell scripts. As far as we know, lucash is the first project that combines these three properties:
 
 1. **A real shell, not a compiler.** You run lucash as your shell and as your script interpreter. Typed projects such as Amber and Lash compile a new language to bash, and you then debug bash code that you did not write.
-2. **Plain bash is valid lucash.** Each bash script runs unchanged, the same way each JavaScript file is valid TypeScript. You add types to one function at a time. You do not rewrite the script in a new language.
+2. **Plain bash is valid lucash.** Lucash syntax starts only after a lucash keyword, so lucash reads most bash scripts as bash, the same way each JavaScript file is valid TypeScript. A bash command with the name of a keyword, such as a function named `const`, reads as lucash. `lucash --posix-bash` turns the keywords off. You add types to one function at a time. You do not rewrite the script in a new language. Bash compatibility is not complete yet: see [Bash compatibility](#bash-compatibility).
 3. **Checks before and during the run.** `lsc` finds type errors before a script runs, the same as `tsc`. Most shell data comes from command output and user input, which no checker can see in advance. Thus the runtime also checks each declared type where outside data comes in.
 
 | Project | What it is | The difference |
@@ -448,7 +455,9 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. `just compat-score` measures the score from real behavior. Each case runs in real bash and in the shell, and the harness compares stdout, stderr, and the exit status. The measurement runs `lucash`, `lucash --posix-bash`, patched brush, and pristine upstream brush against the same pinned bash, on a frozen corpus of cases and on the current suite.
+The goal is that 95% of the bash test cases pass. Not all cases pass yet. `just compat-score` measures the score from real behavior: each case runs in real bash and in the shell, and the harness compares stdout, stderr, and the exit status. The measurement runs `lucash`, `lucash --posix-bash`, patched brush, and pristine upstream brush against the same pinned bash, on a frozen corpus of cases and on the current suite. A skipped case does not count as a pass. `just compat` runs the cases against real bash with their `known_failure` markers.
+
+[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet.
 
 Lucash ships a fix of bash behavior as a small compat patch on top of upstream brush. When upstream gets the same behavior, the weekly upstream sync retires the patch. [lucash/compat/README.md](lucash/compat/README.md) tells how the patch queue works.
 
@@ -473,58 +482,7 @@ ln -sf lucash ~/.cargo/bin/lvx
 
 lucash reads `~/.bashrc` and then `~/.lucashrc`. It keeps its history in `~/.lucash_history` and reads `~/.config/lucash/config.toml`.
 
-Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first.
-
-## The bash engine
-
-The bash engine of lucash comes from [brush](https://github.com/reubeno/brush) (MIT). Lucash merges upstream brush often. The rest of this file is the upstream brush README.
-
----
-
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/reubeno/brush/737dd57e3fec83448a0358b7099b5ae305e9a853/docs/extras/brand/brush-wordmark-white.svg">
-    <img src="https://raw.githubusercontent.com/reubeno/brush/737dd57e3fec83448a0358b7099b5ae305e9a853/docs/extras/brand/brush-wordmark-black.svg" alt="brush" width="380">
-  </picture>
-</div>
-
-<p align="center"><em>Bash-compatible. Embeddable. Extensible.</em></p>
-
-<p align="center">
-  <a href="https://crates.io/crates/brush-shell"><img src="https://img.shields.io/crates/v/brush-shell?style=flat-square" alt="crates.io version"/></a>
-  <a href="https://crates.io/crates/brush-shell"><img src="https://img.shields.io/crates/d/brush-shell?style=flat-square" alt="crates.io downloads"/></a>
-  <a href="https://github.com/reubeno/brush/actions/workflows/ci.yaml"><img src="https://img.shields.io/github/actions/workflow/status/reubeno/brush/ci.yaml?branch=main&style=flat-square&label=CI" alt="CI status"/></a>
-  <a href="brush-shell/tests/cases"><img src="https://img.shields.io/badge/compat_tests-3%2C600%2B-0d9488?style=flat-square" alt="3,600+ compatibility tests"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0d9488?style=flat-square" alt="MIT license"/></a>
-  <a href="https://discord.gg/kPRgC9j3Tj"><img src="https://img.shields.io/badge/discord-join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"/></a>
-</p>
-
-<p align="center">
-  <a href="https://brush.sh">Website</a> ·
-  <a href="https://play.brush.sh">Playground</a> ·
-  <a href="https://brush.sh/getting-started/install/">Install</a> ·
-  <a href="https://brush.sh/reference/compatibility/">Compatibility</a> ·
-  <a href="https://brush.sh/releases/">Release notes</a> ·
-  <a href="https://discord.gg/kPRgC9j3Tj">Discord</a>
-</p>
-
-<hr/>
-
-[brush](https://brush.sh) is a Bash-compatible shell written in Rust.
-
-***Run it as your everyday shell.*** It loads your existing `.bashrc`, aliases, functions, and completions, runs the scripts you already have, and adds some modern shell amenities: history-based suggestions and live syntax highlighting.
-
-***Build with it.*** [`brush-core`](https://docs.rs/brush-core) is a tested implementation of Bash semantics that your own Rust software can embed and extend. [`brush-parser`](https://docs.rs/brush-parser), which turns shell source into a syntax tree, is used on its own by other projects, including [Zed](https://github.com/zed-industries/zed), [Vite+](https://github.com/voidzero-dev/vite-plus), and [oh-my-pi](https://github.com/can1357/oh-my-pi), to parse shell commands.
-
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/0e64d1b9-7e4e-43be-8593-6c1b9607ac52" alt="brush in action: bash-completion, job control, and shell functions" width="80%"/>
-</p>
-
-## Why brush
-
-Bash is the shell most of us already know. It's in our fingers, our scripts, and our team's runbooks. brush keeps that behavior as it is, and adds suggestions, highlighting, and the other modern conveniences for those who want them. Keeping that promise means being faithful, so every change is tested against Bash itself.
-
-The brush shell and its libraries are the same code. Embedding `brush-core` gives your software the behavior the shell has, and an improvement to one is an improvement to the other. brush is written in Rust with extension points designed in: custom builtins already plug in alongside the standard ones, and we intend to open more of the shell's internals the same way, so that tools can observe and extend it natively.
+Agents and contributors: read [lucash/AGENTS.md](lucash/AGENTS.md) first. Issues and pull requests belong on [lucash-org/lucash](https://github.com/lucash-org/lucash).
 
 ## Get started
 
@@ -543,11 +501,17 @@ Homebrew installs four commands:
 
 `lv` and `lvx` are other names of the `lucash` binary.
 
+Or, without Homebrew, run the install script on macOS or on Linux with glibc, on x86-64 or ARM64. It downloads the newest release for your system, checks the SHA-256 hash of the archive, and installs the four commands in `~/.local/bin`. On other systems, such as Alpine Linux, build from source:
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://lucash.org/install.sh | sh
+```
+
 Or build them from source with cargo. lucash needs a recent stable Rust, so update Rust first:
 
 ```sh
 rustup update stable
-cargo install --locked --git https://github.com/cardmagic/lucash lucash-shell lsc
+cargo install --locked --git https://github.com/lucash-org/lucash lucash-shell lsc
 ```
 
 Or, from a clone of this repository:
@@ -583,19 +547,13 @@ ln -s "$PWD/lucash/editors/vim" ~/.vim/pack/lucash/start/lucash
 
 ## Use the shell
 
-- **Your configuration comes with you.** `.bashrc`, `.bash_profile`, aliases, functions, `PS1`, `PROMPT_COMMAND`, and prompt tools like [starship](https://starship.rs) all work as they do in Bash.
-- **Programmable completion.** Works with the [bash-completion](https://github.com/scop/bash-completion) package you already have installed, so `git`, `docker`, `systemctl`, and the rest complete as usual.
-- **Job control.** Background jobs, suspend and resume, `fg`, `bg`, and `jobs`.
-- **Auto-suggestions.** History-based hints as you type, on by default. Powered by [reedline](https://github.com/nushell/reedline).
-- **Syntax highlighting.** Live, as you type, one setting away: `brush --enable-highlighting` or `syntax-highlighting = true` under `[ui]` in brush's [TOML config file](https://brush.sh/reference/config-files/).
-- **Scripts, too.** The builtins, expansions, arrays, redirections, and options your scripts already use, with `set -e`, `pipefail`, `extglob`, `globstar`, and friends.
-- **Experimental extras.** zsh-style `precmd` and `preexec` hooks, and terminal shell integration for VS Code, iTerm2, and other supporting terminals. Both are off by default; see [experimental features](https://brush.sh/reference/experimental/).
+lucash reads `~/.bashrc`, then `~/.lucashrc`. Aliases, functions, `PS1`, `PROMPT_COMMAND`, job control, and programmable completion work as they do in bash.
 
-> Not everything is there yet. Most notably, `select`, `wait -n`, `disown`, some traps, and a set of edge cases are still missing. The [compatibility reference](https://brush.sh/reference/compatibility/) lists what works, what's partial, and what isn't implemented. If you spot something that doesn't look right, please let us know by filing an issue.
+Some bash features are still missing, including `select`, `wait -n`, `disown`, and some traps.
 
 ## Build with the engine
 
-The same implementation that runs the shell is available as a set of crates. Create a shell, run Bash-compatible code in it, and inspect the result:
+Lucash is a regular old bash shell with modern gradual typing. A program can embed the same engine, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
 
 ```rust
 let mut shell = brush_core::Shell::builder().build().await?;
@@ -611,74 +569,29 @@ let result = shell
 assert!(result.is_success());
 ```
 
-For more, see the examples: [register a builtin written in Rust](brush-clap-adapter/examples/custom-builtin.rs) alongside the standard ones, [call a shell function from Rust](brush-core/examples/call-func.rs) with control over its I/O, or [parse a script and serialize its syntax tree](brush-parser/examples/serde.rs). The [examples guide](docs/reference/examples.md) describes each one and when it's useful.
+| Crate | What it provides |
+|---|---|
+| `lucash-shell` | The `lucash` binary. `lv` and `lvx` are other names of that binary. |
+| `lsc` | The lucash type checker. |
+| `lucash-syntax` | Translates lucash forms into bash before the parser reads the text. |
+| `lucash-runtime` | Runtime type checks and the lucash builtins. |
+| `lucash-lv` | Package imports, the cache, `lucash.lock`, and the `lv` commands. |
+| `brush-core` | The shell runtime: expansion, execution, jobs, and the `Shell` API. |
+| `brush-parser` | Tokenizer and parser for bash and lucash syntax. |
+| `brush-builtins` | The standard builtins. |
+| `brush-interactive` | Line editing, highlighting, suggestions, and completion. |
+| `brush-shell` | The shell entry point that `lucash-shell` starts. |
 
-| Crate | API docs | What it provides |
-|---|---|---|
-| [`brush-core`](brush-core) | [docs.rs](https://docs.rs/brush-core) | The shell runtime: expansion, execution, jobs, completion, and the `Shell` API. Start here to embed. |
-| [`brush-parser`](brush-parser) | [docs.rs](https://docs.rs/brush-parser) | Tokenizer and parser for Bash and POSIX shell syntax, with an optional `serde` AST. Usable independently from the other crates. |
-| [`brush-builtins`](brush-builtins) | [docs.rs](https://docs.rs/brush-builtins) | The standard builtins, usable as a set. Depends on `brush-core`. |
-| [`brush-interactive`](brush-interactive) | [docs.rs](https://docs.rs/brush-interactive) | Line editing, highlighting, suggestions, and completion UI, built on [reedline](https://github.com/nushell/reedline). Depends on `brush-core`. |
-| [`brush-shell`](brush-shell) | [docs.rs](https://docs.rs/brush-shell) | The `brush` binary and its command line. Depends on everything else. |
+## The bash engine
 
-Optional crates add bundled [coreutils builtins](brush-coreutils-builtins) and [experimental builtins](brush-experimental-builtins).
+The bash engine of lucash comes from [brush](https://github.com/reubeno/brush), an independent bash-compatible shell written in Rust and released under the MIT license. Lucash is built on brush. Lucash is a separate project: it is not affiliated with the brush project or with GNU Bash, and this page does not speak for either.
 
-Upgrading an embedded crate? See the [crate API migration guides](docs/reference/migrations.md).
-
-## How we test it
-
-- **Compatibility suite.** More than 3,600 [test cases](brush-shell/tests/cases) run the same script under brush and Bash and compare stdout, stderr, exit status, and filesystem side effects. Every pull request runs them on Linux (x86_64 and aarch64) and macOS, and inside Arch Linux, Debian, Fedora, NixOS, openSUSE, and Azure Linux containers.
-- **Real tools, real tests.** [End-to-end suites](e2e) exercise brush with the tools people pair with a shell: [bash-completion](https://github.com/scop/bash-completion), [fzf](https://github.com/junegunn/fzf), [atuin](https://github.com/atuinsh/atuin), [starship](https://github.com/starship/starship), [zoxide](https://github.com/ajeetdsouza/zoxide), [mise](https://github.com/jdx/mise), and others. Where a project has its own shell-integration tests, those run against brush; where it doesn't, we've added some.
-- **Everything else.** CodeQL, dependency auditing, and benchmarks on every pull request, plus fuzz targets for the parser and the highlighter.
-- **Verifiable releases.** Binaries are built by the release workflow with signed build provenance. The install script checks each download's SHA-256 checksum and, when the GitHub CLI is available, its attestation.
-
-## Platforms
-
-| Tier | Platforms | What that means |
-|---|---|---|
-| **Supported** | _Linux_: x86_64, aarch64 (glibc, musl) <br/> macOS: aarch64 | Prebuilt binaries for every release, the full test suite on Linux x86_64 and aarch64 (glibc) and macOS aarch64, build checks for Linux musl and macOS x86_64, and daily-driver quality. |
-| **Preview**   | _Windows_: x86_64, aarch64 | Prebuilt x86_64 and aarch64 binaries are published with releases; Windows receives build and static checks in CI along with a small brush-specific test suite. Parts of the shell are still missing or limited but it's functional for basic usage, particularly when paired with Microsoft's build of [coreutils for Windows](https://github.com/microsoft/coreutils). |
-| **Experimental** | _WASI 0.3_ | WASI builds run under wasmtime in CI. There are *many* significant gaps; more of a starting point for further experimentation.  |
-| **Builds only** | _Android_, _FreeBSD_, _NetBSD_, _OpenBSD_ | Cross-compiled in CI so they keep compiling. No official tests, binaries, or validation. |
+Lucash merges upstream brush often.
 
 ## Community and contributing
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/reubeno/brush/737dd57e3fec83448a0358b7099b5ae305e9a853/docs/extras/brand/mascot/turtle-dark.png">
-  <img src="https://raw.githubusercontent.com/reubeno/brush/737dd57e3fec83448a0358b7099b5ae305e9a853/docs/extras/brand/mascot/turtle-light.png" alt="" width="110" align="right" hspace="24" vspace="8">
-</picture>
+Lucash is [lucash-org/lucash](https://github.com/lucash-org/lucash). File a bug or a feature request on [GitHub issues](https://github.com/lucash-org/lucash/issues). Open a pull request against `main`. Read [lucash/AGENTS.md](lucash/AGENTS.md) before you change the code, and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-brush started as a curiosity-driven project, and that curiosity is still what drives it. Most contributors arrived the same way: tried brush, hit something unexpected, and helped fix it. However much time you have, there's a way in.
+## License
 
-- **Try it and tell us what you find.** A script or command that behaves differently in Bash is the most useful report we get. [File a compatibility bug](https://github.com/reubeno/brush/issues/new?template=compatibility-bug.yml), or a [feature request](https://github.com/reubeno/brush/issues/new?template=feature-request.yml) if brush could do more for you.
-- **Say hello on [Discord](https://discord.gg/kPRgC9j3Tj)**, whether you have a question, an idea, or a shell setup you'd like to see work. Or just come to chat and hang out.
-- **Pick up an issue.** Issues labeled ["good first issue"](https://github.com/reubeno/brush/labels/good%20first%20issue) are intended for newcomers, and ["help wanted"](https://github.com/reubeno/brush/labels/help%20wanted) tag additional items where an extra pair of hands would help. Draft pull requests are welcome; if you ask us, we'll take an early look before you polish.
-- **Read the [contribution guidelines](CONTRIBUTING.md)** for the workflow, and the [technical docs](docs/README.md) for how brush is built and tested. Everyone here is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
-
-A star, a mention in your own project's README, or a post about brush all help too.
-
-Curious how brush relates to other shells? See [related projects](docs/reference/related-projects.md).
-
-### Contributors
-
-brush is shaped by everyone who has given it their time: bug reports with a reproducer, reviews that caught what we missed, packages for distributions we'd never touched, and a good deal of patient chat. Thank you, all of you. It's appreciated more than a line in a README can say.
-
-<a href="https://github.com/reubeno/brush/graphs/contributors"><img src="https://contrib.rocks/image?repo=reubeno/brush" alt="brush contributors"/></a>
-
-There's room here for you, too.
-
-## Credits
-
-brush stands on the shoulders of excellent open source projects, including (but not limited to):
-
-- [reedline](https://github.com/nushell/reedline) for line editing and interactive features
-- [winnow-args](https://github.com/lu-zero/winnow-args) for command-line parsing
-- [fancy-regex](https://github.com/fancy-regex/fancy-regex) for regular expressions
-- [tokio](https://github.com/tokio-rs/tokio) as the async runtime
-- [nix](https://github.com/nix-rust/nix) for accessing Unix and POSIX APIs
-- [criterion.rs](https://github.com/bheisler/criterion.rs) for benchmarking
-- [bash-completion](https://github.com/scop/bash-completion) for its completion test suite
-
----
-
-Released as open source under the [MIT license](LICENSE). Built in the open by the [brush community](https://github.com/reubeno/brush/graphs/contributors).
+Released as open source under the [MIT license](LICENSE).

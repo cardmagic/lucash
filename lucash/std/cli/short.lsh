@@ -1,0 +1,46 @@
+# typed: strong
+
+export function cli-long-word(word: string): string {
+  local -i index=0
+  for ((index = 0; index < ${#__cli_short_letters[@]}; index++)); do
+    if [[ "${__cli_short_letters[index]}" == "$word" ]]; then
+      echo "${__cli_short_options[index]}"
+      return 0
+    fi
+  done
+  printf '%s\n' "$word"
+}
+
+export function cli-short-letter(option: string): string {
+  local -i index=0
+  for ((index = 0; index < ${#__cli_short_options[@]}; index++)); do
+    if [[ "${__cli_short_options[index]}" == "$option" ]]; then
+      printf '%s\n' "${__cli_short_letters[index]}"
+      return 0
+    fi
+  done
+}
+
+export function cli-short-problem(letter: string, option: string): string {
+  if [[ "$letter" != -[A-Za-z] ]]; then
+    echo "cli-short needs a letter such as -t, not \"$letter\""
+    return 0
+  fi
+  if [[ ! "$option" =~ ^--[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
+    echo "cli-short needs an option such as --name, not \"$option\""
+    return 0
+  fi
+  if [[ "$letter" == -h ]]; then
+    echo "-h is the short option of --help"
+    return 0
+  fi
+  local used: string = "$(cli-long-word "$letter")"
+  if [[ "$used" != "$letter" ]]; then
+    echo "$letter is already the short option of $used"
+    return 0
+  fi
+  local known: string = "$(cli-short-letter "$option")"
+  if [[ -n "$known" ]]; then
+    echo "$option already has the short option $known"
+  fi
+}

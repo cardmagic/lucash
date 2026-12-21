@@ -63,6 +63,31 @@ jobs:
       - name: Coverage of the lucash crates (minimum 90%)
         run: just coverage
 
+  wasm:
+    name: lucash and lsc as WebAssembly (WASI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain and the WASI target
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add wasm32-wasip2
+
+      - name: Enable the cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install wasmtime
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: wasmtime
+
+      - name: Run lucash and lsc in wasmtime
+        run: scripts/lucash/wasm-smoke.sh
+
   compat:
     name: Bash compatibility against bash from Homebrew
     runs-on: ubuntu-latest

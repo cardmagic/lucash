@@ -1,14 +1,14 @@
 [package]
 name = "lucash-syntax"
 description = "Translates lucash syntax into bash for the lucash shell"
-version = "0.4.0"
+version = "0.5.1"
 authors = ["Lucas Carlson"]
 categories.workspace = true
 edition.workspace = true
 keywords.workspace = true
 license.workspace = true
 readme.workspace = true
-repository = "https://github.com/cardmagic/lucash"
+repository = "https://github.com/lucash-org/lucash"
 rust-version.workspace = true
 publish = false
 

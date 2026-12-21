@@ -312,7 +312,19 @@ async fn run_async(
             drop(locked_shell);
             run_in_shell(&shell, args, &mut input_backend, &ui_options).await
         }
-        #[cfg(not(vt_backend))]
+        #[cfg(all(not(vt_backend), feature = "vt"))]
+        InputBackendType::Vt => match lucash_runtime::host_terminal::host_terminal() {
+            Some(terminal) => {
+                let mut input_backend =
+                    brush_interactive::VtInputBackend::new(terminal).with_ui_options(&ui_options);
+                let mut locked_shell = shell.lock().await;
+                input_backend.install_key_bindings(&mut locked_shell);
+                drop(locked_shell);
+                run_in_shell(&shell, args, &mut input_backend, &ui_options).await
+            }
+            None => Err(brush_interactive::ShellError::InputBackendNotSupported),
+        },
+        #[cfg(all(not(vt_backend), not(feature = "vt")))]
         InputBackendType::Vt => Err(brush_interactive::ShellError::InputBackendNotSupported),
     };
 

@@ -1,15 +1,15 @@
 [package]
 name = "lucash-runtime"
 description = "Builtins that run translated lucash code in the lucash shell"
-version = "0.4.0"
+version = "0.5.1"
 authors = ["Lucas Carlson"]
 categories.workspace = true
 edition.workspace = true
 keywords.workspace = true
 license.workspace = true
 readme.workspace = true
-repository = "https://github.com/cardmagic/lucash"
-rust-version.workspace = true
+repository = "https://github.com/lucash-org/lucash"
+rust-version = "1.95.0"
 publish = false
 
 [lib]
@@ -17,6 +17,7 @@ bench = false
 
 [dependencies]
 brush-core = { path = "../../brush-core" }
+brush-interactive = { path = "../../brush-interactive", features = ["vt"] }
 lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
 

@@ -332,6 +332,7 @@ export function retry(times: number, body: block): boolean {
 - A redirect or a pipe after the `done` or the `}` applies to the whole call.
 - A block on a call can be in the body of an `if (…)`, `while (…)`, `for (… of …)`, or `.each` block. A line in a quoted string over several lines or in a heredoc stays text, so a `do` or a `{` there opens no block.
 - The function of a block is global, also in a module, so that the callee can call it from its own module. Names in the body resolve in the file of the block, so a block in a module can call the private functions of that module.
+- A `block` argument can also be the name of a function. The name must call a function in the file of the caller. The runtime then gives the callee a name that calls that function from the module of the callee, also when the module has a function with the same name.
 - `return` ends the block with its status. In an `.each do` block, which is a real loop, `return` leaves the function around the loop.
 
 Limits:
@@ -1110,7 +1111,7 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 | `LUCASH_OFFLINE` | Any value other than empty text or `0` turns off the network. `--offline` does the same. | Online |
 | `LUCASH_GIT_MIRROR` | The base of a git mirror. Lucash fetches `HOST/PATH` from `<base>/HOST/PATH` instead of `https://HOST/PATH`. A base without `://` is an absolute folder. Tests and private mirrors use it. | The host |
 | `LUCASH_BIN` | The folder for the commands of `lv tool install` and the links of `lv lucash install` | `~/.local/bin` |
-| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/cardmagic/lucash/releases/download` |
+| `LUCASH_RELEASES` | The base URL of the release downloads of `lv lucash install`. Tests use a local server. | `https://github.com/lucash-org/lucash/releases/download` |
 | `LUCASH_PROXY` | The module proxy for `gh:` packages. `direct` fetches with git. | `https://proxy.lucash.org` |
 | `LUCASH_PRIVATE` | Globs of private sources over `host/path`, with commas between them. A private source never uses the proxy or the log. | None |
 | `LUCASH_SUMDB` | The checksum log. `off` turns the check off. | `https://sum.lucash.org` |
@@ -1170,11 +1171,26 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
   - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
   - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
   - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
-  - `--` ends the options.
+  - `--` ends the options. A negative number, such as `-3` or `-2.5`, is a positional argument, so it needs no `--`. A lone `-` is also a positional argument. Another word that starts with `-`, such as `-x` or `--name`, is an option.
+  - A function with a `block` parameter cannot run from a command line. `run-cli` prints `PROGRAM: NAME takes a block, so run-cli cannot call it` and stops with status 2.
+  - FUNCTION is the function that the name calls in the file of the caller, also when `std:cli` has a function with the same name.
 - Each value gets the check of its parameter type before the call. A missing argument, an unexpected argument, an unknown option, and a value of the wrong type print `PROGRAM: message` and the usage line, and stop with status 2.
+- For a union of text literals, the message gives the members as a list: `--stage must be build or deploy, not "test"`. For another type, the message gives the reason of the type check.
 - `-h` and `--help` print the usage and each option with its default value, and the status is 0. The function does not run.
 - The status of `run-cli` is the status of the function.
 - `run-commands NAME... -- ARGUMENTS...` chooses a typed function by the first argument, for example `tool deploy web1 --replicas 2`, and then works the same as `run-cli`. `--help` lists the commands.
-- Not in this version: short options such as `-r 5`, descriptions in the help, and completions.
+- `cli-short LETTER OPTION`, such as `cli-short -r --replicas`, gives an option a short form. Call it before `run-cli` or `run-commands`:
+  - `-r 5` is the same as `--replicas 5`. For a `boolean` option, `-d` gives `true`.
+  - The short form takes its value as the next word. A joined form, such as `-r5`, `-r=5`, or `-dr`, is an unknown option.
+  - The usage line shows the short form, such as `[-r NUMBER]`, and the help shows both forms: `-r, --replicas NUMBER`.
+  - A short form is `-` and one letter. `-h` stays the short form of `--help`.
+  - `cli-short` prints `PROGRAM: message` and returns 2 in these cases. A later `run-cli` then returns 2 and does not call the function.
+    - The first word is not `-` and one letter.
+    - The second word is not `--` and a name, such as `--replicas`. Thus `--`, `---`, and `--replicas=3` are mistakes.
+    - The letter is `-h`.
+    - The letter already has an option.
+    - The option already has a short form.
+  - If the function has no option for a short form, `run-cli` prints `PROGRAM: -r names no option --replicas` and stops with status 2. The function does not run. For `run-commands`, this check passes when at least one of its commands has the option. The chosen command still stops with `unknown option "-r"` when it does not have the option. A `run-cli` call in the body of the chosen command checks its own function.
+- Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
