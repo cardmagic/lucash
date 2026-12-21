@@ -38,9 +38,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
             self.display_actions(&context)
         } else if self.print_trap_commands || self.args.is_empty() {
             if !self.args.is_empty() {
-                for signal_type in &self.args {
-                    Self::display_handlers_for(&context, signal_type.parse()?)?;
-                }
+                return Self::for_each_signal(&context, &self.args, |signal| {
+                    Self::display_handlers_for(&context, signal)
+                });
             } else {
                 Self::display_all_handlers(&context)?;
             }
@@ -118,12 +118,32 @@ impl TrapCommand {
             return Ok(ExecutionResult::new(2));
         }
 
-        for signal_type in &self.args {
-            if let Some(handler) = context.shell.traps().get_handler(signal_type.parse()?) {
+        Self::for_each_signal(context, &self.args, |signal| {
+            if let Some(handler) = context.shell.traps().get_handler(signal) {
                 writeln!(context.stdout(), "{}", handler.command)?;
             }
+            Ok(())
+        })
+    }
+
+    /// Calls `act` for each signal of `names`. An invalid name is reported and fails the
+    /// command, but the valid names around it still count, as in bash.
+    fn for_each_signal(
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        names: &[String],
+        mut act: impl FnMut(TrapSignal) -> Result<(), brush_core::Error>,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let mut result = ExecutionResult::success();
+        for name in names {
+            match name.parse() {
+                Ok(signal) => act(signal)?,
+                Err(e) => {
+                    writeln!(context.stderr(), "{}: {e}", context.command_name)?;
+                    result = ExecutionResult::general_error();
+                }
+            }
         }
-        Ok(ExecutionResult::success())
+        Ok(result)
     }
 
     fn display_all_handlers(

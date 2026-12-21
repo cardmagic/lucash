@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
-index a1addda1396140b1cb3a63967b85106d4d8ebbb6..bebe799aefae619f9906f747b8fc2a1b9bbd4f7e 100644
+index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b38e83dbd 100644
 --- a/brush-builtins/src/trap.rs
 +++ b/brush-builtins/src/trap.rs
 @@ -61,12 +61,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
