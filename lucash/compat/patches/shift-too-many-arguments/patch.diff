@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/shift.rs b/brush-builtins/src/shift.rs
-index 875a80821a57388e837bdef45ac7bdc221b6086a..c972d205721ed21ecaf2a3a793129470b3b2584a 100644
+index f74dbf4a4bcae0e99acd6e71b81d2cdc66459cf0..fefc151ef0278f2aae9b6dfc5edb3058b8de9a5d 100644
 --- a/brush-builtins/src/shift.rs
 +++ b/brush-builtins/src/shift.rs
 @@ -9,6 +9,10 @@ pub(crate) struct ShiftCommand {
@@ -12,8 +12,8 @@ index 875a80821a57388e837bdef45ac7bdc221b6086a..c972d205721ed21ecaf2a3a793129470
 +    extra: Vec<String>,
  }
  
- // Like bash, shift reads a word that starts with a dash as its count.
-@@ -40,6 +44,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
+ brush_winnow_args_adapter::impl_parse_args!(
+@@ -39,6 +43,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
              writeln!(stderr, "{name}: {text}: numeric argument required")?;
              return Ok(ExecutionExitCode::InvalidUsage.into());
          };

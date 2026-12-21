@@ -15,7 +15,6 @@ pub(crate) struct ShiftCommand {
     extra: Vec<String>,
 }
 
-// Like bash, shift reads a word that starts with a dash as its count.
 brush_winnow_args_adapter::impl_parse_args!(
     ShiftCommand,
     parse = |invocation| {

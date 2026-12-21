@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/shift.rs b/brush-builtins/src/shift.rs
-index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..875a80821a57388e837bdef45ac7bdc221b6086a 100644
+index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..f74dbf4a4bcae0e99acd6e71b81d2cdc66459cf0 100644
 --- a/brush-builtins/src/shift.rs
 +++ b/brush-builtins/src/shift.rs
 @@ -1,6 +1,6 @@
@@ -10,7 +10,7 @@ index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..875a80821a57388e837bdef45ac7bdc2
  
  /// Shift positional arguments.
  #[derive(winnow_args::Args)]
-@@ -8,10 +8,24 @@ use brush_core::{ExecutionResult, builtins};
+@@ -8,10 +8,23 @@ use brush_core::{ExecutionResult, builtins};
  pub(crate) struct ShiftCommand {
      /// Number of positions to shift the arguments by (defaults to 1).
      #[arg(positional, allow_negative_numbers)]
@@ -19,7 +19,6 @@ index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..875a80821a57388e837bdef45ac7bdc2
  }
  
 -brush_winnow_args_adapter::impl_parse_args!(ShiftCommand);
-+// Like bash, shift reads a word that starts with a dash as its count.
 +brush_winnow_args_adapter::impl_parse_args!(
 +    ShiftCommand,
 +    parse = |invocation| {
@@ -37,7 +36,7 @@ index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..875a80821a57388e837bdef45ac7bdc2
  
  impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
      type Error = brush_core::Error;
-@@ -20,7 +34,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
+@@ -20,7 +33,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
@@ -51,7 +50,7 @@ index 3557e3380c2bd8161513a08ed174cbc992e1a5ae..875a80821a57388e837bdef45ac7bdc2
  
          if n < 0 {
              writeln!(
-@@ -31,8 +50,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
+@@ -31,8 +49,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
              return Ok(ExecutionResult::general_error());
          }
  
