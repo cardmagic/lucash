@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index b67b89ff4c0cde41de2e6a7597fb935e82091bc0..8467391dd28596883c156f7b33cce322eed66cea 100644
+index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450a68e0282 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -53,12 +53,12 @@ pub(crate) struct ReadCommand {
@@ -69,7 +69,7 @@ index b67b89ff4c0cde41de2e6a7597fb935e82091bc0..8467391dd28596883c156f7b33cce322
  
          // Extract the input line and determine exit code based on result.
          let (input_line, result) = match &read_result {
-@@ -627,7 +646,7 @@ impl ReadCommand {
+@@ -629,7 +648,7 @@ impl ReadCommand {
          }
  
          // Determine delimiter based on options.
@@ -78,7 +78,7 @@ index b67b89ff4c0cde41de2e6a7597fb935e82091bc0..8467391dd28596883c156f7b33cce322
              None
          } else if let Some(delimiter_str) = &self.delimiter {
              if delimiter_str.is_empty() {
-@@ -641,7 +660,9 @@ impl ReadCommand {
+@@ -643,7 +662,9 @@ impl ReadCommand {
  
          let char_limit = self
              .return_after_n_chars_no_delimiter
@@ -89,7 +89,7 @@ index b67b89ff4c0cde41de2e6a7597fb935e82091bc0..8467391dd28596883c156f7b33cce322
          if char_limit == Some(0) {
              return Ok(ReadResult::Line(String::new()));
          }
-@@ -793,6 +814,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
+@@ -795,6 +816,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
      fields
  }
  

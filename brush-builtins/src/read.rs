@@ -283,15 +283,17 @@ fn assign_to_named_variables(
     Ok(())
 }
 
-/// Returns the name that `read` assigns for `name`: for a name reference to an element of an
-/// indexed array, that element with its subscript evaluated, as an assignment does.
+/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
+/// directly or by a name reference, that element with its subscript evaluated, as an
+/// assignment does.
 fn assigned_name(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
     name: &str,
 ) -> String {
     let lookup = env::EnvironmentLookup::Anywhere;
-    let Ok(Some(target)) = shell.env().resolve_nameref(name, lookup) else {
-        return name.to_owned();
+    let target = match shell.env().resolve_nameref(name, lookup) {
+        Ok(Some(target)) => target,
+        _ => name.to_owned(),
     };
     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
         return target;

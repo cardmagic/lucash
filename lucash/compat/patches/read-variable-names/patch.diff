@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..b67b89ff4c0cde41de2e6a7597fb935e82091bc0 100644
+index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -74,7 +74,7 @@ pub(crate) struct ReadCommand {
@@ -49,19 +49,21 @@ index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..b67b89ff4c0cde41de2e6a7597fb935e
              variables::ShellValueLiteral::Scalar(value),
              |_| Ok(()),
              env::EnvironmentLookup::Anywhere,
-@@ -244,6 +251,38 @@ fn assign_to_named_variables(
+@@ -244,6 +251,40 @@ fn assign_to_named_variables(
      Ok(())
  }
  
-+/// Returns the name that `read` assigns for `name`: for a name reference to an element of an
-+/// indexed array, that element with its subscript evaluated, as an assignment does.
++/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
++/// directly or by a name reference, that element with its subscript evaluated, as an
++/// assignment does.
 +fn assigned_name(
 +    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
 +    name: &str,
 +) -> String {
 +    let lookup = env::EnvironmentLookup::Anywhere;
-+    let Ok(Some(target)) = shell.env().resolve_nameref(name, lookup) else {
-+        return name.to_owned();
++    let target = match shell.env().resolve_nameref(name, lookup) {
++        Ok(Some(target)) => target,
++        _ => name.to_owned(),
 +    };
 +    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
 +        return target;

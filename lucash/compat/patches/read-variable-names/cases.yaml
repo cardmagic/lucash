@@ -37,3 +37,9 @@ cases:
       declare -A m=([k]=old); declare -n q='m[k]'
       read q <<< new
       echo "${m[k]}"
+
+  - name: "read evaluates the subscript of an indexed array element that it names"
+    stdin: |
+      a=(one two); i=1
+      read 'a[i]' <<<C; echo "${a[*]}"
+      read 'a[i+1]' 'a[0]' <<<"D E"; declare -p a

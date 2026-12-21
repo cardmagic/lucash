@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800e603e2b2 100644
+index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0804fbc85 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -45,7 +45,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
          };
  
          // Assign input to variables based on options.
-@@ -349,6 +362,8 @@ enum ReadResult {
+@@ -351,6 +364,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -54,7 +54,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -380,6 +395,8 @@ enum InputEvent {
+@@ -382,6 +397,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -63,7 +63,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -393,6 +410,7 @@ impl InputReader {
+@@ -395,6 +412,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -71,7 +71,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -402,6 +420,8 @@ impl InputReader {
+@@ -404,6 +422,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -80,7 +80,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
                  },
              ),
              pending: VecDeque::new(),
-@@ -442,6 +462,9 @@ impl InputReader {
+@@ -444,6 +464,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -90,7 +90,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -473,6 +496,10 @@ struct PolledInput {
+@@ -475,6 +498,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -101,7 +101,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
  }
  
  impl Read for PolledInput {
-@@ -480,6 +507,27 @@ impl Read for PolledInput {
+@@ -482,6 +509,27 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -129,7 +129,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -550,6 +598,8 @@ async fn read_line_with_reader(
+@@ -552,6 +600,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -138,7 +138,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -634,6 +684,7 @@ impl ReadCommand {
+@@ -636,6 +686,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -146,7 +146,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -668,7 +719,7 @@ impl ReadCommand {
+@@ -670,7 +721,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -155,7 +155,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -840,7 +891,8 @@ mod tests {
+@@ -842,7 +893,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -165,7 +165,7 @@ index 8467391dd28596883c156f7b33cce322eed66cea..ec5b62e7b4691dfcc24994b911fb0800
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -869,7 +921,7 @@ mod tests {
+@@ -871,7 +923,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);
