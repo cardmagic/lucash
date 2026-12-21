@@ -21,3 +21,14 @@ async fn parse_from_a_reader_runs_the_source_transform() -> Result<()> {
     assert!(from_reader.to_string().contains("echo hi"));
     Ok(())
 }
+
+#[tokio::test]
+async fn parse_from_a_reader_takes_text_that_is_not_utf8() -> Result<()> {
+    brush_core::set_source_transform(say_to_echo);
+    let shell = brush_core::Shell::builder().build().await?;
+
+    let program = shell.parse(&b"say \xff\n"[..])?;
+
+    assert!(program.to_string().starts_with("echo "));
+    Ok(())
+}

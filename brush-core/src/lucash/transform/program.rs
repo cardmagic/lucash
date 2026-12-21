@@ -7,16 +7,19 @@ use crate::{ExecutionParameters, ExecutionResult, Shell, error, extensions::Shel
 
 impl<SE: ShellExtensions> Shell<SE> {
     /// Parses the given reader as a shell program. The source transform runs on the whole
-    /// text first.
-    pub fn parse<R: std::io::Read>(&self, reader: R) -> Result<Program, ParseError> {
+    /// text first, with each byte that is not UTF-8 replaced.
+    pub fn parse<R: std::io::Read>(&self, mut reader: R) -> Result<Program, ParseError> {
         if super::super::source::source_transform().is_none() {
             return self.parse_bash_reader(reader);
         }
-        let text = std::io::read_to_string(reader).map_err(|error| ParseError::Tokenizing {
-            inner: error.into(),
-            position: None,
-        })?;
-        self.parse_string(text)
+        let mut bytes = Vec::new();
+        reader
+            .read_to_end(&mut bytes)
+            .map_err(|error| ParseError::Tokenizing {
+                inner: error.into(),
+                position: None,
+            })?;
+        self.parse_string(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     /// Parses the given string as a shell program, returning the resulting Abstract Syntax Tree
