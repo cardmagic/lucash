@@ -1219,9 +1219,10 @@ $ LOG_FORMAT=json deploy.lsh
 {"time":"2026-12-20T23:41:05Z","level":"error","program":"deploy.lsh","message":"cannot reach web1","host":"web1"}
 ```
 
-- `debug`, `info`, `warn`, and `error` take a message and then zero or more fields. Each writes one line on stderr and returns 0.
+- `debug`, `info`, `warn`, and `error` take a message and then zero or more fields, and return 0. A call writes its log line on stderr. When `LOG_LEVEL` hides the level of the call, the call writes nothing.
   - `info` writes `PROGRAM: MESSAGE`. PROGRAM is the file name of the script, `${0##*/}`.
   - `warn`, `error`, and `debug` put `warning:`, `error:`, or `debug:` between the program and the message.
+  - The text form writes the message as it is, as GNU tools do. Thus a newline in the message continues the log line on a new line. Put text from outside the script in a field: a field value with a newline gets JSON quotes, and the JSON form escapes each newline.
 - Use `import * as log`. Then `info` and `error` do not become names of the script, and the `info` command stays available.
 - `LOG_LEVEL` is `debug`, `info`, `warn`, or `error`. It hides each lower level. The default is `info`, so `debug` writes nothing. Another value counts as `info`.
 - A field comes after the message, as `key=value`. A key starts with a letter or `_`, and has letters, digits, `_`, `.`, and `-`. In the text form, a value gets JSON quotes when it is empty or has a space, a `"`, a `=`, or a control character: `note="two words"`.
@@ -1229,7 +1230,7 @@ $ LOG_FORMAT=json deploy.lsh
   - An argument is not a field, such as `web1` or `--force=yes`.
   - A field has a reserved key: `time`, `level`, `program`, or `message`.
 - `LOG_FORMAT=json` writes one JSON object for each line. The object has `time`, `level`, `program`, `message`, and then each field as text, in order.
-  - The time is UTC, in the form `2026-12-20T23:41:05Z`. It comes from `printf '%(…)T'`, so `std:log` starts no process.
+  - The time is UTC, in the form `2026-12-20T23:41:05Z`. It comes from `TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' -1`, so `std:log` starts no process.
   - Another value of `LOG_FORMAT` gives the text form.
 - Color is only in the text form, and only on the level word: yellow for `warning`, red for `error`, and dim for `debug`.
   - Color is on when stderr is a terminal and `TERM` is not `dumb`.

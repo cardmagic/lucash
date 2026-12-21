@@ -47,6 +47,11 @@ describe "the text form" do
     run -0 { log.warn '-e a\tb' }
     expect "$stderr" to-be 'log.test.lsh: warning: -e a\tb'
   done
+
+  it "writes the message as it is, also with a newline" do
+    run -0 { log.error $'the copy failed:\ndisk full' }
+    expect "$stderr" to-be $'log.test.lsh: error: the copy failed:\ndisk full'
+  done
 done
 
 describe "LOG_LEVEL" do
