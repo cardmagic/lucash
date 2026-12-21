@@ -17,6 +17,7 @@ pub struct PathCache {
 /// A path in a [`PathCache`].
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "SavedPath"))]
 pub struct CachedPath {
     path: PathBuf,
     order: u64,
@@ -36,6 +37,46 @@ pub enum CachedOrigin {
     /// A search of PATH found the path at or after a relative entry that names the working
     /// directory, so the working directory comes first each time the shell takes the path.
     SearchedPastWorkingDir,
+}
+
+/// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
+/// cache kept its order, hits, and origin.
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum SavedPath {
+    Entry {
+        path: PathBuf,
+        order: u64,
+        hits: usize,
+        origin: CachedOrigin,
+    },
+    Bare(PathBuf),
+}
+
+#[cfg(feature = "serde")]
+impl From<SavedPath> for CachedPath {
+    fn from(saved: SavedPath) -> Self {
+        match saved {
+            SavedPath::Entry {
+                path,
+                order,
+                hits,
+                origin,
+            } => Self {
+                path,
+                order,
+                hits,
+                origin,
+            },
+            SavedPath::Bare(path) => Self {
+                path,
+                order: 0,
+                hits: 0,
+                origin: CachedOrigin::Searched,
+            },
+        }
+    }
 }
 
 impl CachedPath {
@@ -135,7 +176,7 @@ impl PathCache {
             .iter()
             .map(|(name, entry)| (name.as_str(), entry))
             .collect();
-        entries.sort_by_key(|(_, entry)| entry.order);
+        entries.sort_by_key(|(name, entry)| (entry.order, *name));
         entries
     }
 
@@ -158,5 +199,25 @@ impl PathCache {
     /// * `name` - The name to remove.
     pub fn unset<S: AsRef<str>>(&mut self, name: S) -> bool {
         self.cache.remove(name.as_ref()).is_some()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
+mod tests {
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
+        use super::{CachedOrigin, PathBuf, PathCache};
+        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
+        let cache: PathCache = serde_json::from_value(saved)?;
+        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
+        let origins: Vec<_> = cache
+            .entries()
+            .iter()
+            .map(|(_, entry)| entry.origin())
+            .collect();
+        assert_eq!(origins, [CachedOrigin::Searched]);
+        Ok(())
     }
 }
