@@ -125,7 +125,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.call_stack.set_loop_depth(0);
 
         // The function doesn't see a trap that it doesn't inherit, until it returns.
+        let traced = function.is_traced();
         let hidden_traps = crate::traps::uninherited_traps(&self.options)
+            .filter(|signal| {
+                use crate::traps::TrapSignal;
+                !(traced && matches!(signal, TrapSignal::Debug | TrapSignal::Return))
+            })
             .filter_map(|signal| self.traps.hide(signal))
             .collect();
 

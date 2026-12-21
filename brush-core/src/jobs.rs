@@ -301,6 +301,16 @@ impl JobManager {
             .find(|j| matches!(j.annotation, JobAnnotation::Previous))
     }
 
+    /// Removes the job with the given ID, as `disown` does. When it was the current job, the
+    /// previous job becomes the current one.
+    pub fn remove_job(&mut self, id: usize) {
+        let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
+        self.jobs.retain(|job| job.id != id);
+        if was_current && let Some(job) = self.prev_job_mut() {
+            job.annotation = JobAnnotation::Current;
+        }
+    }
+
     /// Tries to resolve the given job specification to a job.
     ///
     /// # Arguments

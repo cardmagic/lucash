@@ -49,11 +49,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
         }
 
         if self.job_specs.is_empty() {
+            let mut ended = vec![];
             for job in &mut context.shell.jobs_mut().jobs {
-                job.poll_done()?;
+                if let Some(Ok(result)) = job.poll_done()? {
+                    ended.push((job.id, result.exit_code));
+                }
             }
             for job in &context.shell.jobs().jobs {
                 self.display_job(&context, job)?;
+            }
+            for (id, exit_code) in ended {
+                context.shell.jobs_mut().remove_ended(id, exit_code);
             }
             let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
             context.shell.jobs_mut().jobs.retain(|job| !done(job));
@@ -62,11 +68,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
 
         let mut result = ExecutionResult::success();
         for spec in &self.job_specs {
-            let id = context
-                .shell
-                .jobs_mut()
-                .resolve_job_spec(spec)
-                .map(|job| job.id);
+            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
+                Some(job) => job.poll_done().map(|_| Some(job.id))?,
+                None => None,
+            };
             let Some(job) = context
                 .shell
                 .jobs()

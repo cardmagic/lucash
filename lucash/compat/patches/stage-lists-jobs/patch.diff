@@ -21,7 +21,7 @@ index 768fd513505926072a172c314173806135740d92..9a2bc102ab7bc092596f5cc15502c6a6
      // Command substitutions don't inherit errexit by default. Only inherit it when
      // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 87c3bdd230a97104f2efbc990eff31ed2e57948d..44ed725ff289c8d8bb0877ef8a1ca1e84247181b 100644
+index 8f8c33926777cf5d0713e77d43a5f11074fe6be2..6b420542a15a6f6d95411a46d4a2f84d963f44bf 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -217,6 +217,22 @@ impl JobManager {
@@ -47,7 +47,7 @@ index 87c3bdd230a97104f2efbc990eff31ed2e57948d..44ed725ff289c8d8bb0877ef8a1ca1e8
      /// Returns the process ID of the last job started in the background: `$!`.
      pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
          self.last_background_pid
-@@ -570,6 +586,9 @@ impl Job {
+@@ -580,6 +596,9 @@ impl Job {
          let mut result: Option<Result<ExecutionResult, error::Error>> = None;
  
          tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);

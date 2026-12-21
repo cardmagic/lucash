@@ -326,7 +326,7 @@ impl FcCommand {
 
 /// Returns the effective history count (excluding the fc command itself).
 fn effective_history_count(history: &history::History) -> usize {
-    history
-        .count()
-        .saturating_sub(usize::from(history.has_current_line))
+    history.count().saturating_sub(usize::from(
+        history.has_current_line || history.replaced_line,
+    ))
 }

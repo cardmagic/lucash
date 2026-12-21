@@ -122,7 +122,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let opened_file: openfiles::OpenFile = self
             .open_file(&options, path, params)
             .map_err(|e| error::ErrorKind::FailedSourcingFile(path.to_owned(), e))?;
-        let opened_file = crate::lucash::transform_file(self, opened_file, path);
+        let opened_file = crate::lucash::transform_file(self, opened_file, path)
+            .map_err(|e| error::ErrorKind::FailedSourcingFile(path.to_owned(), e))?;
 
         if opened_file.is_dir() {
             return Err(error::ErrorKind::FailedSourcingFile(

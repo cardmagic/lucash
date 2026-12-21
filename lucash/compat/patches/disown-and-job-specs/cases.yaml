@@ -42,3 +42,20 @@ cases:
       disown -h %1; echo "disown -h: $?"; count
       wait
       rm out.txt
+
+  - name: "disown of the current job makes the previous job current"
+    stdin: |
+      set -m
+      sleep 1 &
+      sleep 1 &
+      disown %+
+      jobs %+ >/dev/null; echo "current: $?"
+      kill %+; wait
+
+  - name: "jobs with a job spec reports a job that ended"
+    stdin: |
+      sleep 0.1 &
+      sleep 0.5
+      jobs %1 >listed.txt
+      grep -c Done listed.txt
+      rm listed.txt

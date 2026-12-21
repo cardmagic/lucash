@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index e69003159b8c32c6c99ac928b8de10931e1a508f..f2ee5106add088351a841dd02139685c05416e89 100644
+index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06e72caf3d 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
 @@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -14,7 +14,7 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..f2ee5106add088351a841dd02139685c
          let controls = if self.options.interactive {
              self.env_str("HISTCONTROL")
                  .map(|value| HistoryControl::parse_list(&value))
-@@ -139,6 +144,52 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -139,6 +144,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  }
  
@@ -33,14 +33,47 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..f2ee5106add088351a841dd02139685c
 +            Token::Operator(op, span) if op == "\n" => {
 +                let at = span.start.byte_offset;
 +                let before: Vec<&Token> = tokens.iter().take(index).rev().take(3).collect();
-+                joined.push_str(command.get(copied..at).unwrap_or_default());
++                joined.push_str(&drop_continuations(
++                    command.get(copied..at).unwrap_or_default(),
++                ));
++                let rest = command.get(at..).unwrap_or_default();
++                if rest.starts_with('#') {
++                    let end = at + rest.find('\n').map_or(rest.len(), |newline| newline + 1);
++                    joined.push_str(command.get(at..end).unwrap_or_default());
++                    copied = end;
++                    continue;
++                }
 +                joined.push_str(if needs_more(&before) { " " } else { "; " });
 +                copied = at + 1;
 +            }
 +            _ => (),
 +        }
 +    }
-+    joined + command.get(copied..).unwrap_or_default()
++    joined + &drop_continuations(command.get(copied..).unwrap_or_default())
++}
++
++/// Removes each backslash newline outside single quotes, as bash's history does.
++fn drop_continuations(text: &str) -> String {
++    let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
++    let mut chars = text.chars().peekable();
++    while let Some(c) = chars.next() {
++        match (quote, c) {
++            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
++                chars.next();
++                continue;
++            }
++            (None | Some('"'), '\\') => {
++                kept.push(c);
++                kept.extend(chars.next());
++                continue;
++            }
++            (None, '\'' | '"') => quote = Some(c),
++            (Some(open), _) if c == open => quote = None,
++            _ => (),
++        }
++        kept.push(c);
++    }
++    kept
 +}
 +
 +/// Returns whether a command needs more after the given tokens, the last first.

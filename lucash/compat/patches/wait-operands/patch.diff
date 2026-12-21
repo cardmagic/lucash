@@ -198,10 +198,10 @@ index 3347a1981191ba961456143f5c191e5963481ec0..7280fc2a0b7c73eee93b6c12d503b71a
      }
  }
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 07d5542104967ec268b1ea711f8d63a215c70a84..038904d1e1797f7030955fd5b9a7e89003187e70 100644
+index ea0fa56ac1a094ce0cfb9548d7376e008a6df9f6..9938a46005a212cf811f6f30372f114758be6a03 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -175,6 +175,38 @@ impl JobManager {
+@@ -185,6 +185,38 @@ impl JobManager {
          Ok(())
      }
  

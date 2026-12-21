@@ -60,7 +60,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
              }
              Self::ForClause(f) => f.execute(shell, params).await,
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index d7be4a51d0c0546a8af11322c1a120c4d0a89e65..6816b3fd98373cc8cf871fc6ec6dd7571f518ec9 100644
+index 76bf7a64274bf237a5451f4ecee38b6c51800c83..4736946e7e8dfcdd665a265ae0b4ceb39cd9854f 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -39,6 +39,11 @@ pub struct JobManager {
@@ -148,7 +148,7 @@ index e8723b018174f0f86d5b174895bbb6e4bdfebe86..c967c4bab36b3279f432baa877ac2ae3
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index d1b1b228e9707a15aad998e74d4608bc16920c1f..a7a305390b70a1b756355922b7bdeb235e174d4d 100644
+index d3c19cb67679b2e09b3baa64f9c685bd96c9b4aa..1e49dee00407246e3ef238141f4f55774a7eccb1 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -377,7 +377,7 @@ cases:

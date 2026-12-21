@@ -29,3 +29,13 @@ cases:
       set -m
       fg -Z; echo "fg -Z: $?"
       bg -Z; echo "bg -Z: $?"
+
+  - name: "fg checks job control before it reads its words"
+    ignore_stderr: true
+    stdin: |
+      fg -Z %1; echo "fg without job control: $?"
+      set -m
+      sleep 0.5 &
+      fg -Z %1; echo "fg with an option: $?"
+      bg -- %1; echo "bg after --: $?"
+      kill %1; wait

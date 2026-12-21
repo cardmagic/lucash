@@ -5,6 +5,7 @@ cases:
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       enable nosuch 2>&1 | strip
       (unset HOME; cd) 2>&1 | strip
+      (unset OLDPWD; cd -) 2>&1 | strip
       [ 1 = 1 2>&1 | strip
       help nosuchtopic 2>&1 | strip
       kill -s BOGUS $$ 2>&1 | strip

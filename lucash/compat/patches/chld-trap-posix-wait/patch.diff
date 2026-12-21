@@ -12,7 +12,7 @@ index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb01
              return Ok(self.finish_wait(&mut context, result));
          };
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 6816b3fd98373cc8cf871fc6ec6dd7571f518ec9..ac685f45af2277dea94c17192208980337b21263 100644
+index 4736946e7e8dfcdd665a265ae0b4ceb39cd9854f..a99ecc335b4c2ab040f894c5b10aff2a2533abbb 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -116,6 +116,19 @@ impl JobManager {
@@ -83,7 +83,7 @@ index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4
          let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
          let result = self.invoke_trap_handler(signal, params).await;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 6a8dbef71b851822c6cffdc56ab65fc554485d88..f5d576662010359c64d58a520f23e86b448a561e 100644
+index 0950b3540f2de9da743e095d2f8c972d015f693b..23e78f737f88f8fd112c0fc81bbd613378890edf 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -390,7 +390,6 @@ cases:

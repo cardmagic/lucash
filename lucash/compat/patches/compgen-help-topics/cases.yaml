@@ -2,7 +2,7 @@ name: "Compat patch compgen-help-topics"
 cases:
   - name: "compgen -A helptopic includes keywords"
     stdin: |
-      compgen -A helptopic whil
+      compgen -A helptopic whi
 
   - name: "compgen -A helptopic includes compound commands and other topics, sorted with the builtins"
     stdin: |

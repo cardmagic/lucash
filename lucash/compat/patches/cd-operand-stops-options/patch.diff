@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/cd.rs b/brush-builtins/src/cd.rs
-index f34daca0759bab695167161679ba4de99b2a2870..9832b5a6ea9597018c770960c6ba1018a3286139 100644
+index 0b006e9292db34fc554b4007129bddcc26a7b2bf..e35285828b7f68b6645124eed240c7ec448b3454 100644
 --- a/brush-builtins/src/cd.rs
 +++ b/brush-builtins/src/cd.rs
 @@ -26,7 +26,7 @@ pub(crate) struct CdCommand {

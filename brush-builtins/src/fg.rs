@@ -13,10 +13,15 @@ use brush_core::{ExecutionResult, builtins, jobs, sys};
 pub(crate) struct FgCommand {
     /// Job spec for the job to move to the foreground; if not specified, the current job is moved.
     #[arg(positional)]
-    job_spec: Option<String>,
+    job_spec: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(FgCommand);
+// Like bash, fg checks job control before it reads its words.
+brush_winnow_args_adapter::impl_parse_args!(
+    FgCommand,
+    parse = |invocation| crate::loop_count::take_words::<Self>(invocation)
+        .map(|job_spec| Self { job_spec })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for FgCommand {
     type Error = brush_core::Error;
@@ -25,7 +30,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for FgCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        if let Some(failure) = crate::bg::check_usage(&context, self.job_spec.as_slice())? {
+        if let Some(failure) = crate::bg::check_usage(&context, &self.job_spec)? {
             return Ok(failure);
         }
 
@@ -34,7 +39,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for FgCommand {
         // Read interactive option before taking mutable borrow on jobs
         let is_interactive = context.shell.options().interactive;
 
-        if let Some(job_spec) = &self.job_spec {
+        if let Some(job_spec) = crate::bg::operands(&self.job_spec).first() {
             if let Some(job) = context.shell.jobs_mut().resolve_job_spec(job_spec) {
                 job.move_to_foreground()?;
                 writeln!(stdout, "{}", job.command_line)?;

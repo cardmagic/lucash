@@ -43,7 +43,7 @@ index 36de9f74752310bffa4495b53f8749ddaaf678db..bca4c33c72617f10183b7af905d91ba6
      #[error("function not found: {0}")]
      FunctionNotFound(String),
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 71c3e4b06a1f2ec51199834353caac248f166d5e..b6c97d91296779fbea93ec09be0680b629fba542 100644
+index 2b4fe50086cad341b4b7bcdb19ddf15f77690b68..766f84da67abaf128ea07632e3e59d2ab337fcb4 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -1299,6 +1299,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {

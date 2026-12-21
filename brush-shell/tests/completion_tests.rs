@@ -434,7 +434,7 @@ async fn complete_quoted_filenames() -> Result<()> {
     assert_eq!(results, ["item1 item2"]);
 
     results = test_shell.complete_end_of_line("ls item1'").await?;
-    assert!(results.is_empty());
+    assert_eq!(results, Vec::<String>::new());
 
     results = test_shell.complete_end_of_line("ls item1").await?;
     assert_eq!(results, ["item1 item2", "item1'item2"]);

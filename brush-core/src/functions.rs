@@ -38,13 +38,15 @@ impl FunctionEnv {
         self.functions.remove(name)
     }
 
-    /// Updates a function registration in this environment.
+    /// Updates a function registration in this environment. As in bash, a new definition keeps
+    /// the trace attribute of the function.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the function to update.
     /// * `registration` - The new registration for the function.
-    pub fn update(&mut self, name: String, registration: Registration) {
+    pub fn update(&mut self, name: String, mut registration: Registration) {
+        registration.traced |= self.functions.get(&name).is_some_and(|old| old.traced);
         self.functions.insert(name, registration);
     }
 

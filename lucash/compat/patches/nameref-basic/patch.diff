@@ -103,7 +103,7 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6b03b8e450de3069a248f92798c7839c19ede419..4a5368456b197f52a15de0c541867798ceb5ccc9 100644
+index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f085c77d99 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -177,6 +177,15 @@ fn get_var_value<'a>(
@@ -122,6 +122,49 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..4a5368456b197f52a15de0c541867798
      let value = shell.env_var(name).map(|var| var.resolve_value(shell));
  
      if let Some(value) = value
+@@ -192,6 +201,24 @@ fn get_var_value<'a>(
+     Ok("".into())
+ }
+ 
++/// Returns the subscript of an element of the array `name`: for an associative array, the
++/// text of `index_expr`, as bash takes it; otherwise its value.
++fn subscript(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    name: &str,
++    index_expr: &ast::ArithmeticExpr,
++    depth: u32,
++) -> Result<String, EvalError> {
++    if shell
++        .env()
++        .get(name)
++        .is_some_and(|(_, var)| matches!(var.value(), variables::ShellValue::AssociativeArray(_)))
++    {
++        return Ok(index_expr.to_string());
++    }
++    Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
++}
++
+ fn deref_lvalue(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     lvalue: &ast::ArithmeticTarget,
+@@ -200,7 +227,7 @@ fn deref_lvalue(
+     let value_str: Cow<'_, str> = match lvalue {
+         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
+         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
++            let index_str = subscript(shell, name, index_expr, depth)?;
+ 
+             shell
+                 .env()
+@@ -381,7 +408,7 @@ fn assign(
+                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+         }
+         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
++            let index_str = subscript(shell, name, index_expr, depth)?;
+ 
+             shell
+                 .env_mut()
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
 index 9a2ea540a8fd6552747f122e3406fd01ce62811b..62e6bdc689113ddc7986402c0840d412d223aa2b 100644
 --- a/brush-core/src/env.rs
