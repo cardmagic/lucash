@@ -54,6 +54,7 @@ pub fn check(
             .into_note(),
         ];
     }
+    let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
     for contract in contracts(script.source)
         .iter()
@@ -62,7 +63,7 @@ pub fn check(
         if solver.unavailable {
             break;
         }
-        match function(contract, found, solver, script.name) {
+        match function(contract, (found, &signatures), solver, script.name) {
             Ok(reports) => diagnostics.extend(reports),
             Err(reason) => diagnostics.push(
                 Diagnostic::at(
@@ -80,11 +81,11 @@ pub fn check(
 
 fn function(
     contract: &Contract,
-    found: &Found<'_>,
+    (found, signatures): (&Found<'_>, &[lucash_syntax::TypedFunction]),
     solver: &mut Solver,
     file: &str,
 ) -> Checked<Vec<Diagnostic>> {
-    let body = verify_subset::body(contract, found)?;
+    let body = verify_subset::body(contract, found, signatures)?;
     let paths = verify_paths::extract(contract, &body)?;
     let mut reports = Vec::new();
     for clause in contract

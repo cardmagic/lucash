@@ -77,6 +77,18 @@ mod tests {
     }
 
     #[test]
+    fn an_omitted_number_is_empty_text() {
+        let (status, text) = run(
+            "function f(n?: number): boolean\n  ensures result\n{\n  if (n * n >= 0) { return 0 }\n  return 1\n}\nf\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("optional parameter") && !text.contains("proven"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn notes_cannot_satisfy_expected_errors() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
