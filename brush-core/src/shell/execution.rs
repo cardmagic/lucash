@@ -482,7 +482,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                     parse_err,
                     source_info.clone(),
                 ));
-                // Outside POSIX mode, a syntax error in a sourced file fails only the source.
                 if (self.in_sourced_script() || self.call_stack.in_eval())
                     && !self.options.posix_mode
                 {
