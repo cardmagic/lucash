@@ -212,7 +212,6 @@ cases:
       printf "%-10b|\n" "tab\\there"
 
   - name: "printf %T (date/time formatting)"
-    known_failure: true # Not supported by uucore
     stdin: |
       printf "%(%Y-%m-%d)T\n" 1234567890
 

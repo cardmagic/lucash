@@ -244,3 +244,4 @@ signal-ended-report
 coproc-kill
 coproc-own-ends
 compact-futures
+printf-time-format

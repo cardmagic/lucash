@@ -98,6 +98,16 @@ pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::Zo
     timestamp.to_zoned_datetime(zone)
 }
 
+/// Formats a time in seconds since the epoch, as `printf '%(format)T'` does.
+///
+/// The format is a `strftime`-style format string, and the zone is the zone of `tz` (see
+/// [`to_local`]). An empty format is `%X`. A time outside the range of dates gives `None`.
+pub fn format_epoch(seconds: i64, tz: Option<&str>, format: &str) -> Option<String> {
+    let timestamp = jiff::Timestamp::from_second(seconds).ok()?;
+    let format = if format.is_empty() { "%X" } else { format };
+    Some(strftime(&to_local(timestamp, tz), format))
+}
+
 /// Formats a date/time with a `strftime`-style format string, as the C library does in
 /// the POSIX locale: `%c`, `%x`, `%X`, and `%r` take their POSIX forms, and a directive
 /// that can't be rendered is left as written while the rest of the format is still
@@ -117,6 +127,19 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn test_format_epoch() {
+        assert_eq!(
+            format_epoch(0, Some("UTC"), "%F %T").as_deref(),
+            Some("1970-01-01 00:00:00")
+        );
+        assert_eq!(
+            format_epoch(3600, Some(""), "").as_deref(),
+            Some("01:00:00")
+        );
+        assert_eq!(format_epoch(i64::MAX, Some("UTC"), "%Y"), None);
+    }
 
     #[test]
     fn test_strftime() {
