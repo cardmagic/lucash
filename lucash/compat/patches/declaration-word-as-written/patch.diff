@@ -19,10 +19,10 @@ index bf43e0b28f7bae85fbb8301de820a5260bd58101..f78a4b97a75239f0a6ea7fae8d8ff3d9
  impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BuiltinCommand {
      type Error = brush_core::Error;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dc8c4ec2eb22ccf65a437f03a4a831b67b7e8ba0..c306853728080f24aabc54ba6c67fc5a9ee1c35f 100644
+index 8089434434ccf12d83a367d030d44ec93dad2491..46bf821333ef649bcfdf09b3363d4261aadddde1 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1537,6 +1537,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1535,6 +1535,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
          let mut assignments = vec![];
          let mut args: Vec<CommandArg> = vec![];
          let mut command_takes_assignments = false;
@@ -30,7 +30,7 @@ index dc8c4ec2eb22ccf65a437f03a4a831b67b7e8ba0..c306853728080f24aabc54ba6c67fc5a
  
          // Capture the status change count before expansion, so we can detect
          // if expansion (e.g., command substitution) set an exit status.
-@@ -1634,26 +1635,27 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1632,26 +1633,27 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
  
                                  next_args = alias_pieces;
                              }

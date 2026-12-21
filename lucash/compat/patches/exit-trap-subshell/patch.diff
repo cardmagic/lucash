@@ -16,7 +16,7 @@ index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98
  
  // Detects a subshell command that consists solely of a single input redirection
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 26cc1d1ac77f4c9983c5edcde4478f3a7a510ccd..49a25d513772aa0cfee5d4d87a466125438e5ebe 100644
+index 9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003..1f62f4d2f7a7cdbc7b96edbbbcc4cf8db48a0316 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
@@ -45,7 +45,7 @@ index 26cc1d1ac77f4c9983c5edcde4478f3a7a510ccd..49a25d513772aa0cfee5d4d87a466125
                  Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
              }
              Self::ForClause(f) => f.execute(shell, params).await,
-@@ -2237,10 +2242,11 @@ fn setup_process_substitution(
+@@ -2235,10 +2240,11 @@ fn setup_process_substitution(
      let subshell_cmd = subshell_cmd.to_owned();
      shell.task_spawner().spawn(async move {
          // Intentionally ignore the result of the subshell command.

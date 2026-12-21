@@ -11,7 +11,7 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 078defa20519dff477a2eca69daf6d8d4468c2d3..c7f90ddd643ffd04af6f7ab20ad1ee610412d3d5 100644
+index ab005d52dda9e352a1d3536271de468e222dcb89..c7af46c9fc4e75af521eaf0099d7e408236c9c68 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {

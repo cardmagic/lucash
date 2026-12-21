@@ -62,7 +62,7 @@ index c2741d03c640fbba6493b3839b223aae96998899..2bc9015e65a71d45704cdd71620f8faf
 +    std::format!("[[ {} ]]", command.expr)
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4b87fa82e05d6531beb30649dec6f5704f2639cc..e1115596af0cbcb7b1c359e696fd8cc06b963c7a 100644
+index 63f23b488db531e7995688bf813d326fe4435ad1..547af3f8e0e80c39575e26c3563dc933874a7053 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -525,7 +525,7 @@ async fn spawn_pipeline_processes(
@@ -146,8 +146,8 @@ index 4b87fa82e05d6531beb30649dec6f5704f2639cc..e1115596af0cbcb7b1c359e696fd8cc0
              if let Some(updater) = &self.updater {
                  updater.eval(&mut shell, params, true).await?;
              }
-@@ -1221,7 +1244,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
-         // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
+@@ -1219,7 +1242,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+     ) -> Result<ExecutionSpawnResult, error::Error> {
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
              let text = simple_command_text(shell, self);
 -            let _ = shell.before_simple_command(text, &params).await;

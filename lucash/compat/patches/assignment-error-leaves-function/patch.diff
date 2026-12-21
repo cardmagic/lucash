@@ -71,10 +71,10 @@ index bca4c33c72617f10183b7af905d91ba6ac38e10a..320eb52c282f02d46927388b864a0557
      pub fn kind(&self) -> &ErrorKind {
          &self.kind
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bfc36bc0e00b7d44280e7854af3d4396b4d8de5b..e61571b47aafa7d0f5a96214a71941c2bffe37df 100644
+index 2fc507b05aebf1240c8d8f0d424fe492e6e0885c..a5f4046cb1c906a3d5a724410ac4a4be9e4218b4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1480,7 +1480,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1478,7 +1478,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  }
                  // Like bash, a fatal error (but not the fatal mark of a special builtin's
                  // error) drops the rest of the line, as one in the command's words does.
@@ -88,7 +88,7 @@ index bfc36bc0e00b7d44280e7854af3d4396b4d8de5b..e61571b47aafa7d0f5a96214a71941c2
                  Err(err) => {
                      let _ = parent_shell.display_error(&mut stderr, &err);
  
-@@ -1501,7 +1506,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1499,7 +1504,8 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      None,
                      EnvironmentScope::Global,
                  )

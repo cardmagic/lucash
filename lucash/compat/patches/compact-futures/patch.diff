@@ -12,7 +12,7 @@ index 84f445ba973129b08a35b850268b84d734f68e1f..b29f94c4ca4d9f65d08f92aac721c1c7
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 344236b686248e075144acc592670c882efbd63e..0d48b05a823cae7eebd7ec3ad1784687ec6f623e 100644
+index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc48c02904 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {
@@ -91,7 +91,7 @@ index 344236b686248e075144acc592670c882efbd63e..0d48b05a823cae7eebd7ec3ad1784687
          {
              return Ok(trap);
          }
-@@ -1786,7 +1791,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1784,7 +1789,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  

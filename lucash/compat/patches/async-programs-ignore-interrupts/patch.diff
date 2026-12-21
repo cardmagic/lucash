@@ -11,7 +11,7 @@ index 1bd7828ef05092d34cdc36c60ae2c97550f4b3e7..11a312c80df18166ff533be1471dcd52
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index e7144639f8f3d943b6bc7d7e334e2e8dc3a20529..0aa6318400fc6794673fb318391fdb46ec05fa64 100644
+index c6fce3d0a4b5d602908411b4245bd17d7c1dcc61..31982084eaa826e1d92dd2e3d44d8de53e4bc08d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,9 +44,24 @@ pub struct ExecutionParameters {
@@ -60,7 +60,7 @@ index e7144639f8f3d943b6bc7d7e334e2e8dc3a20529..0aa6318400fc6794673fb318391fdb46
          child_params
              .open_files
              .set_fd(OpenFiles::STDIN_FD, stdin_reader.into());
-@@ -2479,6 +2501,9 @@ fn setup_process_substitution(
+@@ -2477,6 +2499,9 @@ fn setup_process_substitution(
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
      child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);

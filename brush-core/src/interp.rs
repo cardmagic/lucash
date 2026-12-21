@@ -1692,8 +1692,6 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
         mut context: PipelineExecutionContext<'_, SE>,
         mut params: ExecutionParameters,
     ) -> Result<ExecutionSpawnResult, error::Error> {
-        // The DEBUG trap runs before the words expand and before the redirections apply. A
-        // pipeline stage in a shell of its own had its DEBUG trap run in the parent shell.
         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
             let text = commands::simple_command_text(self);
             let debug_result = shell.before_command(text, &params).await;

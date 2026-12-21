@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3f0fd16cfa19d2b34a05526db3ae2c657cae2771..c3e6c24ecc7dcfd2830942d518a333a6798f89ae 100644
+index f07232dd2bc1a50a68e5044d7d7648e4611f52ab..65e9a7758b2c8d3da5d2f00597af0a86fb63acdd 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 692202efbbf61e2119cf9f3e4409222904cd49d0..4085633a388ee04586e5c3cb5059dc16390bfeea 100644
+index 584df0d78532daaca45c96a1101ed69ba49e04fd..118700e33cf45d1163beef078803f4f7fdfb3b5f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1287,10 +1287,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1285,10 +1285,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
