@@ -48,10 +48,7 @@ mod cli {
     fn lsc_without_a_file_prints_its_usage_and_exits_with_status_2() {
         let directory = tempfile::tempdir().unwrap();
 
-        lsc_in(&directory)
-            .assert()
-            .code(2)
-            .stderr("usage: lsc [--verify] [--level LEVEL] FILE...\n");
+        lsc_in(&directory).assert().code(2).stderr(USAGE);
     }
 
     const UNTYPED: &str = "check() {\n  eval \"echo checked\"\n}\n";
@@ -141,10 +138,11 @@ mod cli {
             .arg("--level")
             .assert()
             .code(2)
-            .stderr("usage: lsc [--verify] [--level LEVEL] FILE...\n");
+            .stderr(USAGE);
     }
 
-    const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...\n";
+    const USAGE: &str =
+        "usage: lsc [--verify] [--level LEVEL] FILE...\n       lsc --audit FILE...\n";
 
     #[test]
     fn lsc_help_prints_the_usage_and_exits_with_status_0() {

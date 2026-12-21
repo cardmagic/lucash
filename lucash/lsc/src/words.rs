@@ -1,10 +1,34 @@
 //! Each word of a program that bash expands.
 
 use brush_parser::ast::{
-    CommandPrefixOrSuffixItem, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect, Word,
+    CommandPrefixOrSuffixItem, ExtendedTestExpr, IoFileRedirectTarget, IoRedirect, SimpleCommand,
+    Word,
 };
 
 use crate::calls::Found;
+
+/// Returns the command name and its arguments. After `builtin` or
+/// `command`, it is the first word that is not an option. `command -v` and
+/// `command -V` only print what a name is, so they run no command.
+pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item = &Word>)> {
+    let mut words = command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(item_word);
+    let mut name = command.word_or_name.as_ref()?;
+    while name.value == "builtin" || name.value == "command" {
+        let wrapper = name;
+        name = words.next()?;
+        while name.value.starts_with('-') {
+            if wrapper.value == "command" && name.value.contains(['v', 'V']) {
+                return None;
+            }
+            name = words.next()?;
+        }
+    }
+    Some((name, words))
+}
 
 /// Returns each word of the commands, the loops, the tests, the `case`
 /// commands, and the redirects of a program.
@@ -12,12 +36,7 @@ pub fn all_words<'program>(found: &Found<'program>) -> Vec<&'program Word> {
     let commands = found.commands.iter().flat_map(|command| {
         let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
         let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
-        let items = prefix.chain(suffix).filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::Word(word)
-            | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => Some(word),
-            CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        });
+        let items = prefix.chain(suffix).filter_map(item_word);
         command.word_or_name.iter().chain(items)
     });
     let loops = found
@@ -69,5 +88,14 @@ const fn redirect_word(redirect: &IoRedirect) -> Option<&Word> {
             IoFileRedirectTarget::Fd(_) | IoFileRedirectTarget::ProcessSubstitution(..),
         )
         | IoRedirect::HereDocument(..) => None,
+    }
+}
+
+const fn item_word(item: &CommandPrefixOrSuffixItem) -> Option<&Word> {
+    match item {
+        CommandPrefixOrSuffixItem::Word(word)
+        | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => Some(word),
+        CommandPrefixOrSuffixItem::IoRedirect(_)
+        | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
     }
 }

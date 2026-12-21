@@ -17,6 +17,15 @@ pub fn splitting(word: &str, numbers: &BTreeSet<&str>) -> Vec<String> {
         .collect()
 }
 
+pub fn has_unquoted_substitution(word: &str) -> bool {
+    pieces(word).iter().any(|piece| {
+        matches!(
+            piece.piece,
+            WordPiece::CommandSubstitution(_) | WordPiece::BackquotedCommandSubstitution(_)
+        )
+    })
+}
+
 /// Returns `true` if a word has a parameter expansion, a command
 /// substitution, or an arithmetic expansion, also inside double quotes.
 pub fn has_expansion(word: &str) -> bool {

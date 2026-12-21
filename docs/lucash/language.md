@@ -183,6 +183,20 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.
 - The strict rules are mostly syntax. The strong rules need the flow of types through the program.
 
+#### 2.4.6 Auditing Bash with `lsc --audit`
+
+Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level` or `--verify`.
+
+| Rule | What to review |
+|---|---|
+| `missing-local` | The first standalone assignment to a name in a function that could change a caller’s variable or a global. If the value belongs to the function, declare it with `local` before assigning it. |
+| `unsafe-split` | An unquoted expansion that can split an argument to `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, or `ssh`. Quote a single path or use `"${args[@]}"` for a list of arguments. Lists in `for` loops are allowed. |
+| `dynamic-exec` | An `eval` call, an indirect expansion such as `${!name}`, or an unquoted command substitution in a command name. Check who controls the value. Array keys such as `${!items[@]}` are allowed. |
+
+The scope check recognizes shell variables, script-level assignments and declarations, and earlier declarations in the same function. It skips temporary command environments and writes in subshells, pipelines, and background jobs. It checks explicit assignments such as `x=value` and `items[0]=value`. It does not track every branch, arithmetic update, or name set by another file. Review each finding before changing the script.
+
+A diagnostic points to the start of the word, or the enclosing word for a command substitution. The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
+
 ### 2.5 Command output and exit status
 
 - Command output is `string`. A typed variable or parameter converts it at runtime (section 5.3).

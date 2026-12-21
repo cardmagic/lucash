@@ -180,7 +180,7 @@ pub fn declared_names<'program>(found: &Found<'program>) -> BTreeSet<&'program s
         .collect()
 }
 
-fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment> {
+pub fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment> {
     command.prefix.iter().flat_map(|prefix| {
         prefix.0.iter().filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => Some(assignment),
