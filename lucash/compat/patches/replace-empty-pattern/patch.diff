@@ -1,13 +1,11 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 03f26d3ab28113225a27965dc1e511aa1dea7ab5..713a191efbc0f49026bb133fec58cf5fe0372f22 100644
+index 03f26d3ab28113225a27965dc1e511aa1dea7ab5..4c2b3097971e5ac100d66a380d861c2634e61a67 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1981,6 +1981,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1981,6 +1981,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      .set_extended_globbing(self.parser_options.enable_extended_globbing)
                      .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
  
-+                // As in bash, an empty pattern matches only when it is anchored, and an unset
-+                // value is left alone.
 +                let unanchored = matches!(
 +                    match_kind,
 +                    brush_parser::word::SubstringMatchKind::FirstOccurrence

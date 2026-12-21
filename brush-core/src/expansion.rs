@@ -2183,8 +2183,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     .set_extended_globbing(self.parser_options.enable_extended_globbing)
                     .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
 
-                // As in bash, an empty pattern matches only when it is anchored, and an unset
-                // value is left alone.
                 let unanchored = matches!(
                     match_kind,
                     brush_parser::word::SubstringMatchKind::FirstOccurrence

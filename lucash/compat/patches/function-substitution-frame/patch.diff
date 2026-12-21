@@ -99,10 +99,10 @@ index 2176288a35455c34c666567a8dd0ce6354e0eb11..5dcece9531872677317fc27c1af6733a
          // Like bash, a fatal parameter error ends a `-c` command string with status 127, but
          // with status 1 under `set -e`.
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 78ed5298b5ec264c16959965d97c6c6382ad47ec..29bb314e44a1bd047e36ab1e75e19c83dbfe87d2 100644
+index 6e9371efdd54f90eb156393c4759f23be1730676..a4212e7155f202d7956b0612166a8e441558d1cb 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2285,35 +2285,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2283,35 +2283,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .await;
          let mut params = self.params.clone();
          params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
