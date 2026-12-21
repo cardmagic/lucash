@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 8541a1f73c84b0ebde6c9207f29b8418c578c166..8b2fc1bd12bc3cf19234c406bb6a52a519a0347b 100644
+index bff565a99f4f69675e7bcbe525403496941cd0fc..fc11c697bad4b0dc914a551748c5ac2187b5b9b6 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -32,6 +32,9 @@ pub enum CachedOrigin {
+@@ -34,6 +34,9 @@ pub enum CachedOrigin {
      Given,
      /// A search of PATH found the path.
      Searched,
@@ -11,7 +11,7 @@ index 8541a1f73c84b0ebde6c9207f29b8418c578c166..8b2fc1bd12bc3cf19234c406bb6a52a5
 +    SearchedPastWorkingDir,
  }
  
- impl CachedPath {
+ /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
 index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b8060270b77 100644
 --- a/brush-core/src/shell/fs.rs
