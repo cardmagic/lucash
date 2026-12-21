@@ -578,8 +578,6 @@ impl Execute for ast::Pipeline {
             && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
         {
             shell.set_last_exit_status(result.exit_code.into());
-            // The trap runs at the pipeline boundary. Its own commands must
-            // not replace the pipeline statuses visible to the caller.
             let stages = shell.last_pipeline_statuses().to_vec();
             let trap = shell.invoke_trap_handler(signal, &params).await;
             *shell.last_pipeline_statuses_mut() = stages;

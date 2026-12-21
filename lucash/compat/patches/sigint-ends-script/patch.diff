@@ -12,10 +12,10 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3ffaf3fc67f183f22ba3ef93f8faeb5ddb376474..a5bdcb6b12426bd56aa29ddcb417b8cf0ded18ce 100644
+index 499f4cd690bacb73feb47618c99bf8bbb7c50961..0264b4d1008b97f360687698422c141a9afdb3db 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -880,9 +880,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -878,9 +878,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -27,7 +27,7 @@ index 3ffaf3fc67f183f22ba3ef93f8faeb5ddb376474..a5bdcb6b12426bd56aa29ddcb417b8cf
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -900,6 +900,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -898,6 +898,9 @@ async fn wait_for_pipeline_processes_and_update_status(
                  if child_process {
                      shell.jobs().child_ended();
                  }
@@ -114,10 +114,10 @@ index 5594a1aa04a6209746e60e85d0a77cb044109840..509afe27a54682864adc354b90ec8d7f
          } else {
              Some(tokio::signal::unix::signal(
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 135c474c3ab91eb84c2097e63ae805ac9b25e9a6..3e23e9d15f93de458332e04c3a42b7adf6e1a2bb 100644
+index 8c2b8ea93fb6a262c4316588b537565e90755cd4..b118f4932869b8e8c3f6f9c49612f6ca95d317ae 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -120,6 +120,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
+@@ -118,6 +118,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
      CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
  }
  

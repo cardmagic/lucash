@@ -40,7 +40,7 @@ index bdb84fca73ddb50397c5402dba78f292d6465fd5..bd79fa3427ed2165f820834a3f3ce920
      pub fn as_io_error(&self) -> Option<&std::io::Error> {
          match &*self.kind {
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 324e7e15187b6eb0cd8fa6346d1dae6ae9b311ba..bf9029096faa53d6e66f2ee309ee59da20259f88 100644
+index f013bb53e3e23c0fe1d40d89177a07be85600295..fa970fc967695d530d3faafafe0eddff53670aa3 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -250,6 +250,18 @@ impl Execute for ast::Program {
@@ -84,7 +84,7 @@ index 324e7e15187b6eb0cd8fa6346d1dae6ae9b311ba..bf9029096faa53d6e66f2ee309ee59da
          }
  
          if result.is_normal_flow()
-@@ -760,13 +778,50 @@ async fn spawn_pipeline_processes(
+@@ -758,13 +776,50 @@ async fn spawn_pipeline_processes(
      Ok(spawn_results)
  }
  
@@ -136,7 +136,7 @@ index 324e7e15187b6eb0cd8fa6346d1dae6ae9b311ba..bf9029096faa53d6e66f2ee309ee59da
      let mut stopped_children = vec![];
      let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
  
-@@ -774,11 +829,19 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -772,11 +827,19 @@ async fn wait_for_pipeline_processes_and_update_status(
      shell.last_pipeline_statuses_mut().clear();
  
      while let Some(child) = process_spawn_results.pop_front() {
@@ -159,7 +159,7 @@ index 324e7e15187b6eb0cd8fa6346d1dae6ae9b311ba..bf9029096faa53d6e66f2ee309ee59da
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
-@@ -819,6 +882,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -817,6 +880,7 @@ async fn wait_for_pipeline_processes_and_update_status(
      // If there were stopped jobs, then encapsulate the pipeline as a managed job and hand it
      // off to the job manager.
      if !stopped_children.is_empty() {
@@ -167,7 +167,7 @@ index 324e7e15187b6eb0cd8fa6346d1dae6ae9b311ba..bf9029096faa53d6e66f2ee309ee59da
          let job = shell.jobs_mut().add_as_current(jobs::Job::new(
              stopped_children,
              pipeline.to_string(),
-@@ -831,7 +895,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -829,7 +893,7 @@ async fn wait_for_pipeline_processes_and_update_status(
          writeln!(params.stderr(shell), "\r{formatted}")?;
      }
  

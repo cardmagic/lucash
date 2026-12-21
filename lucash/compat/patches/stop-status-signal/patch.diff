@@ -12,10 +12,10 @@ index 5df4c8e96d3b0c2a5d0893683a40e38f63a50a1a..9c36abf1531ca909276beb34ec2a8de0
              result.next_control_flow = ExecutionControlFlow::ExitShell;
              return Ok(result);
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 92140dd902d5805b6b65d91d9cefe4587e665bd5..937bda7cdce22c17413518caa8f2bc1f4d5b01b7 100644
+index ce16edf9f458200576cb958c2706824a75781486..78ed1e2352bb345d7bf09cbc7fec9d857008efd0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -934,7 +934,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -932,7 +932,7 @@ async fn wait_for_pipeline_processes_and_update_status(
                  }
              }
              ExecutionWaitResult::Stopped(child) => {
@@ -24,7 +24,7 @@ index 92140dd902d5805b6b65d91d9cefe4587e665bd5..937bda7cdce22c17413518caa8f2bc1f
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
                      .last_pipeline_statuses_mut()
-@@ -1133,7 +1133,7 @@ impl Execute for ast::CoprocessCommand {
+@@ -1131,7 +1131,7 @@ impl Execute for ast::CoprocessCommand {
                  .await?;
              match spawn_result.wait().await? {
                  ExecutionWaitResult::Completed(result) => Ok(result),

@@ -24,10 +24,10 @@ index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c11a70c61de1a47cda98b93f72ed5086801fbbe9..d239a4db05602579656b0497d592b0f0d6a27713 100644
+index 3236704f04ce6c4f37004a6d5bf607d9080dbe90..5df8fbc2a9de6084b13dcb22b5c30ce4e4e9322f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -564,6 +564,12 @@ impl Execute for ast::Pipeline {
+@@ -562,6 +562,12 @@ impl Execute for ast::Pipeline {
              }
          }
  
@@ -173,11 +173,11 @@ index 4a491c9843402f25c51db61fb6a0cdbd2bcde88f..05dbc17d4251127233b1c2a6ab9e4f0d
      let ignore = nix::sys::signal::SigAction::new(
          nix::sys::signal::SigHandler::SigIgn,
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb12efbe9b1 100644
+index 6bbe9b7631d8cb89d8e8123c78a111e1f41d2a38..cae18acbeaee26722252edc88b4270d2e74367f7 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -18,6 +18,8 @@ use crate::traps::TrapSignal;
- // Only the ordinary signals represented by nix::Signal are supported.
+@@ -17,6 +17,8 @@ use crate::traps::TrapSignal;
+ 
  const SLOTS: usize = 128;
  static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
 +static CAUGHT: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
@@ -185,7 +185,7 @@ index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb1
  pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
      [const { Mutex::new(None) }; SLOTS];
  
-@@ -53,7 +55,9 @@ impl ScopedSignal {
+@@ -52,7 +54,9 @@ impl ScopedSignal {
              if disposition_is_ignored(signal)? {
                  return Ok(None);
              }
@@ -196,7 +196,7 @@ index 58c18aa16ea2c415e36c60d99b780c6e5dfbedbd..4134ee3dbd470b5d97166c9520288bb1
              let action = SigAction::new(
                  if ignore {
                      SigHandler::SigIgn
-@@ -95,6 +99,57 @@ impl Drop for ScopedSignal {
+@@ -93,6 +97,57 @@ impl Drop for ScopedSignal {
      }
  }
  

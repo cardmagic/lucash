@@ -15,7 +15,6 @@ use nix::{
 
 use crate::traps::TrapSignal;
 
-// Only the ordinary signals represented by nix::Signal are supported.
 const SLOTS: usize = 128;
 static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
 static CAUGHT: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
@@ -76,7 +75,6 @@ impl ScopedSignal {
     }
 
     pub(crate) fn take(&self) -> Option<TrapSignal> {
-        // A nested pipeline can consume the notification on behalf of its caller.
         PENDING[self.index]
             .swap(false, Ordering::AcqRel)
             .then_some(TrapSignal::Signal(self.signal))

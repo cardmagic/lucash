@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 70063c3b352b76e3d25e57f37c143833b6984e8c..08f2ced64f84930a1eb0d4ffea8cf488cdda4356 100644
+index 70063c3b352b76e3d25e57f37c143833b6984e8c..564d21b2dbd43a3bcbe0d8b0da71bd690bd4b910 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -405,6 +405,11 @@ impl Execute for ast::Pipeline {
@@ -14,7 +14,7 @@ index 70063c3b352b76e3d25e57f37c143833b6984e8c..08f2ced64f84930a1eb0d4ffea8cf488
          let mut params = params.clone();
  
          let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
-@@ -443,6 +448,21 @@ impl Execute for ast::Pipeline {
+@@ -443,6 +448,19 @@ impl Execute for ast::Pipeline {
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
@@ -22,8 +22,6 @@ index 70063c3b352b76e3d25e57f37c143833b6984e8c..08f2ced64f84930a1eb0d4ffea8cf488
 +            && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
 +        {
 +            shell.set_last_exit_status(result.exit_code.into());
-+            // The trap runs at the pipeline boundary. Its own commands must
-+            // not replace the pipeline statuses visible to the caller.
 +            let stages = shell.last_pipeline_statuses().to_vec();
 +            let trap = shell.invoke_trap_handler(signal, &params).await;
 +            *shell.last_pipeline_statuses_mut() = stages;
@@ -78,10 +76,10 @@ index 7986df404a73c87ea2acacc215b2183c287fc437..bca87ca23b9bf247e89ea31ad93087b8
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..58c18aa16ea2c415e36c60d99b780c6e5dfbedbd
+index 0000000000000000000000000000000000000000..6bbe9b7631d8cb89d8e8123c78a111e1f41d2a38
 --- /dev/null
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,108 @@
 +//! Observe signals during a shell operation, restoring prior process dispositions.
 +
 +use std::{
@@ -99,7 +97,6 @@ index 0000000000000000000000000000000000000000..58c18aa16ea2c415e36c60d99b780c6e
 +
 +use crate::traps::TrapSignal;
 +
-+// Only the ordinary signals represented by nix::Signal are supported.
 +const SLOTS: usize = 128;
 +static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
 +pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
@@ -156,7 +153,6 @@ index 0000000000000000000000000000000000000000..58c18aa16ea2c415e36c60d99b780c6e
 +    }
 +
 +    pub(crate) fn take(&self) -> Option<TrapSignal> {
-+        // A nested pipeline can consume the notification on behalf of its caller.
 +        PENDING[self.index]
 +            .swap(false, Ordering::AcqRel)
 +            .then_some(TrapSignal::Signal(self.signal))

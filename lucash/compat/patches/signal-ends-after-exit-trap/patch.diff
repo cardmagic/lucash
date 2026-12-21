@@ -11,7 +11,7 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d239a4db05602579656b0497d592b0f0d6a27713..9b60c9fa919400d76f752b8d1e51b76a099c0236 100644
+index 5df8fbc2a9de6084b13dcb22b5c30ce4e4e9322f..e00cb5858d7082f104b7118f9bf6e77b62a90245 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -495,8 +495,7 @@ impl Execute for ast::Pipeline {
@@ -24,7 +24,7 @@ index d239a4db05602579656b0497d592b0f0d6a27713..9b60c9fa919400d76f752b8d1e51b76a
  
          // Negation tests a completed pipeline's status. It cannot change the
          // status of an exit or a return, but it negates that of break or continue.
-@@ -660,6 +659,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -658,6 +657,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  
@@ -217,10 +217,10 @@ index 3496a113488b941f7ad170e2a347218d234381c0..aff171f0561b3b6b126cfe188c0b3919
  /// Rust program ignores it.
  pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 95c99262c9b3d59270f3e7459c5da13628e5ffb3..135c474c3ab91eb84c2097e63ae805ac9b25e9a6 100644
+index c1b1e20d43e17c94d0b959c8deb742f5ebe5b1a6..8c2b8ea93fb6a262c4316588b537565e90755cd4 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -120,6 +120,12 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
+@@ -118,6 +118,12 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
      CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
  }
  

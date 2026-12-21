@@ -43,10 +43,10 @@ index 05dbc17d4251127233b1c2a6ab9e4f0dd3456a35..4ad2298337ba35903b23f57c798dcc51
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
 diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
-index 4134ee3dbd470b5d97166c9520288bb12efbe9b1..95c99262c9b3d59270f3e7459c5da13628e5ffb3 100644
+index cae18acbeaee26722252edc88b4270d2e74367f7..c1b1e20d43e17c94d0b959c8deb742f5ebe5b1a6 100644
 --- a/brush-core/src/sys/unix/signal/scoped.rs
 +++ b/brush-core/src/sys/unix/signal/scoped.rs
-@@ -104,7 +104,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+@@ -102,7 +102,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
      set_base(signal, Some(SigHandler::Handler(receive)))
  }
  
