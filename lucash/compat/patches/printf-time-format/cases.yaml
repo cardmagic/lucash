@@ -41,3 +41,14 @@ cases:
       TZ=UTC printf '[%(%Y)T]\n' abc; echo "status $?"
       TZ=UTC printf '[%(%Y)T]\n' ''; echo "status $?"
       TZ=UTC printf '[%(%Y)T]\n' ' 42'; echo "status $?"
+
+  - name: "printf %()T with a bad time format prints the spec as text"
+    ignore_stderr: true
+    stdin: |
+      TZ=UTC printf '[%(a)b)T]\n' 0; echo "status $?"
+      TZ=UTC printf '[%-5(a)b)T %s]\n' x y; echo "status $?"
+      TZ=UTC printf '[%(a(b)T]\n'; echo "status $?"
+      TZ=UTC printf '[%(abc\n'; echo "status $?"
+      TZ=UTC printf '[%(a)'; echo; echo "status $?"
+      printf -v v '[%(a)b)T]'; echo "v=$v status $?"
+      { printf '%(a)b)T %s|' x y 2>&1 >/dev/null; } | grep -c 'warning: .*invalid time format specification'
