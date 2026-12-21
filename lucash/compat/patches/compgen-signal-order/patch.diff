@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index cf154cb37df3ae399793ebe9d6edea078b4d5f37..713f12987b984c5323b99db6caed84a8b7f50894 100644
+index 09bdbb5da75e96841916d8fb840bdeb639b551a5..77ad58bbb5b09320e55027d976240df87e71f105 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -867,11 +867,7 @@ impl Spec {
@@ -15,7 +15,7 @@ index cf154cb37df3ae399793ebe9d6edea078b4d5f37..713f12987b984c5323b99db6caed84a8
                  CompleteAction::Stopped => extend_matching(
                      c,
                      shell
-@@ -1444,6 +1440,23 @@ fn command_completions(
+@@ -1449,6 +1445,23 @@ fn command_completions(
      names
  }
  
