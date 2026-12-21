@@ -523,8 +523,6 @@ impl Execute for ast::Pipeline {
         let (mut result, foreground_interrupted) =
             Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
 
-        // Negation tests a completed pipeline's status. It cannot change the
-        // status of an exit or a return, but it negates that of break or continue.
         if self.bang
             && matches!(
                 result.next_control_flow,

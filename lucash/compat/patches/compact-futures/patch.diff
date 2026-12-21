@@ -12,7 +12,7 @@ index 429d7e15f3f07e3260c7c48f604917986838b386..fe6a9ca60e12ff8c4267fbd618228ba4
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 7ebef75ff390cfeb5d5d4c0a437115e1ecf0f775..d17c959a879b9ecdb37020ede08f6c0fa1e981f5 100644
+index c82a56b583047f2330ca9bf3cf5b7e14c5e8f386..1752019929e6c20657c354189fb2b362cd0a928f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {
@@ -64,9 +64,9 @@ index 7ebef75ff390cfeb5d5d4c0a437115e1ecf0f775..d17c959a879b9ecdb37020ede08f6c0f
 -            wait_or_end_for_signal(self, spawn_results, shell, &params).await?;
 +            Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
  
-         // Negation tests a completed pipeline's status. It cannot change the
-         // status of an exit or a return, but it negates that of break or continue.
-@@ -550,13 +555,13 @@ impl Execute for ast::Pipeline {
+         if self.bang
+             && matches!(
+@@ -548,13 +553,13 @@ impl Execute for ast::Pipeline {
          if result.is_normal_flow()
              && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
@@ -82,7 +82,7 @@ index 7ebef75ff390cfeb5d5d4c0a437115e1ecf0f775..d17c959a879b9ecdb37020ede08f6c0f
              .await?;
              if !trap.is_normal_flow() {
                  return Ok(trap);
-@@ -584,7 +589,7 @@ impl Execute for ast::Pipeline {
+@@ -582,7 +587,7 @@ impl Execute for ast::Pipeline {
          }
  
          if result.is_normal_flow()
@@ -91,7 +91,7 @@ index 7ebef75ff390cfeb5d5d4c0a437115e1ecf0f775..d17c959a879b9ecdb37020ede08f6c0f
          {
              return Ok(trap);
          }
-@@ -1777,7 +1782,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1775,7 +1780,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  
