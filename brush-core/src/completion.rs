@@ -645,7 +645,6 @@ impl Spec {
         } = self.generate_action_completions(shell, context).await?;
         if let Some(word_list) = &self.word_list {
             let params = shell.default_exec_params();
-            // Like bash, a word list that does not parse drops the rest of the line.
             let unexpanded_words =
                 split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())
                     .map_err(error::Error::into_line_abandoning)?;

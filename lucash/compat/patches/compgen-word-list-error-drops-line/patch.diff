@@ -1,12 +1,10 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 4628881681b753f2bccb1875e4e79c27fc6be3ae..af92531b232ea0bf213098926d775dd5b75e7ebd 100644
+index 4628881681b753f2bccb1875e4e79c27fc6be3ae..46762f319b52207bc228ca2612dc05287a9ff589 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
-@@ -645,8 +645,10 @@ impl Spec {
-         } = self.generate_action_completions(shell, context).await?;
+@@ -646,7 +646,8 @@ impl Spec {
          if let Some(word_list) = &self.word_list {
              let params = shell.default_exec_params();
-+            // Like bash, a word list that does not parse drops the rest of the line.
              let unexpanded_words =
 -                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())?;
 +                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())
