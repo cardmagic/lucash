@@ -69,21 +69,22 @@ impl<SE: ShellExtensions> Builtin<SE> for RunBody {
     ) -> Result<ExecutionResult, Self::Error> {
         let function = crate::modules::resolve(context.shell, &self.function);
         let function = function.as_deref().unwrap_or(&self.function);
-        let (result, output) = if self.capture {
-            captured(&mut context, function, &self.arguments).await?
+        let body = if self.capture {
+            captured(&mut context, function, &self.arguments).await
         } else {
             let params = context.params.clone();
-            (
-                context
-                    .shell
-                    .invoke_function(function, self.arguments, params)
-                    .await?,
-                Ok(None),
-            )
+            context
+                .shell
+                .invoke_function(function, self.arguments, params)
+                .await
+                .map(|result| (result, Ok(None)))
         };
-        if !result.is_normal_flow() && !result.is_exit() {
-            return Ok(result);
-        }
+        let (result, output) = body.unwrap_or_else(|error| {
+            (
+                ExecutionResult::new(2),
+                Err(format!("cannot run body: {error}")),
+            )
+        });
         context.state_mut::<Pending>().record(
             self.function,
             Outcome {
@@ -114,10 +115,14 @@ async fn captured<SE: ShellExtensions>(
         .invoke_function(function, arguments, params)
         .await;
     let output = std::fs::read_to_string(&path);
-    std::fs::remove_file(&path)?;
+    let cleanup = std::fs::remove_file(&path);
     let output = output.and_then(|text| {
+        cleanup?;
         context.stdout().write_all(text.as_bytes())?;
         Ok(Some(text))
     });
-    Ok((result?, output.map_err(|error| error.to_string())))
+    Ok((
+        result?,
+        output.map_err(|error| format!("cannot capture result: {error}")),
+    ))
 }

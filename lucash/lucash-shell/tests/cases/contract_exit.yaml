@@ -164,3 +164,38 @@ cases:
     expected_stdout: ""
     expected_stderr: "main:2: error: `invalid` cannot capture result: stream did not contain valid UTF-8\n"
     expected_exit_code: 2
+
+  - name: "A missing body outcome reports an error at the clause"
+    stdin: |
+      __lucash_ensure missing boolean test.lsh -- 4 true
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "test.lsh:4: error: `missing` no matching body outcome\n"
+    expected_exit_code: 2
+
+  - name: "A loop jump across a function boundary fails the invocation"
+    stdin: |
+      function jump(): boolean
+        ensures true
+      {
+        break
+      }
+      for i in 1 2; do jump; echo unreachable; done
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `jump` cannot run body: not yet implemented: break or continue returned from function invocation\n"
+    expected_exit_code: 2
+
+  - name: "Local loop jumps preserve the postcondition check"
+    stdin: |
+      function inner_loop(): boolean
+        ensures !result
+      {
+        for i in 1 2; do continue; done
+        for i in 1 2; do break; done
+        return 0
+      }
+      inner_loop
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `inner_loop` breaks `ensures !result` (status 0)\n"
+    expected_exit_code: 2
