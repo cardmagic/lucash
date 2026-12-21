@@ -11,10 +11,10 @@ index b0c14477d50521117a793b6afe990c6d5124b93b..0ee29fc10457ed4b16d43a38fec9f8f9
              },
              open_files: self.open_files.clone(),
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index b1d04e0c2b7900107bab8d5aa409d83b287c8c20..1023b26054a0ad726d4fc4d804820be8530f9d34 100644
+index 04127396e69073fc84399dce2bcff8f8edcce900..357ea16f5ad356a16c335734f73a41e53550be95 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -251,12 +251,14 @@ pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
+@@ -249,12 +249,14 @@ pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
  
  /// Returns whether the shell's process can catch the signal for its trap: not a signal that
  /// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.

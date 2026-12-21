@@ -15,7 +15,7 @@ index 2de1f4ac563744dc0d6b2053ab7cbefeb646cffc..6166d88bf4f43370f9934b881761612e
  pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
      Ok(())
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index a748812b02dd28648673beae9963626024eecaf0..b1d04e0c2b7900107bab8d5aa409d83b287c8c20 100644
+index 62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799..04127396e69073fc84399dce2bcff8f8edcce900 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,7 +6,7 @@ mod scoped;

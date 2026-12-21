@@ -158,10 +158,10 @@ index 765f132593e532d19d3b535e4aac2a11dc60b6b4..75367bda2deb0a9240afa69c023d66b3
      false
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 214c1257ea7e04a1dcd3b110cb1502d1ac01afb6..5cd31b49555f2629a3be8a74d1388d7528a9ef79 100644
+index 56ab733e5e12e7243d8ba069741235526eb93cac..3a473c142a4aef0756bbc7f7b6f45eaddcbe7088 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -182,6 +182,54 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -180,6 +180,54 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  

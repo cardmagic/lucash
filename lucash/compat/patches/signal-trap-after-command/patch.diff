@@ -121,7 +121,7 @@ index 4a04ec0a4cd96e0bd96caed94ee24ea36c10d1f6..add7b0ba772de02a9d797c2822569a86
      Ok(())
  }
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index 4aa60ab79c9ddadff1d3b233092aba290788635f..1c40792eb90df52ed92e7e6e8b77493661205897 100644
+index 4aa60ab79c9ddadff1d3b233092aba290788635f..5fa08dcb212f2993244fdc879b594c668629241f 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
 @@ -6,6 +6,7 @@ mod scoped;
@@ -132,15 +132,13 @@ index 4aa60ab79c9ddadff1d3b233092aba290788635f..1c40792eb90df52ed92e7e6e8b774936
  
  pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
-@@ -32,8 +33,14 @@ pub fn kill_process(
+@@ -32,8 +33,12 @@ pub fn kill_process(
      pid: sys::process::ProcessId,
      signal: traps::TrapSignal,
  ) -> Result<(), error::Error> {
 -    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)
 -        .map_err(signal_error)?;
 +    let signal = real_signal(signal)?;
-+    // A signal to the shell's own process goes to this thread, so that it has arrived when
-+    // the command that sent it ends.
 +    if pid == nix::unistd::getpid().as_raw() {
 +        nix::sys::signal::raise(signal).map_err(signal_error)?;
 +    } else {
@@ -149,7 +147,7 @@ index 4aa60ab79c9ddadff1d3b233092aba290788635f..1c40792eb90df52ed92e7e6e8b774936
  
      Ok(())
  }
-@@ -175,6 +182,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+@@ -175,6 +180,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
      ))
  }
  

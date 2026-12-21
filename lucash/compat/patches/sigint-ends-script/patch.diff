@@ -98,10 +98,10 @@ index 28accd2b3e84a4f97a7fdef7e6690198c4ff029d..850449efe4a895c00c6d6d0b12758387
              signals.extend(self.traps.caught_signals());
              signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
 diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
-index ba33179d1ceb1b41db1aa0d36c0bd187e29fe43e..a748812b02dd28648673beae9963626024eecaf0 100644
+index 07160fc4a1b50316144e08dba472fdd35e780bcc..62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799 100644
 --- a/brush-core/src/sys/unix/signal.rs
 +++ b/brush-core/src/sys/unix/signal.rs
-@@ -157,7 +157,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+@@ -155,7 +155,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
              .unwrap_or_else(std::sync::PoisonError::into_inner);
          // Creating Tokio's first listener installs a handler. Coordinate that
          // step with the scoped observer and leave inherited SIG_IGN in effect.

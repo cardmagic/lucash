@@ -34,8 +34,6 @@ pub fn kill_process(
     signal: traps::TrapSignal,
 ) -> Result<(), error::Error> {
     let signal = real_signal(signal)?;
-    // A signal to the shell's own process goes to this thread, so that it has arrived when
-    // the command that sent it ends.
     if pid == nix::unistd::getpid().as_raw() {
         nix::sys::signal::raise(signal).map_err(signal_error)?;
     } else {
