@@ -83,7 +83,7 @@ index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4
          let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
          let result = self.invoke_trap_handler(signal, params).await;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 554f3def80ca3ed7ce0c630bbe7f51dd171ad285..e929cc285b92f309f481afe1e3166ae910b71433 100644
+index 7f7e15747be6a6094e257c727929d6c24176d72d..18d57cfe285d828bcf3bd67ef1b64e1270213783 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -389,7 +389,6 @@ cases:

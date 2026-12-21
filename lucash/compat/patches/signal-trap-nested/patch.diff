@@ -69,7 +69,7 @@ index 77f02cc1929a2655916c357606301e149e8ffbc8..55d070bc6d4aaa8da15a5fe951f53315
          }
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 2460631c5bfc7b5ad19e35a312bba988a7b4800f..e28c03cadb97efac83edc13e8e094d3052995561 100644
+index 732771a6dd69d789d46792c8a5650a0c607d3db1..f09e4d18db0547586c3b6394ff2a7da974c52919 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -21,7 +21,6 @@ cases:

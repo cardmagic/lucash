@@ -331,7 +331,7 @@ index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301
        handler() {
          echo "handler called"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988a7b4800f 100644
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..732771a6dd69d789d46792c8a5650a0c607d3db1 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -8,14 +8,12 @@ cases:
@@ -381,7 +381,7 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988
      stdin: |
        trap 'echo T' TERM
        ( kill -TERM $$; echo sub-after )
-@@ -369,10 +363,9 @@ cases:
+@@ -369,11 +363,10 @@ cases:
  
    # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
    - name: "a signal sent to the shell alone leaves its pipeline stages running"
@@ -389,7 +389,9 @@ index c0bdfb7353b9630a78decb36fda716cf0a491bab..2460631c5bfc7b5ad19e35a312bba988
      stdin: |
        trap 'echo T' USR2
 -      ( sleep 0.2; /bin/kill -USR2 $$ ) &
+-      echo in | { /bin/sleep 0.6; echo stage-done; }
 +      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
-       echo in | { /bin/sleep 0.6; echo stage-done; }
++      echo in | { env sleep 0.6; echo stage-done; }
        echo "status=$?"
        wait
+ 

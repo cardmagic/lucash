@@ -73,7 +73,7 @@ cases:
     stdin: |
       trap 'echo T' USR2
       ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
-      echo in | { /bin/sleep 0.6; echo stage-done; }
+      echo in | { env sleep 0.6; echo stage-done; }
       echo "status=$?"
       wait
 
