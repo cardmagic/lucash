@@ -80,20 +80,21 @@ index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d5872
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562677055e3 100644
+index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef2b365fe8 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -24,6 +24,9 @@ pub struct History {
+@@ -24,6 +24,10 @@ pub struct History {
      /// `fc` replace.
      #[cfg_attr(feature = "serde", serde(default))]
      pub has_current_line: bool,
 +    /// The count of history file lines that the shell has read, or appended to the file.
 +    /// `history -n` reads the lines after them.
++    #[cfg_attr(feature = "serde", serde(default))]
 +    pub lines_read: usize,
  }
  
  impl History {
-@@ -45,6 +48,7 @@ impl History {
+@@ -45,6 +49,7 @@ impl History {
  
          let mut next_timestamp = None;
          for line_result in buf_reader.lines() {
@@ -101,7 +102,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
              let line = match line_result {
                  Ok(line) => line,
                  // If we couldn't decode the line due to invalid data (perhaps it wasn't
-@@ -71,6 +75,9 @@ impl History {
+@@ -71,6 +76,9 @@ impl History {
  
                  continue;
              }
@@ -111,7 +112,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
  
              let item = Item {
                  id: history.next_id,
-@@ -166,6 +173,7 @@ impl History {
+@@ -166,6 +174,7 @@ impl History {
  
          item.id = id;
          self.next_id += 1;
@@ -119,7 +120,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
  
          self.items.push_back_mut(item);
  
-@@ -221,6 +229,7 @@ impl History {
+@@ -221,6 +230,7 @@ impl History {
              std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
  
          let mut written = Vec::new();
@@ -127,7 +128,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
          for (index, item) in self.items.iter().enumerate() {
              if unsaved_items_only && !item.dirty {
                  continue;
-@@ -228,9 +237,11 @@ impl History {
+@@ -228,9 +238,11 @@ impl History {
  
              if write_timestamps && let Some(timestamp) = item.timestamp {
                  writeln!(file, "#{}", timestamp.as_unix_seconds())?;
@@ -139,7 +140,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
  
              if unsaved_items_only {
                  written.push(index);
-@@ -246,6 +257,9 @@ impl History {
+@@ -246,6 +258,9 @@ impl History {
                  item.dirty = false;
              }
          }
@@ -149,3 +150,22 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562
  
          Ok(())
      }
+@@ -662,6 +677,18 @@ mod tests {
+         Ok(())
+     }
+ 
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_history_saved_before_the_count_of_read_lines_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("lines_read");
++        }
++        let loaded: History = serde_json::from_value(saved)?;
++        assert_eq!(loaded.lines_read, 0);
++        Ok(())
++    }
++
+     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
+     /// no item's ID changes: an ID names its item for good.
+     #[test]

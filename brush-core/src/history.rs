@@ -26,6 +26,7 @@ pub struct History {
     pub has_current_line: bool,
     /// The count of history file lines that the shell has read, or appended to the file.
     /// `history -n` reads the lines after them.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub lines_read: usize,
 }
 
@@ -680,6 +681,18 @@ mod tests {
         let loaded: History = serde_json::from_value(saved)?;
         assert!(!loaded.has_current_line);
         assert_eq!(loaded.count(), 1);
+        Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_count_of_read_lines_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("lines_read");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert_eq!(loaded.lines_read, 0);
         Ok(())
     }
 
