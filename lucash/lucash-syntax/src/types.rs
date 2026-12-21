@@ -123,16 +123,17 @@ impl Type {
             Self::Null | Self::Any | Self::Unknown | Self::Literal(_) | Self::Union(_) => {
                 self.to_string()
             }
-            Self::Array(_) => {
+            Self::Array(_) | Self::Alias(_) => {
                 let text = self.to_string();
-                let article = if text.starts_with(['a', 'e', 'i', 'o', 'u']) {
-                    "an"
-                } else {
-                    "a"
-                };
+                let article =
+                    if text.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
+                        "an"
+                    } else {
+                        "a"
+                    };
                 format!("{article} {text}")
             }
-            Self::Record(..) | Self::Object(_) | Self::Alias(_) => format!("a {self}"),
+            Self::Record(..) | Self::Object(_) => format!("a {self}"),
         }
     }
 

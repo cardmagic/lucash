@@ -50,6 +50,12 @@ pub fn number(value: &str) -> Checked<Term> {
     })
 }
 
+fn possibly_min(term: &Term) -> bool {
+    term.literal
+        .as_ref()
+        .is_none_or(|value| value.parse::<i128>() == Ok(i128::MIN))
+}
+
 pub fn negate(term: Term) -> Checked<Term> {
     let literal = term.literal.as_ref().map(|value| {
         value.strip_prefix('-').map_or_else(
@@ -57,12 +63,7 @@ pub fn negate(term: Term) -> Checked<Term> {
             str::to_owned,
         )
     });
-    if term.integer
-        && term
-            .literal
-            .as_ref()
-            .is_some_and(|value| value.parse::<i128>() == Ok(i128::MIN))
-    {
+    if term.integer && possibly_min(&term) {
         return Err("integer negation overflow");
     }
     let integer = term.integer;
@@ -99,13 +100,10 @@ pub fn remainder(left: Term, right: Term) -> Checked<Term> {
     {
         return Err("remainder divisor may be zero");
     }
-    if left.integer
-        && right.integer
-        && left
-            .literal
-            .as_ref()
-            .is_some_and(|value| value.parse::<i128>() == Ok(i128::MIN))
+    if left.sort == Sort::Real
+        && right.sort == Sort::Real
         && divisor.parse::<i128>() == Ok(-1)
+        && possibly_min(&left)
     {
         return Err("integer remainder overflow");
     }
@@ -157,6 +155,31 @@ mod tests {
             super::divide(&super::number(&min).unwrap(), &super::number("-1").unwrap()),
             Err("unsupported operator")
         ));
+    }
+
+    #[test]
+    fn symbolic_remainder_does_not_assume_the_absence_of_integer_overflow() {
+        for integer in [false, true] {
+            let term = super::Term {
+                integer,
+                ..super::Term::new(super::Sort::Real, "p0")
+            };
+            assert!(matches!(
+                super::remainder(term, super::number("-1").unwrap()),
+                Err("integer remainder overflow")
+            ));
+        }
+        let term = super::Term {
+            integer: true,
+            ..super::Term::new(super::Sort::Real, "p0")
+        };
+        assert!(matches!(
+            super::negate(term),
+            Err("integer negation overflow")
+        ));
+        assert!(
+            super::remainder(super::number("7").unwrap(), super::number("-1").unwrap()).is_ok()
+        );
     }
 
     #[test]

@@ -195,6 +195,8 @@ fn numeric_type_nouns_have_the_right_article() {
         ("integer", "an integer"),
         ("integer[]", "an integer[]"),
         ("integer[][]", "an integer[][]"),
+        ("Error[]", "an Error[]"),
+        ("Error", "an Error"),
         ("number[]", "a number[]"),
         ("(integer | string)[]", "a (integer | string)[]"),
         ("Record<string, integer>", "a Record<string, integer>"),

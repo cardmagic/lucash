@@ -227,6 +227,24 @@ function check(): boolean
     }
 
     #[test]
+    fn symbolic_negative_one_remainder_is_not_proven() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        for kind in ["integer", "number"] {
+            let source = format!(
+                "# typed: strong\nfunction check(n: {kind}): boolean\n  ensures n % -1 == 0\n{{\n  return 0\n}}\n"
+            );
+            let (code, result) = check(&source);
+            assert_eq!(code, Some(0), "{result}");
+            assert!(
+                result.contains("integer remainder overflow") && !result.contains("proven"),
+                "{result}"
+            );
+        }
+    }
+
+    #[test]
     fn integer_call_checks_the_parameter_domain() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
