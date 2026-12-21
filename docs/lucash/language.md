@@ -783,14 +783,24 @@ const all = hosts.port
   main.lsh:1:17: error: "./hosts.lsh" does not export `ping`
   ```
 
-  - The exports of a module are the names of its module-export lines at the top level. A module-export line is `export function`, `export const`, `export var`, or `export type` (section 9.1). A bash line such as `export PATH=/bin` is not a module-export line.
-  - A module without module-export lines exports each function that it defines, as in the runtime. A function in a branch, such as an `if`, counts.
-  - A module-export line in a function body runs only when the function runs. `lsc` counts its name when the module text has the name of the function in a place other than the definition, such as a call, a `trap`, a string, or a comment. A command name that gives the name of the function after bash removes the quotes, such as `"set""up"`, also counts. This rule can only add exports. Thus it can hide an error, but it does not cause a false error.
-  - The body function of a function with an `ensures` clause (`__lucash_body_NAME`) is not an export. A name that a module imports is not an export of the module.
+  - A module-export line is `export function`, `export const`, `export var`, or `export type` (section 9.1). A bash line such as `export PATH=/bin` is not a module-export line.
+  - A line is at the top level when its command runs once as the module loads. It is not in a function, a branch, a loop, a group, or a pipeline. It does not come after `&&` or `||`, and it does not run in the background.
+  - The exports of a module are the names of its module-export lines at the top level.
+  - A module with no module-export line at the top level exports each function that it defines, as in the runtime. A function in a branch, such as an `if`, or in the body of another function counts. `lsc` also adds the names of the module-export lines in function bodies that it counts (next item).
+  - A module-export line in a function body runs only when the function runs. `lsc` adds its name to the exports, also when the module has module-export lines at the top level, if one of these conditions is true for a function that holds the line:
+    - The module text has the name of the function as a whole word two or more times. The second time can be in a call, a `trap`, a string, or a comment.
+    - A command name of the module gives the name of the function after bash removes the quotes, such as `"set""up"`.
+
+    This rule can only add exports. Thus it can hide an error, but it does not cause a false error.
+  - The body function of a function with an `ensures` clause (`__lucash_body_NAME`) is not an export. A function that lucash makes for a block on a call (section 3.2.1) is not an export. A name that a module imports is not an export of the module.
   - `lsc` reads the exports in the module: a relative file, a `std:` module, or a `gh:` or `git:` package in the cache. A declaration file can leave out exports, so `lsc` does not use it for this check.
-  - `lsc` does not check the names if it cannot find, read, or parse the module. It also does not check them if the module runs `eval` or a command name from an expansion, other than a `block` parameter. Such code can define any function or export.
-  - `lsc` does not check the names if the module has a module-export line in a branch, a loop, or a group at the top level. The run decides if that line runs.
-  - A module-export line runs the command `__lucash_export NAME`. `lsc` does not check the names if the module runs this command with a name that is not fixed text, such as `"$name"` or `"$(…)"`. The run decides that name.
+  - An import of names from a declaration file has its own error (section 9.6.1). An import from a WebAssembly extension package gets the check of its declarations (section 10.7.2).
+  - `lsc` does not check the names of an import in these cases:
+    - `lsc` cannot find, read, or parse the module.
+    - The module has `eval` in any place, also after `builtin` or `command`. Such code can define any function or export.
+    - The module has a command name from an expansion in any place, other than a `block` parameter alone, such as `"$body"`. Such code can define any function or export.
+    - The module has a module-export line in a place that is not the top level and not a function body, such as in a branch, a loop, or a group. The run decides if that line runs.
+    - A module-export line runs the command `__lucash_export NAME`. The module has this command in any place with no name, or with a name that is not fixed text, such as `"$name"` or `"$(…)"`. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).
