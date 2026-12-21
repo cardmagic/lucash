@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54dbcfa3464e 100644
+index 7848ee37bd9a82e4b350af48c5e573ba158203eb..13976d582e0ce581f794ed02dad56b24f21dd93e 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -30,7 +30,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
              Ok(numbers) => numbers,
              Err(message) => {
                  writeln!(context.stderr(), "{}: {message}", context.command_name)?;
-@@ -122,37 +118,56 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -122,37 +118,55 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                  .try_fd(fd)
                  .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
          }
@@ -60,7 +60,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
 -                    env::EnvironmentLookup::Anywhere,
 -                    env::EnvironmentScope::Global,
 -                )?;
-+        let _term_mode = setup_terminal_settings(&input_file)?;
 +        for _ in 0..skip_count.unwrap_or(0) {
 +            if self.next_line(&mut input_file).await?.is_none() {
 +                break;
@@ -113,13 +112,14 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
                  |_| Ok(()),
                  env::EnvironmentLookup::Anywhere,
                  env::EnvironmentScope::Global,
-@@ -164,69 +179,46 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -164,69 +178,48 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
  }
  
  impl MapFileCommand {
 -    async fn read_lines(
 +    /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
-+    /// at a time, so that a callback can read the input that follows the line.
++    /// at a time, so that a callback can read the input that follows the line, and a callback
++    /// runs with the terminal in its usual mode.
 +    async fn next_line(
          &self,
 -        mut input_file: brush_core::openfiles::OpenFile,
@@ -131,6 +131,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
 -        let mut read_count = 0;
 +        input_file: &mut brush_core::openfiles::OpenFile,
 +    ) -> Result<Option<String>, brush_core::Error> {
++        let _term_mode = setup_terminal_settings(input_file)?;
          let delimiter = match &self.delimiter {
              Some(d) if d.is_empty() => b'\0',
              Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
@@ -156,6 +157,12 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
 -                            saw_delimiter = true;
 -                            break;
 -                        }
+-                    }
+-                    Ok(_) => unreachable!("input can only be 0, 1, or error"),
+-                    // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
+-                    // on wasm whose writer, another task, hasn't finished): let it run.
+-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+-                        tokio::task::yield_now().await;
 +        loop {
 +            match input_file.read(&mut buf) {
 +                Ok(0) => break,                                         // End of input
@@ -166,12 +173,6 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
 +                    if buf[0] == delimiter {
 +                        break;
                      }
--                    Ok(_) => unreachable!("input can only be 0, 1, or error"),
--                    // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
--                    // on wasm whose writer, another task, hasn't finished): let it run.
--                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
--                        tokio::task::yield_now().await;
--                    }
 -                    Err(e) => return Err(e.into()),
                  }
 +                Ok(_) => unreachable!("input can only be 0, 1, or error"),
@@ -212,7 +213,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..ab3f1039be71a7439b2c80d7623f54db
      }
  }
  
-@@ -271,7 +263,11 @@ mod tests {
+@@ -271,7 +264,11 @@ mod tests {
              ignored: vec![],
          };
  

@@ -121,7 +121,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         let mut input_file = context
             .try_fd(fd)
             .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
-        let _term_mode = setup_terminal_settings(&input_file)?;
         for _ in 0..skip_count.unwrap_or(0) {
             if self.next_line(&mut input_file).await?.is_none() {
                 break;
@@ -180,11 +179,13 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
 
 impl MapFileCommand {
     /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
-    /// at a time, so that a callback can read the input that follows the line.
+    /// at a time, so that a callback can read the input that follows the line, and a callback
+    /// runs with the terminal in its usual mode.
     async fn next_line(
         &self,
         input_file: &mut brush_core::openfiles::OpenFile,
     ) -> Result<Option<String>, brush_core::Error> {
+        let _term_mode = setup_terminal_settings(input_file)?;
         let delimiter = match &self.delimiter {
             Some(d) if d.is_empty() => b'\0',
             Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
