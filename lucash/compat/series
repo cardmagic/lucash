@@ -241,3 +241,4 @@ command-stopped-job
 coproc-waited-unset
 stage-lists-jobs
 signal-ended-report
+coproc-kill

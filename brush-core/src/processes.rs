@@ -67,11 +67,12 @@ impl ChildProcess {
     /// shell is done with it.
     pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
         if let (Some(processes), Some(pid)) = (processes, self.pid) {
-            processes
-                .running
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(pid);
+            let mut running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+            running.push(pid);
+            if let Some(signal) = processes.ended_by.get() {
+                let _ = sys::signal::kill_process(pid, *signal);
+            }
+            drop(running);
             self.job_processes = Some(processes.clone());
         }
         self

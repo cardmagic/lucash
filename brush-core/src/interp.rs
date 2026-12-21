@@ -1144,8 +1144,11 @@ impl Execute for ast::CoprocessCommand {
             .open_files
             .set_fd(OpenFiles::STDOUT_FD, stdout_writer.into());
 
+        let processes =
+            matches!(*self.body, ast::Command::Simple(_)).then(jobs::JobProcesses::default);
+        child_params.job_processes.clone_from(&processes);
         let body = self.body.clone();
-        let join_handle = shell.task_spawner().spawn(async move {
+        let coprocess = async move {
             let pipeline_context = PipelineExecutionContext {
                 shell: commands::ShellForCommand::ParentShell(&mut child_shell),
                 process_group_id: None,
@@ -1157,13 +1160,21 @@ impl Execute for ast::CoprocessCommand {
                 ExecutionWaitResult::Completed(result) => Ok(result),
                 ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
             }
+        };
+        let (abort, registration) = futures::future::AbortHandle::new_pair();
+        let join_handle = shell.task_spawner().spawn(async move {
+            let killed = Ok(ExecutionResult::success());
+            futures::future::Abortable::new(coprocess, registration)
+                .await
+                .unwrap_or(killed)
         });
 
         let mut job = jobs::Job::new(
             [jobs::JobTask::Internal(join_handle)],
             format!("coproc {name}"),
             jobs::JobState::Running,
-        );
+        )
+        .with_abort(abort, processes);
         job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
         let job = shell.jobs_mut().add_background(job);
         let job_id = job.pid().unwrap_or_default();

@@ -26,6 +26,9 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
 pub(crate) struct JobPrograms {
     /// The process IDs of the running programs.
     pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
+    /// The signal that ended the job before it ran a program, which a program that starts later
+    /// gets.
+    pub(crate) ended_by: std::sync::OnceLock<traps::TrapSignal>,
     stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
 }
 
@@ -752,11 +755,11 @@ impl Job {
             return Ok(());
         }
         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
-            processes
-                .running
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
+            let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+            if running.is_empty() {
+                let _ = processes.ended_by.set(signal);
+            }
+            running.clone()
         });
         for pid in &programs {
             let _ = sys::signal::kill_process(*pid, signal);
