@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_omitted_default_and_rest_arguments_to_runtime() {
+    fn skips_calls_with_missing_arguments_or_with_default_or_rest_parameters() {
         for (parameters, call) in [
             ("x?: number", "need"),
             ("x: number = 1", "need"),
