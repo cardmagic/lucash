@@ -22,7 +22,7 @@ pub fn below_strong(file: &str, solver: Option<&mut Solver>) -> Vec<Diagnostic> 
         .collect()
 }
 
-fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
+fn shadowed(imports: &[lucash_syntax::TypedFunction], found: &Found<'_>) -> bool {
     let helper = |name: &str| {
         matches!(name, "return" | "local")
             || (name.starts_with("__lucash_")
@@ -33,9 +33,7 @@ fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
         .functions
         .iter()
         .any(|definition| helper(&definition.fname.value))
-        || crate::modules::imported_functions(script, found)
-            .iter()
-            .any(|function| helper(&function.name))
+        || imports.iter().any(|function| helper(&function.name))
 }
 
 pub fn check(
@@ -47,7 +45,8 @@ pub fn check(
     if level != Level::Strong {
         return below_strong(script.name, Some(solver));
     }
-    if shadowed(script, found) {
+    let imported = crate::modules::imported_functions(script, found);
+    if shadowed(&imported, found) {
         return vec![
             Diagnostic::in_file(
                 script.name,
@@ -59,7 +58,7 @@ pub fn check(
     if solver.unavailable {
         return Vec::new();
     }
-    let contracts = basic::source_contracts(script, found);
+    let contracts = basic::source_contracts(script, found, &imported);
     let mut diagnostics = functions(script, found, &contracts, solver);
     if !solver.unavailable {
         diagnostics.extend(verify_calls::top_level(

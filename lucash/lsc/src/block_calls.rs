@@ -16,7 +16,7 @@ pub fn check(
     let name = command.word_or_name.as_ref()?;
     let function = functions
         .iter()
-        .find(|function| function.name == name.value)?;
+        .find(|function| function.name == name.value.trim_end_matches('\r'))?;
     if function.parameter_types.last()? != BLOCK_TYPE {
         return None;
     }

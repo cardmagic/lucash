@@ -34,9 +34,9 @@ pub fn basic_errors(
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
     let mut callable = modules::imported_functions(script, found);
+    let contracts = source_contracts(script, found, &callable);
     callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
-    let contracts = source_contracts(script, found);
     let calls = Calls {
         file: script.name,
         functions: &callable,
@@ -62,9 +62,18 @@ pub fn basic_errors(
 
 /// Returns the contracts of the calls of a script: each contract of a
 /// module that the script imports comes before the contracts of the file.
-pub fn source_contracts(script: &Script<'_>, found: &calls::Found<'_>) -> Vec<LocatedContract> {
+pub fn source_contracts(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    imported: &[TypedFunction],
+) -> Vec<LocatedContract> {
     let local = lucash_syntax::contract::contracts(script.source)
         .into_iter()
+        .filter(|contract| {
+            !imported
+                .iter()
+                .any(|function| function.name == contract.name)
+        })
         .map(|contract| LocatedContract {
             contract,
             file: None,
@@ -133,7 +142,7 @@ impl Calls<'_> {
         let Some(function) = self
             .functions
             .iter()
-            .find(|function| function.name == name.value)
+            .find(|function| function.name == name.value.trim_end_matches('\r'))
         else {
             return Vec::new();
         };
@@ -157,7 +166,7 @@ fn takes_empty_text(function: &TypedFunction, position: usize, word: &Word) -> b
         .and_then(|index| function.takes_empty.get(index))
         .copied()
         .unwrap_or_default();
-    takes_empty && brush_parser::unquote_str(&word.value).is_empty()
+    takes_empty && brush_parser::unquote_str(word.value.trim_end_matches('\r')).is_empty()
 }
 
 struct Call<'function> {
@@ -171,7 +180,7 @@ impl Call<'_> {
             return None;
         }
         let expected = calls.context.aliases.type_of(type_name)?;
-        let reason = word_mismatch(calls.context, &expected, &word.value)?;
+        let reason = word_mismatch(calls.context, &expected, word.value.trim_end_matches('\r'))?;
         let start = &word.loc.as_ref()?.start;
         let message = format!(
             "argument {} of `{}` must be {}, but {reason}",

@@ -107,3 +107,59 @@ fn template(parts: &mut [TemplatePart], names: &[&str]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    fn clauses(source: &str) -> String {
+        source
+            .lines()
+            .skip(1)
+            .take(2)
+            .map(|line| format!("`{}`", line.trim()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    #[test]
+    fn clauses_match_parameter_positions_without_renaming_strings_or_members() {
+        let module = r#"export function fits(first: string, second: string): boolean
+  requires first.length > 0 && second != "first"
+  ensures result == ("$first" == second)
+{
+  return 0
+}
+"#;
+        let declaration = r#"export function fits(second: string, length: string): boolean
+  requires second.length > 0 && length != "first"
+  ensures result == ("$second" == length)
+"#;
+        let problems = |text: &str| {
+            crate::declaration_file::problems(
+                text,
+                module,
+                "lib.lsh",
+                std::path::Path::new("lib.lsh"),
+            )
+        };
+        let errors = problems(declaration);
+        assert!(errors.is_empty(), "{errors:?}");
+        for changed in [
+            declaration.replace("second.length", "length.length"),
+            declaration.replace("\"first\"", "\"second\""),
+            declaration.replace("$second", "$length"),
+        ] {
+            assert_eq!(
+                problems(&changed),
+                [(
+                    1,
+                    1,
+                    format!(
+                        "`fits` has the clauses {} in lib.lsh, but {} here",
+                        clauses(module),
+                        clauses(&changed)
+                    )
+                )]
+            );
+        }
+    }
+}

@@ -7,7 +7,7 @@ use brush_core::{
 
 use crate::{
     contract::{ClauseNames, ClauseSite, holds},
-    place::fail,
+    place::{Place, fail},
 };
 
 const USAGE: &str =
@@ -78,7 +78,7 @@ impl<SE: ShellExtensions> Builtin<SE> for Ensure {
             .state_mut::<crate::run_body::Pending>()
             .take(&self.function);
         std::future::ready(outcome.map_or_else(
-            || Ok(ExecutionResult::new(2)),
+            || self.unavailable(&context, "no matching body outcome"),
             |outcome| {
                 let mut result = self.check(&context, &outcome)?;
                 if matches!(outcome.flow, brush_core::ExecutionControlFlow::ExitShell) {
@@ -96,11 +96,15 @@ impl Ensure {
         context: &ExecutionContext<'_, SE>,
         outcome: &crate::run_body::Outcome,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        let output = match &outcome.output {
+            Ok(value) => value.as_deref(),
+            Err(error) => return self.unavailable(context, error),
+        };
         let return_type = crate::type_alias::resolved_text(context.shell, &self.return_type);
         let names = ClauseNames::of_parameters(context.shell, &self.parameters).with_outcome(
             &outcome.status.to_string(),
             &return_type,
-            outcome.output.as_deref(),
+            output,
         );
         for (line, clause) in &self.clauses {
             let site = ClauseSite {
@@ -118,7 +122,22 @@ impl Ensure {
                 Err(message) => return fail(context, &site.place(), &site.cannot_check(&message)),
             }
         }
-        Ok(ExecutionResult::new(outcome.status))
+        let mut result = ExecutionResult::new(outcome.status);
+        result.next_control_flow = outcome.flow;
+        Ok(result)
+    }
+
+    fn unavailable<SE: ShellExtensions>(
+        &self,
+        context: &ExecutionContext<'_, SE>,
+        error: &str,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let line = self.clauses.first().map_or("1", |(line, _)| line.as_str());
+        let place = Place {
+            file: &self.file,
+            line,
+        };
+        fail(context, &place, &format!("`{}` {error}", self.function))
     }
 
     /// Returns the error for a body that breaks the clause. The error is at
