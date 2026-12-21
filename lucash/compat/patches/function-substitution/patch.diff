@@ -251,7 +251,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..865ddb0dc86fc70afa6188cf2fc4f672
                  let reason = if state.started_token() {
                      TokenEndReason::Other
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index c08d6e9eee0667964fcc23fc3d539ea32055dfbd..110658672586387d62eec6667ccf9f103d99f6a8 100644
+index 2d8d673a729b1bc83e7ee0f345bbe188d3dbdca9..334661068d19f25d15084e986afeef40e5c06d5d 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -439,6 +439,14 @@ pub enum ParameterExpr {
@@ -283,7 +283,7 @@ index c08d6e9eee0667964fcc23fc3d539ea32055dfbd..110658672586387d62eec6667ccf9f10
              "${" e:parameter_expression() "}" {
                  WordPiece::ParameterExpansion(e)
              } /
-@@ -1415,6 +1430,15 @@ peg::parser! {
+@@ -1414,6 +1429,15 @@ peg::parser! {
              }
          }}
  

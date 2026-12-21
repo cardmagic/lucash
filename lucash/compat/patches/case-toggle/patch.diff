@@ -62,7 +62,7 @@ index 1dcad12a8b1f06b6b27ea192e036a88eb105ee6b..27c2206724ec021c053e8386c11359c2
      let mut result = String::new();
      let mut capitalize_next = true;
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 59d60add0d1d8486f54c3f43e03f344c5acc9b78..a6d3481c49e55581dcc15460609b39927d049c6e 100644
+index c8439d89cf7ab291fdc9c44aacfedcfcd1b8fb0e..e273b807f07295d369bd1ccb3a80d00a0a1e13cf 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -395,6 +395,28 @@ pub enum ParameterExpr {
@@ -106,7 +106,7 @@ index 59d60add0d1d8486f54c3f43e03f344c5acc9b78..a6d3481c49e55581dcc15460609b3992
 +                ParameterExpr::ToggleCaseFirstChar { parameter, indirect, pattern }
              }
  
-         // A `!` not followed by a parameter (or followed by `-`) is the `$!` parameter.
+         rule parameter_indirection() -> bool =
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
 index 88bde5e78b2090d0cd1405781586b9f205a1d73f..03faab12f40fee6243140a40f386d6d4fec4758e 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml

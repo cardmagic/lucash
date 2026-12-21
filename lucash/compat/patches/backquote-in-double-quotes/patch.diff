@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 5b39953e2d3e3de172f8ae580d8fe00ebb71e757..c08d6e9eee0667964fcc23fc3d539ea32055dfbd 100644
+index 81846c2abe758c46df080f959bf261426fa6abd2..2d8d673a729b1bc83e7ee0f345bbe188d3dbdca9 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -852,6 +852,17 @@ fn parse_array_elements<'a>(
@@ -28,7 +28,7 @@ index 5b39953e2d3e3de172f8ae580d8fe00ebb71e757..c08d6e9eee0667964fcc23fc3d539ea3
              command_substitution() /
              parameter_expansion() /
              double_quoted_escape_sequence() /
-@@ -1404,15 +1416,11 @@ peg::parser! {
+@@ -1403,15 +1415,11 @@ peg::parser! {
          }}
  
          rule backquoted_command() -> String =
