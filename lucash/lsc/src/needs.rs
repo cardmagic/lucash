@@ -17,7 +17,7 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
             let range = need.range?;
             let reason = Range::parse(range).err()?;
             let message = format!("needs {} \"{range}\": {reason}", need.name);
-            Some(Diagnostic::at(file, number, need.range_column, message))
+            Some(Diagnostic::at(file, number, need.range_column, message).in_source())
         })
         .collect()
 }

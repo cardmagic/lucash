@@ -230,3 +230,11 @@ cases:
           __lucash_signature deploy; echo "status $?"
     expected_stdout: "status 1\n"
     expected_stderr: "`deploy` has no typed signature\n"
+
+  - name: "A call with more arguments than parameters runs, and the extra word stays in the positional parameters"
+    stdin: |
+      function scale(service: string, replicas: number): boolean {
+        echo "scale $service $replicas count=$#"
+      }
+      scale web 3 extra
+    expected_stdout: "scale web 3 count=3\n"
