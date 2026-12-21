@@ -62,6 +62,7 @@ clean() {
   global=updated later=1 items+=(ok) exported=y
   local IFS=:
   transient=1 command echo $list
+  local part
   for part in $list; do echo $part; done
   rm -- "$file" "${paths[@]}" "$(choose)" $((n + 1)) ${#x} $?
   echo "${!paths[@]}" "${!prefix*}" '${!name}' '$(eval bad)'

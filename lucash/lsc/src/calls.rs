@@ -3,20 +3,21 @@
 //! also looks inside process substitutions.
 
 use brush_parser::ast::{
-    AndOr, AndOrList, CaseClauseCommand, Command, CommandPrefixOrSuffixItem, CompoundCommand,
-    CompoundList, CompoundListItem, ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition,
-    IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList,
-    SeparatorOperator, SimpleCommand,
+    AndOr, AndOrList, ArithmeticForClauseCommand, CaseClauseCommand, Command,
+    CommandPrefixOrSuffixItem, CompoundCommand, CompoundList, CompoundListItem,
+    ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition, IfClauseCommand,
+    IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList, SeparatorOperator,
+    SimpleCommand,
 };
 
 /// Returns the parts of the program that the checks read, in source order.
 pub fn walk(program: &Program) -> Found<'_> {
-    Walker::default().program(program)
+    Walker::default().program(program).found
 }
 
 /// Returns the parts of the body of one function, in source order.
 pub fn walk_function(definition: &FunctionDefinition) -> Found<'_> {
-    Walker::default().body(definition)
+    Walker::default().body(definition).found
 }
 
 /// The parts of a program that the checks read.
@@ -40,14 +41,22 @@ pub struct Found<'program> {
 struct Walker<'program> {
     found: Found<'program>,
     current_scope_only: bool,
+    scope: Vec<ScopeItem<'program>>,
 }
 
-pub fn script_scope(program: &Program) -> Found<'_> {
-    Walker::single_scope().program(program)
+pub enum ScopeItem<'program> {
+    Command(&'program SimpleCommand),
+    Function(&'program FunctionDefinition),
+    Loop(&'program ForClauseCommand),
+    ArithmeticLoop(&'program ArithmeticForClauseCommand),
 }
 
-pub fn function_scope(definition: &FunctionDefinition) -> Found<'_> {
-    Walker::single_scope().body(definition)
+pub fn script_scope(program: &Program) -> Vec<ScopeItem<'_>> {
+    Walker::single_scope().program(program).scope
+}
+
+pub fn function_scope(definition: &FunctionDefinition) -> Vec<ScopeItem<'_>> {
+    Walker::single_scope().body(definition).scope
 }
 
 impl<'program> Walker<'program> {
@@ -58,16 +67,16 @@ impl<'program> Walker<'program> {
         }
     }
 
-    fn program(mut self, program: &'program Program) -> Found<'program> {
+    fn program(mut self, program: &'program Program) -> Self {
         for list in &program.complete_commands {
             self.list(list);
         }
-        self.found
+        self
     }
 
-    fn body(mut self, definition: &'program FunctionDefinition) -> Found<'program> {
+    fn body(mut self, definition: &'program FunctionDefinition) -> Self {
         self.compound(&definition.body.0);
-        self.found
+        self
     }
 
     fn list(&mut self, list: &'program CompoundList) {
@@ -105,15 +114,20 @@ impl<'program> Walker<'program> {
     }
 
     fn function(&mut self, definition: &'program FunctionDefinition) {
-        self.found.functions.push(definition);
         if self.current_scope_only {
+            self.scope.push(ScopeItem::Function(definition));
             return;
         }
+        self.found.functions.push(definition);
         self.compound(&definition.body.0);
         self.redirect_list(definition.body.1.as_ref());
     }
 
     fn simple(&mut self, command: &'program SimpleCommand) {
+        if self.current_scope_only {
+            self.scope.push(ScopeItem::Command(command));
+            return;
+        }
         self.found.commands.push(command);
         let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
         let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
@@ -158,10 +172,19 @@ impl<'program> Walker<'program> {
             CompoundCommand::BraceGroup(group) => self.list(&group.list),
             CompoundCommand::Subshell(subshell) => self.subshell(&subshell.list),
             CompoundCommand::ForClause(clause) => {
-                self.found.loops.push(clause);
+                if self.current_scope_only {
+                    self.scope.push(ScopeItem::Loop(clause));
+                } else {
+                    self.found.loops.push(clause);
+                }
                 self.list(&clause.body.list);
             }
-            CompoundCommand::ArithmeticForClause(clause) => self.list(&clause.body.list),
+            CompoundCommand::ArithmeticForClause(clause) => {
+                if self.current_scope_only {
+                    self.scope.push(ScopeItem::ArithmeticLoop(clause));
+                }
+                self.list(&clause.body.list);
+            }
             CompoundCommand::WhileClause(clause) | CompoundCommand::UntilClause(clause) => {
                 self.list(&clause.0);
                 self.list(&clause.1.list);

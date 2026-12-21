@@ -189,11 +189,13 @@ Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independ
 
 | Rule | What to review |
 |---|---|
-| `missing-local` | The first standalone assignment to a name in a function that could change a caller’s variable or a global. If the value belongs to the function, declare it with `local` before assigning it. |
-| `unsafe-split` | An unquoted expansion that can split an argument to `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, or `ssh`. Quote a single path or use `"${args[@]}"` for a list of arguments. Lists in `for` loops are allowed. |
-| `dynamic-exec` | An `eval` call, an indirect expansion such as `${!name}`, or an unquoted command substitution in a command name. Check who controls the value. Array keys such as `${!items[@]}` are allowed. |
+| `missing-local` | The first assignment or loop write to a name in a function that could change a caller’s variable or a global. If the value belongs to the function, declare it with `local` before assigning it. |
+| `unsafe-split` | An unquoted expansion that can split an argument to `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, or `ssh`. Quote a single path or use `"${args[@]}"` for a list of arguments. The split check ignores lists in `for` loops. |
+| `dynamic-exec` | An `eval` call, an indirect expansion such as `${!name}`, or an unquoted command substitution in a command name. Check who controls the value. Array keys such as `${!items[@]}` are allowed. To keep routine dispatch quiet, audit allows variable command names like `"$cmd" arg` and quoted command substitutions. Use `--level strong` to check those forms. |
 
-The scope check recognizes script-level assignments and declarations, plus earlier local declarations in the same function. A bare `IFS=:` inside a function can change the caller’s settings. Use `local IFS=:` to limit the change. Inside functions, `export`, `readonly`, and `declare -g` do not make later assignments local. It skips temporary command environments and writes in subshells, pipelines, and background jobs. It checks explicit assignments such as `x=value` and `items[0]=value`. It does not track every branch, arithmetic update, or name set by another file. Review each finding before changing the script.
+The scope check recognizes script-level assignments and declarations, plus earlier local declarations in the same function. A bare `IFS=:` inside a function can change the caller’s settings. Use `local IFS=:` to limit the change. Inside functions, `export`, `readonly`, and `declare -g` do not make later assignments local.
+
+The scope check skips temporary command environments and writes in subshells, pipelines, and background jobs. It checks explicit assignments such as `x=value` and `items[0]=value`, the iterator in `for item in $list`, and writes in arithmetic `for` headers that parse without shell expansion. Loop findings point to `for`. It does not track every branch, arithmetic update outside loop headers, or name set by another file. Review each finding before changing the script.
 
 A diagnostic points to the start of the word, or the enclosing word for a command substitution. The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 

@@ -193,13 +193,17 @@ pub fn assignments(command: &SimpleCommand) -> impl Iterator<Item = &Assignment>
 
 /// Returns the name that an assignment sets.
 pub fn assigned_name(assignment: &Assignment) -> &str {
-    let name = match &assignment.name {
+    let name = raw_assigned_name(assignment);
+    name.strip_prefix(lucash_syntax::VALUE_PREFIX)
+        .unwrap_or(name)
+}
+
+pub const fn raw_assigned_name(assignment: &Assignment) -> &str {
+    match &assignment.name {
         AssignmentName::VariableName(name) | AssignmentName::ArrayElementName(name, _) => {
             name.as_str()
         }
-    };
-    name.strip_prefix(lucash_syntax::VALUE_PREFIX)
-        .unwrap_or(name)
+    }
 }
 
 fn at(file: &str, span: &SourceSpan, message: String) -> Diagnostic {
