@@ -92,9 +92,6 @@ async fn apply_unary_predicate(
             .await;
     }
 
-    // The subscript of a `-v` operand gets its expansions, as an array subscript does, unless
-    // the word wrote its `[` outside single quotes: then, as in bash, the expansion of the word
-    // was the expansion of the subscript.
     let expanded_operand = match expanded_operand
         .strip_suffix(']')
         .and_then(|operand| operand.split_once('['))

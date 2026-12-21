@@ -1,14 +1,11 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 73a967395dcc5da8ce920dbfda91fee8f0494785..f70e65d999d66f96b128977a77cb6ff7727d2097 100644
+index 73a967395dcc5da8ce920dbfda91fee8f0494785..92819b3764f0e35b41d76e5d6d556a274640f4bf 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
-@@ -74,14 +74,50 @@ async fn apply_unary_predicate(
+@@ -74,14 +74,47 @@ async fn apply_unary_predicate(
              .await;
      }
  
-+    // The subscript of a `-v` operand gets its expansions, as an array subscript does, unless
-+    // the word wrote its `[` outside single quotes: then, as in bash, the expansion of the word
-+    // was the expansion of the subscript.
 +    let expanded_operand = match expanded_operand
 +        .strip_suffix(']')
 +        .and_then(|operand| operand.split_once('['))
@@ -54,7 +51,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..f70e65d999d66f96b128977a77cb6ff7
      params: &ExecutionParameters,
  ) -> Result<bool, error::Error> {
      match op {
-@@ -194,7 +230,7 @@ pub(crate) fn apply_unary_predicate_to_str(
+@@ -194,7 +227,7 @@ pub(crate) fn apply_unary_predicate_to_str(
                  Ok(false)
              }
          }
@@ -63,7 +60,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..f70e65d999d66f96b128977a77cb6ff7
          ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
              match shell.env().get_unresolved(operand) {
                  Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
-@@ -204,6 +240,44 @@ pub(crate) fn apply_unary_predicate_to_str(
+@@ -204,6 +237,44 @@ pub(crate) fn apply_unary_predicate_to_str(
      }
  }
  
