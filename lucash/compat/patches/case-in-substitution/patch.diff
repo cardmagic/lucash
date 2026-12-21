@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..a248e9fbc7c41455fa2e5ce1f1cd9ed54e172502 100644
+index fd6fe0d330d3db17194ee1a306ef434f10f5a3cd..d8c393b1e50eb1f7c8659fa34e079255942d5c50 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -335,9 +335,90 @@ struct ExpansionFrame {

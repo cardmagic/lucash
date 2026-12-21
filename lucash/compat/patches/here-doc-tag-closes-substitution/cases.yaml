@@ -48,3 +48,17 @@ cases:
       body EOF)
       EOFX
       EOF
+
+  - name: "A body line that starts with the tag but does not close the substitution stays in the body"
+    stdin: |
+      x=$(cat <<'END'
+      ENDecho wrong
+      END
+      )
+      echo "[$x]"
+      y=$(cat <<END
+      ENDx
+      END ; echo b
+      END
+      )
+      echo "[$y]"

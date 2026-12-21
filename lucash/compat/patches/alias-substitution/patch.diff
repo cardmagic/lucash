@@ -570,7 +570,7 @@ index 7de64a647997119f160d6168f195cd45d7060f5a..e5c56f41a656ea717dfb1ce1bf171e0d
                  }
              )+ { ast::CommandSuffix(s) }
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 6f93a0ca18d0f19e571959bcb4d6e838747f2b20..6d3372ecc9184c3cb327d839ccf29996eb320239 100644
+index 4feeecad9606e0b6ea1b5861faa554ae079e1fc7..c61e492fd73cdac48ec756898c5971ccd84e181c 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -188,6 +188,16 @@ impl TokenizerError {

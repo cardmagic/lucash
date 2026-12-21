@@ -1420,12 +1420,15 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
             //
             } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
                 // In a command substitution, as in bash, a body line that starts with the tag
-                // ends the body there, and the rest of the line is read as commands.
+                // ends the body there when the rest of the line closes the substitution, and
+                // the rest of the line is read as commands.
                 if c != '\n'
                     && matches!(
                         self.cross_state.frame.expansion,
                         Some(NestedExpansion::CommandSubstitution)
                     )
+                    && self.line_is_here_tag(&state)
+                    && self.rest_of_line_closes_substitution()?
                     && self.remove_here_end_tag(&mut state, &mut result, false)?
                 {
                     continue;
@@ -1769,6 +1772,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
         Ok(result)
     }
 
+    /// Returns whether the body line read so far is the tag of the next here-document.
+    fn line_is_here_tag(&self, state: &TokenParseState) -> bool {
+        let Some(tag) = self.cross_state.frame.current_here_tags.first() else {
+            return false;
+        };
+        let tag = if tag.tag_was_escaped_or_quoted {
+            unquote_str(tag.tag.as_str())
+        } else {
+            tag.tag.clone()
+        };
+        let line = state
+            .current_token()
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default();
+        !line.is_empty() && line == tag.trim_end_matches('\n')
+    }
+
+    /// Returns whether the rest of the current line closes the command substitution that the
+    /// tokenizer is in, reading the line ahead and putting it back.
+    fn rest_of_line_closes_substitution(&mut self) -> Result<bool, TokenizerError> {
+        let start = self.cross_state.cursor.clone();
+        let mut line = vec![];
+        while let Some(c) = self.next_char()? {
+            line.push(c);
+            if c == '\n' {
+                break;
+            }
+        }
+        let closes = closes_substitution(&line);
+        line.reverse();
+        let resume_at = std::mem::replace(&mut self.cross_state.cursor, start);
+        match self.unread.as_mut() {
+            Some(unread) => unread.chars.extend(line),
+            None => {
+                self.unread = Some(UnreadChars {
+                    chars: line,
+                    resume_at,
+                })
+            }
+        }
+        Ok(closes)
+    }
+
     fn remove_here_end_tag(
         &mut self,
         state: &mut TokenParseState,
@@ -1925,6 +1972,32 @@ const fn does_char_newly_affect_quoting(state: &TokenParseState, c: char) -> boo
 
 const fn is_quoting_char(c: char) -> bool {
     matches!(c, '\\' | '\'' | '\"')
+}
+
+/// Returns whether shell text holds a `)` outside quotes, a comment, and the parentheses that
+/// the text opens: a `)` that closes a command substitution around the text.
+fn closes_substitution(text: &[char]) -> bool {
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut word_start = true;
+    let mut chars = text.iter().copied();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('"') | None, '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '#') if word_start => return false,
+            (None, '(') => depth += 1,
+            (None, ')') if depth == 0 => return true,
+            (None, ')') => depth -= 1,
+            _ => {}
+        }
+        word_start = quote.is_none() && matches!(c, ' ' | '\t' | ';' | '&' | '|' | '(' | ')');
+    }
+    false
 }
 
 /// Returns `s` with its quoting removed, as the shell's quote removal does.
