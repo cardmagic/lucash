@@ -1,17 +1,12 @@
 use brush_parser::{
     arithmetic,
-    ast::{ArithmeticExpr, ArithmeticForClauseCommand, ArithmeticTarget},
+    ast::{ArithmeticExpr, ArithmeticTarget},
 };
 
-pub(super) fn writes(clause: &ArithmeticForClauseCommand) -> Vec<String> {
+pub(super) fn writes(source: &str) -> Vec<String> {
     let mut names = Vec::new();
-    for header in [&clause.initializer, &clause.condition, &clause.updater]
-        .into_iter()
-        .flatten()
-    {
-        if let Ok(expression) = arithmetic::parse(&header.value) {
-            collect(expression, &mut names);
-        }
+    if let Ok(expression) = arithmetic::parse(source) {
+        collect(expression, &mut names);
     }
     names
 }

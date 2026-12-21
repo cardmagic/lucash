@@ -27,7 +27,7 @@ pub(super) fn check(file: &str, program: &Program) -> Vec<Diagnostic> {
                         .map(str::to_owned),
                 );
             }
-            ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::ArithmeticLoop(_) => {
+            ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::Arithmetic(..) => {
                 globals.extend(writes(&item).into_iter().map(|(name, _)| name));
             }
         }
@@ -45,7 +45,7 @@ pub(super) fn check(file: &str, program: &Program) -> Vec<Diagnostic> {
                             .map(str::to_owned),
                     );
                 }
-                ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::ArithmeticLoop(_) => {
+                ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::Arithmetic(..) => {
                     errors.extend(missing_locals(file, &item, &globals, &mut known));
                 }
             }
@@ -90,9 +90,9 @@ fn writes<'program>(item: &ScopeItem<'program>) -> Vec<(String, &'program Source
             })
             .collect(),
         ScopeItem::Loop(clause) => vec![(clause.variable_name.clone(), &clause.loc)],
-        ScopeItem::ArithmeticLoop(clause) => arithmetic::writes(clause)
+        ScopeItem::Arithmetic(expression, location) => arithmetic::writes(&expression.value)
             .into_iter()
-            .map(|name| (name, &clause.loc))
+            .map(|name| (name, *location))
             .collect(),
         ScopeItem::Function(_) => Vec::new(),
     }

@@ -65,3 +65,29 @@ fn follows_writes_inside_arithmetic_targets_and_expressions() {
         );
     }
 }
+
+#[test]
+fn checks_standalone_arithmetic_writes_without_reporting_reads() {
+    let output = findings(
+        "((global=1))
+f() {
+  local count
+  ((count++, global+=2))
+  ((read_only < limit))
+  ( ((isolated++)) )
+  ((leak = 1))
+  ((leak++))
+  ((++other))
+  local other
+}
+",
+    );
+    assert_eq!(output.len(), 2, "{output:?}");
+    for (line, name) in [(7, "leak"), (9, "other")] {
+        assert!(
+            output.iter().any(|finding| finding
+                .starts_with(&format!("script:{line}:3: error: [missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+}

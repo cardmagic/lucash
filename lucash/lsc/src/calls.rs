@@ -2,12 +2,12 @@
 //! `case` commands, and the redirects of a bash program, at any depth. It
 //! also looks inside process substitutions.
 
+use brush_parser::SourceSpan;
 use brush_parser::ast::{
-    AndOr, AndOrList, ArithmeticForClauseCommand, CaseClauseCommand, Command,
-    CommandPrefixOrSuffixItem, CompoundCommand, CompoundList, CompoundListItem,
-    ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition, IfClauseCommand,
-    IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList, SeparatorOperator,
-    SimpleCommand,
+    AndOr, AndOrList, CaseClauseCommand, Command, CommandPrefixOrSuffixItem, CompoundCommand,
+    CompoundList, CompoundListItem, ExtendedTestExprCommand, ForClauseCommand, FunctionDefinition,
+    IfClauseCommand, IoFileRedirectTarget, IoRedirect, Pipeline, Program, RedirectList,
+    SeparatorOperator, SimpleCommand, UnexpandedArithmeticExpr,
 };
 
 /// Returns the parts of the program that the checks read, in source order.
@@ -48,7 +48,7 @@ pub enum ScopeItem<'program> {
     Command(&'program SimpleCommand),
     Function(&'program FunctionDefinition),
     Loop(&'program ForClauseCommand),
-    ArithmeticLoop(&'program ArithmeticForClauseCommand),
+    Arithmetic(&'program UnexpandedArithmeticExpr, &'program SourceSpan),
 }
 
 pub fn script_scope(program: &Program) -> Vec<ScopeItem<'_>> {
@@ -180,10 +180,10 @@ impl<'program> Walker<'program> {
                 self.list(&clause.body.list);
             }
             CompoundCommand::ArithmeticForClause(clause) => {
-                if self.current_scope_only {
-                    self.scope.push(ScopeItem::ArithmeticLoop(clause));
-                }
+                self.arithmetic(clause.initializer.as_ref(), &clause.loc);
+                self.arithmetic(clause.condition.as_ref(), &clause.loc);
                 self.list(&clause.body.list);
+                self.arithmetic(clause.updater.as_ref(), &clause.loc);
             }
             CompoundCommand::WhileClause(clause) | CompoundCommand::UntilClause(clause) => {
                 self.list(&clause.0);
@@ -197,7 +197,22 @@ impl<'program> Walker<'program> {
                 }
             }
             CompoundCommand::ExtendedTest(test) => self.found.tests.push(test),
-            CompoundCommand::Arithmetic(_) | CompoundCommand::Coprocess(_) => {}
+            CompoundCommand::Arithmetic(command) => {
+                self.arithmetic(Some(&command.expr), &command.loc);
+            }
+            CompoundCommand::Coprocess(_) => {}
+        }
+    }
+
+    fn arithmetic(
+        &mut self,
+        expression: Option<&'program UnexpandedArithmeticExpr>,
+        location: &'program SourceSpan,
+    ) {
+        if self.current_scope_only
+            && let Some(expression) = expression
+        {
+            self.scope.push(ScopeItem::Arithmetic(expression, location));
         }
     }
 
