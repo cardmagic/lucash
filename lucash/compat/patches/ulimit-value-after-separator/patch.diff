@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
-index a361a15ce1b1443e0122e57fe589890ba71fd5a4..3ed4bdb49a62e77bb639565d9f0cdb3bb7a86ade 100644
+index 82f692521a90c29090f461c22d4ecc823bd54751..baad551d14c93b0d06cc6e19d6c0c56ec647e0b5 100644
 --- a/brush-builtins/src/ulimit.rs
 +++ b/brush-builtins/src/ulimit.rs
 @@ -578,6 +578,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {

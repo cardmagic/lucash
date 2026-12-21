@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
-index c884160d30daeb6532588b6196ea986ae8df31be..a361a15ce1b1443e0122e57fe589890ba71fd5a4 100644
+index c884160d30daeb6532588b6196ea986ae8df31be..82f692521a90c29090f461c22d4ecc823bd54751 100644
 --- a/brush-builtins/src/ulimit.rs
 +++ b/brush-builtins/src/ulimit.rs
 @@ -4,6 +4,7 @@ use std::{
@@ -87,7 +87,7 @@ index c884160d30daeb6532588b6196ea986ae8df31be..a361a15ce1b1443e0122e57fe589890b
              }
          };
  
-@@ -536,44 +574,39 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+@@ -536,44 +574,38 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
          set_or_get(self.npts, ResourceDescription::NPTS);
          set_or_get(self.threads, ResourceDescription::THREADS);
  
@@ -149,7 +149,6 @@ index c884160d30daeb6532588b6196ea986ae8df31be..a361a15ce1b1443e0122e57fe589890b
 +                    )?;
 +                    return Ok(ExecutionResult::general_error());
 +                }
-+                // As in bash, a limit out of range stops here; the ones set before it stay set.
 +                LimitValue::Value(v) if resource.scaled(v).is_none() => {
 +                    writeln!(
 +                        context.stderr(),

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
-index 05c302d0cafe23dc57636babba0e1ddb5ed134dc..4dae1f353cd39f4766955ed9564dae02e3cfa715 100644
+index 41a285fb2c7c0d33c1b3b8e1d90984c5a569ea1f..dca01ab9dcbd294a08d8c1837e6bb3ad6a11d67c 100644
 --- a/brush-builtins/src/ulimit.rs
 +++ b/brush-builtins/src/ulimit.rs
 @@ -1,6 +1,7 @@
@@ -74,7 +74,7 @@ index 05c302d0cafe23dc57636babba0e1ddb5ed134dc..4dae1f353cd39f4766955ed9564dae02
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
          let exit_code = ExecutionResult::success();
          let mut options = Vec::new();
-@@ -618,7 +667,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+@@ -617,7 +666,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
                      )?;
                      return Ok(ExecutionResult::general_error());
                  }

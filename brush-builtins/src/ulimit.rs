@@ -658,7 +658,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
                     )?;
                     return Ok(ExecutionResult::general_error());
                 }
-                // As in bash, a limit out of range stops here; the ones set before it stay set.
                 LimitValue::Value(v) if resource.scaled(v).is_none() => {
                     writeln!(
                         context.stderr(),
