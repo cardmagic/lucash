@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..0a266ff443c040272e8fe53e9fbc13c17b2fb27d 100644
+index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..6f6e3f044fa5888aca16b2de05c03456967eccc1 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
-@@ -111,11 +111,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -111,14 +111,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                          }
                          brush_parser::word::Parameter::Named(name) => {
                              context.shell.note_variable_assignment(&name);
@@ -13,7 +13,8 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..0a266ff443c040272e8fe53e9fbc13c1
 -                                .map(|v| v.is_some())
 +                            match referred_element(context.shell, &name) {
 +                                Some((array, index)) => {
-+                                    unset_array_index(context.shell, &array, &index)
++                                    unset_element(context.shell, &context.params, &array, &index)
++                                        .await
 +                                }
 +                                None => context
 +                                    .shell
@@ -23,11 +24,27 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..0a266ff443c040272e8fe53e9fbc13c1
 +                            }
                          }
                          brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                             unset_array_index(context.shell, name.as_str(), index.as_str())
-@@ -152,6 +157,20 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+-                            unset_array_index(context.shell, name.as_str(), index.as_str())
++                            unset_element(context.shell, &context.params, &name, &index).await
+                         }
+                         brush_parser::word::Parameter::NamedWithAllIndices {
+                             name: _,
+@@ -152,6 +158,32 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
      }
  }
  
++/// Removes the element of `array` that the subscript `index` names, after the subscript is
++/// expanded, as bash does.
++async fn unset_element(
++    shell: &mut Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
++    array: &str,
++    index: &str,
++) -> Result<bool, brush_core::Error> {
++    let index = shell.basic_expand_string(params, index).await?;
++    unset_array_index(shell, array, &index)
++}
++
 +/// Returns the array and the subscript of the element that `name` refers to, when `name` is a
 +/// name reference to an array element.
 +fn referred_element(
@@ -45,3 +62,18 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..0a266ff443c040272e8fe53e9fbc13c1
  /// Unsets a name reference itself, and not the variable it refers to. A variable that is
  /// not a name reference stays.
  fn unset_nameref(
+@@ -193,6 +225,14 @@ fn unset_array_index(
+     // the index string as an arithmetic expression first.
+     let index_to_use: Cow<'_, str> = if is_assoc_array {
+         index.into()
++    } else if matches!(index, "@" | "*") {
++        let keys = (shell.env().get(name))
++            .map(|(_, var)| var.value().element_keys(shell))
++            .unwrap_or_default();
++        for key in keys {
++            shell.env_mut().unset_index(name, &key)?;
++        }
++        return Ok(true);
+     } else {
+         // First evaluate the index expression.
+         let index_as_expr = brush_parser::arithmetic::parse(index)?;

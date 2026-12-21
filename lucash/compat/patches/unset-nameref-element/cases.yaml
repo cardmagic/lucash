@@ -14,3 +14,17 @@ cases:
       declare -n mr='m[i]'
       unset mr
       declare -p m
+
+  - name: "unset through a name reference to a[@] empties an indexed array"
+    stdin: |
+      a=(1 2); declare -n r='a[@]'; unset r; declare -p a
+      b=(1 2); declare -n q='b[*]'; unset q; declare -p b
+      declare -A m=([x]=1 [@]=2); declare -n mr='m[@]'; unset mr; echo "${m[x]-gone} ${m[@]+has-key}"
+
+  - name: "unset of an element expands its subscript, also through a name reference"
+    stdin: |
+      declare -A m=(["x y"]=1 [z]=2 [k]=3); kk=k
+      declare -n ref='m["x y"]'; unset ref
+      unset 'm[$kk]'
+      echo "${m[x y]-gone} ${m[k]-gone} ${m[z]}"
+      a=(0 1 2); i=1; unset 'a[$i]'; echo "${a[*]}"

@@ -113,7 +113,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                             context.shell.note_variable_assignment(&name);
                             match referred_element(context.shell, &name) {
                                 Some((array, index)) => {
-                                    unset_array_index(context.shell, &array, &index)
+                                    unset_element(context.shell, &context.params, &array, &index)
+                                        .await
                                 }
                                 None => context
                                     .shell
@@ -123,7 +124,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                             }
                         }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                            unset_array_index(context.shell, name.as_str(), index.as_str())
+                            unset_element(context.shell, &context.params, &name, &index).await
                         }
                         brush_parser::word::Parameter::NamedWithAllIndices {
                             name: _,
@@ -155,6 +156,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
 
         failure.map_or(Ok(result), Err)
     }
+}
+
+/// Removes the element of `array` that the subscript `index` names, after the subscript is
+/// expanded, as bash does.
+async fn unset_element(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    array: &str,
+    index: &str,
+) -> Result<bool, brush_core::Error> {
+    let index = shell.basic_expand_string(params, index).await?;
+    unset_array_index(shell, array, &index)
 }
 
 /// Returns the array and the subscript of the element that `name` refers to, when `name` is a
@@ -212,6 +225,14 @@ fn unset_array_index(
     // the index string as an arithmetic expression first.
     let index_to_use: Cow<'_, str> = if is_assoc_array {
         index.into()
+    } else if matches!(index, "@" | "*") {
+        let keys = (shell.env().get(name))
+            .map(|(_, var)| var.value().element_keys(shell))
+            .unwrap_or_default();
+        for key in keys {
+            shell.env_mut().unset_index(name, &key)?;
+        }
+        return Ok(true);
     } else {
         // First evaluate the index expression.
         let index_as_expr = brush_parser::arithmetic::parse(index)?;
