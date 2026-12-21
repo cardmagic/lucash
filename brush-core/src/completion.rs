@@ -319,6 +319,58 @@ pub struct InProgressCompletion {
     spec_name: String,
     /// The options in effect, which start as the spec's.
     pub(crate) options: GenerationOptions,
+    /// How the word being completed is quoted.
+    #[cfg_attr(feature = "serde", serde(default))]
+    word_quoting: WordQuoting,
+}
+
+/// How the word being completed is quoted, which decides, as in readline, how `compgen`
+/// in a completion function reads its file word.
+#[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+enum WordQuoting {
+    /// The word holds no quoting: the file word is dequoted once.
+    #[default]
+    Unquoted,
+    /// The word holds quoting: the file word is dequoted twice, each time from inside the
+    /// quote that the word leaves open, if any.
+    Quoted(Option<char>),
+}
+
+impl WordQuoting {
+    fn of(line: &LineContext<'_>, word: &str) -> Self {
+        match open_quote(line.input.get(..line.cursor).unwrap_or_default()) {
+            Some(quote) => Self::Quoted(Some(quote)),
+            None if word.contains(['\\', '\'', '"']) => Self::Quoted(None),
+            None => Self::Unquoted,
+        }
+    }
+
+    fn file_word(self, word: &str) -> String {
+        let Self::Quoted(open) = self else {
+            return unquote_str(word);
+        };
+        let quote: String = open.into_iter().collect();
+        let dequote = |text: &str| unquote_str(&format!("{quote}{text}"));
+        dequote(&dequote(word))
+    }
+}
+
+/// Returns the quote that `text` leaves open, if any.
+fn open_quote(text: &str) -> Option<char> {
+    let mut open = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (open, c) {
+            (None | Some('"'), '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"') => open = Some(c),
+            (Some(quote), c) if c == quote => open = None,
+            _ => (),
+        }
+    }
+    open
 }
 
 impl InProgressCompletion {
@@ -509,15 +561,15 @@ impl Spec {
     ) -> Result<Vec<String>, crate::error::Error> {
         let dequoted = unquote_str(word);
         // Like bash's, file names are completed for the word as given, except in a
-        // completion function, which gets them for the dequoted word.
-        let file_word = if shell.in_progress_completion().is_some() {
-            &dequoted
-        } else {
-            word
+        // completion function, which dequotes the word by the quoting of the word being
+        // completed.
+        let file_word = match shell.in_progress_completion() {
+            Some(in_progress) => in_progress.word_quoting.file_word(word),
+            None => word.to_owned(),
         };
         let context = Context {
             word: &dequoted,
-            file_word: Some(file_word),
+            file_word: Some(&file_word),
             line: LineContext {
                 input: "",
                 cursor: 0,
@@ -556,6 +608,7 @@ impl Spec {
             InProgressCompletion {
                 spec_name,
                 options: self.options.clone(),
+                word_quoting: WordQuoting::of(&context.line, context.word),
             },
         );
 

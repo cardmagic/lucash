@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 472d9732fa21e9c93b25d957d82995131bb2d897..c950f7ccd9e71d44951fa60706c55294e6881abc 100644
+index b6b509c4002e6e81ef69b165d89aacddb620e299..30b8800a6c7b8bae755c4481527f3cde4826a15b 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
-@@ -595,8 +595,10 @@ impl Spec {
+@@ -648,8 +648,10 @@ impl Spec {
          } = self.generate_action_completions(shell, context).await?;
          if let Some(word_list) = &self.word_list {
              let params = shell.default_exec_params();

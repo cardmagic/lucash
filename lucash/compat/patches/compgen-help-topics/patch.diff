@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index f2e49ea9c0a47c0a2bd4117716748fff6eb881b3..472d9732fa21e9c93b25d957d82995131bb2d897 100644
+index 1d4b0ab79ddef32ddd7228c4d23b954ef750d8c0..b6b509c4002e6e81ef69b165d89aacddb620e299 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
-@@ -786,10 +786,21 @@ impl Spec {
+@@ -839,10 +839,21 @@ impl Spec {
                      interfaces::InputFunction::iter().map(<&'static str>::from),
                      prefix,
                  ),
@@ -26,7 +26,7 @@ index f2e49ea9c0a47c0a2bd4117716748fff6eb881b3..472d9732fa21e9c93b25d957d8299513
                  CompleteAction::Command => c.extend(command_completions(shell, prefix)),
                  CompleteAction::Directory => {
                      let dirs = file_completions(shell, context, true).await;
-@@ -1468,6 +1479,27 @@ fn try_get_variable_completions(
+@@ -1521,6 +1532,27 @@ fn try_get_variable_completions(
      Some((candidates, options))
  }
  
