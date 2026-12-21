@@ -212,12 +212,12 @@ mod tests {
         let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
         let cache: PathCache = serde_json::from_value(saved)?;
         assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
-        let origins: Vec<_> = cache
-            .entries()
-            .iter()
-            .map(|(_, entry)| entry.origin())
-            .collect();
-        assert_eq!(origins, [CachedOrigin::Searched]);
+        let entries = cache.entries();
+        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["cat", "ls"]);
+        let searched =
+            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
+        assert!(entries.iter().all(searched));
         Ok(())
     }
 }

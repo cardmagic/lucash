@@ -25,7 +25,7 @@ index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf
          if !options.all_locations {
              return;
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..e5a52d5e1c2de62f6e93ae3feeefee8592d017f5 100644
+index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec34be10051 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
 @@ -17,10 +17,63 @@ pub struct PathCache {
@@ -172,12 +172,12 @@ index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..e5a52d5e1c2de62f6e93ae3feeefee85
 +        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
 +        let cache: PathCache = serde_json::from_value(saved)?;
 +        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
-+        let origins: Vec<_> = cache
-+            .entries()
-+            .iter()
-+            .map(|(_, entry)| entry.origin())
-+            .collect();
-+        assert_eq!(origins, [CachedOrigin::Searched]);
++        let entries = cache.entries();
++        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
++        assert_eq!(names, ["cat", "ls"]);
++        let searched =
++            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
++        assert!(entries.iter().all(searched));
 +        Ok(())
 +    }
 +}

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index e5a52d5e1c2de62f6e93ae3feeefee8592d017f5..bc84f2e389e19e4771e995a0363dfc8ec2b46d64 100644
+index 40f4fb29265f3df3bdc67609453f8ec34be10051..cecb79489a0ad1141a21a80331433eafdb3f289d 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
 @@ -34,6 +34,9 @@ pub enum CachedOrigin {
