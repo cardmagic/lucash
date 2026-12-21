@@ -160,7 +160,7 @@ index 6c09d8faf82d8da3d0e84f298805cd5740f1ff99..5bbe5ccac3f1997ffd94d828f8cfcabd
  async fn expand_words(
      shell: &mut Shell<impl extensions::ShellExtensions>,
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 9d188a910b69b7e6ae2a09c6757047ac41e80d27..75123ee8aefb7098037d50732f988b3f2a8594c6 100644
+index 441a4c211b7a51961319d1b45275464e4868ecf5..b80c83fffce84eccf1efbe19c6e43a5c77f7d99a 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,5 +1,6 @@
@@ -179,7 +179,7 @@ index 9d188a910b69b7e6ae2a09c6757047ac41e80d27..75123ee8aefb7098037d50732f988b3f
      ///
      /// # Arguments
      ///
-@@ -267,8 +268,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -269,8 +270,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  
      /// Returns what decides how the shell parses its input.

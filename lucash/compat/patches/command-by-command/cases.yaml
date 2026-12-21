@@ -94,3 +94,13 @@ cases:
       alias hi=''
       alias hi='echo OK'
       hi
+
+  - name: "The here document of a command that changes parsing is no command"
+    stdin: |
+      shopt -s expand_aliases; cat <<EOF
+      echo IN-BODY
+      EOF
+      echo after
+      alias x=y; cat <<EOF
+      echo LAST-BODY
+      EOF

@@ -994,7 +994,6 @@ async fn run_substitution_command(
     mut params: ExecutionParameters,
     command: String,
 ) -> Result<ExecutionResult, error::Error> {
-    // As in bash, `set -v` prints no line that a command substitution reads.
     shell.options_mut().print_shell_input_lines = false;
     // Parse the string into a whole shell program. As in bash, a command that fails to
     // parse fails the expansion, unless only a here doc in it is left open.
@@ -1034,8 +1033,6 @@ async fn run_substitution_command(
     // TODO(source-info): review this
     let source_info = crate::SourceInfo::from("main");
 
-    // A command that parses runs one complete command at a time, as a script does, so that a
-    // command can change how the next ones parse.
     let result = match parse_result {
         Ok(_) => shell.run_string(command, &source_info, &params).await,
         Err(_) => {

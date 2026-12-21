@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 39cb98538951f21962b767d44cf41d040ddf39a9..daf2eded76ec9319dbeb5fc37343c8992e986e98 100644
+index ff429d629f0275144ed81e428491db38bba724b5..c686b976b0c4d39280671ed4deddf33a034fd619 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -963,6 +963,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(

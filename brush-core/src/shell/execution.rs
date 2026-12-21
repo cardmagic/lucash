@@ -206,8 +206,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut result = ExecutionResult::success();
         let mut line_offset = 0;
 
-        // One parse of all the rest keeps the work linear. The rest is parsed again only after
-        // a command that changes how the shell parses, or around a syntax error.
         while let Some(rest) = line_starts
             .get(line_offset)
             .and_then(|start| text.get(*start..))
@@ -254,6 +252,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         while let Some(command) = commands.next() {
             let state = self.parse_state();
             let end_line = command.location().map(|location| location.end.line);
+            let here_doc = command.to_string().contains("<<");
             let program = Program {
                 complete_commands: vec![command],
             };
@@ -266,9 +265,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             let next = commands.peek().and_then(SourceLocation::location);
             if self.parse_state() != state
                 && let Some(end) = end_line
-                && next.is_none_or(|next| next.start.line > end)
+                && next.as_ref().is_none_or(|next| next.start.line > end)
+                && let Some(line) = (!here_doc)
+                    .then_some(end)
+                    .or_else(|| next.map(|n| n.start.line - 1))
             {
-                return Ok((result, Some(end)));
+                return Ok((result, Some(line)));
             }
         }
         Ok((result, None))
