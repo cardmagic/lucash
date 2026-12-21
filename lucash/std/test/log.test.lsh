@@ -1,0 +1,210 @@
+# typed: strong
+import { describe, it, expect, run } from "gh:lucash-org/lest@^0"
+import * as log from "../log.lsh"
+
+unset LOG_LEVEL LOG_FORMAT NO_COLOR FORCE_COLOR
+var LOG_LEVEL: string = ""
+var LOG_FORMAT: string = ""
+var NO_COLOR: string = ""
+var FORCE_COLOR: string = ""
+
+function without-time(text: string): string {
+  printf '%s\n' "$text" | sed -E 's/"time":"[^"]*",//'
+}
+
+function on-terminal(...command: string[]): boolean {
+  local line: string = ""
+  printf -v line '%q ' "${command[@]}"
+  if script --version > /dev/null 2>&1; then
+    script -qec "$line" /dev/null < /dev/null
+    return
+  fi
+  script -q /dev/null "${command[@]}" < /dev/null
+}
+
+describe "the text form" do
+  it "prints the program and the message of info on stderr" do
+    run -0 { log.info "the build is done" }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "log.test.lsh: the build is done"
+  done
+
+  it "names the level of warn and error" do
+    run -0 { log.warn "the disk is almost full" }
+    expect "$stderr" to-be "log.test.lsh: warning: the disk is almost full"
+    run -0 { log.error "the copy failed" }
+    expect "$stderr" to-be "log.test.lsh: error: the copy failed"
+  done
+
+  it "names the level of debug" do
+    run -0 { LOG_LEVEL=debug; log.debug "the cache is cold" }
+    expect "$stderr" to-be "log.test.lsh: debug: the cache is cold"
+  done
+
+  it "prints a message that starts with a dash as it is" do
+    run -0 { log.info "-n" }
+    expect "$stderr" to-be "log.test.lsh: -n"
+    run -0 { log.warn '-e a\tb' }
+    expect "$stderr" to-be 'log.test.lsh: warning: -e a\tb'
+  done
+done
+
+describe "LOG_LEVEL" do
+  it "hides debug by default" do
+    run -0 { log.debug "the cache is cold" }
+    expect "$stderr" to-be-empty
+  done
+
+  it "hides each level below it" do
+    run -0 { LOG_LEVEL=warn; log.info "a"; log.warn "b" }
+    expect "$stderr" to-be "log.test.lsh: warning: b"
+    run -0 { LOG_LEVEL=error; log.warn "a"; log.error "b" }
+    expect "$stderr" to-be "log.test.lsh: error: b"
+  done
+
+  it "counts an unknown level as info" do
+    run -0 { LOG_LEVEL=loud; log.debug "a"; log.info "b" }
+    expect "$stderr" to-be "log.test.lsh: b"
+  done
+done
+
+describe "fields" do
+  it "prints the fields after the message" do
+    run -0 { log.warn "the disk is almost full" host=web1 used=93 }
+    expect "$stderr" to-be "log.test.lsh: warning: the disk is almost full host=web1 used=93"
+  done
+
+  it "puts JSON quotes on a value with a space, a quote, an equals sign, or a control character" do
+    run -0 { log.info "copied" note="two words" said='say "hi"' pair=a=b tab=$'a\tb' }
+    expect "$stderr" to-be 'log.test.lsh: copied note="two words" said="say \"hi\"" pair="a=b" tab="a\tb"'
+  done
+
+  it "puts JSON quotes on an empty value" do
+    run -0 { log.info "copied" note= }
+    expect "$stderr" to-be 'log.test.lsh: copied note=""'
+  done
+
+  it "keeps a backslash without quotes" do
+    run -0 { log.info "copied" path='C:\temp' }
+    expect "$stderr" to-be 'log.test.lsh: copied path=C:\temp'
+  done
+
+  it "stops at an argument that is not a field" do
+    run -2 { log.warn "the disk is almost full" web1 }
+    expect "$stderr" to-be 'log.test.lsh: error: log: "web1" is not a key=value field'
+    run -2 { log.warn "the disk is almost full" =web1 }
+    expect "$stderr" to-be 'log.test.lsh: error: log: "=web1" is not a key=value field'
+    run -2 { log.warn "the disk is almost full" "two words=web1" }
+    expect "$stderr" to-be 'log.test.lsh: error: log: "two words=web1" is not a key=value field'
+    run -2 { log.warn "the disk is almost full" --force=yes }
+    expect "$stderr" to-be 'log.test.lsh: error: log: "--force=yes" is not a key=value field'
+  done
+
+  it "stops at a reserved key" do
+    run -2 { log.info "copied" time=now }
+    expect "$stderr" to-be 'log.test.lsh: error: log: the key "time" is reserved'
+    run -2 { log.info "copied" level=high }
+    expect "$stderr" to-be 'log.test.lsh: error: log: the key "level" is reserved'
+    run -2 { log.info "copied" program=x }
+    expect "$stderr" to-be 'log.test.lsh: error: log: the key "program" is reserved'
+    run -2 { log.info "copied" message=x }
+    expect "$stderr" to-be 'log.test.lsh: error: log: the key "message" is reserved'
+  done
+
+  it "checks the fields also when LOG_LEVEL hides the message" do
+    run -2 { log.debug "the cache is cold" web1 }
+    expect "$stderr" to-be 'log.test.lsh: error: log: "web1" is not a key=value field'
+  done
+done
+
+describe "LOG_FORMAT=json" do
+  it "prints one object for each line" do
+    run -0 { LOG_FORMAT=json; log.warn "the disk is almost full" host=web1 used=93 }
+    expect "$stderr" to-match '^\{"time":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z","level":"warn","program":"log\.test\.lsh","message":"the disk is almost full","host":"web1","used":"93"\}$'
+  done
+
+  it "names each level" do
+    run -0 { LOG_FORMAT=json; LOG_LEVEL=debug; log.debug "a"; log.info "b"; log.error "c" }
+    expect "$(without-time "$stderr")" to-be '{"level":"debug","program":"log.test.lsh","message":"a"}
+{"level":"info","program":"log.test.lsh","message":"b"}
+{"level":"error","program":"log.test.lsh","message":"c"}'
+  done
+
+  it "gives the time in UTC, also when TZ names another zone" do
+    local before: string = "$(date -u +%Y-%m-%dT%H:%M)"
+    run -0 { export TZ=Asia/Tokyo; LOG_FORMAT=json; log.info "a" }
+    local after: string = "$(date -u +%Y-%m-%dT%H:%M)"
+    local marker: string = '"time":"'
+    local time: string = "${stderr#*"$marker"}"
+    expect "${time:0:16}" to-match '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$'
+    expect "$before $after" to-contain "${time:0:16}"
+  done
+
+  it "escapes the message and the values" do
+    run -0 { LOG_FORMAT=json; log.info $'say "hi"\nthen \\ end' note=$'a\tb' }
+    expect "$(without-time "$stderr")" to-be '{"level":"info","program":"log.test.lsh","message":"say \"hi\"\nthen \\ end","note":"a\tb"}'
+  done
+
+  it "follows LOG_LEVEL" do
+    run -0 { LOG_FORMAT=json; LOG_LEVEL=warn; log.info "a" }
+    expect "$stderr" to-be-empty
+  done
+
+  it "has no color" do
+    run -0 { LOG_FORMAT=json; FORCE_COLOR=1; log.warn "a" }
+    expect "$(without-time "$stderr")" to-be '{"level":"warn","program":"log.test.lsh","message":"a"}'
+  done
+
+  it "counts an unknown format as text" do
+    run -0 { LOG_FORMAT=yaml; log.info "a" }
+    expect "$stderr" to-be "log.test.lsh: a"
+  done
+done
+
+describe "color" do
+  it "colors only the level word when FORCE_COLOR is set" do
+    run -0 { FORCE_COLOR=1; LOG_LEVEL=debug; log.warn "a"; log.error "b"; log.debug "c"; log.info "d" }
+    expect "$stderr" to-be $'log.test.lsh: \e[33mwarning\e[0m: a\nlog.test.lsh: \e[31merror\e[0m: b\nlog.test.lsh: \e[2mdebug\e[0m: c\nlog.test.lsh: d'
+  done
+
+  it "lets NO_COLOR win over FORCE_COLOR" do
+    run -0 { FORCE_COLOR=1; NO_COLOR=1; log.warn "a" }
+    expect "$stderr" to-be "log.test.lsh: warning: a"
+  done
+
+  it "counts an empty NO_COLOR or FORCE_COLOR as unset" do
+    run -0 { FORCE_COLOR=; log.warn "a" }
+    expect "$stderr" to-be "log.test.lsh: warning: a"
+    run -0 { FORCE_COLOR=1; NO_COLOR=; log.warn "a" }
+    expect "$stderr" to-be $'log.test.lsh: \e[33mwarning\e[0m: a'
+  done
+
+  it "colors a terminal" do
+    run -0 { on-terminal env TERM=xterm lucash test/fixtures/log-terminal.lsh }
+    expect "$output" to-contain $'log-terminal.lsh: \e[33mwarning\e[0m: the disk is almost full'
+  done
+
+  it "does not color a dumb terminal" do
+    run -0 { on-terminal env TERM=dumb lucash test/fixtures/log-terminal.lsh }
+    expect "$output" to-contain "log-terminal.lsh: warning: the disk is almost full"
+  done
+done
+
+describe "die" do
+  it "prints the error line and exits with status 1" do
+    run -1 { log.die "cannot reach web1" host=web1; echo "after" }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "log.test.lsh: error: cannot reach web1 host=web1"
+  done
+
+  it "prints JSON in the JSON form" do
+    run -1 { LOG_FORMAT=json; log.die "cannot reach web1" }
+    expect "$(without-time "$stderr")" to-be '{"level":"error","program":"log.test.lsh","message":"cannot reach web1"}'
+  done
+
+  it "exits with status 2 at an argument that is not a field" do
+    run -2 { log.die "cannot reach web1" web1; echo "after" }
+    expect "$output" to-be-empty
+    expect "$stderr" to-be 'log.test.lsh: error: log: "web1" is not a key=value field'
+  done
+done

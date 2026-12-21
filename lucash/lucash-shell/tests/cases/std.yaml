@@ -207,3 +207,19 @@ cases:
           echo "status $?"
     expected_stdout: "status 2\n"
     expected_stderr: "unknown type `Missing`\n"
+
+  - name: "A namespace import of std:log writes log lines on stderr"
+    args: ["deploy.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          # typed: strong
+          import * as log from "std:log"
+          log.warn "the disk is almost full" host=web1
+          log.die "cannot reach web1"
+          echo "after"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh: warning: the disk is almost full host=web1\ndeploy.lsh: error: cannot reach web1\n"
+    expected_exit_code: 1

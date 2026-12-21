@@ -344,6 +344,8 @@ options:
 
 To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
+`std:log` writes log lines on stderr. After `import * as log from "std:log"`, the call `log.warn "the disk is almost full" host=web1` writes `deploy: warning: the disk is almost full host=web1`. `LOG_LEVEL` hides the lower levels, `LOG_FORMAT=json` writes one JSON object for each line, and `log.die` writes an error and stops the script.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:

@@ -1,0 +1,5 @@
+#!/usr/bin/env lucash
+# typed: strong
+import * as log from "../../log.lsh"
+
+log.warn "the disk is almost full"
