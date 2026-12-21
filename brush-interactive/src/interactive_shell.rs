@@ -267,8 +267,6 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
     ) -> Result<InteractiveExecutionResult, ShellError> {
         let mut shell = self.shell.lock().await;
 
-        // For a bound command, see if the the user interface has a read buffer. A typed line
-        // gets none: bash sets READLINE_LINE/READLINE_POINT only for `bind -x` commands.
         let buffer_info = if user_input {
             None
         } else {
