@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 9f82fc99b00abf73631d1d144c35652d685de22b..64a91aba2656856ecc9525c77c830d863d39d185 100644
+index 4ebe4f4e91ffe50cbf5a79153d22862c7eb39a9b..f7ee95cc6d64eeb1c4c5929226d237ee2f269478 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -2013,6 +2013,15 @@ pub fn unquote_str(s: &str) -> String {

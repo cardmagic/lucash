@@ -1810,7 +1810,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                 self.unread = Some(UnreadChars {
                     chars: line,
                     resume_at,
-                })
+                });
             }
         }
         Ok(closes)

@@ -71,7 +71,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..8fed451d175108cc1be864dae7bcab90
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index d8c393b1e50eb1f7c8659fa34e079255942d5c50..9f82fc99b00abf73631d1d144c35652d685de22b 100644
+index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c7eb39a9b 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
