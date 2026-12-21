@@ -244,7 +244,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
   - `result` in a function without a return type.
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
-  - A signature without `{` that has no `{` line after its clauses.
+  - A function implementation with no opening `{` after its signature and clauses. A `.d.lsh` declaration has no body and needs no brace.
   - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, `length`, and the string methods `startsWith`, `endsWith`, `includes`, `trim`, `toUpperCase`, and `toLowerCase`. It skips a clause with another method, an index, `?.`, a call, or a command substitution.
 
 #### 2.6.4 Limits
@@ -760,7 +760,7 @@ export const port: Port
   - `hosts.lsh` exports each declared name.
   - Each declared alias is an alias of the module, with the same type.
   - Each declared function has the same parameter types as in the module.
-  - Each declared function has the same clauses, in the same order, as in the module.
+  - Each declared function has the same clauses, in the same order, as in the module. Parameter names can differ when each reference still points to the same parameter position.
   - Each clause has the names that it can use (section 2.6.2).
 - `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.

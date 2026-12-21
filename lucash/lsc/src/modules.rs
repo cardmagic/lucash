@@ -84,8 +84,7 @@ pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, Stri
         std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
     let directory = real.parent().unwrap_or_else(|| Path::new(""));
     if !is_package(specifier) {
-        let path = directory.join(specifier);
-        return Ok(std::fs::canonicalize(&path).unwrap_or(path));
+        return Ok(directory.join(specifier));
     }
     let settings = Settings {
         mode: script.packages,
@@ -203,7 +202,12 @@ impl Import<'_> {
     fn file(&self, script: &Script<'_>) -> String {
         module_path(script, &self.specifier).map_or_else(
             |_error| self.specifier.clone(),
-            |path| path.to_string_lossy().into_owned(),
+            |path| {
+                std::fs::canonicalize(&path)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .into_owned()
+            },
         )
     }
 
