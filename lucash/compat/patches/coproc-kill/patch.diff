@@ -39,7 +39,7 @@ index bc419b008f6d347c9092b0b3177cd91d7701c42a..b200471c2e7da1a753d6a3930ad61b05
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 505c6c8a143666b22bc204ec44bee384a5938c62..030d668fe5d513acdbdb8967b505402f8dca18f2 100644
+index 715098371436ca3fda1a49969cdaa1ce27ca2ce6..48b33e17ab443b511a8aaa1d62d228c2858bbc31 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -26,6 +26,9 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
@@ -52,7 +52,7 @@ index 505c6c8a143666b22bc204ec44bee384a5938c62..030d668fe5d513acdbdb8967b505402f
      stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
  }
  
-@@ -776,11 +779,11 @@ impl Job {
+@@ -777,11 +780,11 @@ impl Job {
              return Ok(());
          }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {

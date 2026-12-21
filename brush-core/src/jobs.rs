@@ -242,10 +242,11 @@ impl JobManager {
     }
 
     /// Returns the jobs of a subshell, which has none of its own yet but keeps the `$!` of its
-    /// parent.
+    /// parent, and gives its jobs process IDs after those of its parent's jobs.
     pub(crate) fn for_subshell(&self) -> Self {
         Self {
             last_background_pid: self.last_background_pid,
+            own_pids: self.own_pids,
             ..Self::default()
         }
     }
