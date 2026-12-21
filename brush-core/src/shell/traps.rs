@@ -246,7 +246,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         &mut self,
         signal: TrapSignal,
     ) -> Result<ExecutionResult, error::Error> {
-        // The signal must not end the shell again during the trap.
         if let TrapSignal::Signal(native) = signal {
             crate::sys::signal::take_caught(native);
         }

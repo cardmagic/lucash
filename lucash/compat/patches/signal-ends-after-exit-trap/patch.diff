@@ -57,7 +57,7 @@ index aa4b1385d5c60102bc51f9a62625752be82d3026..2fbf9f83ce87e6f924931e8166fac74a
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index b624c2de688522b7c832563c9720405fd1060ea3..02389b87e7b4ff75506a9c01064376cee00b772a 100644
+index b624c2de688522b7c832563c9720405fd1060ea3..d58c44d3bdb07a28e500e7c7a7c4c483871fce60 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -78,7 +78,7 @@ index b624c2de688522b7c832563c9720405fd1060ea3..02389b87e7b4ff75506a9c01064376ce
          Ok(())
      }
  
-@@ -72,9 +78,44 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -72,9 +78,43 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                  }
              }
          }
@@ -108,7 +108,6 @@ index b624c2de688522b7c832563c9720405fd1060ea3..02389b87e7b4ff75506a9c01064376ce
 +        &mut self,
 +        signal: TrapSignal,
 +    ) -> Result<ExecutionResult, error::Error> {
-+        // The signal must not end the shell again during the trap.
 +        if let TrapSignal::Signal(native) = signal {
 +            crate::sys::signal::take_caught(native);
 +        }
@@ -123,7 +122,7 @@ index b624c2de688522b7c832563c9720405fd1060ea3..02389b87e7b4ff75506a9c01064376ce
      /// Returns how many traps of `signal` are running, one in another.
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
-@@ -98,6 +139,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -98,6 +138,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .ok()
              .and_then(|number| u8::try_from(128 + number).ok())
              .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
