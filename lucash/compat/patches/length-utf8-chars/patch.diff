@@ -1,14 +1,12 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..02b152d8301ad3a2de4f69ee7ea524ffb958d35d 100644
+index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..d6f907037146b3b4040cbf631d5ce7d85f20d1c0 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1734,7 +1734,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1734,7 +1734,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  } else {
                      self.expand_parameter(&parameter, indirect, context).await?
                  };
 -                Ok(Expansion::from(expansion.polymorphic_len().to_string()))
-+                // As in bash, a string counts characters in a UTF-8 locale and bytes in
-+                // another.
 +                let length = if expansion.kind.counts_chars() && self.utf8_locale() {
 +                    expansion
 +                        .fields
@@ -23,7 +21,7 @@ index 215d1e360a38d9e1d1293cd54cce60e9e4168e85..02b152d8301ad3a2de4f69ee7ea524ff
              }
              brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
                  parameter,
-@@ -2661,6 +2673,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2661,6 +2671,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(value.to_string())
      }
  

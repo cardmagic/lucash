@@ -1768,8 +1768,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 } else {
                     self.expand_parameter(&parameter, indirect, context).await?
                 };
-                // As in bash, a string counts characters in a UTF-8 locale and bytes in
-                // another.
                 let length = if expansion.kind.counts_chars() && self.utf8_locale() {
                     expansion
                         .fields
