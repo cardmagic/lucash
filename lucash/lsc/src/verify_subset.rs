@@ -153,7 +153,7 @@ fn words(simple: &SimpleCommand) -> Checked<(&str, Vec<&str>)> {
             Ok(word.value.trim_end_matches('\r'))
         })
         .collect::<Checked<_>>()?;
-    Ok((&name.value, arguments))
+    Ok((name.value.trim_end_matches('\r'), arguments))
 }
 
 fn simple_statement(simple: &SimpleCommand) -> Checked<Statement> {

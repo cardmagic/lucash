@@ -25,6 +25,7 @@ fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
         matches!(name, "return" | "local")
             || (name.starts_with("__lucash_")
                 && !name.starts_with(lucash_syntax::contract::BODY_PREFIX)
+                && !name.starts_with(lucash_syntax::BLOCK_PREFIX)
                 && !name.contains('.'))
     };
     found
@@ -54,16 +55,18 @@ pub fn check(
             .into_note(),
         ];
     }
+    let (aliases, _) = crate::aliases::collect(script, found);
     let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
     for contract in contracts(script.source)
-        .iter()
-        .filter(|contract| contract.has_ensures())
+        .into_iter()
+        .filter(Contract::has_ensures)
     {
         if solver.unavailable {
             break;
         }
-        match function(contract, (found, &signatures), solver, script.name) {
+        let contract = crate::modules::in_aliases(&aliases, contract);
+        match function(&contract, (found, &signatures), solver, script.name) {
             Ok(reports) => diagnostics.extend(reports),
             Err(reason) => diagnostics.push(
                 Diagnostic::at(
