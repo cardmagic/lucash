@@ -141,7 +141,7 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 1. Never change a threshold, a lint level, `lucash/lints.toml`, `lucash/clippy.toml`, or a script in `scripts/lucash/` to make a check pass. Fix the code.
 2. Never add a `known_failure` or `skip` marker to a compat case, and never remove a compat case. `scripts/lucash/compat.sh check` rejects both.
 3. Write the failing test first. Add a YAML case for each change to shell behavior:
-   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it.
+   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it. A case for a bug that the patch itself had may pass on pristine brush, when the patch has other cases that pristine brush fails.
    - For lucash behavior, add a case in `lucash/lucash-shell/tests/cases/`.
 4. Never read bash source code. Bash is a black-box test oracle only. Before the brush merge, the `reference/` folder of this repo held bash source. Do not open it in old commits.
 5. Never use `--no-verify`.

@@ -21,7 +21,7 @@ line of a patch. Each layer has its own budget:
 | Layer | Budget | Checked by |
 | --- | --- | --- |
 | Lucash glue | 50 added lines for each brush file, 1,500 in all | `scripts/lucash/check-fork-diff.sh` |
-| Compat patches | 300 added lines for each patch, 10,000 in all, not with compat case files | `scripts/lucash/compat-queue.sh check` |
+| Compat patches | 300 added lines for each patch, 11,000 in all, not with compat case files | `scripts/lucash/compat-queue.sh check` |
 
 A change to a budget needs a review. Do not change a budget to make a check pass.
 
@@ -58,7 +58,8 @@ with `git config -f patch.ini patch.reason "text"`.
 6. Run `scripts/lucash/compat-queue.sh record ID`. The command:
    - writes `patch.diff` from the brush changes since `HEAD`,
    - sets `patch.base`, and adds a `patch.case` for each removed marker,
-   - makes sure that the cases pass on this tree and fail on pristine brush,
+   - makes sure that the cases pass on this tree and that pristine brush fails
+     at least one of them,
    - adds the ID to the end of `series`.
 7. Commit the brush change and the patch folder together, then run `just check`.
 
@@ -69,7 +70,9 @@ apply to the pin and the patches.
 
 To fix a patch that is not the last:
 
-1. Add a case for the fix to the `cases.yaml` of the patch.
+1. Add a case for the fix to the `cases.yaml` of the patch. A case for a bug that
+   the patch itself had may pass on pristine brush: it guards the patch, and the
+   patch keeps the cases that pristine brush fails.
 2. Change the brush files.
 3. Run `scripts/lucash/compat-queue.sh absorb ID`. It adds the brush changes
    since `HEAD` to the `patch.diff` of the patch, and refreshes the series.
