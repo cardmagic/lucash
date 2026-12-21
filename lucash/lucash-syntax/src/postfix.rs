@@ -49,6 +49,9 @@ impl Parser<'_> {
         if !starts {
             return Err(self.unexpected());
         }
+        if let Some(members) = self.members.as_mut() {
+            members.push(self.characters.clone().count());
+        }
         let key = self.word();
         if !self.operator_follows("(") {
             return Ok(Expression::Member {

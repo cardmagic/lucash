@@ -14,8 +14,7 @@ use lucash_syntax::{
 use crate::expression_types::{Names, type_of};
 
 #[cfg(test)]
-mod column_tests;
-mod columns;
+mod place_tests;
 #[cfg(test)]
 mod quiet_tests;
 mod sites;
@@ -26,8 +25,6 @@ pub use sites::errors;
 
 /// A member that a value does not have.
 struct Missing {
-    /// The name of the method, the property, or the field.
-    key: String,
     /// The number of accesses and calls with a `.` before it in the
     /// expression, in source order.
     index: usize,
@@ -69,7 +66,7 @@ impl Walk {
         {
             return self
                 .visit(receiver, names)
-                .or_else(|| self.member(method, method_message(receiver, method, names)))
+                .or_else(|| self.member(method_message(receiver, method, names)))
                 .or_else(|| {
                     arguments
                         .iter()
@@ -83,18 +80,14 @@ impl Walk {
         let Expression::Member { object, key } = expression else {
             return found;
         };
-        found.or_else(|| self.member(key, field_message(object, key, names)))
+        found.or_else(|| self.member(field_message(object, key, names)))
     }
 
     /// Counts a member, and returns it as missing if it has an error.
-    fn member(&mut self, key: &str, message: Option<String>) -> Option<Missing> {
+    fn member(&mut self, message: Option<String>) -> Option<Missing> {
         let index = self.members;
         self.members += 1;
-        message.map(|message| Missing {
-            key: key.to_owned(),
-            index,
-            message,
-        })
+        message.map(|message| Missing { index, message })
     }
 }
 

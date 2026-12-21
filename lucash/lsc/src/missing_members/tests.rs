@@ -19,7 +19,7 @@ pub(super) fn with_head(lines: &str) -> Vec<String> {
     messages(&format!("{HEAD}{lines}"))
 }
 
-fn error(line: usize, column: usize, text: &str) -> String {
+pub(super) fn error(line: usize, column: usize, text: &str) -> String {
     format!("main.lsh:{line}:{column}: error: {text}")
 }
 

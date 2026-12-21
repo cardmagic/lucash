@@ -5,13 +5,13 @@
 use lucash_syntax::{
     conditions,
     contract::{ClauseKind, Contract, contracts},
-    expression::{self, Expression},
+    expression::{self, Expression, member_offsets},
     types::Type,
 };
 
 use brush_parser::ast::SourceLocation;
 
-use super::{Missing, columns::member_offsets, first_missing};
+use super::{Missing, first_missing};
 use crate::{
     Diagnostic, Script,
     aliases::Aliases,
@@ -258,19 +258,8 @@ fn expression_column(lines: &[&str], declaration: &Declaration<'_>) -> usize {
 }
 
 /// Returns the offset in characters of the name of a missing member in the
-/// text of its expression: the member with the same place in source order,
-/// or else the first member with its name.
+/// text of its expression. The parser gives the place of each member in
+/// source order, the order in which the walk counts them.
 fn member_offset(text: &str, missing: &Missing) -> Option<usize> {
-    let offsets = member_offsets(text);
-    let holds_key = |offset: &usize| {
-        text.chars()
-            .skip(*offset)
-            .take(missing.key.chars().count())
-            .eq(missing.key.chars())
-    };
-    offsets
-        .get(missing.index)
-        .copied()
-        .filter(holds_key)
-        .or_else(|| offsets.into_iter().find(holds_key))
+    member_offsets(text).ok()?.get(missing.index).copied()
 }
