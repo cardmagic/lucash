@@ -1,5 +1,5 @@
 diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
-index f438145ccf4de134fd681acec761c629aa006f9f..b4c685a812ef73e368f87e76dbc94c9e26949bf1 100644
+index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852264eae42 100644
 --- a/brush-core/Cargo.toml
 +++ b/brush-core/Cargo.toml
 @@ -60,6 +60,7 @@ tokio = { version = "1.52.3", features = [

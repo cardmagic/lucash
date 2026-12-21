@@ -289,6 +289,7 @@ pub struct CallStack {
     script_source_depth: usize,
     active_trap_signals: HashSet<traps::TrapSignal>,
     trap_delivery_suppress_count: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
     loop_depth: usize,
 }
 
@@ -679,6 +680,18 @@ mod tests {
     use super::*;
     use crate::SourceInfo;
     use pretty_assertions::assert_matches;
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_call_stack_saved_before_loop_depth_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(CallStack::new())?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("loop_depth");
+        }
+        let stack: CallStack = serde_json::from_value(saved)?;
+        assert_eq!(stack.loop_depth, 0);
+        Ok(())
+    }
 
     #[test]
     fn test_call_stack_new() {
