@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/bg.rs b/brush-builtins/src/bg.rs
-index 9456ef450322d44b7bd64826145572d148742c23..f1072248a9ff263ee36aee74bc9f4ac1c8ca32c9 100644
+index 9456ef450322d44b7bd64826145572d148742c23..4b5a26b0f44470737de4faabd2039a3f7ab81857 100644
 --- a/brush-builtins/src/bg.rs
 +++ b/brush-builtins/src/bg.rs
-@@ -1,10 +1,15 @@
+@@ -1,17 +1,26 @@
  use std::io::Write;
  
 -use brush_core::{ExecutionResult, builtins, jobs};
@@ -20,7 +20,19 @@ index 9456ef450322d44b7bd64826145572d148742c23..f1072248a9ff263ee36aee74bc9f4ac1
  pub(crate) struct BgCommand {
      /// List of job specs to move to background.
      #[arg(positional)]
-@@ -20,10 +25,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
+     job_specs: Vec<String>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(BgCommand);
++brush_winnow_args_adapter::impl_parse_args!(
++    BgCommand,
++    parse = |invocation| crate::loop_count::take_words::<Self>(invocation)
++        .map(|job_specs| Self { job_specs })
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
+     type Error = brush_core::Error;
+@@ -20,10 +29,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
@@ -38,13 +50,14 @@ index 9456ef450322d44b7bd64826145572d148742c23..f1072248a9ff263ee36aee74bc9f4ac1
                  if let Some(job) = context.shell.jobs_mut().resolve_job_spec(job_spec) {
                      let running = running_job_id(job);
                      job.move_to_background()?;
-@@ -73,3 +83,33 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
+@@ -73,3 +87,36 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
      }
      Ok(())
  }
 +
 +/// Returns the failure of `fg` or `bg`, as bash checks it before it reads the job specs: no job
-+/// control, or an option among the job specs, which take none.
++/// control, or an option, which they take none of: a first word that starts with `-`, other
++/// than `-` and `--`.
 +pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
 +    context: &brush_core::ExecutionContext<'_, SE>,
 +    job_specs: &[String],
@@ -53,8 +66,10 @@ index 9456ef450322d44b7bd64826145572d148742c23..f1072248a9ff263ee36aee74bc9f4ac1
 +        writeln!(context.stderr(), "{}: no job control", context.command_name)?;
 +        return Ok(Some(ExecutionResult::general_error()));
 +    }
-+    let options = job_specs.iter().take_while(|spec| *spec != "--");
-+    let Some(option) = options.into_iter().find(|spec| spec.starts_with('-')) else {
++    let Some(option) = job_specs
++        .first()
++        .filter(|word| word.len() > 1 && word.starts_with('-') && *word != "--")
++    else {
 +        return Ok(None);
 +    };
 +    writeln!(

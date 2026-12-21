@@ -16,7 +16,11 @@ pub(crate) struct BgCommand {
     job_specs: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(BgCommand);
+brush_winnow_args_adapter::impl_parse_args!(
+    BgCommand,
+    parse = |invocation| crate::loop_count::take_words::<Self>(invocation)
+        .map(|job_specs| Self { job_specs })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
     type Error = brush_core::Error;
@@ -85,7 +89,8 @@ fn warn_if_running<SE: brush_core::ShellExtensions>(
 }
 
 /// Returns the failure of `fg` or `bg`, as bash checks it before it reads the job specs: no job
-/// control, or an option among the job specs, which take none.
+/// control, or an option, which they take none of: a first word that starts with `-`, other
+/// than `-` and `--`.
 pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
     context: &brush_core::ExecutionContext<'_, SE>,
     job_specs: &[String],
@@ -94,8 +99,10 @@ pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
         writeln!(context.stderr(), "{}: no job control", context.command_name)?;
         return Ok(Some(ExecutionResult::general_error()));
     }
-    let options = job_specs.iter().take_while(|spec| *spec != "--");
-    let Some(option) = options.into_iter().find(|spec| spec.starts_with('-')) else {
+    let Some(option) = job_specs
+        .first()
+        .filter(|word| word.len() > 1 && word.starts_with('-') && *word != "--")
+    else {
         return Ok(None);
     };
     writeln!(

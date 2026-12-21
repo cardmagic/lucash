@@ -39,3 +39,13 @@ cases:
       fg -Z %1; echo "fg with an option: $?"
       bg -- %1; echo "bg after --: $?"
       kill %1; wait
+
+  - name: "Only a first word of fg and bg that starts with a hyphen is an option"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      bg -- -x; echo "a=$?"
+      bg %1 -x; echo "b=$?"
+      fg -; echo "c=$?"
+      fg -- -x; echo "d=$?"
+      bg -x; echo "e=$?"
