@@ -13,10 +13,10 @@ index 34dc2e1cc434a1e83ec976b82393bb641a79bdd1..8a0c16f275bc43a2ae9e49d31307aab2
          // Special-case: `local -`
          if name == "-" && matches!(verb, DeclareVerb::Local) {
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index b11399434297afa1fcc99d5c7f0a7fbdcafc8bcd..1d73b5f8de1db7b0d22e44ac29e421e18bcf7758 100644
+index 6d5e2f40577395730eba7c6592b7813731158a8f..31b13c17f21779e8bc54537e80d52fa3102aaf1b 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -295,6 +295,7 @@ impl ExportCommand {
+@@ -294,6 +294,7 @@ impl ExportCommand {
          let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
              variables::ShellValueUnsetType::Untyped,
          ));

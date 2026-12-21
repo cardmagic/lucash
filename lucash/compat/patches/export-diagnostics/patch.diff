@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index f9929df890b02cd605e50124eede5ef1871e6d0e..b990cd5b1d620db8b4e40235d565e8dab2398784 100644
+index f9929df890b02cd605e50124eede5ef1871e6d0e..0818a14f26f1da12c072756d1cd1a39214fe5c93 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -2,7 +2,7 @@ use itertools::Itertools;
@@ -23,12 +23,11 @@ index f9929df890b02cd605e50124eede5ef1871e6d0e..b990cd5b1d620db8b4e40235d565e8da
                      }
                  }
                  // A word that expanded into an assignment (`export ${v}=x`): the
-@@ -109,7 +110,15 @@ impl ExportCommand {
+@@ -109,7 +110,14 @@ impl ExportCommand {
                          .strip_suffix('+')
                          .map_or((name, false), |name| (name, true));
                      if !env::valid_variable_name(name) {
 -                        return Self::invalid_identifier(context, s);
-+                        // Bash names only `name[subscript]` of a subscripted assignment.
 +                        let subscripted = name
 +                            .strip_suffix(']')
 +                            .and_then(|name| name.split_once('['))

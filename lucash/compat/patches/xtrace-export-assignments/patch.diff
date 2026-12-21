@@ -13,10 +13,10 @@ index a90df2c1d2c56760abb63d40a9aa0a83dca054f5..d2ba6f73cf6bdb447ba5fd074589b212
          // `-g` names the global, but an element operand still finds a local of the same name.
          let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 1d73b5f8de1db7b0d22e44ac29e421e18bcf7758..e3618c666965abdcc4f4f45f0b612d353d5420a5 100644
+index 31b13c17f21779e8bc54537e80d52fa3102aaf1b..d9c53affd639ee44afd93ce44c55f294328b592b 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -250,6 +250,7 @@ impl ExportCommand {
+@@ -249,6 +249,7 @@ impl ExportCommand {
          if !env::valid_variable_name(name) {
              return Self::element(context, (written, name), &value, append).await;
          }
@@ -24,7 +24,7 @@ index 1d73b5f8de1db7b0d22e44ac29e421e18bcf7758..e3618c666965abdcc4f4f45f0b612d35
  
          // With `-a`, a value in parentheses is a compound value.
          let mut value = match value {
-@@ -369,3 +370,19 @@ fn display_all_exported_vars(
+@@ -368,3 +369,19 @@ fn display_all_exported_vars(
  
      Ok(())
  }

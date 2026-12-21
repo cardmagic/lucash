@@ -121,7 +121,6 @@ impl ExportCommand {
                         .strip_suffix('+')
                         .map_or((name, false), |name| (name, true));
                     if !env::valid_variable_name(name) {
-                        // Bash names only `name[subscript]` of a subscripted assignment.
                         let subscripted = name
                             .strip_suffix(']')
                             .and_then(|name| name.split_once('['))
