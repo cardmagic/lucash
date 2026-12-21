@@ -30,3 +30,7 @@ cases:
     ignore_stderr: true
     stdin: |
       "$0" -i -c 'echo ${nope:?}; echo no' 2>/dev/null; echo "status: $?"
+
+  - name: "A parameter error in a command substitution of a -c string gives it status 1"
+    ignore_stderr: true
+    args: ["-c", "set -u; a=$(echo \"$missing\"); echo \"subst: $?\"; f() { echo ${x:?}; }; a=$(f); echo \"function: $?\""]

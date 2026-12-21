@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index b0f764006ccab9bdcddd7a5e55615efda7877e76..20116ec6177815eac5c5de7aa7b74eeced3545d5 100644
+index b0f764006ccab9bdcddd7a5e55615efda7877e76..bb92f019fbcc9f21b881ca8f17e8e47027981cec 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -500,6 +500,23 @@ impl Error {
@@ -26,7 +26,7 @@ index b0f764006ccab9bdcddd7a5e55615efda7877e76..20116ec6177815eac5c5de7aa7b74eec
      /// Converts this error into an execution result for the shell.
      ///
      /// # Arguments
-@@ -510,7 +527,19 @@ impl Error {
+@@ -510,7 +527,20 @@ impl Error {
          shell: &Shell<impl extensions::ShellExtensions>,
      ) -> results::ExecutionResult {
          let next_control_flow = self.to_control_flow(shell);
@@ -35,6 +35,7 @@ index b0f764006ccab9bdcddd7a5e55615efda7877e76..20116ec6177815eac5c5de7aa7b74eec
 +        let exit_code = if self.fatal
 +            && self.is_parameter_error()
 +            && !shell.options().interactive
++            && !shell.is_subshell()
 +            && shell
 +                .call_stack()
 +                .iter()

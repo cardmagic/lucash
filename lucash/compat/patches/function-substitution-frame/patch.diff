@@ -32,7 +32,7 @@ index fe63fa5a6a592a27f2ef42b50ca87e246074622b..7d18e4f78d1474b52f1c01f6c6473941
  
      /// Returns the current depth of the call stack.
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index ded75dd4bbf9447fadfe04334442ff2fa0640a3f..ce9b29d0599655c24bcc39ac4f277163229d4382 100644
+index 06e84c36641a3e539030ba0380ab5f3e7f05c157..02957acb337fe76daf87387e946436e901afcf42 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -28,6 +28,11 @@ pub struct Error {

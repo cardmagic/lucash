@@ -593,6 +593,7 @@ impl Error {
         let exit_code = if self.fatal
             && self.is_parameter_error()
             && !shell.options().interactive
+            && !shell.is_subshell()
             && shell
                 .call_stack()
                 .iter()
