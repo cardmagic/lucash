@@ -35,7 +35,7 @@ cases:
     stdin: |
       fg -Z %1; echo "fg without job control: $?"
       set -m
-      sleep 0.5 &
+      sleep 2 &
       fg -Z %1; echo "fg with an option: $?"
       bg -- %1; echo "bg after --: $?"
       kill %1; wait
