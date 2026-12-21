@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 7562fe0dab3419678348096d20300a335223d73f..0152bac36323a0c3657b81a771e98e506d046e1f 100644
+index bae3d4ed19d18f6f84ecf1ed5af0273ffcda36df..dbb2358728b19d6df3d28ec555fd6f42fd7df2bd 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -688,6 +688,10 @@ pub fn parse_double_quoted_text(
@@ -13,7 +13,7 @@ index 7562fe0dab3419678348096d20300a335223d73f..0152bac36323a0c3657b81a771e98e50
      expansion_parser::unexpanded_double_quoted_text(text, options, &kind.rules())
          .map_err(|err| error::WordParseError::Word(text.to_owned(), err.into()))
  }
-@@ -1138,6 +1142,21 @@ peg::parser! {
+@@ -1140,6 +1144,21 @@ peg::parser! {
          pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
              runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
  
@@ -35,7 +35,7 @@ index 7562fe0dab3419678348096d20300a335223d73f..0152bac36323a0c3657b81a771e98e50
          // Either the text between a pair of quotes that are themselves removed, or one piece.
          // (A pair left open runs to the end of the text.)
          rule quoted_text_run(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
-@@ -1926,10 +1945,7 @@ mod tests {
+@@ -1928,10 +1947,7 @@ mod tests {
          use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
  
          // The word's own quotes are removed.
@@ -47,7 +47,7 @@ index 7562fe0dab3419678348096d20300a335223d73f..0152bac36323a0c3657b81a771e98e50
          assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
          assert_eq!(quoted_text(r#""""#, Word)?, []);
          assert_eq!(quoted_text("", Word)?, []);
-@@ -1945,24 +1961,15 @@ mod tests {
+@@ -1947,24 +1963,15 @@ mod tests {
                  text("d")
              ]
          );

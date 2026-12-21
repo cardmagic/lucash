@@ -11,8 +11,6 @@ cases:
       echo {a,${u:-${v:-{c}}}}
       echo x{a,${u:-\}}}y x{a,${u:-"}"}}y
       echo {${u:-x},y}{1..2} a{b,${u:-c}d}e{f,g}
-
-  - name: "A command substitution with a brace in a parameter expansion of a brace expression"
-    stdin: |
       echo x{a,${u:-$(printf foo})}}y
       echo x{a,${u:-`printf bar}`}}y
+      echo x{a,${u:-$(echo ${x:-foo)bar})}}y

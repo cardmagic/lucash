@@ -933,9 +933,11 @@ peg::parser! {
             quoted_paired_text() /
             [^'{' | '}' | '\\' | '\'' | '"' | '`']
 
-        // Text with paired parentheses, in which quotes and backslashes quote.
+        // Text with paired parentheses, in which quotes, backslashes, and parameter expansions
+        // quote.
         rule paren_paired_text() =
             "(" paren_paired_text()* ")" /
+            "${" brace_paired_text()* "}" /
             quoted_paired_text() /
             [^'(' | ')' | '\\' | '\'' | '"' | '`']
 

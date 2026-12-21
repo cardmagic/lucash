@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 79860e5960c62aae574f887cff69123edc35333c..b576a89e85494862910b3162aa2b2b6db30df99d 100644
+index 79860e5960c62aae574f887cff69123edc35333c..5b39953e2d3e3de172f8ae580d8fe00ebb71e757 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -891,11 +891,34 @@ peg::parser! {
+@@ -891,11 +891,36 @@ peg::parser! {
              } /
              text:$(non_brace_expr_text(<stop_condition()>)+) { BraceExpressionOrText::Text(text.to_owned()) }
  
@@ -23,9 +23,11 @@ index 79860e5960c62aae574f887cff69123edc35333c..b576a89e85494862910b3162aa2b2b6d
 +            quoted_paired_text() /
 +            [^'{' | '}' | '\\' | '\'' | '"' | '`']
 +
-+        // Text with paired parentheses, in which quotes and backslashes quote.
++        // Text with paired parentheses, in which quotes, backslashes, and parameter expansions
++        // quote.
 +        rule paren_paired_text() =
 +            "(" paren_paired_text()* ")" /
++            "${" brace_paired_text()* "}" /
 +            quoted_paired_text() /
 +            [^'(' | ')' | '\\' | '\'' | '"' | '`']
 +
