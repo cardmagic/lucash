@@ -110,18 +110,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                             unset_nameref(context.shell, name.as_str())
                         }
                         brush_parser::word::Parameter::Named(name) => {
-                            context.shell.note_variable_assignment(&name);
-                            match referred_element(context.shell, &name) {
-                                Some((array, index)) => {
-                                    unset_element(context.shell, &context.params, &array, &index)
-                                        .await
-                                }
-                                None => context
-                                    .shell
-                                    .env_mut()
-                                    .unset(name.as_str())
-                                    .map(|v| v.is_some()),
-                            }
+                            unset_variable(context.shell, &context.params, &name).await
                         }
                         brush_parser::word::Parameter::NamedWithIndex { .. }
                             if self.name_interpretation.name_references =>
@@ -160,6 +149,19 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
         }
 
         failure.map_or(Ok(result), Err)
+    }
+}
+
+/// Unsets the variable `name`, or the array element that it refers to as a name reference.
+async fn unset_variable(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    name: &str,
+) -> Result<bool, brush_core::Error> {
+    shell.note_variable_assignment(name);
+    match referred_element(shell, name) {
+        Some((array, index)) => unset_element(shell, params, &array, &index).await,
+        None => shell.env_mut().unset(name).map(|v| v.is_some()),
     }
 }
 
