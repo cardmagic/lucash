@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 23c8e80289fa3c4b0e263b5aad1a07057c281897..6e5c90374a7b32c48337087f34275fb6b7ed1676 100644
+index 093b7eae8eff1ed29a5485abfa09c0e7355edeba..a2f3c0052150afe6d24c4dc6c0ced0ae9af0d346 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@

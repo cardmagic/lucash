@@ -40,7 +40,7 @@ index bdb84fca73ddb50397c5402dba78f292d6465fd5..bd79fa3427ed2165f820834a3f3ce920
      pub fn as_io_error(&self) -> Option<&std::io::Error> {
          match &*self.kind {
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1d338d1f1394016f0d8a8a40c400fdc6317e657e..23c8e80289fa3c4b0e263b5aad1a07057c281897 100644
+index 73dd560152d8e211fc4c5d08e38bd8e07d0e5fc4..093b7eae8eff1ed29a5485abfa09c0e7355edeba 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -250,6 +250,18 @@ impl Execute for ast::Program {

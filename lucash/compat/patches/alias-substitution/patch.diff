@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 94c89778661759c50d57ecfdeafff9406f752c02..d13fc978c447fbbf336533a9bf8a735b9fc0684d 100644
+index f0b8d57ced14c5ea46f43eb4e38c00a287d394c7..35d34f32891848135f5e24141bfec107763565d6 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@

@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 09e63a66add7fe58dde9b566f7acd0f77edd49ce..6552c4d11cdb64ce835b0bf82372d95ff3936c5e 100644
+index 09e63a66add7fe58dde9b566f7acd0f77edd49ce..0b115621cee541e872fa9fed5ddff1ce0c26a672 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1865,6 +1865,10 @@ async fn apply_assignment(
+@@ -1865,6 +1865,9 @@ async fn apply_assignment(
              .is_some_and(|(_, var)| var.is_readonly())
      {
          let err = error::Error::from(error::ErrorKind::ReadonlyVariable);
-+        // In POSIX mode, the error drops the rest of the line, and the command doesn't run.
 +        if shell.options().posix_mode {
 +            return Err(err.into_line_abandoning());
 +        }

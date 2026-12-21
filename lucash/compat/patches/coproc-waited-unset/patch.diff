@@ -11,7 +11,7 @@ index 1b454f4b1e57832bd6a1b2105896fb0181454981..667a1b0e11fcea369c7770674c049528
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 594806ad529a9b7e03950b60ad4f9ae4efe4ed8f..bb571476d50a13bac04a73a6a698e239c5713527 100644
+index 992a2d1c3b81583164da81cf5aa18f9724091f7d..1071e0cda96e497c2e1cf9960c8ae9cdba621e67 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1158,11 +1158,13 @@ impl Execute for ast::CoprocessCommand {

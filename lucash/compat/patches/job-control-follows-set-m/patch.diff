@@ -23,7 +23,7 @@ index e7688472a9d9fd681391f5d4ab85ce30c1b44335..5e3b4098297c1df1d45267af89245cf4
      // Set up pipe so we can read the output.
      let (reader, writer) = sys::pipes::pipe()?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 2959f82043a318c4a14c8316cd1332a25552139a..1d338d1f1394016f0d8a8a40c400fdc6317e657e 100644
+index 2387f9f237ddd5c911ee3d53274182159d72a725..73dd560152d8e211fc4c5d08e38bd8e07d0e5fc4 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -35,14 +35,46 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
@@ -104,7 +104,7 @@ index 2959f82043a318c4a14c8316cd1332a25552139a..1d338d1f1394016f0d8a8a40c400fdc6
              }
  
              PipelineExecutionContext {
-@@ -2368,7 +2401,7 @@ fn setup_process_substitution(
+@@ -2367,7 +2400,7 @@ fn setup_process_substitution(
  
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
