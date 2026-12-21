@@ -33,7 +33,7 @@ pub fn conditional_words(word: &str) -> Vec<String> {
         .collect()
 }
 
-fn conditional_word(piece: &WordPiece) -> Option<&str> {
+pub fn conditional_word(piece: &WordPiece) -> Option<&str> {
     let WordPiece::ParameterExpansion(expression) = piece else {
         return None;
     };
@@ -100,7 +100,7 @@ pub fn substitutions(word: &str) -> Vec<String> {
         .collect()
 }
 
-fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
+pub fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
     pieces
         .iter()
         .flat_map(|piece| {

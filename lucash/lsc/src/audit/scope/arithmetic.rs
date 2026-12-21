@@ -4,26 +4,32 @@ use brush_parser::{
     word::{self, WordPiece},
 };
 
+use crate::expansions;
+
 pub(super) fn writes(source: &str) -> Option<Vec<String>> {
+    let mut names = Vec::new();
     let expression = arithmetic::parse(source)
         .ok()
-        .or_else(|| arithmetic::parse(&with_operands(source)?).ok())?;
-    let mut names = Vec::new();
+        .or_else(|| arithmetic::parse(&with_operands(source, &mut names)?).ok())?;
     collect(expression, &mut names);
     Some(names)
 }
 
-fn with_operands(source: &str) -> Option<String> {
+fn with_operands(source: &str, names: &mut Vec<String>) -> Option<String> {
     let mut expression = String::new();
     for part in word::parse(source, &ParserOptions::default()).ok()? {
         match part.piece {
             WordPiece::Text(text) => expression.push_str(&text),
-            WordPiece::ParameterExpansion(_)
-            | WordPiece::CommandSubstitution(_)
-            | WordPiece::BackquotedCommandSubstitution(_) => expression.push_str("(0)"),
+            WordPiece::ParameterExpansion(_) => {
+                parameter_writes(&part.piece, names)?;
+                expression.push_str("(0)");
+            }
+            WordPiece::CommandSubstitution(_) | WordPiece::BackquotedCommandSubstitution(_) => {
+                expression.push_str("(0)");
+            }
             WordPiece::ArithmeticExpression(inner) => {
                 expression.push('(');
-                expression.push_str(&with_operands(&inner.value)?);
+                expression.push_str(&with_operands(&inner.value, names)?);
                 expression.push(')');
             }
             WordPiece::DoubleQuotedSequence(_)
@@ -35,6 +41,21 @@ fn with_operands(source: &str) -> Option<String> {
         }
     }
     Some(expression)
+}
+
+fn parameter_writes(piece: &WordPiece, names: &mut Vec<String>) -> Option<()> {
+    let Some(value) = expansions::conditional_word(piece) else {
+        return Some(());
+    };
+    let parts = word::parse(value, &ParserOptions::default()).ok()?;
+    for part in expansions::all_pieces(&parts) {
+        if let WordPiece::ArithmeticExpression(inner) = &part.piece {
+            names.extend(writes(&inner.value)?);
+        } else if let WordPiece::ParameterExpansion(_) = &part.piece {
+            parameter_writes(&part.piece, names)?;
+        }
+    }
+    Some(())
 }
 
 fn collect(expression: ArithmeticExpr, names: &mut Vec<String>) {

@@ -97,8 +97,7 @@ fn writes<'program>(
         ScopeItem::Arithmetic(expression, location) => arithmetic::writes(&expression.value)
             .ok_or_else(|| {
                 let start = &location.start;
-                let message =
-                    "[missing-local] could not determine writes in this arithmetic expression";
+                let message = "could not determine writes in this arithmetic expression";
                 Diagnostic::at(file, start.line, start.column, message.to_owned()).into_note()
             })?
             .into_iter()

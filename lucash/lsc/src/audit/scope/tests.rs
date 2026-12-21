@@ -117,7 +117,7 @@ f() {
     assert!(
         output
             .iter()
-            .any(|finding| finding.starts_with("script:7:3: note: [missing-local]")),
+            .any(|finding| finding.starts_with("script:7:3: note: could not determine writes")),
         "{output:?}"
     );
 }
@@ -126,7 +126,12 @@ f() {
 fn follows_nested_arithmetic_expansions_and_notes_unsupported_syntax() {
     let output = findings("(( \"$dynamic\" ))\nf() { ((sum += $((inner += $n)))); }");
     assert_eq!(output.len(), 3, "{output:?}");
-    assert!(output.first().unwrap().contains("note: [missing-local]"));
+    assert!(
+        output
+            .first()
+            .unwrap()
+            .contains("note: could not determine writes")
+    );
     for name in ["sum", "inner"] {
         assert!(
             output
@@ -135,4 +140,30 @@ fn follows_nested_arithmetic_expansions_and_notes_unsupported_syntax() {
             "{output:?}"
         );
     }
+}
+
+#[test]
+fn inspects_conditional_arithmetic_operands_including_quoted_nested_values() {
+    let output = findings(
+        r#"f() {
+  ((total += ${fallback:-$((inner++))}))
+  ((other = ${alt:+"${nested:-$((++deep))}"}))
+  ((total += ${fallback:-\$((literal++))}))
+  ((total += ${fallback:-$(echo $((isolated++)))}))
+}"#,
+    );
+    for name in ["total", "inner", "other", "deep"] {
+        assert!(
+            output
+                .iter()
+                .any(|finding| finding.contains(&format!("[missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+    assert!(
+        !output
+            .iter()
+            .any(|finding| finding.contains("`literal`") || finding.contains("`isolated`")),
+        "{output:?}"
+    );
 }
