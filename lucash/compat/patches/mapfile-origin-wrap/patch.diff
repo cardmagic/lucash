@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 9e1aa5f843988813b16b846027dcb99de23e3ddd..8a1f8314db335887838766d23b14d99561040263 100644
+index 8ab0a7d2f44446e4d01082f1e2c4a90a19d152fe..7848ee37bd9a82e4b350af48c5e573ba158203eb 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
-@@ -128,9 +128,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -136,9 +136,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          if let Some(origin) = origin {
              // -O: preserve existing array, assign at offset.
              for (elem_idx, value) in lines.into_iter().enumerate() {

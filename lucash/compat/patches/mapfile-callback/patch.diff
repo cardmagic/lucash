@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 8a1f8314db335887838766d23b14d99561040263..6db8f111742bb78caed34251ff6a0fc38ee04e3b 100644
+index 7848ee37bd9a82e4b350af48c5e573ba158203eb..87b61841753d929752738053ab428e2662fcdfa6 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -30,7 +30,7 @@ index 8a1f8314db335887838766d23b14d99561040263..6db8f111742bb78caed34251ff6a0fc3
              Ok(numbers) => numbers,
              Err(message) => {
                  writeln!(context.stderr(), "{}: {message}", context.command_name)?;
-@@ -125,26 +121,38 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -133,26 +129,38 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          );
          let lines = self.read_lines(input_file, counts).await?;
  

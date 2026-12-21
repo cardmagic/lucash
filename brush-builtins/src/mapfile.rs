@@ -104,7 +104,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         }
 
         let mut fd = brush_core::openfiles::OpenFiles::STDIN_FD;
-        for given in self.fd.iter().filter_map(|text| text.parse().ok()) {
+        for text in &self.fd {
+            let Ok(given) = text.parse() else {
+                let command = &context.command_name;
+                writeln!(
+                    context.stderr(),
+                    "{command}: {text}: invalid file descriptor"
+                )?;
+                return Ok(ExecutionExitCode::GeneralError.into());
+            };
             fd = given;
             context
                 .try_fd(fd)

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99de23e3ddd 100644
+index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..8ab0a7d2f44446e4d01082f1e2c4a90a19d152fe 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -11,32 +11,32 @@ pub(crate) struct MapFileCommand {
@@ -111,16 +111,24 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99d
  
          if !env::valid_variable_name(&self.array_var_name) {
              return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
-@@ -98,7 +108,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -98,7 +108,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
          }
  
          let mut fd = brush_core::openfiles::OpenFiles::STDIN_FD;
 -        for &given in &self.fd {
-+        for given in self.fd.iter().filter_map(|text| text.parse().ok()) {
++        for text in &self.fd {
++            let Ok(given) = text.parse() else {
++                let command = &context.command_name;
++                writeln!(
++                    context.stderr(),
++                    "{command}: {text}: invalid file descriptor"
++                )?;
++                return Ok(ExecutionExitCode::GeneralError.into());
++            };
              fd = given;
              context
                  .try_fd(fd)
-@@ -109,17 +119,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
+@@ -109,17 +127,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
              .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
  
          // Read!
@@ -145,7 +153,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99d
                      value,
                      |_| Ok(()),
                      env::EnvironmentLookup::Anywhere,
-@@ -145,12 +159,12 @@ impl MapFileCommand {
+@@ -145,12 +167,12 @@ impl MapFileCommand {
      async fn read_lines(
          &self,
          mut input_file: brush_core::openfiles::OpenFile,
@@ -159,7 +167,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99d
          let delimiter = match &self.delimiter {
              Some(d) if d.is_empty() => b'\0',
              Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
-@@ -190,7 +204,7 @@ impl MapFileCommand {
+@@ -190,7 +212,7 @@ impl MapFileCommand {
                  break;
              }
  
@@ -168,7 +176,7 @@ index 99452b8ab20ce2e126f22e0574c4296ce7cbaaa9..9e1aa5f843988813b16b846027dcb99d
                  read_count += 1;
                  continue;
              }
-@@ -238,18 +252,18 @@ mod tests {
+@@ -238,18 +260,18 @@ mod tests {
          ]);
          let command = MapFileCommand {
              delimiter: None,

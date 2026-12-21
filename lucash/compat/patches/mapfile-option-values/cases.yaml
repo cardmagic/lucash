@@ -28,3 +28,8 @@ cases:
       mapfile -u abc arr <<< a; echo "-u abc: $?"
       mapfile -t -c 1 arr <<< a; echo "-c alone: $? ${arr[*]}"
       mapfile -t -n +1 arr <<< $'a\nb'; echo "+1: $? ${arr[*]}"
+
+  - name: "mapfile -u with a descriptor past 31 bits fails and reads nothing"
+    ignore_stderr: true
+    stdin: |
+      printf 'data\n' | { mapfile -u 2147483648; echo "s=$?"; read line; echo "$line"; }
