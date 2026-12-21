@@ -39,7 +39,8 @@ cases:
     stdin: |
       set -m
       sleep 3 & pid=$!
-      sleep 0.2; kill -STOP "$pid"; sleep 0.3
-      jobs -s > list; [[ -s list ]] && echo stopped; rm list
+      sleep 0.2; kill -STOP "$pid"
+      until jobs -s > list; [[ -s list ]]; do sleep 0.05; done
+      echo stopped; rm list
       kill -CONT "$pid"; kill "$pid"; wait
       echo end

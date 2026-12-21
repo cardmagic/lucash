@@ -69,6 +69,9 @@ cases:
       [[ -v 'a[@]' ]]; echo "at=$?"
       a[@]=2
       [[ -v 'a[@]' ]]; echo "at=$?"
+      [[ -v 'a[*]' ]]; echo "star=$?"
+      a[*]=3
+      [[ -v 'a[*]' ]]; echo "star=$?"
       b=(1)
       [[ -v 'b[@]' ]]; echo "indexed=$?"
 

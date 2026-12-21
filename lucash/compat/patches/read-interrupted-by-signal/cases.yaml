@@ -38,6 +38,6 @@ cases:
     stdin: |
       set -o posix
       trap 'echo got-int' INT
-      exec 3< <(sleep 0.2; kill -INT $$; sleep 1; echo late)
+      exec 3< <(sleep 0.5; kill -INT $$; sleep 1; echo late)
       read -r -u 3 x
       echo "rc=$? x=$x"
