@@ -179,13 +179,13 @@ fn join_command_lines(command: &str) -> String {
     joined + &drop_continuations(command.get(copied..).unwrap_or_default())
 }
 
-/// Removes each backslash newline outside single quotes, as bash's history does.
+/// Removes each backslash newline outside quotes, as bash's history does.
 fn drop_continuations(text: &str) -> String {
     let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match (quote, c) {
-            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
+            (None, '\\') if chars.peek() == Some(&'\n') => {
                 chars.next();
                 continue;
             }

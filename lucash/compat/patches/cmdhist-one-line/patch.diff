@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index 36046365ffe2ffac339cba24866de1688b018836..7c27db86d0ad59ab6966c241b51c071e48deed9a 100644
+index 36046365ffe2ffac339cba24866de1688b018836..7789c2f1c56caee913b933001863c910bb530c34 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
 @@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -52,13 +52,13 @@ index 36046365ffe2ffac339cba24866de1688b018836..7c27db86d0ad59ab6966c241b51c071e
 +    joined + &drop_continuations(command.get(copied..).unwrap_or_default())
 +}
 +
-+/// Removes each backslash newline outside single quotes, as bash's history does.
++/// Removes each backslash newline outside quotes, as bash's history does.
 +fn drop_continuations(text: &str) -> String {
 +    let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
 +    let mut chars = text.chars().peekable();
 +    while let Some(c) = chars.next() {
 +        match (quote, c) {
-+            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
++            (None, '\\') if chars.peek() == Some(&'\n') => {
 +                chars.next();
 +                continue;
 +            }

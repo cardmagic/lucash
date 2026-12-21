@@ -69,4 +69,8 @@ cases:
       then :; fi
       echo 'q\
       r'
+      echo "x\
+      y"
+      echo "$(echo 'a\
+      b')"
       history
