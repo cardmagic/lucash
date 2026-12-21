@@ -381,7 +381,6 @@ impl DeclareCommand {
             return Ok(false);
         };
 
-        // Like bash, a local variable can't shadow a readonly global one.
         if create_var_local
             && context
                 .shell

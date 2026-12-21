@@ -1,13 +1,12 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a62b53d9ba9aad5d3e1e3537107a2e2569b67d34..1ab12c3e78f0415d2fbdea0ab8e4c77bb3953974 100644
+index a62b53d9ba9aad5d3e1e3537107a2e2569b67d34..b9a5c7df1b2424779d5918337acd7bab955176b5 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -371,6 +371,19 @@ impl DeclareCommand {
+@@ -371,6 +371,18 @@ impl DeclareCommand {
          let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
              return Ok(false);
          };
 +
-+        // Like bash, a local variable can't shadow a readonly global one.
 +        if create_var_local
 +            && context
 +                .shell
