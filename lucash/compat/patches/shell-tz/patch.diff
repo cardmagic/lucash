@@ -193,7 +193,7 @@ index 900da98d7bd532a02c0d2cc2e914df536bd0315d..060b375a052bae0dcb58ff23751e7297
  mod tests {
      use super::*;
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..d3e9192d3e2f03cc9f3bcaa214769b4bfeb93ea3 100644
+index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
 @@ -86,12 +86,39 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
@@ -242,7 +242,7 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..d3e9192d3e2f03cc9f3bcaa214769b4b
  }
  
  /// Formats a date/time with a `strftime`-style format string, as the C library does in
-@@ -105,15 +132,69 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
+@@ -105,15 +132,65 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
  
      // In lenient mode, formatting only fails if writing to the string does, which it can't.
      jiff::fmt::strtime::BrokenDownTime::from(datetime)
@@ -274,14 +274,10 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..d3e9192d3e2f03cc9f3bcaa214769b4b
 +        let mut tail_chars = tail.chars();
 +        match tail_chars.next() {
 +            Some('Z') => replaced.push_str(&abbreviation),
-+            Some(c) => {
++            next => {
 +                replaced.push('%');
 +                replaced.push_str(flag_text);
-+                replaced.push(c);
-+            }
-+            None => {
-+                replaced.push('%');
-+                replaced.push_str(flag_text);
++                replaced.extend(next);
 +            }
 +        }
 +        rest = tail_chars.as_str();

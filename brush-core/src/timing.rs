@@ -159,14 +159,10 @@ fn with_zone_abbreviation<'a>(
         let mut tail_chars = tail.chars();
         match tail_chars.next() {
             Some('Z') => replaced.push_str(&abbreviation),
-            Some(c) => {
+            next => {
                 replaced.push('%');
                 replaced.push_str(flag_text);
-                replaced.push(c);
-            }
-            None => {
-                replaced.push('%');
-                replaced.push_str(flag_text);
+                replaced.extend(next);
             }
         }
         rest = tail_chars.as_str();
