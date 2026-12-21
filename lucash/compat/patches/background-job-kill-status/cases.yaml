@@ -33,3 +33,13 @@ cases:
       sleep 0.1 & p=$!
       echo "$(wait "$p"; echo "pid=$?")"
       wait
+
+  - name: "kill -STOP stops a background program under job control"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sleep 3 & pid=$!
+      sleep 0.2; kill -STOP "$pid"; sleep 0.3
+      jobs -s > list; [[ -s list ]] && echo stopped; rm list
+      kill -CONT "$pid"; kill "$pid"; wait
+      echo end

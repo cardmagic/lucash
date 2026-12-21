@@ -801,12 +801,9 @@ impl Job {
         } else {
             sys::signal::ends_background_job(signal)
         };
-        if !ends {
-            return Ok(());
-        }
         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
             let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
-            if running.is_empty() {
+            if ends && running.is_empty() {
                 let _ = processes.ended_by.set(signal);
             }
             running.clone()
@@ -814,7 +811,7 @@ impl Job {
         for pid in &programs {
             let _ = sys::signal::kill_process(*pid, signal);
         }
-        if programs.is_empty() {
+        if ends && programs.is_empty() {
             abort.abort();
             let number = i32::try_from(signal).unwrap_or_default();
             self.killed = u8::try_from(128 + number).ok();

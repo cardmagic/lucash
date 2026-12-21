@@ -59,7 +59,7 @@ index 96b85a46481be6b51bc99005b71082911092e104..955075d59da60cbfa48228c069928634
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 030d668fe5d513acdbdb8967b505402f8dca18f2..c3f89a6d191eaf9f794d35ac80464ba47f47d34a 100644
+index 030d668fe5d513acdbdb8967b505402f8dca18f2..dd898e011eada307e9fd7abfa4f51c9c7cda51c1 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -231,6 +231,7 @@ impl JobManager {
@@ -139,7 +139,7 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..c3f89a6d191eaf9f794d35ac80464ba4
      }
  
      /// Moves the job to execute in the background.
-@@ -772,10 +788,20 @@ impl Job {
+@@ -772,15 +788,22 @@ impl Job {
      /// programs; another job, or one with no running program yet, ends. Another signal changes
      /// nothing.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
@@ -153,16 +153,30 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..c3f89a6d191eaf9f794d35ac80464ba4
              return Err(error::ErrorKind::FailedToSendSignal.into());
          };
 -        if !sys::signal::ends_background_job(signal) {
+-            return Ok(());
+-        }
 +        let ends = if self.under_job_control {
 +            sys::signal::ends_subshell(signal)
 +        } else {
 +            sys::signal::ends_background_job(signal)
 +        };
-+        if !ends {
-             return Ok(());
-         }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
-@@ -796,6 +822,11 @@ impl Job {
+             let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+-            if running.is_empty() {
++            if ends && running.is_empty() {
+                 let _ = processes.ended_by.set(signal);
+             }
+             running.clone()
+@@ -788,7 +811,7 @@ impl Job {
+         for pid in &programs {
+             let _ = sys::signal::kill_process(*pid, signal);
+         }
+-        if programs.is_empty() {
++        if ends && programs.is_empty() {
+             abort.abort();
+             let number = i32::try_from(signal).unwrap_or_default();
+             self.killed = u8::try_from(128 + number).ok();
+@@ -796,6 +819,11 @@ impl Job {
          Ok(())
      }
  
