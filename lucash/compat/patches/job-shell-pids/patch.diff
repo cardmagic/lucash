@@ -145,10 +145,10 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec..ca9f0a0004d0a285aba6896bcde89cd98aa59871 100644
+index 8fed451d175108cc1be864dae7bcab9043bda2a7..8218e202a10c771c94c49b3a38ee4e6f8baf4471 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2703,12 +2703,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2705,12 +2705,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  Expansion::from(sys::process::id().to_string())
              }
              brush_parser::word::SpecialParameter::LastBackgroundProcessId => {

@@ -1,13 +1,15 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec 100644
+index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..8fed451d175108cc1be864dae7bcab9043bda2a7 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2202,6 +2202,14 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2202,6 +2202,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      })
                  }
              }
 +            brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
-+                let value = if reply {
++                let value = if self.disable_command_substitutions {
++                    String::new()
++                } else if reply {
 +                    self.reply_substitution(command).await?
 +                } else {
 +                    self.output_substitution(command).await?
@@ -17,7 +19,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..f7bf5a94fdf7ea3519ff1e6fc75c8c91
              brush_parser::word::ParameterExpr::MemberKeys {
                  variable_name,
                  concatenate,
-@@ -2225,6 +2233,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2225,6 +2235,50 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  

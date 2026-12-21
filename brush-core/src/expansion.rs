@@ -2251,7 +2251,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 }
             }
             brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
-                let value = if reply {
+                let value = if self.disable_command_substitutions {
+                    String::new()
+                } else if reply {
                     self.reply_substitution(command).await?
                 } else {
                     self.output_substitution(command).await?

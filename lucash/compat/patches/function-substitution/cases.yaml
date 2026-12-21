@@ -44,3 +44,8 @@ cases:
     ignore_stderr: true # Brush still prints the times for an empty TIMEFORMAT
     stdin: |
       echo "$(time case a in a) echo ok;; esac)"
+
+  - name: "File completion runs no function substitution"
+    stdin: |
+      compgen -f '${ echo EXECUTED >&2; }/x'; echo "s=$?"
+      compgen -f '${| echo EXECUTED >&2; }/x'; echo "s=$?"
