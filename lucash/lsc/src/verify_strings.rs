@@ -43,7 +43,12 @@ fn trim(text: &str, assertions: &mut String) -> Checked<Term> {
     let whitespace = "\t\n\u{b}\u{c}\r \u{85}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}";
     let characters = whitespace
         .chars()
+        .filter(|character| !matches!(character, '\t'..='\r' | '\u{2000}'..='\u{200a}'))
         .map(|character| format!("(str.to.re \"\\u{{{:x}}}\")", u32::from(character)))
+        .chain([
+            r#"(re.range "\u{9}" "\u{d}")"#.to_owned(),
+            r#"(re.range "\u{2000}" "\u{200a}")"#.to_owned(),
+        ])
         .collect::<Vec<_>>()
         .join(" ");
     let set = string(whitespace)?.text;
