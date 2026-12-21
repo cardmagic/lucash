@@ -21,4 +21,16 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
 
         Ok(())
     }
+
+    /// Unsets the variables of each coprocess that `wait` returned, and closes its file
+    /// descriptors, as bash does once it reaps a coprocess.
+    pub fn forget_waited_coprocesses(&mut self) {
+        for (name, fds) in std::mem::take(&mut self.jobs.waited_coprocesses) {
+            for fd in fds {
+                self.open_files_mut().remove_fd(fd);
+            }
+            let _ = self.env_mut().unset(&name);
+            let _ = self.env_mut().unset(&format!("{name}_PID"));
+        }
+    }
 }

@@ -1,0 +1,31 @@
+name: "Compat patch coproc-waited-unset"
+cases:
+  - name: "A coprocess's variables are unset once it's waited for"
+    stdin: |
+      coproc MY { :; }
+      pid=$MY_PID
+      wait $pid
+      echo "status: $? pid: [${MY_PID-unset}] fds: [${MY[@]-unset}]"
+
+  - name: "wait for all jobs, a job spec, or the next job unsets a coprocess's variables"
+    stdin: |
+      coproc { exit 3; }
+      wait
+      echo "status: $? pid: [${COPROC_PID-unset}] fds: [${COPROC[@]-unset}]"
+      coproc C2 { exit 4; }
+      wait %1
+      echo "status: $? pid: [${C2_PID-unset}] fds: [${C2[@]-unset}]"
+      coproc C3 { read -r x; echo "got $x"; }
+      echo hi >&"${C3[1]}"
+      read -r line <&"${C3[0]}"
+      echo "$line"
+      wait -n
+      echo "status: $? pid: [${C3_PID-unset}] fds: [${C3[@]-unset}]"
+
+  - name: "wait closes a coprocess's file descriptors"
+    stdin: |
+      coproc MY { :; }
+      r=${MY[0]} w=${MY[1]}
+      wait $MY_PID
+      { : <&$r; } 2>/dev/null && echo "read open" || echo "read closed"
+      { : >&$w; } 2>/dev/null && echo "write open" || echo "write closed"

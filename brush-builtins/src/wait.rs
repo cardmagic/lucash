@@ -180,6 +180,7 @@ impl WaitCommand {
         if self.ids.is_empty() {
             context.shell.jobs_mut().take_completed_jobs();
         }
+        context.shell.forget_waited_coprocesses();
         result
     }
 }

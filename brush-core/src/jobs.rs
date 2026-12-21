@@ -85,6 +85,9 @@ pub struct JobManager {
     /// subshells, substitutions, pipeline stages, and jobs, each of which a child process of
     /// bash runs.
     ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+
+    /// The name and file descriptors of each coprocess that `wait` returned.
+    pub(crate) waited_coprocesses: Vec<(String, [crate::ShellFd; 2])>,
 }
 
 /// Represents a task that is part of a job.
@@ -233,6 +236,7 @@ impl JobManager {
         };
         let job = self.jobs.remove(index);
         self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
+        self.waited_coprocesses.extend(job.coprocess);
         true
     }
 
@@ -383,7 +387,9 @@ impl JobManager {
         let mut i = 0;
         while i != self.jobs.len() {
             if self.jobs[i].tasks.is_empty() {
-                completed_jobs.push(self.jobs.remove(i));
+                let job = self.jobs.remove(i);
+                self.waited_coprocesses.extend(job.coprocess.clone());
+                completed_jobs.push(job);
             } else {
                 i += 1;
             }
@@ -470,6 +476,9 @@ pub struct Job {
 
     /// The status of the job once `kill` ended its shell code.
     killed: Option<u8>,
+
+    /// The name and file descriptors of the coprocess that the job runs.
+    pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
 }
 
 impl Display for Job {
@@ -506,6 +515,7 @@ impl Job {
             abort: None,
             processes: None,
             killed: None,
+            coprocess: None,
         }
     }
 

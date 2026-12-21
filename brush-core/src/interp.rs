@@ -1150,11 +1150,13 @@ impl Execute for ast::CoprocessCommand {
             }
         });
 
-        let job = shell.jobs_mut().add_background(jobs::Job::new(
+        let mut job = jobs::Job::new(
             [jobs::JobTask::Internal(join_handle)],
             format!("coproc {name}"),
             jobs::JobState::Running,
-        ));
+        );
+        job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
+        let job = shell.jobs_mut().add_background(job);
         let job_id = job.pid().unwrap_or_default();
 
         // Fill out the fd variable.

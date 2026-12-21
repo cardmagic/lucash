@@ -854,7 +854,6 @@ cases:
       echo "status: $?"
 
   - name: "A coprocess's variables are unset once it's waited for"
-    known_failure: true # TODO(jobs): brush never unsets a finished coprocess's variables; bash does when it reaps it (so `wait $COPROC_PID` after it ends races in bash)
     stdin: |
       coproc MY { :; }
       pid=$MY_PID
