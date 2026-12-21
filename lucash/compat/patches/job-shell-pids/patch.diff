@@ -1,3 +1,27 @@
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204d99fb380 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -49,12 +49,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+         }
+ 
+         if self.job_specs.is_empty() {
++            let mut ended = vec![];
+             for job in &mut context.shell.jobs_mut().jobs {
+-                job.poll_done()?;
++                if let Some(Ok(result)) = job.poll_done()? {
++                    ended.push((job.id, result.exit_code));
++                }
+             }
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
++            for (id, exit_code) in ended {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
+             let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+             context.shell.jobs_mut().jobs.retain(|job| !done(job));
+             return Ok(ExecutionResult::success());
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
 index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
 --- a/brush-builtins/src/kill.rs
