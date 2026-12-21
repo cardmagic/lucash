@@ -263,11 +263,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             if !result.is_normal_flow() {
                 break;
             }
+            let next = commands.peek().and_then(SourceLocation::location);
             if self.parse_state() != state
-                && let Some(next) = commands.peek().and_then(SourceLocation::location)
-                && end_line.is_none_or(|end| next.start.line > end)
+                && let Some(end) = end_line
+                && next.is_none_or(|next| next.start.line > end)
             {
-                return Ok((result, Some(next.start.line.saturating_sub(1))));
+                return Ok((result, Some(end)));
             }
         }
         Ok((result, None))

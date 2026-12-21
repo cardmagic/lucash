@@ -87,3 +87,10 @@ cases:
 
   - name: "-v prints no line of a command substitution, also of an eval in it"
     args: ["-v", "-c", "x=$(echo a; echo b); echo $x\ny=$(eval 'echo hi'); echo $y"]
+
+  - name: "A command that an empty alias hid is parsed again after the alias changes"
+    stdin: |
+      shopt -s expand_aliases
+      alias hi=''
+      alias hi='echo OK'
+      hi

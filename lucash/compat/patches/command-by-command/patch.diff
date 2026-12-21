@@ -37,7 +37,7 @@ index da6ca04dda67e3fcb4aa6d99074ff256b7d980b3..39cb98538951f21962b767d44cf41d04
  }
  
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 77cd5c2d14a6031d1468395259520be008763360..a252c96ae338685f03d3ba9fcc19c5031443ea2e 100644
+index 77cd5c2d14a6031d1468395259520be008763360..9d188a910b69b7e6ae2a09c6757047ac41e80d27 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,8 +1,10 @@
@@ -134,7 +134,7 @@ index 77cd5c2d14a6031d1468395259520be008763360..a252c96ae338685f03d3ba9fcc19c503
          if matches!(
              result.next_control_flow,
              ExecutionControlFlow::ReturnFromFunctionOrScript
-@@ -198,22 +176,199 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -198,22 +176,200 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
          let command = command.into();
@@ -229,11 +229,12 @@ index 77cd5c2d14a6031d1468395259520be008763360..a252c96ae338685f03d3ba9fcc19c503
 +            if !result.is_normal_flow() {
 +                break;
 +            }
++            let next = commands.peek().and_then(SourceLocation::location);
 +            if self.parse_state() != state
-+                && let Some(next) = commands.peek().and_then(SourceLocation::location)
-+                && end_line.is_none_or(|end| next.start.line > end)
++                && let Some(end) = end_line
++                && next.is_none_or(|next| next.start.line > end)
 +            {
-+                return Ok((result, Some(next.start.line.saturating_sub(1))));
++                return Ok((result, Some(end)));
 +            }
          }
 -        self.run_parsed_result(parse_result, source_info, params)
@@ -348,7 +349,7 @@ index 77cd5c2d14a6031d1468395259520be008763360..a252c96ae338685f03d3ba9fcc19c503
      }
  
      /// Executes the given command, provided to a shell executable on the command
-@@ -364,3 +519,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -364,3 +520,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(expr.eval(self)?)
      }
  }
