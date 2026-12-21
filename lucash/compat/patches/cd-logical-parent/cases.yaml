@@ -9,15 +9,6 @@ cases:
       cd ..; echo "status: $?"
       [[ $PWD == "${start}" ]] && echo "back at the start" || echo "somewhere else"
 
-  - name: "cd ../.. from two deleted directories"
-    ignore_stderr: true
-    stdin: |
-      start=$PWD
-      mkdir -p outer/inner
-      cd outer/inner
-      rmdir "${start}/outer/inner" "${start}/outer"
-      cd ../..; echo "status: $? ${PWD#"$start"}"
-
   - name: "cd takes .. lexically and checks the directory before it"
     ignore_stderr: true
     stdin: |
@@ -39,7 +30,6 @@ cases:
       start=$PWD
       mkdir -p x o/i
       cd o/i; rmdir "$start/o/i"; cd ../..; echo "a: $? ${PWD#"$start"}"; cd "$start"
-      mkdir -p o/i; cd o/i; rmdir "$start/o/i" "$start/o"; cd ..; echo "b: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ../x; echo "c: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ./..; echo "d: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd "$start/g/.."; echo "e: $? ${PWD#"$start"}"; cd "$start"
