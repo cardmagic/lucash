@@ -13,3 +13,4 @@ cases:
           'compgen -A alias zzq' 'compgen -a zzq' 'compgen -G zzq*' 'compgen -o default zzq'; do
         $cmd; echo "$cmd: rc=$?"
       done
+      compgen -W ''; echo "compgen -W with no words: rc=$?"
