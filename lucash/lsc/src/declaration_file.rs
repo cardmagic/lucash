@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use lucash_syntax::{
     contract::{Clause, Contract, contracts},
-    exports::{Export, declaration_contracts, declarations, exports},
+    exports::{Export, declarations, exports},
 };
 
 use crate::{
@@ -49,7 +49,7 @@ pub fn problems(
     module_name: &str,
     path: &Path,
 ) -> Vec<(usize, usize, String)> {
-    let declared = match declaration_contracts(declaration) {
+    let declared = match declarations(declaration) {
         Ok(declared) => declared,
         Err(lines) => {
             let message = "this line is not a declaration; a declaration has no body and no value";
@@ -65,12 +65,13 @@ pub fn problems(
         here: own_aliases(declaration).0,
         module_name,
         contracts: contracts(module),
+        declared: contracts(declaration),
     };
     let mut problems: Vec<(usize, usize, String)> = declared
         .iter()
-        .filter_map(|(line, export, clauses)| {
+        .filter_map(|(line, export)| {
             sides
-                .disagreement(export, clauses, &exported)
+                .disagreement(export, *line, &exported)
                 .map(|message| (*line, 1, message))
         })
         .collect();
@@ -86,15 +87,11 @@ struct Sides<'module> {
     here: Aliases,
     module_name: &'module str,
     contracts: Vec<Contract>,
+    declared: Vec<Contract>,
 }
 
 impl Sides<'_> {
-    fn disagreement(
-        &self,
-        declared: &Export,
-        clauses: &[Clause],
-        exported: &[Export],
-    ) -> Option<String> {
+    fn disagreement(&self, declared: &Export, line: usize, exported: &[Export]) -> Option<String> {
         let module_name = self.module_name;
         let Some(export) = exported.iter().find(|export| export.name == declared.name) else {
             return Some(format!(
@@ -118,20 +115,21 @@ impl Sides<'_> {
                 here_types.join(", ")
             ));
         }
-        self.clauses_disagreement(declared, clauses)
+        self.clauses_disagreement(declared, line)
     }
 
-    fn clauses_disagreement(&self, declared: &Export, clauses: &[Clause]) -> Option<String> {
-        let in_module = self
+    fn clauses_disagreement(&self, declared: &Export, line: usize) -> Option<String> {
+        let implementation = self
             .contracts
             .iter()
-            .find(|contract| contract.name == declared.name)
-            .map_or(&[][..], |contract| contract.clauses.as_slice());
-        let there = clause_list(in_module);
-        let here = clause_list(clauses);
-        if there == here {
+            .find(|contract| contract.name == declared.name);
+        let declaration = self.declared.iter().find(|contract| contract.line == line);
+        if crate::clause_comparison::agree(implementation, declaration) {
             return None;
         }
+        let in_module = implementation.map_or(&[][..], |contract| contract.clauses.as_slice());
+        let there = clause_list(in_module);
+        let here = clause_list(declaration.map_or(&[][..], |contract| contract.clauses.as_slice()));
         if in_module.is_empty() {
             return Some(format!(
                 "`{}` has no clauses in {}, but the clauses {here} here",

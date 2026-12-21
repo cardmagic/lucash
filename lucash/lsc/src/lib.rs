@@ -19,6 +19,7 @@ mod annotations;
 mod basic;
 mod block_calls;
 mod calls;
+mod clause_comparison;
 mod commands;
 mod conditions;
 mod contract_calls;
