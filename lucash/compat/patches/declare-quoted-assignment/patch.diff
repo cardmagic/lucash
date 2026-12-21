@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a46bce1247d1e5176a5a74e68c756cbe1ba08dd1..be78d6672ca8e0d43bcb93c0cdc1c2e317d4edbf 100644
+index 2a8bcb9c5003868123ccfc49ad6c6044ef869d87..b24a162ff98c2ea1b99792490af7be47a45f4000 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -1,5 +1,5 @@
@@ -9,7 +9,7 @@ index a46bce1247d1e5176a5a74e68c756cbe1ba08dd1..be78d6672ca8e0d43bcb93c0cdc1c2e3
  
  use brush_core::{
      ErrorKind, ExecutionResult, builtins,
-@@ -297,9 +297,22 @@ impl DeclareCommand {
+@@ -295,9 +295,22 @@ impl DeclareCommand {
          let element = self.element_declaration(context, declaration, lookup, verb)?;
          let declaration = element.as_ref().unwrap_or(declaration);
  

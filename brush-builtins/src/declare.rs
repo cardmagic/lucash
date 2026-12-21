@@ -333,14 +333,12 @@ impl DeclareCommand {
             return self.try_display_declaration(context, declaration, verb);
         }
 
-        // Figure out where we should look.
         let lookup = if create_var_local {
             EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
         } else {
             EnvironmentLookup::Anywhere
         };
 
-        // A declaration through a name reference to an array element declares the element.
         let element = self.element_declaration(context, declaration, lookup, verb)?;
         let declaration = element.as_ref().unwrap_or(declaration);
 

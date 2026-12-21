@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe1ba08dd1 100644
+index 2f1660aecef4670257635912623346452a25d905..2a8bcb9c5003868123ccfc49ad6c6044ef869d87 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -264,6 +264,7 @@ impl DeclareCommand {
@@ -10,7 +10,7 @@ index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe
      fn process_declaration(
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-@@ -348,6 +349,10 @@ impl DeclareCommand {
+@@ -346,6 +347,10 @@ impl DeclareCommand {
              }
          }
  
@@ -21,7 +21,7 @@ index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe
          // Look up the variable.
          if let Some(var) = context
              .shell
-@@ -356,10 +361,10 @@ impl DeclareCommand {
+@@ -354,10 +359,10 @@ impl DeclareCommand {
          {
              // A bare `readonly -a name` doesn't retype an existing variable.
              if !matches!(verb, DeclareVerb::Readonly) || initial_value.is_some() {
@@ -34,7 +34,7 @@ index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe
                      var.convert_to_indexed_array()?;
                  }
              }
-@@ -374,9 +379,9 @@ impl DeclareCommand {
+@@ -372,9 +377,9 @@ impl DeclareCommand {
  
              self.apply_attributes_after_update(var, verb)?;
          } else {
@@ -46,7 +46,7 @@ index 4988c59914113c431c7cb8f000f429418bba1dcd..a46bce1247d1e5176a5a74e68c756cbe
                  ShellValueUnsetType::AssociativeArray
              } else if name_is_array {
                  ShellValueUnsetType::IndexedArray
-@@ -536,6 +541,42 @@ impl DeclareCommand {
+@@ -534,6 +539,42 @@ impl DeclareCommand {
              && change(&self.make_associative_array) != Some(true)
      }
  

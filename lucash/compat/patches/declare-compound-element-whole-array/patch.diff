@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 0c180f1657e383a0a0c4ecd0cd3981f59238fc0a..64d621748478518a0766c95c42711bf972b2d65a 100644
+index 6b09be278c40e2e56fe0ee57e189519a1cbd0e93..b3f38c0f44ffa36b7db087dab6c546d0a088df80 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -401,15 +401,16 @@ impl DeclareCommand {
+@@ -399,15 +399,16 @@ impl DeclareCommand {
              lookup
          };
  
@@ -22,7 +22,7 @@ index 0c180f1657e383a0a0c4ecd0cd3981f59238fc0a..64d621748478518a0766c95c42711bf9
              && text.starts_with('(')
              && text.ends_with(')')
              && self.takes_compound_value(context, &name, lookup, verb)
-@@ -427,6 +428,7 @@ impl DeclareCommand {
+@@ -425,6 +426,7 @@ impl DeclareCommand {
                  return Ok(false);
              };
              initial_value = Some(ShellValueLiteral::Array(literal));

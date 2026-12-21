@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 2c6a425cc75608be99fc771f842bef09698fc507..c062cd72a6f6ba8007e6125697f9eef6a4dce767 100644
+index b58162b1e46698ae9617ae0f9e7a53e08c376742..b4d36d34b523166973340d6d9c45c2395c7c4cec 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -410,6 +410,21 @@ impl DeclareCommand {
+@@ -408,6 +408,21 @@ impl DeclareCommand {
                  .await?;
          }
  
@@ -24,7 +24,7 @@ index 2c6a425cc75608be99fc771f842bef09698fc507..c062cd72a6f6ba8007e6125697f9eef6
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -450,6 +465,7 @@ impl DeclareCommand {
+@@ -448,6 +463,7 @@ impl DeclareCommand {
          }
  
          // Look up the variable.
@@ -32,7 +32,7 @@ index 2c6a425cc75608be99fc771f842bef09698fc507..c062cd72a6f6ba8007e6125697f9eef6
          if let Some(var) = context
              .shell
              .env_mut()
-@@ -469,6 +485,9 @@ impl DeclareCommand {
+@@ -467,6 +483,9 @@ impl DeclareCommand {
  
              if let Some(initial_value) = initial_value {
                  assign(var, assigned_index.as_deref(), initial_value, append)?;
@@ -42,7 +42,7 @@ index 2c6a425cc75608be99fc771f842bef09698fc507..c062cd72a6f6ba8007e6125697f9eef6
              }
  
              self.apply_attributes_after_update(var, verb)?;
-@@ -509,6 +528,35 @@ impl DeclareCommand {
+@@ -507,6 +526,35 @@ impl DeclareCommand {
          Ok(true)
      }
  
