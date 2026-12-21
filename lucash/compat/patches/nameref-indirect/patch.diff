@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 9af92415efc60889945338e56fb9177da9a6edee..27283ecfc0da5ac547727463716058e88ddcd638 100644
+index 9af92415efc60889945338e56fb9177da9a6edee..0d4c90e01beffe62f0a0affd1ce83dabfd8c8e53 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2140,6 +2140,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2140,6 +2140,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          allow_unset_vars: bool,
          context: WordContext,
      ) -> Result<Expansion, error::Error> {
-+        // The indirect expansion of a name reference is the name that it refers to.
 +        if indirect
 +            && let brush_parser::word::Parameter::Named(name) = parameter
 +            && let Some(target) = self

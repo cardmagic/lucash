@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 20c6d7e70fc5245f9b3d7d1a1fd26cfb631fb272..6b639135d0e638097c0a088c951834e42f9b2778 100644
+index 3c8f1c6b41f5050c4663b1ad79591f995d926468..68ec0c652e1ba8611a55037444fee0ebea8dec31 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2543,12 +2543,20 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2542,12 +2542,20 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      {
          if let Some(pattern) = pattern {
              if !pattern.is_empty() {

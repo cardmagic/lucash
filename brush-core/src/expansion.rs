@@ -2571,7 +2571,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         allow_unset_vars: bool,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
-        // The indirect expansion of a name reference is the name that it refers to.
         if indirect
             && let brush_parser::word::Parameter::Named(name) = parameter
             && let Some(target) = self

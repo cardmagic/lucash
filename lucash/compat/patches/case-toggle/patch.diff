@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index df38a1392bd55a0fd900ddf800bfa7d27a4923d2..8cbf15fc1a0af612dd670b05b5401d5b46d99dc6 100644
+index b63cee8985496e22753f0412a5214b5f0b660076..b306883b28ed0e297b3249adb4340e6e9216be7d 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -1910,6 +1910,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -45,7 +45,7 @@ index df38a1392bd55a0fd900ddf800bfa7d27a4923d2..8cbf15fc1a0af612dd670b05b5401d5b
              brush_parser::word::ParameterExpr::ReplaceSubstring {
                  parameter,
                  indirect,
-@@ -2626,6 +2662,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
+@@ -2625,6 +2661,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
          })
  }
  
