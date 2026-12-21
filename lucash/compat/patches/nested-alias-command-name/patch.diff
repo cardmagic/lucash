@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 093b7eae8eff1ed29a5485abfa09c0e7355edeba..a2f3c0052150afe6d24c4dc6c0ced0ae9af0d346 100644
+index bf9029096faa53d6e66f2ee309ee59da20259f88..75e95b6c4ef88de9b2a785f6c9bea147dfe13484 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -11,7 +11,7 @@ index 093b7eae8eff1ed29a5485abfa09c0e7355edeba..a2f3c0052150afe6d24c4dc6c0ced0ae
  use std::io::Write;
  use std::path::{Path, PathBuf};
  
-@@ -1601,16 +1601,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1600,16 +1600,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                              // Aliases are only expanded when `expand_aliases` is enabled; it's
                              // enabled by default for interactive shells.
                              if context.shell.options().expand_aliases
@@ -30,7 +30,7 @@ index 093b7eae8eff1ed29a5485abfa09c0e7355edeba..a2f3c0052150afe6d24c4dc6c0ced0ae
                                  let mut alias_pieces =
                                      expand_words(&mut context.shell, &params, alias_words).await?;
  
-@@ -1783,6 +1776,37 @@ async fn execute_command(
+@@ -1782,6 +1775,37 @@ async fn execute_command(
      cmd.execute().await
  }
  
@@ -68,7 +68,7 @@ index 093b7eae8eff1ed29a5485abfa09c0e7355edeba..a2f3c0052150afe6d24c4dc6c0ced0ae
  /// Returns the text of `command` for `BASH_COMMAND`. An alias of the command word shows as the
  /// words of its body.
  fn simple_command_text(
-@@ -1803,8 +1827,8 @@ fn simple_command_text(
+@@ -1802,8 +1826,8 @@ fn simple_command_text(
  /// name.
  ///
  /// This only handles alias bodies that amount to a simple sequence of words; bodies containing

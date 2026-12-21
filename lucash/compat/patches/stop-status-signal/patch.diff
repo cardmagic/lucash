@@ -12,7 +12,7 @@ index 1932d03f53ba86457f30033e7716d5bedb521f67..05d25c206097dd69839e4b23d95748e0
              result.next_control_flow = ExecutionControlFlow::ExitShell;
              return Ok(result);
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a20b32cc2bc8ca6d628fb5b8d9b1e858f71acb2a..19093a4e462fe665fb918b713f2aefcc8323a3d7 100644
+index 92140dd902d5805b6b65d91d9cefe4587e665bd5..937bda7cdce22c17413518caa8f2bc1f4d5b01b7 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -934,7 +934,7 @@ async fn wait_for_pipeline_processes_and_update_status(

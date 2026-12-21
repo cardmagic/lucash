@@ -49,7 +49,7 @@ index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fa2321abb7320fc08476d13f0faa449050988f95..5a7d1cc52e7bd611c3cb18649fb2c37dbc5b0c68 100644
+index 1ec543a322d3220bd8321a9df86e0fc82d369956..1911b0176393da9188499c2ad8c20e1e8e391f14 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1385,14 +1385,19 @@ impl Execute for ast::ArithmeticCommand {

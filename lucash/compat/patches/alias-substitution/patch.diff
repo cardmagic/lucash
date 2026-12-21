@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f0b8d57ced14c5ea46f43eb4e38c00a287d394c7..35d34f32891848135f5e24141bfec107763565d6 100644
+index 7a8d194c770653ed70e77c8baae5eb32d147c74c..c11a70c61de1a47cda98b93f72ed5086801fbbe9 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -49,7 +49,7 @@ index f0b8d57ced14c5ea46f43eb4e38c00a287d394c7..35d34f32891848135f5e24141bfec107
              let debug_result = shell.before_command(text, &params).await;
  
              // An `exit` in the DEBUG trap handler ends the shell before the command runs.
-@@ -1619,29 +1619,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1618,29 +1618,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                      }
                  }
                  CommandPrefixOrSuffixItem::Word(arg) => {
@@ -80,7 +80,7 @@ index f0b8d57ced14c5ea46f43eb4e38c00a287d394c7..35d34f32891848135f5e24141bfec107
                      // Like bash, only a command name written as a plain word that names a
                      // declaration builtin, also after `command` in POSIX mode, declares.
                      let plain = declaration_name
-@@ -1807,78 +1788,6 @@ async fn execute_command(
+@@ -1806,78 +1787,6 @@ async fn execute_command(
      cmd.execute().await
  }
  

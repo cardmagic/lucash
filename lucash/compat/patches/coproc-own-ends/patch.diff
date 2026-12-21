@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5f1551e759d1db500708d367dc4ebc1b93d53e98..c66fcd0f3caa413ac5a74a6290cb96503a76aa84 100644
+index 42d893f944d222d27eb940a2943f76118f68f638..a5b0007293d2200d82687a10f4612d7d28e9c5ad 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1131,15 +1131,15 @@ impl Execute for ast::CoprocessCommand {
