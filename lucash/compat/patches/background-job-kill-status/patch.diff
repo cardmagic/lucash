@@ -1,3 +1,18 @@
+diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
+index 5a33913b99477ad47042495abe496052d0ed81ee..52bcce982b35bff8306d99702718703e4b8516a7 100644
+--- a/brush-builtins/src/kill.rs
++++ b/brush-builtins/src/kill.rs
+@@ -136,7 +136,9 @@ fn send_signal(
+         };
+         let sent = match signal {
+             Some(signal) => job.kill(signal),
+-            None => job.check_signalable(),
++            None => job
++                .note_final_status()
++                .and_then(|()| job.check_signalable()),
+         };
+         return sent.map_err(|error| error.to_string());
+     }
 diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
 index 667a1b0e11fcea369c7770674c0495284fd231b5..4d9b2b135ba2784d35609e0297120f8012a8ca1f 100644
 --- a/brush-builtins/src/wait.rs
@@ -59,7 +74,7 @@ index 21051b804c35ed16fd78d43232f4b3f969f9762f..50a49153d97a95f4792c1cbdb455360c
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5804ba859 100644
+index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..cb380f4b63a21483ff26cb81584d30e153d456cd 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -231,6 +231,7 @@ impl JobManager {
@@ -70,7 +85,17 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
              ..Job::new([], job.command_line.clone(), job.state.clone())
          };
          let jobs = self.jobs.iter().map(copy).collect();
-@@ -418,7 +419,11 @@ impl JobManager {
+@@ -319,6 +320,9 @@ impl JobManager {
+     /// Removes the job with the given ID, as `disown` does. When it was the current job, the
+     /// previous job becomes the current one.
+     pub fn remove_job(&mut self, id: usize) {
++        let job = self.jobs.iter().find(|job| job.id == id);
++        let saved = job.and_then(|job| Some((job.pid()?, job.final_status?)));
++        self.waited.extend(saved);
+         let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
+         self.jobs.retain(|job| job.id != id);
+         if was_current && let Some(job) = self.prev_job_mut() {
+@@ -418,7 +422,11 @@ impl JobManager {
              } else if matches!(self.jobs[i].state, JobState::Done) {
                  // TODO(jobs): This is a workaround to remove jobs that are done but for which we
                  // don't know what happened.
@@ -83,7 +108,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
              } else {
                  i += 1;
              }
-@@ -525,6 +530,12 @@ pub struct Job {
+@@ -525,6 +533,12 @@ pub struct Job {
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
  
@@ -96,7 +121,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
      /// The name and file descriptors of the coprocess that the job runs.
      pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
  }
-@@ -563,6 +574,8 @@ impl Job {
+@@ -563,6 +577,8 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,
@@ -105,7 +130,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
              coprocess: None,
          }
      }
-@@ -572,9 +585,11 @@ impl Job {
+@@ -572,9 +588,11 @@ impl Job {
          mut self,
          abort: futures::future::AbortHandle,
          processes: Option<JobProcesses>,
@@ -117,7 +142,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
          self
      }
  
-@@ -642,7 +657,8 @@ impl Job {
+@@ -642,7 +660,8 @@ impl Job {
  
          self.state = JobState::Done;
  
@@ -127,7 +152,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
      }
  
      /// Marks a job whose explicit wait must be able to observe its result again.
-@@ -679,9 +695,9 @@ impl Job {
+@@ -679,9 +698,9 @@ impl Job {
          }
  
          self.state = JobState::Done;
@@ -139,7 +164,19 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
      }
  
      /// Moves the job to execute in the background.
-@@ -768,20 +784,27 @@ impl Job {
+@@ -737,7 +756,10 @@ impl Job {
+             sys::signal::check_process_group_signalable(pgid)
+         } else if let Some(pid) = self.representative_pid() {
+             sys::signal::check_signalable(pid)
+-        } else if self.own_pid.is_some() && !matches!(self.state, JobState::Done) {
++        } else if self.own_pid.is_some()
++            && self.final_status.is_none()
++            && !matches!(self.state, JobState::Done)
++        {
+             Ok(())
+         } else {
+             Err(error::ErrorKind::FailedToSendSignal.into())
+@@ -768,20 +790,23 @@ impl Job {
          Ok(())
      }
  
@@ -153,11 +190,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
 +    /// to such a job.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
 -        let Some(abort) = &self.abort else {
-+        if self.final_status.is_none()
-+            && let Some(result) = self.poll_done()?
-+        {
-+            self.final_status = Some(result?.exit_code);
-+        }
++        self.note_final_status()?;
 +        let Some(abort) = self.abort.as_ref().filter(|_| self.final_status.is_none()) else {
              return Err(error::ErrorKind::FailedToSendSignal.into());
          };
@@ -176,7 +209,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
                  let _ = processes.ended_by.set(signal);
              }
              running.clone()
-@@ -789,7 +812,7 @@ impl Job {
+@@ -789,7 +814,7 @@ impl Job {
          for pid in &programs {
              let _ = sys::signal::kill_process(*pid, signal);
          }
@@ -185,10 +218,21 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5
              abort.abort();
              let number = i32::try_from(signal).unwrap_or_default();
              self.killed = u8::try_from(128 + number).ok();
-@@ -797,6 +820,11 @@ impl Job {
+@@ -797,6 +822,22 @@ impl Job {
          Ok(())
      }
  
++    /// Keeps the status of the job if its shell code ended since the last poll, for a later
++    /// `wait` on its process ID.
++    pub fn note_final_status(&mut self) -> Result<(), error::Error> {
++        if self.final_status.is_none()
++            && let Some(result) = self.poll_done()?
++        {
++            self.final_status = Some(result?.exit_code);
++        }
++        Ok(())
++    }
++
 +    /// Returns whether the job is a copy for listing, which this shell can't wait for.
 +    pub const fn is_listing_copy(&self) -> bool {
 +        self.listing_copy

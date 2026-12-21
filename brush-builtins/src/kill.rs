@@ -136,7 +136,9 @@ fn send_signal(
         };
         let sent = match signal {
             Some(signal) => job.kill(signal),
-            None => job.check_signalable(),
+            None => job
+                .note_final_status()
+                .and_then(|()| job.check_signalable()),
         };
         return sent.map_err(|error| error.to_string());
     }

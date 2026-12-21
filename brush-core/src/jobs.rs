@@ -320,6 +320,9 @@ impl JobManager {
     /// Removes the job with the given ID, as `disown` does. When it was the current job, the
     /// previous job becomes the current one.
     pub fn remove_job(&mut self, id: usize) {
+        let job = self.jobs.iter().find(|job| job.id == id);
+        let saved = job.and_then(|job| Some((job.pid()?, job.final_status?)));
+        self.waited.extend(saved);
         let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
         self.jobs.retain(|job| job.id != id);
         if was_current && let Some(job) = self.prev_job_mut() {
@@ -753,7 +756,10 @@ impl Job {
             sys::signal::check_process_group_signalable(pgid)
         } else if let Some(pid) = self.representative_pid() {
             sys::signal::check_signalable(pid)
-        } else if self.own_pid.is_some() && !matches!(self.state, JobState::Done) {
+        } else if self.own_pid.is_some()
+            && self.final_status.is_none()
+            && !matches!(self.state, JobState::Done)
+        {
             Ok(())
         } else {
             Err(error::ErrorKind::FailedToSendSignal.into())
@@ -789,11 +795,7 @@ impl Job {
     /// the background ends a job that runs no program at the time; another signal does nothing
     /// to such a job.
     fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
-        if self.final_status.is_none()
-            && let Some(result) = self.poll_done()?
-        {
-            self.final_status = Some(result?.exit_code);
-        }
+        self.note_final_status()?;
         let Some(abort) = self.abort.as_ref().filter(|_| self.final_status.is_none()) else {
             return Err(error::ErrorKind::FailedToSendSignal.into());
         };
@@ -816,6 +818,17 @@ impl Job {
             abort.abort();
             let number = i32::try_from(signal).unwrap_or_default();
             self.killed = u8::try_from(128 + number).ok();
+        }
+        Ok(())
+    }
+
+    /// Keeps the status of the job if its shell code ended since the last poll, for a later
+    /// `wait` on its process ID.
+    pub fn note_final_status(&mut self) -> Result<(), error::Error> {
+        if self.final_status.is_none()
+            && let Some(result) = self.poll_done()?
+        {
+            self.final_status = Some(result?.exit_code);
         }
         Ok(())
     }

@@ -44,3 +44,17 @@ cases:
       echo stopped; rm list
       kill -CONT "$pid"; kill "$pid"; wait
       echo end
+
+  - name: "kill -0 fails for a background job of shell code that ended"
+    stdin: |
+      false & p=$!
+      sleep 0.2
+      kill -0 "$p" 2>/dev/null; echo "alive=$?"
+
+  - name: "jobs keeps the status of a job that a failed kill saw end"
+    ignore_stderr: true
+    stdin: |
+      false & p=$!
+      sleep 0.2
+      kill "$p" 2>/dev/null; jobs >/dev/null
+      wait "$p"; echo "wait=$?"
