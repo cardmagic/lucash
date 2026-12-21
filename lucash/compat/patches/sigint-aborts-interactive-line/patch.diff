@@ -87,7 +87,7 @@ index c313b482324bf93d61e315b2fe6a518c25aa3855..a84fe41bed722f51cfd05cb85d7619ee
      ignore_stdout: true # Prompts don't line up
      stdin: |
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index f5d576662010359c64d58a520f23e86b448a561e..6cbb8e31e6cd5d95fa588a3a65b8341c4c14f8f0 100644
+index 23e78f737f88f8fd112c0fc81bbd613378890edf..3b056ae50cc0df405397cb3e500672ffc18c2ed0 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -468,7 +468,6 @@ cases:

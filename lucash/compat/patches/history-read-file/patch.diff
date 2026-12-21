@@ -1,5 +1,20 @@
+diff --git a/brush-builtins/src/fc.rs b/brush-builtins/src/fc.rs
+index c667146508978cafc1723c9e70b7ac20ca33dc48..959bdd93769535861924696d4c8c79a097b32ce2 100644
+--- a/brush-builtins/src/fc.rs
++++ b/brush-builtins/src/fc.rs
+@@ -326,7 +326,7 @@ impl FcCommand {
+ 
+ /// Returns the effective history count (excluding the fc command itself).
+ fn effective_history_count(history: &history::History) -> usize {
+-    history
+-        .count()
+-        .saturating_sub(usize::from(history.has_current_line))
++    history.count().saturating_sub(usize::from(
++        history.has_current_line || history.replaced_line,
++    ))
+ }
 diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
-index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d58728cb0bc4b 100644
+index e0763b929a51633187451c4af2168cb66003f3ed..f0088bb25d016b5d959b7d4571b356bc08af36ed 100644
 --- a/brush-builtins/src/history.rs
 +++ b/brush-builtins/src/history.rs
 @@ -55,6 +55,7 @@ struct HistoryConfig {
@@ -33,7 +48,15 @@ index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d5872
          }
  
          if self.write_session_to_file {
-@@ -223,6 +221,37 @@ impl HistoryCommand {
+@@ -201,6 +199,7 @@ impl HistoryCommand {
+                 return Ok(ExecutionResult::success());
+             }
+             history.add(history::Item::new(self.args.join(" ")))?;
++            history.replaced_line = replaces_line;
+             return Ok(ExecutionResult::success());
+         }
+ 
+@@ -223,6 +222,37 @@ impl HistoryCommand {
          Ok(ExecutionResult::success())
      }
  
@@ -71,7 +94,7 @@ index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d5872
      /// The file named by the first argument, or else the shell's history file.
      fn history_file_path<'a>(&'a self, config: &'a HistoryConfig) -> Option<&'a Path> {
          self.args
-@@ -305,6 +334,7 @@ mod tests {
+@@ -305,6 +335,7 @@ mod tests {
              default_history_file_path: Some(PathBuf::from("default")),
              time_format: None,
              time_zone: None,
@@ -80,13 +103,17 @@ index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d5872
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef2b365fe8 100644
+index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..2cdaebc1fc08cc8a3788b8144938b57bf8bdeac7 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -24,6 +24,10 @@ pub struct History {
+@@ -24,6 +24,14 @@ pub struct History {
      /// `fc` replace.
      #[cfg_attr(feature = "serde", serde(default))]
      pub has_current_line: bool,
++    /// Whether the newest item is the one that `history -s` put in place of the command line
++    /// that runs now, which `fc` takes as that line, but a second `history -s` doesn't replace.
++    #[cfg_attr(feature = "serde", serde(default))]
++    pub replaced_line: bool,
 +    /// The count of history file lines that the shell has read, or appended to the file.
 +    /// `history -n` reads the lines after them.
 +    #[cfg_attr(feature = "serde", serde(default))]
@@ -94,7 +121,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
  }
  
  impl History {
-@@ -45,6 +49,7 @@ impl History {
+@@ -45,6 +53,7 @@ impl History {
  
          let mut next_timestamp = None;
          for line_result in buf_reader.lines() {
@@ -102,7 +129,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
              let line = match line_result {
                  Ok(line) => line,
                  // If we couldn't decode the line due to invalid data (perhaps it wasn't
-@@ -71,6 +76,9 @@ impl History {
+@@ -71,6 +80,9 @@ impl History {
  
                  continue;
              }
@@ -112,15 +139,16 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
  
              let item = Item {
                  id: history.next_id,
-@@ -166,6 +174,7 @@ impl History {
+@@ -166,6 +178,8 @@ impl History {
  
          item.id = id;
          self.next_id += 1;
 +        self.has_current_line = false;
++        self.replaced_line = false;
  
          self.items.push_back_mut(item);
  
-@@ -221,6 +230,7 @@ impl History {
+@@ -221,6 +235,7 @@ impl History {
              std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
  
          let mut written = Vec::new();
@@ -128,7 +156,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
          for (index, item) in self.items.iter().enumerate() {
              if unsaved_items_only && !item.dirty {
                  continue;
-@@ -228,9 +238,11 @@ impl History {
+@@ -228,9 +243,11 @@ impl History {
  
              if write_timestamps && let Some(timestamp) = item.timestamp {
                  writeln!(file, "#{}", timestamp.as_unix_seconds())?;
@@ -140,7 +168,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
  
              if unsaved_items_only {
                  written.push(index);
-@@ -246,6 +258,9 @@ impl History {
+@@ -246,6 +263,9 @@ impl History {
                  item.dirty = false;
              }
          }
@@ -150,7 +178,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..88807529a2a6f2465c2a181d0b582fef
  
          Ok(())
      }
-@@ -662,6 +677,18 @@ mod tests {
+@@ -662,6 +682,18 @@ mod tests {
          Ok(())
      }
  

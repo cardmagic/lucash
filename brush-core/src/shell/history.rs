@@ -159,14 +159,47 @@ fn join_command_lines(command: &str) -> String {
             Token::Operator(op, span) if op == "\n" => {
                 let at = span.start.byte_offset;
                 let before: Vec<&Token> = tokens.iter().take(index).rev().take(3).collect();
-                joined.push_str(command.get(copied..at).unwrap_or_default());
+                joined.push_str(&drop_continuations(
+                    command.get(copied..at).unwrap_or_default(),
+                ));
+                let rest = command.get(at..).unwrap_or_default();
+                if rest.starts_with('#') {
+                    let end = at + rest.find('\n').map_or(rest.len(), |newline| newline + 1);
+                    joined.push_str(command.get(at..end).unwrap_or_default());
+                    copied = end;
+                    continue;
+                }
                 joined.push_str(if needs_more(&before) { " " } else { "; " });
                 copied = at + 1;
             }
             _ => (),
         }
     }
-    joined + command.get(copied..).unwrap_or_default()
+    joined + &drop_continuations(command.get(copied..).unwrap_or_default())
+}
+
+/// Removes each backslash newline outside single quotes, as bash's history does.
+fn drop_continuations(text: &str) -> String {
+    let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None | Some('"'), '\\') if chars.peek() == Some(&'\n') => {
+                chars.next();
+                continue;
+            }
+            (None | Some('"'), '\\') => {
+                kept.push(c);
+                kept.extend(chars.next());
+                continue;
+            }
+            (None, '\'' | '"') => quote = Some(c),
+            (Some(open), _) if c == open => quote = None,
+            _ => (),
+        }
+        kept.push(c);
+    }
+    kept
 }
 
 /// Returns whether a command needs more after the given tokens, the last first.

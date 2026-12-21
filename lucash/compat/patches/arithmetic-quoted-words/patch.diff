@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 088d54cbe5aa40937da66a6e50a4a99604dafe01..a629cd67632fc60618614bd68b0c157d8a9d9808 100644
+index 58f86f2348f17cb76a8f3bbef7518db158952e2d..674f538a60581246b93589e426962bd0fa7ab51b 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -72,7 +72,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
@@ -37,7 +37,7 @@ index 088d54cbe5aa40937da66a6e50a4a99604dafe01..a629cd67632fc60618614bd68b0c157d
      };
      let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 979320d9763021f0e1c22f2b61c08fac91156ddc..dff580f1f8a53e8afa685ad85ad07e0c5debf8c0 100644
+index 82a84a3ab3eee7688059b66f2a20be7093934510..0acc1e07e134c3d6bbf21bcd2584797eddfc1344 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};

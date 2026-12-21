@@ -52,7 +52,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
                 if let Some(oldpwd) = context.shell.env_str("OLDPWD") {
                     PathBuf::from(oldpwd.to_string())
                 } else {
-                    writeln!(context.stderr(), "OLDPWD not set")?;
+                    writeln!(context.stderr(), "{}: OLDPWD not set", context.command_name)?;
                     return Ok(ExecutionResult::general_error());
                 }
             } else {

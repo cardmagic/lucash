@@ -199,6 +199,7 @@ impl HistoryCommand {
                 return Ok(ExecutionResult::success());
             }
             history.add(history::Item::new(self.args.join(" ")))?;
+            history.replaced_line = replaces_line;
             return Ok(ExecutionResult::success());
         }
 

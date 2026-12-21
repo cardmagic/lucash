@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 09a6e3e50073778e6698e37c2d956fcb32af3491..71c3e4b06a1f2ec51199834353caac248f166d5e 100644
+index 0302e88218ad38eb1211f25fb1671af3068cd225..2b4fe50086cad341b4b7bcdb19ddf15f77690b68 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -135,6 +135,12 @@ struct WordContext {

@@ -127,6 +127,12 @@ same bash, which `oracle.bash` in `queue.ini` pins:
 - `lucash`,
 - `lucash --posix-bash`.
 
+The measurement needs the pinned bash. `just` takes the bash of Homebrew when
+Homebrew is installed, and otherwise the first `bash` on `PATH`. If that bash is
+not the pinned version, the measurement stops. Then set `BASH_PATH` to a bash of
+the pinned version, for example `BASH_PATH=/opt/bash-5.3/bin/bash just ci`.
+`just ci` runs the measurement, so it needs that bash too.
+
 It runs two corpora: the frozen baseline (the compat cases at
 `baseline.commit`) and the current suite of the tree. The score is the cases
 that pass, divided by all cases. A skipped case does not pass. A change of a

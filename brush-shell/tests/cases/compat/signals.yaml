@@ -225,7 +225,7 @@ cases:
   - name: "a signal sent to the shell's process isn't its command substitution's"
     stdin: |
       trap 'echo trapped' USR2
-      x=$(/bin/kill -USR2 $$; echo sub)
+      x=$(sh -c 'kill -USR2 "$1"' sh $$; echo sub)
       echo "x=$x"
 
   - name: "a trapped signal sent to the shell waits for its subshell"
@@ -341,7 +341,7 @@ cases:
   - name: "a signal sent to the shell alone leaves its pipeline stages running"
     stdin: |
       trap 'echo T' USR2
-      ( sleep 0.2; /bin/kill -USR2 $$ ) &
+      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
       echo in | { /bin/sleep 0.6; echo stage-done; }
       echo "status=$?"
       wait

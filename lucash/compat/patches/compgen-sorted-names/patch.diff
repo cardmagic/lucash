@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index b504a861d2d4da6f13fa83325d2cbfac51416a3e..cf154cb37df3ae399793ebe9d6edea078b4d5f37 100644
+index b504a861d2d4da6f13fa83325d2cbfac51416a3e..09bdbb5da75e96841916d8fb840bdeb639b551a5 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -756,8 +756,8 @@ impl Spec {
@@ -52,12 +52,17 @@ index b504a861d2d4da6f13fa83325d2cbfac51416a3e..cf154cb37df3ae399793ebe9d6edea07
                      prefix,
                  ),
                  CompleteAction::Signal => extend_matching(
-@@ -880,7 +884,7 @@ impl Spec {
+@@ -880,7 +884,12 @@ impl Spec {
                  ),
                  CompleteAction::User => extend_matching(c, users::get_all_users()?, prefix),
                  CompleteAction::Variable => {
 -                    extend_matching(c, shell.env().iter().map(|(name, _)| name), prefix);
-+                    extend_matching(c, shell.env().iter().map(|(name, _)| name).sorted(), prefix);
++                    let names = shell.env().iter().map(|(name, _)| name);
++                    extend_matching(
++                        c,
++                        names.filter(|name| name.starts_with(prefix)).sorted(),
++                        prefix,
++                    );
                  }
              }
          }

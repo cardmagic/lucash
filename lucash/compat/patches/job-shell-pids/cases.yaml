@@ -123,3 +123,10 @@ cases:
       (exit 6) & p2=$!
       [ "$pid" != "$p2" ] && echo "each job has its own \$!"
       wait; wait $p2 2>/dev/null; echo "after wait for all: $?"
+
+  - name: "wait returns the status of a job that jobs reported done"
+    stdin: |
+      sh -c 'exit 3' &
+      sleep 0.3
+      jobs >/dev/null
+      wait $!; echo "status: $?"

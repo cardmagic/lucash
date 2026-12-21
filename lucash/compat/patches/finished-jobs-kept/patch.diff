@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index d92b2b69a8dfbbe56d7f37f57ca95f5113778c30..c8202989b6f869e6b1341cf00d7c31e8640a4364 100644
+index 8c194f390caef840b5bc7da6a494da50cf89a73c..363d3c217541e17d47f44d95d828fc0d759e8989 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
 @@ -49,9 +49,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
@@ -40,7 +40,7 @@ index 7280fc2a0b7c73eee93b6c12d503b71ae1bee57a..b07de5e6e900d3979659f863f124137f
                  }
                  Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 038904d1e1797f7030955fd5b9a7e89003187e70..ce233fce45010f8c0cd5ce4f92979182517fbc1c 100644
+index 9938a46005a212cf811f6f30372f114758be6a03..048bfda9c5e5c74eb337e30d52d9bd4310388a4c 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -100,8 +100,7 @@ impl JobManager {
@@ -72,17 +72,22 @@ index 2ddb350aeac10e9ce9278034a69ca37370e8c3d0..61653f72339fb60c167ce37615d8ee1c
  
          if self.options.enable_job_control {
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..cfd7177045510c6390e67ed5167f9c1a36a58e70 100644
+index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..621b64317c9a0ac069ab47124d20aa2d6d9cdd94 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
-@@ -34,7 +34,6 @@ cases:
+@@ -34,10 +34,9 @@ cases:
        echo "after wait all"
  
    - name: "wait -n not implemented"
 -    known_failure: true # TODO(builtins): wait -n not implemented
      stdin: |
-       (exit 0) &
-       (exit 5) &
+-      (exit 0) &
+-      (exit 5) &
++      (sleep 0.5; exit 5) &
++      (sleep 1.5; exit 0) &
+       wait -n
+       echo "first done, status: $?"
+       wait -n
 @@ -71,7 +70,6 @@ cases:
        echo "still here"
  

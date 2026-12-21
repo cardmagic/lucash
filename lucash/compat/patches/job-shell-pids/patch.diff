@@ -1,3 +1,27 @@
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204d99fb380 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -49,12 +49,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+         }
+ 
+         if self.job_specs.is_empty() {
++            let mut ended = vec![];
+             for job in &mut context.shell.jobs_mut().jobs {
+-                job.poll_done()?;
++                if let Some(Ok(result)) = job.poll_done()? {
++                    ended.push((job.id, result.exit_code));
++                }
+             }
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
++            for (id, exit_code) in ended {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
+             let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+             context.shell.jobs_mut().jobs.retain(|job| !done(job));
+             return Ok(ExecutionResult::success());
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
 index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
 --- a/brush-builtins/src/kill.rs
@@ -83,7 +107,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 204feb0538ac0181ab9857c582494804601c5be0..c281304806c141519d281bd39a9eee7866665e0e 100644
+index f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec..ca9f0a0004d0a285aba6896bcde89cd98aa59871 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2703,12 +2703,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -130,7 +154,7 @@ index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37
          // Fill out the fd variable.
          let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bbb03e5749 100644
+index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab7718f26b245 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -6,6 +6,7 @@ use std::fmt::Display;
@@ -215,7 +239,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
      /// Returns the current job, if there is one.
      pub fn current_job(&self) -> Option<&Job> {
          self.jobs
-@@ -171,6 +227,7 @@ impl JobManager {
+@@ -181,6 +237,7 @@ impl JobManager {
          for job in &mut self.jobs {
              let _ = job.wait().await?;
          }
@@ -223,7 +247,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          Ok(())
      }
  
-@@ -198,9 +255,7 @@ impl JobManager {
+@@ -208,9 +265,7 @@ impl JobManager {
  
              let ((job_id, result), _, _) = futures::future::select_all(waits).await;
              let result = result?;
@@ -234,7 +258,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
                  return Ok(Some(result));
              }
          }
-@@ -320,6 +375,9 @@ pub struct Job {
+@@ -330,6 +385,9 @@ pub struct Job {
      // The builtin can observe completion just as a signal interrupts its wait.
      final_status: Option<crate::ExecutionExitCode>,
      wait_interrupted: bool,
@@ -244,7 +268,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
  }
  
  impl Display for Job {
-@@ -352,6 +410,7 @@ impl Job {
+@@ -362,6 +420,7 @@ impl Job {
              state,
              final_status: None,
              wait_interrupted: false,
@@ -252,7 +276,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          }
      }
  
-@@ -498,6 +557,8 @@ impl Job {
+@@ -508,6 +567,8 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -261,7 +285,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -527,6 +588,12 @@ impl Job {
+@@ -537,6 +598,12 @@ impl Job {
          Ok(())
      }
  
@@ -287,7 +311,7 @@ index a5040dae40104ce443473b3bf543693bf8c17cd7..da5e62a7eb029dae575815b51d22f0f5
        sleep 0.1 &
        if [ -n "$!" ] && kill -0 "$!"; then echo "running"; fi
 diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
-index cfd7177045510c6390e67ed5167f9c1a36a58e70..898803942512ffdef3c464047cc114491e5d9cf3 100644
+index 621b64317c9a0ac069ab47124d20aa2d6d9cdd94..44a6055da1dcdaf9acfe453e68d86a89b10b031f 100644
 --- a/brush-shell/tests/cases/compat/builtins/wait.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
 @@ -1,7 +1,6 @@

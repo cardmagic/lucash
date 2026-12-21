@@ -1,9 +1,9 @@
 diff --git a/brush-builtins/src/disown.rs b/brush-builtins/src/disown.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..55b51543ad7b6a56cafb497df166e0d24fab3fd2
+index 0000000000000000000000000000000000000000..9293690091a46839da8b8abef6f448c8ad47f1c8
 --- /dev/null
 +++ b/brush-builtins/src/disown.rs
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,68 @@
 +use std::io::Write;
 +
 +use brush_core::{ExecutionResult, builtins, jobs};
@@ -65,8 +65,9 @@ index 0000000000000000000000000000000000000000..55b51543ad7b6a56cafb497df166e0d2
 +                result = ExecutionResult::general_error();
 +                continue;
 +            };
-+            let keep_in_table = self.keep_in_table;
-+            table.jobs.retain(|job| keep_in_table || job.id != id);
++            if !self.keep_in_table {
++                table.remove_job(id);
++            }
 +        }
 +        Ok(result)
 +    }
@@ -89,10 +90,10 @@ index 116ba6d9747d7d03404989d46aa9680bd3e0bc62..728cb1e815ea2f4b4e3f3be9ab061159
  
          m.insert(
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 6a17dad3f1391666815cdd83c448f2236f144dc5..d92b2b69a8dfbbe56d7f37f57ca95f5113778c30 100644
+index 6a17dad3f1391666815cdd83c448f2236f144dc5..8c194f390caef840b5bc7da6a494da50cf89a73c 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
-@@ -52,11 +52,34 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+@@ -52,11 +52,33 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
              for job in &context.shell.jobs().jobs {
                  self.display_job(&context, job)?;
              }
@@ -104,11 +105,10 @@ index 6a17dad3f1391666815cdd83c448f2236f144dc5..d92b2b69a8dfbbe56d7f37f57ca95f51
 -        Ok(ExecutionResult::success())
 +        let mut result = ExecutionResult::success();
 +        for spec in &self.job_specs {
-+            let id = context
-+                .shell
-+                .jobs_mut()
-+                .resolve_job_spec(spec)
-+                .map(|job| job.id);
++            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
++                Some(job) => job.poll_done().map(|_| Some(job.id))?,
++                None => None,
++            };
 +            let Some(job) = context
 +                .shell
 +                .jobs()
@@ -164,6 +164,27 @@ index a50b32fa881751840a0b21a1f6a92e0720364c3d..da124cbddbe576fd9d5690e05d892231
  mod unimp;
  
  pub use builder::ShellBuilderExt;
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 07d5542104967ec268b1ea711f8d63a215c70a84..ea0fa56ac1a094ce0cfb9548d7376e008a6df9f6 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -137,6 +137,16 @@ impl JobManager {
+             .find(|j| matches!(j.annotation, JobAnnotation::Previous))
+     }
+ 
++    /// Removes the job with the given ID, as `disown` does. When it was the current job, the
++    /// previous job becomes the current one.
++    pub fn remove_job(&mut self, id: usize) {
++        let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
++        self.jobs.retain(|job| job.id != id);
++        if was_current && let Some(job) = self.prev_job_mut() {
++            job.annotation = JobAnnotation::Current;
++        }
++    }
++
+     /// Tries to resolve the given job specification to a job.
+     ///
+     /// # Arguments
 diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
 index ef557ceb16357d21b9be50a4116c041b0359a4f1..f8f66a631caa87aec706ea770295b6aba518d210 100644
 --- a/brush-shell/tests/cases/compat/builtins/jobs.yaml

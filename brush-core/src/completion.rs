@@ -956,7 +956,12 @@ impl Spec {
                 ),
                 CompleteAction::User => extend_matching(c, users::get_all_users()?, prefix),
                 CompleteAction::Variable => {
-                    extend_matching(c, shell.env().iter().map(|(name, _)| name).sorted(), prefix);
+                    let names = shell.env().iter().map(|(name, _)| name);
+                    extend_matching(
+                        c,
+                        names.filter(|name| name.starts_with(prefix)).sorted(),
+                        prefix,
+                    );
                 }
             }
         }

@@ -30,9 +30,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BgCommand {
         }
 
         let mut exit_code = ExecutionResult::success();
+        let job_specs = operands(&self.job_specs);
 
-        if !self.job_specs.is_empty() {
-            for job_spec in &self.job_specs {
+        if !job_specs.is_empty() {
+            for job_spec in job_specs {
                 if let Some(job) = context.shell.jobs_mut().resolve_job_spec(job_spec) {
                     let running = running_job_id(job);
                     job.move_to_background()?;
@@ -93,7 +94,8 @@ pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
         writeln!(context.stderr(), "{}: no job control", context.command_name)?;
         return Ok(Some(ExecutionResult::general_error()));
     }
-    let Some(option) = job_specs.iter().find(|spec| spec.starts_with('-')) else {
+    let options = job_specs.iter().take_while(|spec| *spec != "--");
+    let Some(option) = options.into_iter().find(|spec| spec.starts_with('-')) else {
         return Ok(None);
     };
     writeln!(
@@ -102,4 +104,12 @@ pub(crate) fn check_usage<SE: brush_core::ShellExtensions>(
         context.command_name
     )?;
     Ok(Some(ExecutionExitCode::InvalidUsage.into()))
+}
+
+/// Returns the job specs among the words of `fg` or `bg`, after a first `--`.
+pub(crate) fn operands(words: &[String]) -> &[String] {
+    match words {
+        [first, rest @ ..] if first == "--" => rest,
+        words => words,
+    }
 }

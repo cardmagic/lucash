@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 713f12987b984c5323b99db6caed84a8b7f50894..1d4b0ab79ddef32ddd7228c4d23b954ef750d8c0 100644
+index 77ad58bbb5b09320e55027d976240df87e71f105..46f006d2d7bcfff765104db8dddfd27e4d24e4c0 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -319,6 +319,58 @@ pub struct InProgressCompletion {
@@ -138,7 +138,7 @@ index 713f12987b984c5323b99db6caed84a8b7f50894..1d4b0ab79ddef32ddd7228c4d23b954e
                  }
                  CompleteAction::Function => extend_matching(
                      c,
-@@ -1226,6 +1289,7 @@ pub(crate) async fn complete(
+@@ -1231,6 +1294,7 @@ pub(crate) async fn complete(
      let line_words = find_line_words(input, &word_breaks, cursor);
      let context = Context {
          word: &word.text,
@@ -146,7 +146,7 @@ index 713f12987b984c5323b99db6caed84a8b7f50894..1d4b0ab79ddef32ddd7228c4d23b954e
          line: LineContext::new(input, cursor, &line_words),
      };
  
-@@ -1286,37 +1350,92 @@ async fn complete_word(
+@@ -1291,37 +1355,92 @@ async fn complete_word(
          })
  }
  
@@ -255,7 +255,7 @@ index 713f12987b984c5323b99db6caed84a8b7f50894..1d4b0ab79ddef32ddd7228c4d23b954e
  
      let mut completions: Vec<String> = pattern
          .expand(
-@@ -1333,7 +1452,7 @@ async fn get_file_completions(
+@@ -1338,7 +1457,7 @@ async fn get_file_completions(
          })
          .collect();
  
@@ -294,7 +294,7 @@ index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3
        touch item1
        HOME=$(pwd)
 diff --git a/brush-shell/tests/completion_tests.rs b/brush-shell/tests/completion_tests.rs
-index c0be45d42d5df9e325be7c2affd44c9553fa60c1..81305a017deeecc0e0f8b9b24131c71c6da0a961 100644
+index c0be45d42d5df9e325be7c2affd44c9553fa60c1..438e81abfc81d12e1935e04e4ceccdb9b2e8b4ed 100644
 --- a/brush-shell/tests/completion_tests.rs
 +++ b/brush-shell/tests/completion_tests.rs
 @@ -297,26 +297,10 @@ async fn complete_path_with_var() -> Result<()> {
@@ -360,7 +360,7 @@ index c0be45d42d5df9e325be7c2affd44c9553fa60c1..81305a017deeecc0e0f8b9b24131c71c
  
      results = test_shell.complete_end_of_line("ls item1'").await?;
 -    assert_eq!(results, ["item1 item2", "item1'item2"]);
-+    assert!(results.is_empty());
++    assert_eq!(results, Vec::<String>::new());
  
      results = test_shell.complete_end_of_line("ls item1").await?;
      assert_eq!(results, ["item1 item2", "item1'item2"]);

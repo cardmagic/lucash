@@ -2835,8 +2835,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 // As in bash, the pattern is matched against each character alone.
                 let regex = pattern.to_regex(true, true)?;
                 let mut result = String::with_capacity(s.len());
+                let mut text = String::with_capacity(4);
                 for c in s.chars() {
-                    let text = c.to_string();
+                    text.clear();
+                    text.push(c);
                     if regex.is_match(&text)? {
                         result.push_str(&transform(&text));
                     } else {

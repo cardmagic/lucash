@@ -10,26 +10,23 @@ mod text_file;
 
 /// Reads a script file and runs the source transform on its whole text. The
 /// shell then reads the result as it reads a file. Text that is not UTF-8
-/// stays as it is. A directory, or a file that fails to read, stays as it is,
-/// so that the shell reports the error.
+/// stays as it is. A directory stays as it is, so that the shell reports it.
 pub(crate) fn transform_file<SE: ShellExtensions>(
     shell: &Shell<SE>,
     mut file: OpenFile,
     path: &Path,
-) -> OpenFile {
+) -> std::io::Result<OpenFile> {
     if source_transform().is_none() || file.is_dir() {
-        return file;
+        return Ok(file);
     }
     let mut bytes = Vec::new();
-    if file.read_to_end(&mut bytes).is_err() {
-        return file;
-    }
+    file.read_to_end(&mut bytes)?;
     let absolute = shell.absolute_path(path);
     let text = String::from_utf8(bytes).map_or_else(
         |error| String::from_utf8_lossy(error.as_bytes()).into_owned(),
         |text| transform_string(shell, text, Some(&absolute)),
     );
-    text_file::TextFile::open(text)
+    Ok(text_file::TextFile::open(text))
 }
 
 /// Runs the source transform on a program, if a transform is set.

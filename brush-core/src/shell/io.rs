@@ -93,7 +93,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     ) -> Result<(), error::Error> {
         use crate::extensions::ErrorFormatter as _;
         let str = match err.kind() {
-            error::ErrorKind::LucashTypeError(message) => {
+            error::ErrorKind::LucashTypeError(message) if !err.is_reported() => {
                 crate::lucash::located_message(self, message)
             }
             _ => self.error_formatter.format_error(err, self),

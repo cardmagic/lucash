@@ -1,7 +1,16 @@
 diff --git a/brush-builtins/src/cd.rs b/brush-builtins/src/cd.rs
-index 48241c0f10bbc1e4f597bb0ead8bf56e3b1cf13b..f34daca0759bab695167161679ba4de99b2a2870 100644
+index 48241c0f10bbc1e4f597bb0ead8bf56e3b1cf13b..0b006e9292db34fc554b4007129bddcc26a7b2bf 100644
 --- a/brush-builtins/src/cd.rs
 +++ b/brush-builtins/src/cd.rs
+@@ -52,7 +52,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
+                 if let Some(oldpwd) = context.shell.env_str("OLDPWD") {
+                     PathBuf::from(oldpwd.to_string())
+                 } else {
+-                    writeln!(context.stderr(), "OLDPWD not set")?;
++                    writeln!(context.stderr(), "{}: OLDPWD not set", context.command_name)?;
+                     return Ok(ExecutionResult::general_error());
+                 }
+             } else {
 @@ -64,7 +64,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
              if let Some(home_var) = context.shell.env_str("HOME") {
                  PathBuf::from(home_var.to_string())

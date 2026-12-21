@@ -1587,3 +1587,14 @@ cases:
       echo "%% /*: ${ref%%/*}"
       echo "# */: ${ref#*/}"
       echo "% /*: ${ref%/*}"
+
+  - name: "Arithmetic reads the subscript of an associative array as a key"
+    stdin: |
+      declare -A a
+      a[key]=5; a[0]=9; key=0
+      echo $(( a[key] ))
+      (( a[key] += 1 ))
+      declare -n r="a[key]"
+      echo $(( r ))
+      (( r += 10 ))
+      declare -p a

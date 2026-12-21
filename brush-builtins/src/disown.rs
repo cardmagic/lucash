@@ -59,8 +59,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
                 result = ExecutionResult::general_error();
                 continue;
             };
-            let keep_in_table = self.keep_in_table;
-            table.jobs.retain(|job| keep_in_table || job.id != id);
+            if !self.keep_in_table {
+                table.remove_job(id);
+            }
         }
         Ok(result)
     }

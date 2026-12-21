@@ -274,7 +274,7 @@ index df567a568b12c934e2b39351a13b2f2a96b056cd..424e536bc5b4a48957a586efef8a1ae8
  /// signal has no trap.
  pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 572cbf45e83e2f4d441ebb12e7dd9114ddd0e71e..6a8dbef71b851822c6cffdc56ab65fc554485d88 100644
+index ecf7d09c1ecb6d0024e54fb550570085cab9aa5f..0950b3540f2de9da743e095d2f8c972d015f693b 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -210,7 +210,6 @@ cases:
