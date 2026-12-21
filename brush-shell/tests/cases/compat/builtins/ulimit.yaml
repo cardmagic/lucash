@@ -174,7 +174,6 @@ cases:
       ulimit -a
 
   - name: "ulimit -a with another resource lists each limit once"
-    known_failure: true # TODO(ulimit): brush lists the other resource a second time
     stdin: |
       a=$(ulimit -a); an=$(ulimit -a -n)
       [[ $a == "$an" ]] && echo same || echo differs

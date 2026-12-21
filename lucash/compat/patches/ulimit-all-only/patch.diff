@@ -1,0 +1,35 @@
+diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
+index 68e6e52f0b9369da4e20bebb6c0d83f8eb6de388..c884160d30daeb6532588b6196ea986ae8df31be 100644
+--- a/brush-builtins/src/ulimit.rs
++++ b/brush-builtins/src/ulimit.rs
+@@ -503,14 +503,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+         let mut resources_to_get = Vec::new();
+ 
+         let mut set_or_get = |val, descr| {
++            if self.all {
++                resources_to_get.push(descr);
++                return;
++            }
+             match val {
+                 Some(LimitValue::Unset) => resources_to_get.push(descr),
+                 Some(v) => resources_to_set.push((descr, v)),
+                 None => {}
+             }
+-            if self.all {
+-                resources_to_get.push(descr);
+-            }
+         };
+ 
+         set_or_get(self.rttime, ResourceDescription::RTTIME);
+diff --git a/brush-shell/tests/cases/compat/builtins/ulimit.yaml b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+index 15f1a7f5613ed503aa42d1ab5d3ed2e8476d6ad0..de661ac0aec60bdb29712a729850aad2bf51c665 100644
+--- a/brush-shell/tests/cases/compat/builtins/ulimit.yaml
++++ b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+@@ -174,7 +174,6 @@ cases:
+       ulimit -a
+ 
+   - name: "ulimit -a with another resource lists each limit once"
+-    known_failure: true # TODO(ulimit): brush lists the other resource a second time
+     stdin: |
+       a=$(ulimit -a); an=$(ulimit -a -n)
+       [[ $a == "$an" ]] && echo same || echo differs

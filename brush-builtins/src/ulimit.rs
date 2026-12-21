@@ -503,13 +503,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
         let mut resources_to_get = Vec::new();
 
         let mut set_or_get = |val, descr| {
+            if self.all {
+                resources_to_get.push(descr);
+                return;
+            }
             match val {
                 Some(LimitValue::Unset) => resources_to_get.push(descr),
                 Some(v) => resources_to_set.push((descr, v)),
                 None => {}
-            }
-            if self.all {
-                resources_to_get.push(descr);
             }
         };
 

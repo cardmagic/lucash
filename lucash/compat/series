@@ -226,3 +226,4 @@ chld-trap-posix-wait
 sigint-aborts-interactive-line
 async-programs-ignore-interrupts
 ulimit-list-format
+ulimit-all-only
