@@ -31,6 +31,7 @@ impl Sort {
 pub struct Term {
     pub sort: Sort,
     pub text: String,
+    pub literal: Option<String>,
 }
 
 impl Term {
@@ -38,6 +39,7 @@ impl Term {
         Self {
             sort,
             text: text.into(),
+            literal: None,
         }
     }
 
@@ -103,7 +105,11 @@ pub fn string(value: &str) -> Checked<Term> {
         let _ = write!(text, "\\u{{{:x}}}", u32::from(character));
     }
     text.push('"');
-    Ok(Term::new(Sort::Text, text))
+    Ok(Term {
+        sort: Sort::Text,
+        text,
+        literal: Some(value.to_owned()),
+    })
 }
 
 pub fn domain(type_name: &str) -> Checked<(Sort, Vec<String>)> {

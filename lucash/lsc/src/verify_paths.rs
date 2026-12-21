@@ -4,7 +4,10 @@ use crate::{
     verify_encode::{Checked, Names, Sort, Term, domain, encode, number, parse, string},
     verify_subset::Statement,
 };
-use lucash_syntax::contract::{ClauseKind, Contract};
+use lucash_syntax::{
+    contract::{ClauseKind, Contract},
+    expression::{Expression, Operator},
+};
 use std::{collections::BTreeSet, fmt::Write as _};
 
 #[derive(Clone, Default)]
@@ -39,16 +42,32 @@ impl Path {
         }
         for clause in &contract.clauses {
             if clause.kind == ClauseKind::Requires {
-                let predicate = encode(
-                    &parse(&clause.expression)?,
-                    &path.names,
-                    &mut path.assertions,
-                )?
-                .require(Sort::Bool)?;
-                path.assume(&predicate);
+                path.require(&parse(&clause.expression)?)?;
             }
         }
         Ok(path)
+    }
+
+    fn require(&mut self, expression: &Expression) -> Checked<()> {
+        let predicate =
+            encode(expression, &self.names, &mut self.assertions)?.require(Sort::Bool)?;
+        self.assume(&predicate);
+        let Expression::Binary {
+            operator: Operator::Equal,
+            left,
+            right,
+        } = expression
+        else {
+            return Ok(());
+        };
+        if let (Expression::Name(name), Expression::Text(value))
+        | (Expression::Text(value), Expression::Name(name)) = (&**left, &**right)
+            && let Some(term) = self.names.get_mut(name)
+            && term.sort == Sort::Text
+        {
+            term.literal = Some(value.clone());
+        }
+        Ok(())
     }
 
     fn assume(&mut self, predicate: &str) {

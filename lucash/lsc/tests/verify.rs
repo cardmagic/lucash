@@ -177,6 +177,11 @@ function test_text(name: string): boolean
 {
   return 0
 }
+function shortened(name: string): boolean
+  ensures name.trim().length <= name.length
+{
+  return 0
+}
 function trimmed(name: string): boolean
   requires name == "　 hello  "
   ensures name.trim() == "hello"
@@ -186,7 +191,7 @@ function trimmed(name: string): boolean
 "#;
         let (status, output) = check(source);
         assert_eq!(status, Some(0), "{output}");
-        assert_eq!(output.matches("proven").count(), 2, "{output}");
+        assert_eq!(output.matches("proven").count(), 3, "{output}");
         let (broken, error) = check(&source.replace(">= 2", "> 2"));
         assert_eq!(broken, Some(1), "{error}");
         assert!(error.contains("name="), "{error}");

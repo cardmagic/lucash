@@ -17,10 +17,13 @@ pub fn method(
     arguments: &[Term],
     assertions: &mut String,
 ) -> Checked<Term> {
-    let text = receiver.require(Sort::Text)?;
     if method == "trim" && arguments.is_empty() {
-        return trim(&text, assertions);
+        if let Some(literal) = &receiver.literal {
+            return string(literal.trim());
+        }
+        return trim(&receiver.require(Sort::Text)?, assertions);
     }
+    let text = receiver.require(Sort::Text)?;
     let [value] = arguments else {
         return Err("unsupported string arguments");
     };
