@@ -38,16 +38,3 @@ cases:
     stdin: |
       declare -i t=5; declare -n r=t
       f() { local -I r; declare -p r; local -I r=2+3; declare -p r t; }; f
-
-
-
-  - name: "declare, export, and readonly evaluate no key of a compound value for a readonly array"
-    ignore_stderr: true
-    stdin: |
-      declare -ar a=(old); i=0
-      declare -a a=([i++]=new)
-      echo "$i"
-      export a=([i++]=new)
-      echo "$i"
-      readonly a=([i++]=new)
-      echo "$i"

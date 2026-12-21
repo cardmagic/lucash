@@ -68,3 +68,14 @@ cases:
       echo "$i:${a[0]}"
       a[i++]=new
       echo "$i:${a[0]}"
+
+  - name: "declare, export, and readonly evaluate no key of a compound value for a readonly array"
+    ignore_stderr: true
+    stdin: |
+      declare -ar a=(old); i=0
+      declare -a a=([i++]=new)
+      echo "$i"
+      export a=([i++]=new)
+      echo "$i"
+      readonly a=([i++]=new)
+      echo "$i"

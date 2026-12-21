@@ -28,7 +28,7 @@ cases:
       hash -p /x foo; OTHER=/x; hash -t foo; echo "other variable: $?"
       hash -p /x foo; unset PATH; hash -t foo; echo "unset: $?"
 
-  - name: "declare of PATH in a quoted word or by a name reference empties the table of programs"
+  - name: "declare of PATH in a quoted word empties the table of programs, but not through a name reference"
     stdin: |
       mkdir d1 d2 d3
       printf '#!/bin/sh\necho one\n' > d1/p; printf '#!/bin/sh\necho two\n' > d2/p

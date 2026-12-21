@@ -101,7 +101,7 @@ cases:
       PATH="./x:.:$fb"; cd b; prog; cd ../a; prog; hash -t prog; cd ..
       PATH=".:$fb"; cd b; prog; cd ../a; type prog; hash -t prog; command -v prog; prog; cd ..
 
-  - name: "A PATH for one command keeps the table of programs"
+  - name: "A PATH for one command leaves no program in the table"
     stdin: |
       mkdir d1 d2
       printf '#!/bin/sh\necho one\n' > d1/p; printf '#!/bin/sh\necho two\n' > d2/p

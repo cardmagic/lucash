@@ -42,4 +42,4 @@ cases:
     stdin: |
       (trap 'trap - DEBUG; exit 7' DEBUG; for i in a; do echo hi; done); echo "for=$?"
       (trap 'trap - DEBUG; exit 6' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "init=$?"
-      (trap '[[ $BASH_COMMAND == "i<1" ]] && exit 8' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "cond=$?"
+      (trap '[[ $BASH_COMMAND == "((i<1))" ]] && exit 8' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "cond=$?"

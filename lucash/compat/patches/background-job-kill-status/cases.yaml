@@ -56,7 +56,7 @@ cases:
     stdin: |
       false & p=$!
       sleep 0.2
-      kill "$p" 2>/dev/null; jobs >/dev/null
+      kill "$p" 2>/dev/null; echo "kill=$?"; jobs >/dev/null
       wait "$p"; echo "wait=$?"
 
   - name: "jobs -r and jobs -s keep a finished job for the next jobs"

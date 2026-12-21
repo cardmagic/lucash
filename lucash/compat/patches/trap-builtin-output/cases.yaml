@@ -34,6 +34,7 @@ cases:
       trap -l | grep -c EXIT
 
   - name: "trap -p and trap -P report an invalid signal, and print the valid ones"
+    min_oracle_version: "5.3"
     ignore_stderr: true
     stdin: |
       trap 'echo bye' EXIT
