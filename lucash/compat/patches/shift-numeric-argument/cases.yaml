@@ -18,3 +18,9 @@ cases:
       { shift 1x; echo "1x: $? $#"; } 2>&1 | strip
       { shift ''; echo "empty: $? $#"; } 2>&1 | strip
       shift 99999999999 2>/dev/null; echo "big: $? $#"
+
+  - name: "shift reads an operand that starts with a dash as its count"
+    stdin: |
+      shift -x 2>&1 | grep -o "numeric argument required"; echo "status ${PIPESTATUS[0]}"
+      shift -- -x 2>&1 | grep -o "numeric argument required"; echo "status ${PIPESTATUS[0]}"
+      set -- a b c; shift -- 2; echo "$*"
