@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 73a967395dcc5da8ce920dbfda91fee8f0494785..e3655a024abbf32515051f437f64a6c88f55500d 100644
+index 73a967395dcc5da8ce920dbfda91fee8f0494785..f70e65d999d66f96b128977a77cb6ff7727d2097 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -74,14 +74,50 @@ async fn apply_unary_predicate(
@@ -91,7 +91,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..e3655a024abbf32515051f437f64a6c8
 +    } else if matches!(index.as_str(), "@" | "*") {
 +        return Ok(!var.value().element_keys(shell).is_empty());
 +    } else {
-+        let scalar = !var.value().is_array();
++        let scalar = !var.resolve_value(shell).is_array();
 +        let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
 +        if scalar && index < 0 {
 +            return Ok(false);

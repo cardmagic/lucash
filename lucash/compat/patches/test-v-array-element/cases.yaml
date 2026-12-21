@@ -91,3 +91,7 @@ cases:
     stdin: |
       a=x; [[ -v 'a[-1]' ]]; echo $?
       b=(x y); [[ -v 'b[-1]' ]]; echo $?
+
+  - name: "-v of a negative element of a dynamic array"
+    stdin: |
+      f() { [[ -v FUNCNAME[-1] ]]; echo "fn=$?"; }; f

@@ -282,7 +282,7 @@ fn is_set_with_subscript(
     } else if matches!(index.as_str(), "@" | "*") {
         return Ok(!var.value().element_keys(shell).is_empty());
     } else {
-        let scalar = !var.value().is_array();
+        let scalar = !var.resolve_value(shell).is_array();
         let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
         if scalar && index < 0 {
             return Ok(false);
