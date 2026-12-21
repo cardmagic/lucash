@@ -631,7 +631,6 @@ impl CompGenCommand {
 )]
 pub(crate) struct CompOptCommand {
     /// Update the default completion settings.
-    // Like bash, `+D`, `+E`, and `+I` are the same as `-D`, `-E`, and `-I`.
     #[arg(short = 'D', plus = 'D')]
     update_default: Option<bool>,
 
