@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 5e5fcde5ac9e8b5f715776fc87caf6d66b74a096..1960b8263ac096f36d8e39da337fc8e6f3124ccf 100644
+index 5e5fcde5ac9e8b5f715776fc87caf6d66b74a096..4628881681b753f2bccb1875e4e79c27fc6be3ae 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
-@@ -836,10 +836,21 @@ impl Spec {
+@@ -836,10 +836,19 @@ impl Spec {
                      interfaces::InputFunction::iter().map(<&'static str>::from),
                      prefix,
                  ),
@@ -11,8 +11,6 @@ index 5e5fcde5ac9e8b5f715776fc87caf6d66b74a096..1960b8263ac096f36d8e39da337fc8e6
 +                CompleteAction::Builtin => {
                      extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
                  }
-+                // Like bash's, the help topics are the builtins and the other topics bash
-+                // has, sorted together.
 +                CompleteAction::HelpTopic => extend_matching(
 +                    c,
 +                    shell
@@ -26,7 +24,7 @@ index 5e5fcde5ac9e8b5f715776fc87caf6d66b74a096..1960b8263ac096f36d8e39da337fc8e6
                  CompleteAction::Command => c.extend(command_completions(shell, prefix)),
                  CompleteAction::Directory => {
                      let dirs = file_completions(shell, context, true).await;
-@@ -1523,6 +1534,27 @@ fn try_get_variable_completions(
+@@ -1523,6 +1532,27 @@ fn try_get_variable_completions(
      Some((candidates, options))
  }
  

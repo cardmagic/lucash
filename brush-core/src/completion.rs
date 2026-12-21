@@ -841,8 +841,6 @@ impl Spec {
                 CompleteAction::Builtin => {
                     extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
                 }
-                // Like bash's, the help topics are the builtins and the other topics bash
-                // has, sorted together.
                 CompleteAction::HelpTopic => extend_matching(
                     c,
                     shell

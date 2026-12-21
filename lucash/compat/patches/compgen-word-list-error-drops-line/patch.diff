@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
-index 1960b8263ac096f36d8e39da337fc8e6f3124ccf..a7f1c2ba1b6ac5c32aa569f2c0622e9eef785359 100644
+index 4628881681b753f2bccb1875e4e79c27fc6be3ae..af92531b232ea0bf213098926d775dd5b75e7ebd 100644
 --- a/brush-core/src/completion.rs
 +++ b/brush-core/src/completion.rs
 @@ -645,8 +645,10 @@ impl Spec {
