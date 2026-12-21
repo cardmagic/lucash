@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450a68e0282 100644
+index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..e40cd42a74ff2cf32641db155f43ef15a5127cb8 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -53,12 +53,12 @@ pub(crate) struct ReadCommand {
@@ -30,11 +30,10 @@ index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450
  
      /// Optionally, names of variables to receive read input.
      #[arg(positional, stop_flags)]
-@@ -108,9 +108,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -108,9 +108,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
              timeout = Some(parsed);
          }
  
-+        // Like bash, a count or a descriptor that is not a number of 31 bits fails with status 1.
 +        let counts = (self.return_after_n_chars.iter())
 +            .chain(&self.return_after_n_chars_no_delimiter)
 +            .map(|text| (text, "number"));
@@ -60,7 +59,7 @@ index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450
              context
                  .try_fd(fd_num)
                  .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
-@@ -136,7 +155,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -136,7 +154,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
              .await?;
  
          // Determine whether to skip IFS splitting (for -N option).
@@ -69,7 +68,7 @@ index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450
  
          // Extract the input line and determine exit code based on result.
          let (input_line, result) = match &read_result {
-@@ -629,7 +648,7 @@ impl ReadCommand {
+@@ -629,7 +647,7 @@ impl ReadCommand {
          }
  
          // Determine delimiter based on options.
@@ -78,7 +77,7 @@ index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450
              None
          } else if let Some(delimiter_str) = &self.delimiter {
              if delimiter_str.is_empty() {
-@@ -643,7 +662,9 @@ impl ReadCommand {
+@@ -643,7 +661,9 @@ impl ReadCommand {
  
          let char_limit = self
              .return_after_n_chars_no_delimiter
@@ -89,7 +88,7 @@ index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..2b7a1055c24872554b875cfedf7ed450
          if char_limit == Some(0) {
              return Ok(ReadResult::Line(String::new()));
          }
-@@ -795,6 +816,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
+@@ -795,6 +815,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
      fields
  }
  

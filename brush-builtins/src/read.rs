@@ -111,7 +111,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             timeout = Some(parsed);
         }
 
-        // Like bash, a count or a descriptor that is not a number of 31 bits fails with status 1.
         let counts = (self.return_after_n_chars.iter())
             .chain(&self.return_after_n_chars_no_delimiter)
             .map(|text| (text, "number"));
