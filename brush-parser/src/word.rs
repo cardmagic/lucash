@@ -1285,7 +1285,6 @@ peg::parser! {
         // As in bash, these always start an expansion, whose end the tokenizer finds (so it
         // always does, in a word the tokenizer accepted). If none parses, the text is malformed
         // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
-        // A malformed `${...}` is a bad substitution in bash too (#540).
         rule expansion_opener() = "$" ['(' | '[' | '{']
 
         rule parameter_expression() -> ParameterExpr =
