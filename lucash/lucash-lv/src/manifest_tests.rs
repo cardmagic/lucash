@@ -187,3 +187,27 @@ fn a_removed_dependency_loses_its_line() {
         "[dependencies]\nlog = \"gh:acme/log@^2\"\n"
     );
 }
+
+#[test]
+fn wasm_extensions_require_the_exact_closed_manifest_contract() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lucash.toml");
+    let valid = "[package]\nmain = 'mod.wasm'\n[extension]\nabi = 'lucash-v1'\nbackend = 'wasm'\npermissions = {}\n";
+    fs::write(&path, valid).unwrap();
+    assert!(Manifest::read(folder.path()).unwrap().extension);
+    for invalid in [
+        valid.replace("permissions = {}", "permissions = []"),
+        valid.replace("permissions = {}", "permissions = { filesystem = false }"),
+        valid.replace("permissions = {}\n", ""),
+        valid.replace("lucash-v1", "lucash-v2"),
+        valid.replace("backend = 'wasm'", "backend = 'native'"),
+        valid.replace("mod.wasm", "../mod.wasm"),
+        valid.replace("mod.wasm", "other.wasm"),
+        format!("{valid}unknown = true\n"),
+        format!("{valid}[bin]\nrun = 'mod.wasm'\n"),
+        "[package]\nmain = 'mod.wasm'\n".to_owned(),
+    ] {
+        fs::write(&path, invalid).unwrap();
+        assert!(Manifest::read(folder.path()).is_err());
+    }
+}

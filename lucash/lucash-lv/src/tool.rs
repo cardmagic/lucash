@@ -12,7 +12,7 @@ use crate::{
     cache::write_whole,
     manifest::{self, MANIFEST, Manifest},
     project::walk,
-    resolve::{Package, Resolver, lock_folder},
+    resolve::{Package, Resolver, lock_folder, require_script},
     settings::Settings,
     specifier::{Specifier, is_package},
     tree::cannot,
@@ -42,7 +42,17 @@ impl Tools<'_> {
             lock: None,
         };
         let package = resolver.latest(&specifier)?;
+        if package.resolved.extension {
+            return Err(
+                "WebAssembly extensions cannot be installed or run as shell commands".into(),
+            );
+        }
         let manifest = Manifest::read(&package.folder)?;
+        if manifest.extension {
+            return Err(
+                "WebAssembly extensions cannot be installed or run as shell commands".into(),
+            );
+        }
         if manifest.bin.is_empty() {
             return Err(no_commands(&specifier, &package));
         }
@@ -80,10 +90,21 @@ impl Tools<'_> {
             lock: lock.as_deref(),
         }
         .package(&specifier)?;
+        if package.resolved.extension {
+            return Err(
+                "WebAssembly extensions cannot be installed or run as shell commands".into(),
+            );
+        }
+        let manifest = Manifest::read(&package.folder)?;
+        if manifest.extension {
+            return Err(
+                "WebAssembly extensions cannot be installed or run as shell commands".into(),
+            );
+        }
         if let Some(file) = specifier.file() {
             return existing(&specifier, &package, file);
         }
-        let commands = Manifest::read(&package.folder)?.bin;
+        let commands = manifest.bin;
         let only = commands.values().next().filter(|_path| commands.len() == 1);
         let path = commands
             .get(specifier.name())
@@ -168,6 +189,7 @@ fn existing(specifier: &Specifier, package: &Package, path: &str) -> Result<Path
         .split('/')
         .fold(package.folder.clone(), |folder, part| folder.join(part));
     if file.is_file() {
+        require_script(&file)?;
         return Ok(file);
     }
     let version = package.resolved.version;

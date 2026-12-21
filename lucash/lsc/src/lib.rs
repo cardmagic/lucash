@@ -38,6 +38,7 @@ mod inference;
 mod level;
 mod literals;
 mod located_contract;
+mod module_resolution;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -62,6 +63,9 @@ mod verify_paths;
 mod verify_solver;
 mod verify_strings;
 mod verify_subset;
+#[cfg(test)]
+mod wasm_import_tests;
+mod wasm_imports;
 mod words;
 
 #[cfg(test)]

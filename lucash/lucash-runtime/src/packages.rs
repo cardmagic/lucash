@@ -9,7 +9,7 @@ use std::{
 
 use brush_core::{Shell, ShellExtensions};
 use lucash_lv::{
-    resolve::{Resolver, lock_folder},
+    resolve::{ResolvedModule, Resolver, lock_folder},
     settings::Settings,
     specifier::Specifier,
 };
@@ -52,7 +52,7 @@ impl LockFolders {
 /// The module that a package import names, and the lockfile of the import.
 pub struct Located {
     /// The module file.
-    pub path: PathBuf,
+    pub module: ResolvedModule,
     /// The lockfile of the import.
     pub lock: Lock,
 }
@@ -77,12 +77,12 @@ pub fn locate<SE: ShellExtensions>(
     let lock = inherited(shell, importer).unwrap_or_else(|| {
         lock_folder(&start(shell, importer), &settings).map_or(Lock::Without, Lock::Folder)
     });
-    let path = Resolver {
+    let module = Resolver {
         settings: &settings,
         lock: lock.folder(),
     }
-    .module(specifier)?;
-    Ok(Located { path, lock })
+    .resolve_module(specifier)?;
+    Ok(Located { module, lock })
 }
 
 /// Returns the file of a standard module, `std:NAME`. The runtime writes

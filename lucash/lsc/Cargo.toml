@@ -24,6 +24,7 @@ bench = false
 brush-parser = { path = "../../brush-parser" }
 lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
+lucash-wasm = { path = "../lucash-wasm" }
 toml = "1.1.0"
 
 [dev-dependencies]

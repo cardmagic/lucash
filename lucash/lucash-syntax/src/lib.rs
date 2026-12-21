@@ -12,6 +12,9 @@ mod nested_calls;
 pub mod operators;
 pub mod session;
 pub mod types;
+pub mod wasm_declaration;
+#[cfg(test)]
+mod wasm_declaration_tests;
 
 mod assignable;
 mod binary;

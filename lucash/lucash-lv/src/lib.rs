@@ -7,6 +7,7 @@ mod bundle_codec;
 pub mod cache;
 pub mod cli;
 mod cli_project;
+mod extension_manifest;
 pub mod git;
 pub mod head;
 pub mod http;
@@ -14,6 +15,7 @@ pub mod json;
 pub mod lockfile;
 pub mod manifest;
 pub mod merkle;
+mod module_resolution;
 pub mod needs;
 pub mod origin;
 pub mod project;
@@ -43,6 +45,10 @@ mod bundle_tests;
 mod cache_tests;
 #[cfg(test)]
 mod cli_tests;
+#[cfg(test)]
+mod extension_sync_tests;
+#[cfg(test)]
+mod extension_tests;
 #[cfg(test)]
 mod git_tests;
 #[cfg(test)]

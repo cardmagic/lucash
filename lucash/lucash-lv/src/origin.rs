@@ -45,18 +45,21 @@ impl Intake<'_> {
         let commit = self.origin.fetch(specifier, tag, &download)?;
         let files = staging.path().join("files");
         tree::copy(&download, &files)?;
+        let extension = crate::manifest::Manifest::read(&files)?.extension;
+        let hash = if extension {
+            crate::extension_manifest::intake_hash(&files)?
+        } else {
+            tree::hash(&files)?
+        };
         if let Some(log) = self.log {
-            log.check(
-                &module(specifier),
-                &format!("v{version}"),
-                &tree::hash(&files)?,
-            )?;
+            log.check(&module(specifier), &format!("v{version}"), &hash)?;
         }
         let resolved = Resolved {
             version,
             tag: tag.to_owned(),
             commit,
-            hash: self.cache.store(&files)?,
+            hash: self.cache.store_hashed(&files, hash)?,
+            extension,
         };
         self.cache.record(&specifier.source(), &resolved)?;
         Ok(resolved)

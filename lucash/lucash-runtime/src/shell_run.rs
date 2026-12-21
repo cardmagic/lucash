@@ -108,8 +108,20 @@ fn stopped(result: ExecutionResult) -> Option<Evaluated> {
 /// for a function without one and for a command.
 fn return_type_of<SE: ShellExtensions>(context: &ExecutionContext<'_, SE>, name: &str) -> String {
     let function = crate::modules::resolve(context.shell, name).unwrap_or_else(|| name.to_owned());
+    if is_wasm_function(context.shell, &function) {
+        return String::from("number");
+    }
     let defined = function.rsplit("::").next().unwrap_or(&function);
     lucash_syntax::session::return_type(defined).unwrap_or_default()
+}
+
+fn is_wasm_function<SE: ShellExtensions>(shell: &brush_core::Shell<SE>, name: &str) -> bool {
+    let Some(registration) = shell.funcs().get(name) else {
+        return false;
+    };
+    shell
+        .builtin_state::<crate::wasm_extensions::WasmModules>()
+        .is_some_and(|modules| modules.get(&registration.source().source).is_some())
 }
 
 /// Returns the bash text of a call: the name and each word in single

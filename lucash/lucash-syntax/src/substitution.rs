@@ -18,11 +18,16 @@ pub fn command(characters: &mut Peekable<Chars<'_>>) -> Result<String, ParseErro
         }
         text.push(character);
         match character {
+            '$' if characters.next_if_eq(&'{').is_some() => {
+                text.push('{');
+                parameter(characters, &mut text)?;
+            }
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
             '\\' => text.push(next(characters)?),
             '\'' => single_quoted(characters, &mut text)?,
             '"' => double_quoted(characters, &mut text)?,
+            '`' => backquoted(characters, &mut text)?,
             _ => {}
         }
     }
@@ -42,6 +47,46 @@ fn single_quoted(
     }
 }
 
+/// Copies a parameter expansion as a unit, including nested expansions.
+fn parameter(characters: &mut Peekable<Chars<'_>>, text: &mut String) -> Result<(), ParseError> {
+    let mut depth = 1_usize;
+    while depth > 0 {
+        let character = next(characters)?;
+        text.push(character);
+        match character {
+            '}' => depth -= 1,
+            '\\' => text.push(next(characters)?),
+            '\'' => single_quoted(characters, text)?,
+            '"' => double_quoted(characters, text)?,
+            '`' => backquoted(characters, text)?,
+            '$' if characters.next_if_eq(&'{').is_some() => {
+                depth += 1;
+                text.push('{');
+            }
+            '$' if characters.next_if_eq(&'(').is_some() => {
+                text.push('(');
+                text.push_str(&command(characters)?);
+                text.push(')');
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Copies a legacy command substitution, preserving escaped backquotes.
+fn backquoted(characters: &mut Peekable<Chars<'_>>, text: &mut String) -> Result<(), ParseError> {
+    loop {
+        let character = next(characters)?;
+        text.push(character);
+        match character {
+            '`' => return Ok(()),
+            '\\' => text.push(next(characters)?),
+            _ => {}
+        }
+    }
+}
+
 /// Copies the rest of a double-quoted part, with its closing quote. A
 /// command substitution in it can hold quotes of its own.
 fn double_quoted(
@@ -53,6 +98,7 @@ fn double_quoted(
         text.push(character);
         match character {
             '"' => return Ok(()),
+            '`' => backquoted(characters, text)?,
             '\\' => text.push(next(characters)?),
             '$' if characters.next_if_eq(&'(').is_some() => {
                 text.push('(');

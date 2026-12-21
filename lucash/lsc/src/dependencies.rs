@@ -1,6 +1,7 @@
 //! The files that the check of a script reads besides the script: each
 //! module that it imports, the declaration file of each module, and the
-//! lockfile of the project of a script with a package import. The cache of
+//! manifest of each WASM extension, and the lockfile of the project of a
+//! script with a package import. The cache of
 //! the gate keeps the sha256 of each of these files.
 
 use std::{
@@ -9,12 +10,15 @@ use std::{
 };
 
 use lucash_lv::{
-    lockfile::LOCK_FILE, resolve::lock_folder, settings::Settings, specifier::is_package,
+    lockfile::LOCK_FILE,
+    resolve::{ResolvedModule, lock_folder},
+    settings::Settings,
+    specifier::is_package,
 };
 
 use crate::{
     Script, calls,
-    modules::{declaration_path, imports, module_path},
+    modules::{declaration_path, imports, resolved_module},
 };
 
 /// Returns the files that the check of a script reads besides the script,
@@ -27,9 +31,22 @@ pub fn dependencies(script: &Script<'_>) -> Vec<PathBuf> {
     let found = calls::walk(&program);
     let mut files = BTreeSet::new();
     for import in imports(&found) {
-        if let Ok(module) = module_path(script, &import.specifier) {
-            files.insert(declaration_path(&module));
-            files.insert(module);
+        match resolved_module(script, &import.specifier) {
+            Ok(ResolvedModule::Script(module)) => {
+                files.insert(declaration_path(&module));
+                files.insert(module);
+            }
+            Ok(ResolvedModule::Wasm {
+                module,
+                declaration,
+                manifest,
+                ..
+            }) => {
+                files.insert(module);
+                files.insert(declaration);
+                files.insert(manifest);
+            }
+            Err(_) => {}
         }
         if is_package(&import.specifier) {
             files.extend(lockfile(script.path));

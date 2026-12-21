@@ -170,3 +170,15 @@ cases:
       const counted = typeof ports[1] == "number"
       echo "$kinds $counted"
     expected_stdout: "string number boolean null object object true\n"
+
+  - name: "Standalone typed declarations accept a bare command substitution without splitting"
+    stdin: |
+      const count: number = $(printf 3)
+      var label: string = $(printf 'a b\nc')
+      echo "$count"
+      printf '<%s>\n' "$label"
+    expected_stdout: |
+      3
+      <a b
+      c>
+    expected_stderr: ""

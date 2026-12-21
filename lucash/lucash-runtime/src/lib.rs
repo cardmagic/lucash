@@ -52,6 +52,8 @@ mod type_check;
 mod type_declaration;
 pub mod typed_value;
 pub mod value;
+mod wasm_call;
+mod wasm_extensions;
 
 #[cfg(test)]
 mod access_tests;
@@ -97,6 +99,8 @@ mod type_alias_tests;
 mod typed_value_tests;
 #[cfg(test)]
 mod value_tests;
+#[cfg(test)]
+mod wasm_call_tests;
 
 /// Sets the process-wide brush hooks of the runtime: the check of each
 /// assignment to a variable with a type tag, and the JSON text of
@@ -139,6 +143,7 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ("__lucash_declare", hidden::<SE, declare::Declare>()),
         ("__lucash_export", hidden::<SE, import::Export>()),
         ("__lucash_import", hidden::<SE, import::Import>()),
+        ("__lucash_wasm_call", hidden::<SE, wasm_call::WasmCall>()),
         ("__lucash_needs", hidden::<SE, needs::Needs>()),
     ]
     .into_iter()
