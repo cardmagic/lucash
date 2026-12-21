@@ -100,7 +100,7 @@ index c70e151cb55a395c5f658102cc9dddfe24207def..1f4bcce261fda2a4c1dbe28c8b630c70
      /// returns an immutable reference to the job.
      ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 7d7ea9d346b56379a0556c46a6f7c2acd0ec06c2..dad065268fa14e92faeef2d26b21fe5e7353f19d 100644
+index 15c124e2b5fb73889a07c566b24943af06bb1991..d330139edbf206acfa6c908aa8b2ee6fba46a1e1 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

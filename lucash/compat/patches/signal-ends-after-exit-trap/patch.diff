@@ -57,7 +57,7 @@ index ab005d52dda9e352a1d3536271de468e222dcb89..c7af46c9fc4e75af521eaf0099d7e408
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 7413134026e3f96b58a8c243d84c36406974e79c..09588fbe6bc386f2a64c545658de7726aadd60be 100644
+index 320fc50b807655c88f16561e5c34898e9491892f..f5c696b2a745ad0e84c02fabf96cfc42b9b2f1ff 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

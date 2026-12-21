@@ -523,8 +523,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         };
 
-        // LINENO in the handler counts from the line of the command that ran the trap, or
-        // from 1 for a trap that doesn't come from a command.
         let first_line = match signal {
             TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => self
                 .call_stack()

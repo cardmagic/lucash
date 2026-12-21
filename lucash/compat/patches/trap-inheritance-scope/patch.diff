@@ -124,7 +124,7 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b55
          // borrowed this one; so unless something left the shell out of balance, what this
          // entered is on top. If it isn't, report that and pop nothing, rather than risk
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e34ddc829819b0bc14a14cb7c44bd8fa96b904dd..d7155f899897c5ecd2710ed23dc9257707ee6d82 100644
+index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5d3aa31c61ef4ff54c9202314885d1915b614612 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -99,11 +99,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -141,7 +141,7 @@ index e34ddc829819b0bc14a14cb7c44bd8fa96b904dd..d7155f899897c5ecd2710ed23dc92577
              return Ok(ExecutionResult::success());
          }
  
-@@ -134,20 +131,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -132,20 +129,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .run_string(&handler.command, &handler.source_info, &params)
              .await
      }

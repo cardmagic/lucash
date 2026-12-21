@@ -71,7 +71,7 @@ index 64f2b4ae6573f9d88f1892410c98ab70e3d3700d..60724fc76969d8c7a46833c87a3e8071
              },
              open_files: self.open_files.clone(),
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index d7155f899897c5ecd2710ed23dc9257707ee6d82..bf09daabc8fcf84f7624ea96c56b2eb7c9ea4139 100644
+index 5d3aa31c61ef4ff54c9202314885d1915b614612..6f26b48d7aa8d875d29e34d593b4e01168546c4d 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

@@ -41,7 +41,7 @@ index 4954c5b899800d790c842154aa8cc53dfb9ab4cd..ab005d52dda9e352a1d3536271de468e
          // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
          // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index deec08abea2e81b52f87668af4d372c0c11e7c4a..2c153bc1bee67238173d4e04b6d7e36e4e1c481b 100644
+index 5f10968215f90fde041d2b7102ef4e49f4d2aa6c..b96ee7327703f080eecf1dca29d4bc981fca7328 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

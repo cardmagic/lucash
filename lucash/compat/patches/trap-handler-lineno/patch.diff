@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 8516af2a503b5c1c9e114eca0d98a38f43d72e46..e34ddc829819b0bc14a14cb7c44bd8fa96b904dd 100644
+index 8516af2a503b5c1c9e114eca0d98a38f43d72e46..0ded5ce3ddd4124e01487d9cb6d9acac7d35522a 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -107,10 +107,25 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -107,10 +107,23 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              return Ok(ExecutionResult::success());
          }
  
@@ -11,8 +11,6 @@ index 8516af2a503b5c1c9e114eca0d98a38f43d72e46..e34ddc829819b0bc14a14cb7c44bd8fa
              return Ok(ExecutionResult::success());
          };
  
-+        // LINENO in the handler counts from the line of the command that ran the trap, or
-+        // from 1 for a trap that doesn't come from a command.
 +        let first_line = match signal {
 +            TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => self
 +                .call_stack()
