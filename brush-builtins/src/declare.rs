@@ -224,7 +224,6 @@ impl DeclareCommand {
                 if self.print() {
                     self.display_function(context, name, func_registration)?;
                 } else if self.function_names_only() && context.shell.options().enable_debugger {
-                    // With extdebug, the name comes with where the function is defined.
                     let source = func_registration.source();
                     let first_line = source.start.as_ref().map_or(1, |start| start.line);
                     let line = func_registration
