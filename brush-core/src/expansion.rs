@@ -2460,7 +2460,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             if !text.is_empty() {
                 text.push_str(trailer);
             }
-            vec![WordField::from(text)]
+            if text.is_empty() && !*concatenate {
+                vec![]
+            } else {
+                vec![WordField::from(text)]
+            }
         };
         Ok(Some(Expansion {
             fields,

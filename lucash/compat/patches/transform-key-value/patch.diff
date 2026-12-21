@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 8cbf15fc1a0af612dd670b05b5401d5b46d99dc6..4ab2077a8941a03fc14f727f9ba083f5b7f40699 100644
+index 8cbf15fc1a0af612dd670b05b5401d5b46d99dc6..20c6d7e70fc5245f9b3d7d1a1fd26cfb631fb272 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -1817,6 +1817,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -16,7 +16,7 @@ index 8cbf15fc1a0af612dd670b05b5401d5b46d99dc6..4ab2077a8941a03fc14f727f9ba083f5
                  let expanded_parameter =
                      self.expand_parameter(&parameter, indirect, context).await?;
                  let came_from_undefined = expanded_parameter.undefined;
-@@ -2106,6 +2113,68 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2106,6 +2113,72 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          }
      }
  
@@ -72,7 +72,11 @@ index 8cbf15fc1a0af612dd670b05b5401d5b46d99dc6..4ab2077a8941a03fc14f727f9ba083f5
 +            if !text.is_empty() {
 +                text.push_str(trailer);
 +            }
-+            vec![WordField::from(text)]
++            if text.is_empty() && !*concatenate {
++                vec![]
++            } else {
++                vec![WordField::from(text)]
++            }
 +        };
 +        Ok(Some(Expansion {
 +            fields,

@@ -45,3 +45,8 @@ cases:
       echo "${x[@]@K}" "${x[*]@K}" "${x[0]@K}"
       f() { local -a l=(1 2); echo "${l[@]@K}"; }
       f
+
+  - name: "@K of an empty array gives no word for [@] and one for [*]"
+    stdin: |
+      e=(); set -- "${e[@]@K}"; echo $#
+      set -- "${e[*]@K}"; echo $#
