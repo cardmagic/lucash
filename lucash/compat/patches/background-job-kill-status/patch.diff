@@ -99,10 +99,20 @@ index bb5fdeb54810ce37a18b317a70845ebafa76e9b0..eea42beaf3c54102e8fb3ad02519735a
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb291d4199c9 100644
+index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..7230cf8968751ad223759ffffd693d692a2595d8 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -230,6 +230,7 @@ impl JobManager {
+@@ -26,8 +26,7 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
+ pub(crate) struct JobPrograms {
+     /// The process IDs of the running programs.
+     pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
+-    /// The signal that ended the job before it ran a program, which a program that starts later
+-    /// gets.
++    /// The signal that ended the job, which each program of the job that starts later gets.
+     pub(crate) ended_by: std::sync::OnceLock<traps::TrapSignal>,
+     stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
+ }
+@@ -230,6 +229,7 @@ impl JobManager {
              id: job.id,
              annotation: job.annotation.clone(),
              own_pid: job.pid(),
@@ -110,7 +120,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
              ..Job::new([], job.command_line.clone(), job.state.clone())
          };
          let jobs = self.jobs.iter().map(copy).collect();
-@@ -318,6 +319,9 @@ impl JobManager {
+@@ -318,6 +318,9 @@ impl JobManager {
      /// Removes the job with the given ID, as `disown` does. When it was the current job, the
      /// previous job becomes the current one.
      pub fn remove_job(&mut self, id: usize) {
@@ -120,7 +130,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
          let was_current = self.jobs.iter().any(|job| job.id == id && job.is_current());
          self.jobs.retain(|job| job.id != id);
          if was_current && let Some(job) = self.prev_job_mut() {
-@@ -415,7 +419,11 @@ impl JobManager {
+@@ -415,7 +418,11 @@ impl JobManager {
              } else if matches!(self.jobs[i].state, JobState::Done) {
                  // TODO(jobs): This is a workaround to remove jobs that are done but for which we
                  // don't know what happened.
@@ -133,7 +143,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
              } else {
                  i += 1;
              }
-@@ -521,6 +529,12 @@ pub struct Job {
+@@ -521,6 +528,12 @@ pub struct Job {
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
  
@@ -146,7 +156,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
      /// The name and file descriptors of the coprocess that the job runs.
      pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
  }
-@@ -559,6 +573,8 @@ impl Job {
+@@ -559,6 +572,8 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,
@@ -155,7 +165,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
              coprocess: None,
          }
      }
-@@ -568,9 +584,11 @@ impl Job {
+@@ -568,9 +583,11 @@ impl Job {
          mut self,
          abort: futures::future::AbortHandle,
          processes: Option<JobProcesses>,
@@ -167,7 +177,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
          self
      }
  
-@@ -638,7 +656,8 @@ impl Job {
+@@ -638,7 +655,8 @@ impl Job {
  
          self.state = JobState::Done;
  
@@ -177,7 +187,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
      }
  
      /// Marks a job whose explicit wait must be able to observe its result again.
-@@ -675,9 +694,9 @@ impl Job {
+@@ -675,9 +693,9 @@ impl Job {
          }
  
          self.state = JobState::Done;
@@ -189,7 +199,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
      }
  
      /// Moves the job to execute in the background.
-@@ -733,7 +752,10 @@ impl Job {
+@@ -733,7 +751,10 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -201,7 +211,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
              Ok(())
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
-@@ -764,20 +786,23 @@ impl Job {
+@@ -764,20 +785,23 @@ impl Job {
          Ok(())
      }
  
@@ -230,11 +240,11 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
              let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
 -            if running.is_empty() {
-+            if ends && running.is_empty() {
++            if ends {
                  let _ = processes.ended_by.set(signal);
              }
              running.clone()
-@@ -785,7 +810,7 @@ impl Job {
+@@ -785,7 +809,7 @@ impl Job {
          for pid in &programs {
              let _ = sys::signal::kill_process(*pid, signal);
          }
@@ -243,7 +253,7 @@ index 1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0..fa575ddebf346c1b28fdb89b173abb29
              abort.abort();
              let number = i32::try_from(signal).unwrap_or_default();
              self.killed = u8::try_from(128 + number).ok();
-@@ -793,6 +818,27 @@ impl Job {
+@@ -793,6 +817,27 @@ impl Job {
          Ok(())
      }
  
