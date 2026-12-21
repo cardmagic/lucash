@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 647df8812b6601edf3c90452b3ef4867db44f23c..298ec1fde543a21604d8a8b26bd8234bd04981db 100644
+index 647df8812b6601edf3c90452b3ef4867db44f23c..fe27e5c46dc4ab0d78b81153b479878f19662c3c 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
 @@ -2,6 +2,7 @@ use std::borrow::Cow;
@@ -18,7 +18,7 @@ index 647df8812b6601edf3c90452b3ef4867db44f23c..298ec1fde543a21604d8a8b26bd8234b
  
          #[expect(clippy::needless_continue)]
          for name in &self.names {
-@@ -66,9 +68,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -66,9 +68,26 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
              {
                  // Try to parse the name as a parameter. If we can't, don't bail; it may not be a
                  // valid variable name/parameter but could still be a function name.
@@ -26,7 +26,6 @@ index 647df8812b6601edf3c90452b3ef4867db44f23c..298ec1fde543a21604d8a8b26bd8234b
 -                    brush_parser::word::parse_parameter(name, &context.shell.parser_options())
 +                let parsed =
 +                    brush_parser::word::parse_parameter(name, &context.shell.parser_options());
-+                // Like bash, `unset -v` reports a name that is not a variable's.
 +                if self.name_interpretation.shell_variables
 +                    && matches!(
 +                        parsed,
@@ -48,7 +47,7 @@ index 647df8812b6601edf3c90452b3ef4867db44f23c..298ec1fde543a21604d8a8b26bd8234b
                      let result = match parameter {
                          brush_parser::word::Parameter::Positional(_) => continue,
                          brush_parser::word::Parameter::Special(_) => continue,
-@@ -116,7 +136,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -116,7 +135,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
              }
          }
  

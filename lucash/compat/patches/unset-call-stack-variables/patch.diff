@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 298ec1fde543a21604d8a8b26bd8234bd04981db..8f1889ccc3683f777e9f7034e3837de7f7823b4c 100644
+index fe27e5c46dc4ab0d78b81153b479878f19662c3c..790d6e82fdd40b261ae02286444637af3afa9554 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
-@@ -92,6 +92,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -91,6 +91,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                      let result = match parameter {
                          brush_parser::word::Parameter::Positional(_) => continue,
                          brush_parser::word::Parameter::Special(_) => continue,

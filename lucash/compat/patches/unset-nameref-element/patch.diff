@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f17e9acce 100644
+index 790d6e82fdd40b261ae02286444637af3afa9554..fba243ad59a50ba3b0d50b07f9ce31959e2bd3f2 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
-@@ -110,15 +110,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -109,15 +109,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                              unset_nameref(context.shell, name.as_str())
                          }
                          brush_parser::word::Parameter::Named(name) => {
@@ -31,7 +31,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f
                          }
                          brush_parser::word::Parameter::NamedWithAllIndices {
                              name: _,
-@@ -152,6 +158,49 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -151,6 +157,49 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
      }
  }
  
@@ -81,7 +81,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f
  /// Unsets a name reference itself, and not the variable it refers to. A variable that is
  /// not a name reference stays.
  fn unset_nameref(
-@@ -168,20 +217,25 @@ fn unset_nameref(
+@@ -167,20 +216,25 @@ fn unset_nameref(
      Ok(true)
  }
  
@@ -116,7 +116,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f
  
      // First check to see if it's an associative array.
      let is_assoc_array = shell
-@@ -193,6 +247,14 @@ fn unset_array_index(
+@@ -192,6 +246,14 @@ fn unset_array_index(
      // the index string as an arithmetic expression first.
      let index_to_use: Cow<'_, str> = if is_assoc_array {
          index.into()

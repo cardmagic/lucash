@@ -70,7 +70,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                 // valid variable name/parameter but could still be a function name.
                 let parsed =
                     brush_parser::word::parse_parameter(name, &context.shell.parser_options());
-                // Like bash, `unset -v` reports a name that is not a variable's.
                 if self.name_interpretation.shell_variables
                     && matches!(
                         parsed,
