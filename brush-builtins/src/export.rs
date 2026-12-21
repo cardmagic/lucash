@@ -50,12 +50,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
         mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         if self.declarations.is_empty() {
-            if self.names_are_functions && !self.make_indexed_array {
+            let arrays = self.make_indexed_array || self.make_associative_array;
+            if self.names_are_functions && !arrays {
                 return display_exported_functions(&context);
             }
-            // With `-f`, `-a` selects functions that are indexed arrays: none.
-            if !(self.make_indexed_array && self.names_are_functions) {
-                display_all_exported_vars(&context, self.make_indexed_array)?;
+            // With `-f`, `-a` or `-A` selects functions that are arrays: none.
+            if !self.names_are_functions {
+                display_all_exported_vars(&context, |value| {
+                    (!self.make_indexed_array || value.is_indexed_array())
+                        && (!self.make_associative_array || value.is_associative_array())
+                })?;
             }
             return Ok(ExecutionResult::success());
         }
@@ -333,7 +337,7 @@ fn display_exported_functions(
 
 fn display_all_exported_vars(
     context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-    indexed_arrays_only: bool,
+    keep: impl Fn(&variables::ShellValue) -> bool,
 ) -> Result<(), brush_core::Error> {
     // Enumerate variables, sorted by key, in `declare -p` form.
     for (name, variable) in context.shell.env().iter().sorted_by_key(|v| v.0) {
@@ -342,7 +346,7 @@ fn display_all_exported_vars(
         }
         // Resolve once: a dynamic value can change between reads.
         let value = variable.resolve_value(context.shell);
-        if indexed_arrays_only && !value.is_indexed_array() {
+        if !keep(&value) {
             continue;
         }
         let flags = variable.attribute_flags_for_value(&value);

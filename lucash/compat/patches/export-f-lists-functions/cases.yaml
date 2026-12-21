@@ -19,3 +19,10 @@ cases:
       export -fp
       echo "-fn: $(export -fn | grep -c '^declare')"
       export -af; echo "-af: $?"
+
+  - name: "export -A lists only exported associative arrays, and export -f -A lists nothing"
+    stdin: |
+      export P=1; export -a A=(x); export -A M=([k]=v)
+      f() { :; }; export -f f
+      export -A
+      export -f -A | wc -l | tr -d ' '
