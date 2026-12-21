@@ -391,8 +391,10 @@ impl DeclareCommand {
 
         // Like bash, a local variable can't shadow a readonly global one.
         if create_var_local
-            && self
-                .existing(context.shell.env(), &name, EnvironmentLookup::OnlyInGlobal)
+            && context
+                .shell
+                .env()
+                .get_unresolved_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
                 .is_some_and(ShellVariable::is_readonly)
         {
             let command = &context.command_name;

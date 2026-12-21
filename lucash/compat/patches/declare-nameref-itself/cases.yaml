@@ -28,3 +28,8 @@ cases:
         echo "x=$x ak=${a[k]} a0=${a[0]-unset} arr=${#arr[@]}:${arr[0]}:${arr[1]}"
       }
       f
+
+  - name: "A local can have the name of a global name reference to a readonly variable"
+    stdin: |
+      readonly x=1; declare -n r=x
+      f() { local r=2; echo "$r"; }; f; echo "$x"
