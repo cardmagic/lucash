@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 7e0fa8ee2c8cb615cfbd207227b8678001b4501d..669c4d03753cfdfe555dc425cbf2efe096478bdc 100644
+index e3655a024abbf32515051f437f64a6c88f55500d..46bd0b3516107851105ba2451ae06346c520aabf 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -13,38 +13,56 @@ use crate::{
@@ -74,7 +74,7 @@ index 7e0fa8ee2c8cb615cfbd207227b8678001b4501d..669c4d03753cfdfe555dc425cbf2efe0
  async fn apply_unary_predicate(
      op: &ast::UnaryPredicate,
      operand: &ast::Word,
-@@ -298,9 +316,10 @@ async fn apply_binary_predicate(
+@@ -302,9 +320,10 @@ async fn apply_binary_predicate(
              let (matches, captures) = match regex.matches(s.as_str()) {
                  Ok(Some(captures)) => (true, captures),
                  Ok(None) => (false, vec![]),

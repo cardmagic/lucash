@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 73a967395dcc5da8ce920dbfda91fee8f0494785..7e0fa8ee2c8cb615cfbd207227b8678001b4501d 100644
+index 73a967395dcc5da8ce920dbfda91fee8f0494785..e3655a024abbf32515051f437f64a6c88f55500d 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
 @@ -74,14 +74,50 @@ async fn apply_unary_predicate(
@@ -63,7 +63,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..7e0fa8ee2c8cb615cfbd207227b86780
          ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
              match shell.env().get_unresolved(operand) {
                  Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
-@@ -204,6 +240,40 @@ pub(crate) fn apply_unary_predicate_to_str(
+@@ -204,6 +240,44 @@ pub(crate) fn apply_unary_predicate_to_str(
      }
  }
  
@@ -91,8 +91,12 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..7e0fa8ee2c8cb615cfbd207227b86780
 +    } else if matches!(index.as_str(), "@" | "*") {
 +        return Ok(!var.value().element_keys(shell).is_empty());
 +    } else {
-+        let index = brush_parser::arithmetic::parse(&index)?;
-+        shell.eval_arithmetic(&index)?.to_string()
++        let scalar = !var.value().is_array();
++        let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
++        if scalar && index < 0 {
++            return Ok(false);
++        }
++        index.to_string()
 +    };
 +
 +    let Some((_, var)) = shell.env().get(&name) else {

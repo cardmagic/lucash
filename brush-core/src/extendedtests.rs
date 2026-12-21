@@ -282,8 +282,12 @@ fn is_set_with_subscript(
     } else if matches!(index.as_str(), "@" | "*") {
         return Ok(!var.value().element_keys(shell).is_empty());
     } else {
-        let index = brush_parser::arithmetic::parse(&index)?;
-        shell.eval_arithmetic(&index)?.to_string()
+        let scalar = !var.value().is_array();
+        let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
+        if scalar && index < 0 {
+            return Ok(false);
+        }
+        index.to_string()
     };
 
     let Some((_, var)) = shell.env().get(&name) else {
