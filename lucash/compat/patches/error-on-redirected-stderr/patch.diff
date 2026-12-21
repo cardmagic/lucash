@@ -13,7 +13,7 @@ index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e8
  
      if count < 1 {
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 82d82dcfcbfee32a203f97b03fcb4713ab6afe55..12d041f75836cc91d522119b8f055f386736b878 100644
+index 53869cd8e17576c241c68210711d867d801b05c3..f28a89899a4a8cd3a33c1f61a9fd0bdd1641188c 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -766,6 +766,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(

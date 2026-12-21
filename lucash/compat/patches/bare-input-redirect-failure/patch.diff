@@ -1,13 +1,12 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 27b193973c50ced8848c0d4f75aa85ff59dcd5dc..b2703dff4fd212f79343584f737038d2cdb5934e 100644
+index 27b193973c50ced8848c0d4f75aa85ff59dcd5dc..0a2f8236afd2479bad89e3d10360cad1758556b3 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -914,7 +914,11 @@ async fn run_substitution_command(
+@@ -914,7 +914,10 @@ async fn run_substitution_command(
      // If we failed to parse, then we'll fall below and handle it there.
      if let Ok(program) = &parse_result {
          if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
 -            interp::setup_redirect(&mut shell, &mut params, redir).await?;
-+            // As in bash, a file that can't be opened fails the substitution alone.
 +            if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
 +                let _ = shell.display_error(&mut params.stderr(&shell), &err);
 +                return Ok(ExecutionResult::general_error());
