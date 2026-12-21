@@ -107,28 +107,28 @@ index b36190831180a3c75c947e043d0e2b4209b5c6ff..0c419973266b827b5a168132d6f6c9be
      shell: &Shell<impl extensions::ShellExtensions>,
      tilde_replaced: bool,
 diff --git a/brush-core/src/sys/unix/env.rs b/brush-core/src/sys/unix/env.rs
-index 33c85242f08a22111c528e98dc95766da886db7c..06bb9e326dbc69fe7323fc8fa494cf5edd93282f 100644
+index 33c85242f08a22111c528e98dc95766da886db7c..a515a65536f7cc8436e810834abe0956a662f76b 100644
 --- a/brush-core/src/sys/unix/env.rs
 +++ b/brush-core/src/sys/unix/env.rs
-@@ -6,3 +6,28 @@
+@@ -6,3 +6,44 @@
  pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
      std::env::vars()
  }
 +
-+/// The value that the C library reads for an empty `TZ`: glibc reads `Universal`, and macOS
-+/// reads none, so the zone is UTC.
-+pub(crate) const EMPTY_TIME_ZONE: &str = if cfg!(target_os = "macos") {
-+    ""
-+} else {
++/// The value that the C library reads for an empty `TZ`: glibc reads `Universal`. Another C
++/// library, such as that of macOS, reads none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = if cfg!(target_env = "gnu") {
 +    "Universal"
++} else {
++    ""
 +};
 +
 +/// Returns the name of the zone at offset 0 that the C library takes for a `TZ` that names no
 +/// zone that it knows, or `None` for UTC. glibc takes the letters at the start of the value,
-+/// after one optional `:`, when there are at least three of them, and else no name; macOS
-+/// takes UTC.
++/// after one optional `:`, when there are at least three of them, and else no name. Another C
++/// library, such as that of macOS, takes UTC.
 +pub(crate) fn unknown_time_zone_name(tz: &str) -> Option<String> {
-+    if cfg!(target_os = "macos") {
++    if !cfg!(target_env = "gnu") {
 +        return None;
 +    }
 +    let name: String = tz
@@ -138,6 +138,22 @@ index 33c85242f08a22111c528e98dc95766da886db7c..06bb9e326dbc69fe7323fc8fa494cf5e
 +        .take_while(char::is_ascii_alphabetic)
 +        .collect();
 +    Some(if name.len() < 3 { String::new() } else { name })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_glibc_names_an_unknown_or_empty_zone() {
++        let glibc = cfg!(target_env = "gnu");
++        assert_eq!(EMPTY_TIME_ZONE, if glibc { "Universal" } else { "" });
++        assert_eq!(
++            unknown_time_zone_name(":Faraway/Town"),
++            glibc.then(|| "Faraway".to_string())
++        );
++        assert_eq!(unknown_time_zone_name("AB"), glibc.then(String::new));
++    }
 +}
 diff --git a/brush-core/src/sys/wasm/env.rs b/brush-core/src/sys/wasm/env.rs
 index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..4e1ba9357be76faf87e682732de1a765e9e50bb4 100644
