@@ -13,7 +13,7 @@ index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e8
  
      if count < 1 {
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 10ede02f3ad0738f948b78e7322a3f87720edcd2..0887537edb1eab47a39a30986a874c7661ac4085 100644
+index e6803a538ad34a515a4017893c3a00e41c21a662..af58c0a4c58042c806f4813aad75dec606507440 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -768,6 +768,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
@@ -28,7 +28,7 @@ index 10ede02f3ad0738f948b78e7322a3f87720edcd2..0887537edb1eab47a39a30986a874c76
              Err(if fatal { e.into_fatal() } else { e })
          }
      }
-@@ -847,8 +852,13 @@ pub(crate) async fn invoke_shell_function(
+@@ -852,8 +857,13 @@ pub(crate) async fn invoke_shell_function(
      // Leave the function: pop its frame and its local variables.
      drop(shell);
  

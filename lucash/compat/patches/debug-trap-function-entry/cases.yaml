@@ -52,3 +52,11 @@ cases:
       f() { :; }
       f one two
       trap - DEBUG
+
+  - name: "An exit in the DEBUG trap as a function starts ends the shell"
+    stdin: |
+      set -T
+      f() { echo ran; }
+      trap '[[ $FUNCNAME == f && $BASH_COMMAND == f ]] && exit 9' DEBUG
+      f
+      echo after
