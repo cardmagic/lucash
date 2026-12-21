@@ -1,6 +1,6 @@
 //! Finds the commands, the function definitions, the loops, the tests, the
-//! `case` commands, and the redirects of a bash program, at any depth. It
-//! also looks inside process substitutions.
+//! `case` commands, the redirects, and the arithmetic commands of a bash
+//! program, at any depth. It also looks inside process substitutions.
 
 use brush_parser::SourceSpan;
 use brush_parser::ast::{
@@ -35,6 +35,9 @@ pub struct Found<'program> {
     pub cases: Vec<&'program CaseClauseCommand>,
     /// Each redirect, in source order.
     pub redirects: Vec<&'program IoRedirect>,
+    /// The expression of each `(( … ))` command and each part of a
+    /// `for (( … ))` loop, with the place of its command.
+    pub arithmetic: Vec<(&'program UnexpandedArithmeticExpr, &'program SourceSpan)>,
 }
 
 #[derive(Default)]
@@ -209,10 +212,13 @@ impl<'program> Walker<'program> {
         expression: Option<&'program UnexpandedArithmeticExpr>,
         location: &'program SourceSpan,
     ) {
-        if self.current_scope_only
-            && let Some(expression) = expression
-        {
+        let Some(expression) = expression else {
+            return;
+        };
+        if self.current_scope_only {
             self.scope.push(ScopeItem::Arithmetic(expression, location));
+        } else {
+            self.found.arithmetic.push((expression, location));
         }
     }
 

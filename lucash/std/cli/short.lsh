@@ -1,4 +1,5 @@
 # typed: strong
+import "./state.lsh"
 
 export function cli-long-word(word: string): string {
   local -i index=0

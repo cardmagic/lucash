@@ -62,6 +62,7 @@ mod strict_reads;
 mod strong;
 mod substitutions;
 mod typed_names;
+mod unset_names;
 mod verify;
 mod verify_calls;
 mod verify_domain;
@@ -191,7 +192,8 @@ fn check_with_solver(
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let checked = normal_checks(script, &found, &functions, level);
+    let mut checked = normal_checks(script, &found, &functions, level);
+    checked.extend(unset_names::check(script, &found, &translated, level));
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     if let Some(solver) = solver

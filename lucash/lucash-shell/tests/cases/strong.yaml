@@ -15,6 +15,33 @@ cases:
     expected_stderr: "deploy.lsh:5:1: error: `eval` is not allowed in a strong file\ndeploy.lsh:6:6: error: `$host` can split into words; put it in double quotes\nlucash: deploy.lsh is strong and has 2 type errors. No line ran.\n"
     expected_exit_code: 2
 
+  - name: "A strong file that reads a name that is not set runs no line"
+    args: ["deploy.lsh"]
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          echo "first line ran"
+          const host: string = "web1"
+          echo "deploying to $hots"
+    expected_stdout: ""
+    expected_stderr: "deploy.lsh:5:20: error: `$hots` is not set in this file; did you mean `$host`?\nlucash: deploy.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file reads an input that a check for an unset value declares"
+    args: ["deploy.lsh"]
+    env:
+      TARGET: "web1"
+    test_files:
+      - path: "deploy.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          declare target: string = "${TARGET:?set TARGET}"
+          echo "deploying to $target and $TARGET"
+    expected_stdout: "deploying to web1 and web1\n"
+
   - name: "A strong file without type errors runs"
     args: ["deploy.lsh"]
     test_files:

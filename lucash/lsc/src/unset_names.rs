@@ -1,0 +1,115 @@
+//! The rule for names that are not set. Bash reads a name that is not set
+//! as empty text, and arithmetic reads it as 0, so a typo such as `$hots`
+//! for `$host` runs with an empty value. A name is set in the file when any
+//! line sets or declares it, or when a read handles the unset case, such as
+//! `${name:?}`. At `strict`, the rule reports a read only when a set name
+//! is near it. At `strong`, it reports each read of a name that is not set.
+
+use std::collections::BTreeSet;
+
+use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_shell_variable};
+
+use expression_uses::expression_uses;
+pub use module_names::import_names;
+use name_uses::{Place, Read, found_uses};
+use near_names::near_name;
+use read_places::{Lines, locate};
+
+mod arithmetic_uses;
+mod expansion_parts;
+mod expression_uses;
+#[cfg(test)]
+mod forms_tests;
+mod module_names;
+mod name_uses;
+mod near_names;
+#[cfg(test)]
+mod near_tests;
+mod read_places;
+mod set_commands;
+#[cfg(test)]
+mod tests;
+mod word_uses;
+
+/// The prefix of the names that the translator makes.
+const GENERATED_PREFIX: &str = "__lucash_";
+
+/// Returns an error for each read of a name that the file does not set.
+/// `translated` is the bash that the translator made from the script.
+pub fn check(
+    script: &Script<'_>,
+    found: &Found<'_>,
+    translated: &str,
+    level: Level,
+) -> Vec<Diagnostic> {
+    if level < Level::Strict || (level == Level::Strict && runs_unseen_code(found)) {
+        return Vec::new();
+    }
+    let Some(imported) = import_names(script, found) else {
+        return Vec::new();
+    };
+    let mut uses = found_uses(found, Place::START);
+    uses.extend(expression_uses(found, script.source));
+    let mut known = uses.sets;
+    known.extend(imported);
+    let lines = Lines {
+        source: script.source.lines().collect(),
+        translated: translated.lines().collect(),
+    };
+    let errors: BTreeSet<Diagnostic> = uses
+        .reads
+        .iter()
+        .filter(|read| !is_allowed(&read.name, &known))
+        .filter_map(|read| error(script.name, read, (&known, &lines), level))
+        .collect();
+    errors.into_iter().collect()
+}
+
+/// Returns `true` if a file runs code that lsc cannot see, which can set
+/// any name: `source`, `.`, or `eval`.
+pub fn runs_unseen_code(found: &Found<'_>) -> bool {
+    found.commands.iter().any(|command| {
+        crate::words::invocation(command).is_some_and(|(name, _arguments)| {
+            matches!(name.value.as_str(), "source" | "." | "eval")
+        })
+    })
+}
+
+/// Returns `true` for a name that the file sets, a shell variable, a name
+/// that the translator makes, or a positional parameter, such as `1` in a
+/// lucash template `"$1"`.
+fn is_allowed(name: &str, known: &BTreeSet<String>) -> bool {
+    known.contains(name)
+        || is_shell_variable(name)
+        || name.starts_with(GENERATED_PREFIX)
+        || !name.starts_with(|character: char| character == '_' || character.is_ascii_alphabetic())
+}
+
+fn error(
+    file: &str,
+    read: &Read,
+    (known, lines): (&BTreeSet<String>, &Lines<'_>),
+    level: Level,
+) -> Option<Diagnostic> {
+    let near = near_name(&read.name, known.iter().map(String::as_str));
+    if near.is_none() && level < Level::Strong {
+        return None;
+    }
+    let place = locate(read, lines);
+    let sign = if place.shown.starts_with('$') {
+        "$"
+    } else {
+        ""
+    };
+    let advice = near.map_or_else(
+        || {
+            format!(
+                "read an input from the environment with `${{{name}:?}}` or `${{{name}:-default}}`",
+                name = read.name
+            )
+        },
+        |near| format!("did you mean `{sign}{near}`?"),
+    );
+    let message = format!("`{}` is not set in this file; {advice}", place.shown);
+    Some(Diagnostic::at(file, place.line, place.column, message).in_source())
+}

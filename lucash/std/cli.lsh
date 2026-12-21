@@ -1,22 +1,11 @@
 # typed: strong
 import { cli-choices, cli-commands-fail, cli-commands-usage, cli-fail, cli-help, cli-mismatch, cli-option-name, cli-upper-name } from "./cli/help.lsh"
 import { cli-long-word, cli-short-problem } from "./cli/short.lsh"
+import "./cli/state.lsh"
 
 type CliParameter = { name: string; type: string; kind: string; default: string }
 type CliSignature = { file: string; parameters: CliParameter[] }
 
-var __cli_file: string = ""
-var __cli_names: string[] = []
-var __cli_types: string[] = []
-var __cli_kinds: string[] = []
-var __cli_defaults: string[] = []
-var __cli_values: string[] = []
-var __cli_positionals: string[] = []
-var __cli_options: string[] = []
-var __cli_short_letters: string[] = []
-var __cli_short_options: string[] = []
-var __cli_short_failed: string = ""
-var __cli_shorts_checked: string = ""
 
 function cli-add-parameter(text: string): boolean {
   local parameter: CliParameter = "$text"

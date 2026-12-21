@@ -143,12 +143,14 @@ fn name_error(line: usize, column: usize, name: &str) -> String {
 #[test]
 fn a_strong_command_name_from_a_variable_is_an_error_also_in_quotes() {
     assert_eq!(
-        strong("\"$cmd\" --version\n$tool run\n\"$dir/tool\" run\n$(which tool) run\n"),
+        strong(
+            "read -r cmd tool dir\n\"$cmd\" --version\n$tool run\n\"$dir/tool\" run\n$(which tool) run\n"
+        ),
         [
-            name_error(2, 1, "\"$cmd\""),
-            name_error(3, 1, "$tool"),
-            name_error(4, 1, "\"$dir/tool\""),
-            name_error(5, 1, "$(which tool)"),
+            name_error(3, 1, "\"$cmd\""),
+            name_error(4, 1, "$tool"),
+            name_error(5, 1, "\"$dir/tool\""),
+            name_error(6, 1, "$(which tool)"),
         ]
     );
 }
@@ -175,7 +177,10 @@ fn a_strong_indirect_expansion_is_an_error_also_in_quotes_and_assignments() {
 
 #[test]
 fn a_strong_list_of_array_keys_is_allowed() {
-    assert_eq!(strong("echo \"${!hosts[@]}\"\n"), Vec::<String>::new());
+    assert_eq!(
+        strong("declare -a hosts=(web1 web2)\necho \"${!hosts[@]}\"\n"),
+        Vec::<String>::new()
+    );
 }
 
 fn nameref_error(line: usize, column: usize, form: &str) -> String {

@@ -1,5 +1,6 @@
 # typed: strong
 import { cli-short-letter } from "./short.lsh"
+import "./state.lsh"
 
 export function cli-program(): string {
   echo "${0##*/}"

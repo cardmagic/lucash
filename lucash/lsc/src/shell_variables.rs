@@ -1,10 +1,12 @@
-//! The variables that the shell sets or reads itself. A strict file reads
-//! them without a type, because they do not come from the environment of the
-//! caller: bash sets `LINENO`, `BASH_SOURCE`, and `RANDOM`, and it reads
-//! settings such as `HOME`, `PATH`, and `IFS`.
+//! The variables that the shell sets or reads itself, and the variables
+//! that a normal login sets. A strict file reads them without a type,
+//! because they do not come from the environment of the caller: bash sets
+//! `LINENO`, `BASH_SOURCE`, and `RANDOM`, it reads settings such as `HOME`,
+//! `PATH`, and `IFS`, and a login sets `USER` and `LANG`. No rule reports
+//! a read of one of these names as a name that the file does not set.
 
 /// The shell variables, in sorted order.
-pub const SHELL_VARIABLES: [&str; 108] = [
+pub const SHELL_VARIABLES: [&str; 121] = [
     "BASH",
     "BASHOPTS",
     "BASHPID",
@@ -27,6 +29,7 @@ pub const SHELL_VARIABLES: [&str; 108] = [
     "BASH_VERSINFO",
     "BASH_VERSION",
     "BASH_XTRACEFD",
+    "BRUSH_VERSION",
     "CDPATH",
     "CHILD_MAX",
     "COLUMNS",
@@ -67,18 +70,27 @@ pub const SHELL_VARIABLES: [&str; 108] = [
     "INPUTRC",
     "INSIDE_EMACS",
     "LANG",
+    "LC_ADDRESS",
     "LC_ALL",
     "LC_COLLATE",
     "LC_CTYPE",
+    "LC_IDENTIFICATION",
+    "LC_MEASUREMENT",
     "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NAME",
     "LC_NUMERIC",
+    "LC_PAPER",
+    "LC_TELEPHONE",
     "LC_TIME",
     "LINENO",
     "LINES",
+    "LOGNAME",
     "MACHTYPE",
     "MAIL",
     "MAILCHECK",
     "MAILPATH",
+    "MAPFILE",
     "OLDPWD",
     "OPTARG",
     "OPTERR",
@@ -111,6 +123,14 @@ pub const SHELL_VARIABLES: [&str; 108] = [
     "TIMEFORMAT",
     "TMOUT",
     "TMPDIR",
+    "TZ",
     "UID",
+    "USER",
     "VISUAL",
+    "_",
 ];
+
+/// Returns `true` for a shell variable.
+pub fn is_shell_variable(name: &str) -> bool {
+    SHELL_VARIABLES.binary_search(&name).is_ok()
+}

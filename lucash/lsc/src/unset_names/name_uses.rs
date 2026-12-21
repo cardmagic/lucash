@@ -1,0 +1,164 @@
+//! The names that a program reads and sets, at any depth: in its words, in
+//! the bodies of heredocs, in arithmetic, and in the text of command
+//! substitutions. Bash has dynamic scope, so a name that any line sets
+//! counts for each line of the file.
+
+use std::collections::BTreeSet;
+
+use brush_parser::{
+    SourcePosition,
+    ast::{IoHereDocument, IoRedirect, Program},
+};
+
+use super::word_uses::{TextKind, text_uses};
+use crate::{
+    calls::{self, Found},
+    words::all_words,
+};
+
+/// A place in a text: a line and a column, each from 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The line.
+    pub line: usize,
+    /// The column, in characters.
+    pub column: usize,
+}
+
+impl Place {
+    /// The first character of a text.
+    pub const START: Self = Self { line: 1, column: 1 };
+
+    /// Returns the place after `text`, when `text` starts at this place.
+    pub fn after(self, text: &str) -> Self {
+        match text.rsplit_once('\n') {
+            Some((before, last)) => Self {
+                line: self.line + before.matches('\n').count() + 1,
+                column: last.chars().count() + 1,
+            },
+            None => Self {
+                line: self.line,
+                column: self.column + text.chars().count(),
+            },
+        }
+    }
+
+    /// Returns the place of a position in an inner text that starts at
+    /// this place, such as the text of a command substitution.
+    pub const fn inner(self, position: &SourcePosition) -> Self {
+        if position.line <= 1 {
+            return Self {
+                line: self.line,
+                column: self.column + position.column.saturating_sub(1),
+            };
+        }
+        Self {
+            line: self.line + position.line - 1,
+            column: position.column,
+        }
+    }
+}
+
+/// How a read names its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// A bash expansion, such as `$name` or `${name}`, in the translated
+    /// bash.
+    Expansion,
+    /// A bare name in arithmetic, such as `name` in `$(( name + 1 ))`, in
+    /// the translated bash.
+    Bare,
+    /// A name in a lucash expression, as `name` or `$name`. Its place is in
+    /// the text of the script.
+    Expression,
+}
+
+/// One read of a name.
+#[derive(Debug)]
+pub struct Read {
+    /// The name.
+    pub name: String,
+    /// The place of the read, or a place before it on the same line.
+    pub place: Place,
+    /// How the read names its value.
+    pub form: Form,
+}
+
+/// The reads of names and the names that are set.
+#[derive(Default)]
+pub struct Uses {
+    /// Each read, in no particular order.
+    pub reads: Vec<Read>,
+    /// Each name that a line sets or declares.
+    pub sets: BTreeSet<String>,
+}
+
+impl Uses {
+    /// Adds a read of a name.
+    pub fn read(&mut self, name: &str, place: Place, form: Form) {
+        self.reads.push(Read {
+            name: name.to_owned(),
+            place,
+            form,
+        });
+    }
+
+    /// Adds a name that a line sets.
+    pub fn set(&mut self, name: &str) {
+        self.sets.insert(name.to_owned());
+    }
+
+    /// Adds the reads and the names of other uses.
+    pub fn extend(&mut self, other: Self) {
+        self.reads.extend(other.reads);
+        self.sets.extend(other.sets);
+    }
+}
+
+/// Returns the uses of a program whose text starts at `origin`.
+pub fn program_uses(program: &Program, origin: Place) -> Uses {
+    found_uses(&calls::walk(program), origin)
+}
+
+/// Returns the uses in the parts of a program whose text starts at
+/// `origin`.
+pub fn found_uses(found: &Found<'_>, origin: Place) -> Uses {
+    let mut uses = Uses::default();
+    for word in all_words(found) {
+        if let Some(span) = &word.loc {
+            text_uses(
+                &word.value,
+                origin.inner(&span.start),
+                TextKind::Word,
+                &mut uses,
+            );
+        }
+    }
+    for document in found
+        .redirects
+        .iter()
+        .filter_map(|redirect| heredoc(redirect))
+    {
+        if let Some(span) = &document.doc.loc {
+            let place = origin.inner(&span.start);
+            text_uses(&document.doc.value, place, TextKind::HereDoc, &mut uses);
+        }
+    }
+    for (expression, span) in &found.arithmetic {
+        let place = origin.inner(&span.start);
+        super::arithmetic_uses::arithmetic_uses(&expression.value, place, &mut uses);
+    }
+    super::set_commands::collect(found, origin, &mut uses);
+    uses
+}
+
+/// Returns a heredoc whose body bash expands: its delimiter has no quotes.
+const fn heredoc(redirect: &IoRedirect) -> Option<&IoHereDocument> {
+    match redirect {
+        IoRedirect::HereDocument(_fd, document) if document.requires_expansion => Some(document),
+        IoRedirect::HereDocument(..)
+        | IoRedirect::File(..)
+        | IoRedirect::HereString(..)
+        | IoRedirect::OutputAndError(..) => None,
+    }
+}

@@ -58,3 +58,29 @@ fn a_package_import_depends_on_the_lockfile_of_the_project() {
         vec![real.join("lucash.lock")]
     );
 }
+
+#[test]
+fn a_module_that_a_module_imports_is_a_dependency_once() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strict\nimport \"./state.lsh\"\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("state.lsh"),
+        "# typed: strict\nimport \"./lib.lsh\"\n",
+    )
+    .unwrap();
+    let real = fs::canonicalize(directory.path()).unwrap();
+
+    assert_eq!(
+        dependencies_of(directory.path(), "import \"./lib.lsh\"\n"),
+        vec![
+            real.join("./lib.d.lsh"),
+            real.join("./lib.lsh"),
+            real.join("./state.d.lsh"),
+            real.join("./state.lsh"),
+        ]
+    );
+}
