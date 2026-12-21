@@ -808,7 +808,6 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
     match builtin.execute(context, args).await {
         Ok(result) => Ok(result),
         Err(e) => {
-            // The caller acts on a broken pipe as on SIGPIPE.
             if is_broken_pipe(&e) {
                 return Err(e);
             }
