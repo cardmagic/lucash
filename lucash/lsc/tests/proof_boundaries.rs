@@ -179,4 +179,39 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn leaves_omitted_default_and_rest_arguments_to_runtime() {
+        for (parameters, call) in [
+            ("x?: number", "need"),
+            ("x: number = 1", "need"),
+            ("x: number = 1", "need 1"),
+            ("x: number, ...words: string[]", "need 1 word"),
+        ] {
+            let (status, text) = run(&format!(
+                "function need({parameters}): boolean\n  requires x > 0\n  ensures result\n{{\n  return 0\n}}\n{call}\n",
+            ));
+            assert_eq!(status, Some(0), "{parameters} {text}");
+            assert!(text.contains("skipped for `need`"), "{parameters} {text}");
+            assert!(
+                text.contains("skipped for `requires x > 0`"),
+                "{parameters} {text}"
+            );
+            assert!(!text.contains("proven"), "{parameters} {text}");
+        }
+    }
+
+    #[test]
+    fn checks_a_supplied_optional_argument_without_proving_the_body() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let (status, text) = run(
+            "function need(x?: number): boolean\n  requires x > 0\n  ensures result\n{\n  return 0\n}\nneed 1\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("skipped for `need`"), "{text}");
+        assert!(text.contains("proven `requires x > 0`"), "{text}");
+        assert!(!text.contains("proven `ensures"), "{text}");
+    }
 }
