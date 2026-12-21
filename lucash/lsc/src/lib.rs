@@ -20,6 +20,7 @@ mod basic;
 mod block_calls;
 mod calls;
 mod check_files;
+mod clause_comparison;
 mod commands;
 mod conditions;
 mod contract_calls;
