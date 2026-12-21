@@ -267,19 +267,3 @@ index 8a80a971240c5f7c5ad16cc263a9fe67a5e836f9..8c610d60bb260858cace3aa7f8239ce1
      env:
        TZ: "UTC"
      stdin: |
-diff --git a/brush-shell/tests/completion_tests.rs b/brush-shell/tests/completion_tests.rs
-index 26ae6a44c4afea5a864491739af1cc21fed29ebf..a1ca6e39932dfde624fd49d5278f5feaa6ce5dea 100644
---- a/brush-shell/tests/completion_tests.rs
-+++ b/brush-shell/tests/completion_tests.rs
-@@ -435,9 +435,8 @@ async fn complete_quoted_filenames() -> Result<()> {
- 
-     results = test_shell.complete_end_of_line("ls item1'").await?;
-     assert!(
--        results
--            .iter()
--            .all(|result| ["item1 item2", "item1'item2"].contains(&result.as_str()))
-+        results.is_empty() || results == ["item1 item2", "item1'item2"],
-+        "unexpected completions: {results:?}"
-     );
- 
-     results = test_shell.complete_end_of_line("ls item1").await?;
