@@ -17,6 +17,38 @@ pub fn splitting(word: &str, numbers: &BTreeSet<&str>) -> Vec<String> {
         .collect()
 }
 
+pub fn has_unquoted_substitution(word: &str) -> bool {
+    pieces(word).iter().any(|piece| {
+        matches!(
+            piece.piece,
+            WordPiece::CommandSubstitution(_) | WordPiece::BackquotedCommandSubstitution(_)
+        ) || conditional_word(&piece.piece).is_some_and(has_unquoted_substitution)
+    })
+}
+
+pub fn conditional_words(word: &str) -> Vec<String> {
+    all_pieces(&pieces(word))
+        .into_iter()
+        .filter_map(|piece| conditional_word(&piece.piece).map(str::to_owned))
+        .collect()
+}
+
+pub fn conditional_word(piece: &WordPiece) -> Option<&str> {
+    let WordPiece::ParameterExpansion(expression) = piece else {
+        return None;
+    };
+    let (ParameterExpr::UseDefaultValues { default_value, .. }
+    | ParameterExpr::AssignDefaultValues { default_value, .. }
+    | ParameterExpr::UseAlternativeValue {
+        alternative_value: default_value,
+        ..
+    }) = expression
+    else {
+        return None;
+    };
+    default_value.as_deref()
+}
+
 /// Returns `true` if a word has a parameter expansion, a command
 /// substitution, or an arithmetic expansion, also inside double quotes.
 pub fn has_expansion(word: &str) -> bool {
@@ -68,7 +100,7 @@ pub fn substitutions(word: &str) -> Vec<String> {
         .collect()
 }
 
-fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
+pub fn all_pieces(pieces: &[WordPieceWithSource]) -> Vec<&WordPieceWithSource> {
     pieces
         .iter()
         .flat_map(|piece| {

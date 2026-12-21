@@ -1,17 +1,21 @@
-//! The command line of `lsc`: `lsc [--verify] [--level LEVEL] FILE...`.
+//! The command line of `lsc`.
 
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...\n       lsc --audit FILE...";
 
 /// What one run of `lsc` checks.
 pub struct Options {
-    /// The lowest level of each file.
-    pub floor: Level,
-    pub verify: bool,
+    pub check: Check,
     /// The files to check.
     pub paths: Vec<String>,
+}
+
+pub enum Check {
+    Types(Level),
+    Verify(Level),
+    Audit,
 }
 
 /// What the command line of `lsc` asks it to do.
@@ -29,10 +33,8 @@ pub enum Action {
 /// what the command line asks for, or the message for standard error if
 /// the command line is not valid.
 pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Action, String> {
-    let mut floor = match environment_level.filter(|name| !name.is_empty()) {
-        Some(name) => parse_level("LUCASH_LEVEL", name)?,
-        None => Level::Off,
-    };
+    let mut floor = None;
+    let mut audit = false;
     let mut verify = false;
     let mut paths = Vec::new();
     let mut words = arguments.iter();
@@ -40,10 +42,15 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
         match word.as_str() {
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-V" => return Ok(Action::Version),
+            "--audit" => audit = true,
             "--verify" => verify = true,
             "--level" => {
                 let name = words.next().ok_or_else(|| String::from(USAGE))?;
-                floor = floor.max(parse_level("--level", name)?);
+                floor = Some(
+                    floor
+                        .unwrap_or(Level::Off)
+                        .max(parse_level("--level", name)?),
+                );
             }
             _ => paths.push(word.clone()),
         }
@@ -51,11 +58,29 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
     if paths.is_empty() {
         return Err(String::from(USAGE));
     }
-    Ok(Action::Check(Options {
-        floor,
-        verify,
-        paths,
-    }))
+    let check = match (audit, verify, floor) {
+        (true, false, None) => Check::Audit,
+        (true, ..) => {
+            return Err("lsc: --audit cannot be combined with --level or --verify".to_owned());
+        }
+        (false, _, level) => {
+            let minimum = type_floor(environment_level, level)?;
+            if verify {
+                Check::Verify(minimum)
+            } else {
+                Check::Types(minimum)
+            }
+        }
+    };
+    Ok(Action::Check(Options { check, paths }))
+}
+
+fn type_floor(environment: Option<&str>, level: Option<Level>) -> Result<Level, String> {
+    let floor = level.unwrap_or(Level::Off);
+    match environment.filter(|name| !name.is_empty()) {
+        Some(name) => Ok(floor.max(parse_level("LUCASH_LEVEL", name)?)),
+        None => Ok(floor),
+    }
 }
 
 fn parse_level(source: &str, name: &str) -> Result<Level, String> {

@@ -16,6 +16,7 @@ pub use project::project_level;
 
 mod aliases;
 mod annotations;
+mod audit;
 mod basic;
 mod block_calls;
 mod calls;
@@ -256,8 +257,8 @@ fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseEr
 
 /// Runs the command line of `lsc`.
 ///
-/// Writes each type error to `output`, and returns the exit status: 0
-/// when there are no errors, 1 when a file has type errors or cannot be
+/// Writes each diagnostic to `output`, and returns the exit status: 0
+/// when there are no errors, 1 when a file has errors or cannot be
 /// read, and 2 when the command line is not valid. `environment_level` is
 /// the value of `LUCASH_LEVEL`.
 pub fn run(
