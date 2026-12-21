@@ -269,9 +269,16 @@ command_show_failures() {
   local corpus=$1
   local shell=$2
   shift 2
+  local log="${scratch}/show-failures.log"
+  local status=0
   with_limit "${run_limit_seconds}" "$(compat_harness)" --bash-path "$(compat_oracle)" \
-    --test-cases-path "${corpus}" --brush-path "${shell}" --exact "$@" 2>&1 |
-    grep -E '^ *\* Test case|DIFFERS|mismatch|^ +[-+] ' || true
+    --test-cases-path "${corpus}" --brush-path "${shell}" --exact "$@" >"${log}" 2>&1 || status=$?
+  grep -E '^ *\* Test case|DIFFERS|mismatch|^ +[-+] ' "${log}" || true
+  if grep -qE '^[0-9]+ test case\(s\) ran: [1-9]' "${log}"; then
+    return
+  fi
+  echo "show-failures: the harness ran no case to its end (status ${status}):"
+  tail -n 20 "${log}"
 }
 
 check_patch_cases() {

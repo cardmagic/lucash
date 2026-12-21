@@ -168,9 +168,21 @@ EOF
     "$(grep -v '^ *$' <<<"${output}" | grep -E '^(pass|fail|skip|total)')" "the outcome comes from the comparison"
 }
 
+fake_oracle() {
+  local real
+  real=$(command -v bash)
+  {
+    echo '#!/bin/sh'
+    echo "if [ \"\$1\" = --version ]; then echo 'GNU bash, version 5.3.0(1)-release'; exit 0; fi"
+    echo "exec ${real} \"\$@\""
+  } >"${work}/oracle"
+  chmod +x "${work}/oracle"
+  printf '#!/bin/sh\nFAKE=1 exec %s --norc --noprofile\n' "${real}" >"${work}/shell"
+  chmod +x "${work}/shell"
+}
+
 test_show_failures_prints_the_difference_of_each_named_case() {
-  local oracle
-  oracle=$(command -v bash)
+  fake_oracle
   mkdir -p "${work}/cases"
   cat >"${work}/cases/sample.yaml" <<'EOF'
 name: "Sample"
@@ -183,13 +195,18 @@ cases:
     stdin: |
       echo "${FAKE:-none}"
 EOF
-  printf '#!/bin/sh\nFAKE=1 exec %s --norc --noprofile\n' "${oracle}" >"${work}/shell"
-  chmod +x "${work}/shell"
-  BASH_PATH="${oracle}" run measure show-failures "${work}/cases" "${work}/shell" "Sample::other output"
+  BASH_PATH="${work}/oracle" run measure show-failures "${work}/cases" "${work}/shell" "Sample::other output"
   assert_status 0
   assert_contains "${output}" "other output"
   assert_contains "${output}" "- none"
   assert_not_contains "${output}" "same output"
+}
+
+test_show_failures_shows_a_harness_that_runs_no_case() {
+  fake_oracle
+  BASH_PATH="${work}/oracle" run measure show-failures "${work}/missing" "${work}/shell" "Sample::nothing"
+  assert_status 0
+  assert_contains "${output}" "the harness ran no case to its end"
 }
 
 test_area_table_counts_failures_by_set() {
