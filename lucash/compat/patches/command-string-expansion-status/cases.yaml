@@ -25,3 +25,8 @@ cases:
           set -u
           echo "$unset_var"
     args: ["-c", ". ./s.sh; echo after"]
+
+  - name: "A fatal expansion error in an interactive command string gives status 1"
+    ignore_stderr: true
+    stdin: |
+      "$0" -i -c 'echo ${nope:?}; echo no' 2>/dev/null; echo "status: $?"
