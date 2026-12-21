@@ -277,6 +277,22 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
         )
 }
 
+/// Returns the system's description of a signal that ended a program, for the shell to report,
+/// or `None` for SIGINT and SIGPIPE, which it doesn't report.
+pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
+    if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
+        return None;
+    }
+    // SAFETY: `strsignal` returns a string that stays valid until the thread calls it again.
+    let text = unsafe { nix::libc::strsignal(signal) };
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: The string isn't null, and a null byte ends it.
+    let text = unsafe { std::ffi::CStr::from_ptr(text) };
+    Some(text.to_string_lossy().into_owned())
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     let ignore = nix::sys::signal::SigAction::new(
         nix::sys::signal::SigHandler::SigIgn,

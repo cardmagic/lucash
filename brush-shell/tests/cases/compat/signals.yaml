@@ -310,7 +310,6 @@ cases:
       echo "$BASHPID" | { read -r y; [ "$y" != "$$" ] && echo differ; }
 
   - name: "a foreground program's death by a signal is reported"
-    known_failure: true # TODO(jobs): bash reports, on stderr, a foreground program or subshell that died of a signal other than SIGINT or SIGPIPE
     stdin: |
       sh -c 'kill -TERM $$'
       echo after

@@ -903,6 +903,7 @@ async fn wait_for_pipeline_processes_and_update_status(
     let mut foreground_interrupted = false;
     let mut stopped_children = vec![];
     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
+    let mut last_signal = None;
 
     // Clear our the pipeline status so we can start filling it out.
     shell.last_pipeline_statuses_mut().clear();
@@ -920,6 +921,7 @@ async fn wait_for_pipeline_processes_and_update_status(
         } else {
             (child.poll().await?, None)
         };
+        last_signal = signal;
         // An ordinary `exit 130` is not a signal delivered by the kernel.
         foreground_interrupted |= separate_group
             && signal.is_some_and(|number| {
@@ -956,6 +958,13 @@ async fn wait_for_pipeline_processes_and_update_status(
                 stopped_children.push(jobs::JobTask::External(child));
             }
         }
+    }
+
+    if let Some(text) = last_signal.and_then(sys::signal::ended_program_description)
+        && params.job_processes.is_none()
+        && !shell.jobs().unreported_signals
+    {
+        writeln!(params.stderr(shell), "{text:<27}{pipeline}")?;
     }
 
     // Apply pipefail semantics if enabled
@@ -2508,6 +2517,7 @@ fn setup_process_substitution(
     // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
     let mut subshell = shell.clone();
     subshell.traps_mut().remove_caught_signal_handlers();
+    subshell.jobs_mut().unreported_signals = true;
 
     // Set up execution parameters for the child execution.
     let mut child_params = params.clone();

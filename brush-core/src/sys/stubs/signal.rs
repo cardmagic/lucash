@@ -168,6 +168,10 @@ pub(crate) const fn take_caught(_signal: Signal) -> bool {
     false
 }
 
+pub(crate) const fn ended_program_description(_signal: i32) -> Option<String> {
+    None
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }

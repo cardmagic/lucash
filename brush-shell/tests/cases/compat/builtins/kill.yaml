@@ -53,7 +53,6 @@ cases:
       echo "status: $?"
 
   - name: "A program that a signal ends is reported"
-    known_failure: true # TODO(jobs): brush reports nothing when a signal other than SIGINT or SIGPIPE ends a program, as bash does on stderr
     stdin: |
       sh -c 'kill -TERM $$'
       echo "status: $?"

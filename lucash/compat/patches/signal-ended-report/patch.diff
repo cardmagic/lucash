@@ -1,0 +1,135 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 80ab67e581e9d5d491e856f129cd1faa7c1fa634..bb449ca943b9b7911489587087327ad43015c5af 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -932,6 +932,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+     // Instantiate a subshell to run the command in.
+     let mut subshell = shell.clone();
+     *subshell.jobs_mut() = shell.jobs().copy_for_listing();
++    subshell.jobs_mut().unreported_signals = true;
+ 
+     // Command substitutions don't inherit errexit by default. Only inherit it when
+     // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index f00eed5ff3233e8373bb243aa020048cfaf5b9b8..cd51d3d32b4e9c13b73f42aa7fbbf7de6cd4d13b 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -903,6 +903,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+     let mut foreground_interrupted = false;
+     let mut stopped_children = vec![];
+     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
++    let mut last_signal = None;
+ 
+     // Clear our the pipeline status so we can start filling it out.
+     shell.last_pipeline_statuses_mut().clear();
+@@ -920,6 +921,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+         } else {
+             (child.poll().await?, None)
+         };
++        last_signal = signal;
+         // An ordinary `exit 130` is not a signal delivered by the kernel.
+         foreground_interrupted |= separate_group
+             && signal.is_some_and(|number| {
+@@ -958,6 +960,13 @@ async fn wait_for_pipeline_processes_and_update_status(
+         }
+     }
+ 
++    if let Some(text) = last_signal.and_then(sys::signal::ended_program_description)
++        && params.job_processes.is_none()
++        && !shell.jobs().unreported_signals
++    {
++        writeln!(params.stderr(shell), "{text:<27}{pipeline}")?;
++    }
++
+     // Apply pipefail semantics if enabled
+     if shell.options().return_last_failure_from_pipeline {
+         if let Some(failure_exit_code) = last_failure_exit_code {
+@@ -2507,6 +2516,7 @@ fn setup_process_substitution(
+     // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
+     let mut subshell = shell.clone();
+     subshell.traps_mut().remove_caught_signal_handlers();
++    subshell.jobs_mut().unreported_signals = true;
+ 
+     // Set up execution parameters for the child execution.
+     let mut child_params = params.clone();
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 44ed725ff289c8d8bb0877ef8a1ca1e84247181b..7756f4fe2ce6dd9b35f91385f1e833ce13a8e7d0 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -86,6 +86,10 @@ pub struct JobManager {
+     /// bash runs.
+     ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+ 
++    /// Whether the shell leaves a program that a signal ends unreported, as the shell of a
++    /// command or process substitution does.
++    pub(crate) unreported_signals: bool,
++
+     /// The name and file descriptors of each coprocess that `wait` returned.
+     pub(crate) waited_coprocesses: Vec<(String, [crate::ShellFd; 2])>,
+ }
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 8b3c9c1f30b5b4c9a75fefcebd9032a1a748ae6b..df9a21951224e74378e6adef880f6353fc8ea86a 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -168,6 +168,10 @@ pub(crate) const fn take_caught(_signal: Signal) -> bool {
+     false
+ }
+ 
++pub(crate) const fn ended_program_description(_signal: i32) -> Option<String> {
++    None
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     Ok(())
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 0020eb842f1b19fded6a0f923aab68e7ea8db4d7..da19cc2a0c9fd5e59c1faafb79ddd4f54af5f624 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -277,6 +277,22 @@ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+         )
+ }
+ 
++/// Returns the system's description of a signal that ended a program, for the shell to report,
++/// or `None` for SIGINT and SIGPIPE, which it doesn't report.
++pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
++    if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
++        return None;
++    }
++    // SAFETY: `strsignal` returns a string that stays valid until the thread calls it again.
++    let text = unsafe { nix::libc::strsignal(signal) };
++    if text.is_null() {
++        return None;
++    }
++    // SAFETY: The string isn't null, and a null byte ends it.
++    let text = unsafe { std::ffi::CStr::from_ptr(text) };
++    Some(text.to_string_lossy().into_owned())
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     let ignore = nix::sys::signal::SigAction::new(
+         nix::sys::signal::SigHandler::SigIgn,
+diff --git a/brush-shell/tests/cases/compat/builtins/kill.yaml b/brush-shell/tests/cases/compat/builtins/kill.yaml
+index 02140b9e50da436acc5b7c706a638e35aef2d954..a0658926aa6f836bc0a8b69e8749de758a16e52f 100644
+--- a/brush-shell/tests/cases/compat/builtins/kill.yaml
++++ b/brush-shell/tests/cases/compat/builtins/kill.yaml
+@@ -53,7 +53,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "A program that a signal ends is reported"
+-    known_failure: true # TODO(jobs): brush reports nothing when a signal other than SIGINT or SIGPIPE ends a program, as bash does on stderr
+     stdin: |
+       sh -c 'kill -TERM $$'
+       echo "status: $?"
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index faa5dce313fa364bd6ff8f7d788d1887878d7028..5a56f5c6039fb3bbd2ce1b25d86d27d4e0b3d048 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -310,7 +310,6 @@ cases:
+       echo "$BASHPID" | { read -r y; [ "$y" != "$$" ] && echo differ; }
+ 
+   - name: "a foreground program's death by a signal is reported"
+-    known_failure: true # TODO(jobs): bash reports, on stderr, a foreground program or subshell that died of a signal other than SIGINT or SIGPIPE
+     stdin: |
+       sh -c 'kill -TERM $$'
+       echo after

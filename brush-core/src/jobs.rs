@@ -86,6 +86,10 @@ pub struct JobManager {
     /// bash runs.
     ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 
+    /// Whether the shell leaves a program that a signal ends unreported, as the shell of a
+    /// command or process substitution does.
+    pub(crate) unreported_signals: bool,
+
     /// The name and file descriptors of each coprocess that `wait` returned.
     pub(crate) waited_coprocesses: Vec<(String, [crate::ShellFd; 2])>,
 }
