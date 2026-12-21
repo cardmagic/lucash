@@ -76,10 +76,14 @@ pub fn widen_mutable(found: &Type) -> Type {
 }
 
 pub fn negate_type(operand: &Type) -> Type {
-    if let Type::Literal(lucash_syntax::types::Literal::Number(value)) = operand
-        && let Some(negated) = value.parse::<i128>().ok().and_then(i128::checked_neg)
-    {
-        return Type::Literal(lucash_syntax::types::Literal::Number(negated.to_string()));
+    if let Type::Literal(lucash_syntax::types::Literal::Number(value)) = operand {
+        return value
+            .parse::<i128>()
+            .ok()
+            .and_then(i128::checked_neg)
+            .map_or(Type::Number, |negated| {
+                Type::Literal(lucash_syntax::types::Literal::Number(negated.to_string()))
+            });
     }
     if known_integer(operand) {
         Type::Integer

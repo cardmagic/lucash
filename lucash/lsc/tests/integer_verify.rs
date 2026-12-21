@@ -207,6 +207,26 @@ function check(): boolean
     }
 
     #[test]
+    fn division_does_not_coerce_strings_into_numeric_literals() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r#"# typed: strong
+function check(): boolean
+  ensures "4" / "2" == 2
+{
+  return 0
+}
+"#;
+        let (code, result) = check(source);
+        assert_eq!(code, Some(0), "{result}");
+        assert!(
+            result.contains("unsupported operand type") && !result.contains("proven"),
+            "{result}"
+        );
+    }
+
+    #[test]
     fn integer_call_checks_the_parameter_domain() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;

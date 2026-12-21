@@ -86,31 +86,44 @@ mod tests {
     #[test]
     fn extension_return_types_are_used_in_typed_assignments() {
         let import = "import { add } from \"gh:acme/numeric@^1\"\n";
-        let output = check(
-            &format!("{import}declare result: number = $(add 1 2)\n"),
-            DECLARATION,
-        );
-        assert!(output.status.success());
+        for kind in ["number", "integer"] {
+            let output = check(
+                &format!("{import}declare result: {kind} = $(add 1 2)\n"),
+                DECLARATION,
+            );
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+        }
         let rejected = check(
             &format!("{import}declare result: boolean = $(add 1 2)\n"),
             DECLARATION,
         );
         assert_eq!(rejected.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&rejected.stdout).contains("returns a number"));
+        assert!(String::from_utf8_lossy(&rejected.stdout).contains("returns an integer"));
     }
 
     #[test]
     fn bare_command_substitution_has_checked_numeric_arguments_and_result() {
         let import = "import { add } from \"gh:acme/numeric@^1\"\n";
-        let output = check(
-            &format!("{import}const answer: number = $(add 2 3)\n"),
-            DECLARATION,
-        );
-        assert!(output.status.success());
+        for kind in ["number", "integer"] {
+            let output = check(
+                &format!("{import}const answer: {kind} = $(add 2 3)\n"),
+                DECLARATION,
+            );
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+        }
         for (declaration, reason) in [
             ("const answer: number = $(add two 3)", "i64"),
             ("const answer: number = $(add 2)", "arguments"),
-            ("const answer: boolean = $(add 2 3)", "returns a number"),
+            ("const answer: boolean = $(add 2 3)", "returns an integer"),
+            ("const answer: 3 = $(add 2 3)", "returns an integer"),
         ] {
             let rejected = check(&format!("{import}{declaration}\n"), DECLARATION);
             assert_eq!(rejected.status.code(), Some(1));

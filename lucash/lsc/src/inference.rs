@@ -5,7 +5,7 @@ use brush_parser::{
     ParserOptions,
     word::{Parameter, ParameterExpr, SpecialParameter, WordPiece},
 };
-use lucash_syntax::types::{Literal, Type, is_integer, is_number};
+use lucash_syntax::types::{Literal, Type, is_number};
 
 use crate::{aliases::Aliases, literals::mismatch, name_types::NameTypes};
 
@@ -164,7 +164,7 @@ fn takes_a_number(target: &Type) -> bool {
 fn takes_an_integer(target: &Type) -> bool {
     match target {
         Type::Integer => true,
-        Type::Literal(Literal::Number(value) | Literal::Text(value)) => is_integer(value.trim()),
+        Type::Literal(Literal::Number(_) | Literal::Text(_)) => false,
         Type::String
         | Type::Number
         | Type::Boolean

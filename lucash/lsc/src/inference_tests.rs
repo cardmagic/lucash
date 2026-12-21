@@ -128,3 +128,19 @@ fn the_value_of_a_typed_declaration_is_checked_with_its_inferred_type() {
         ]
     );
 }
+
+#[test]
+fn integer_sources_cannot_assume_a_literal_value() {
+    let source = r#"function need(count: 3) {
+  echo "$count"
+}
+function caller(n: integer) {
+  need "$n"
+}
+"#;
+    assert_eq!(
+        messages(source),
+        ["deploy.lsh:5:8: error: argument 1 of `need` must be 3, but `\"$n\"` is an integer"]
+    );
+    assert_eq!(messages(&source.replace("n: integer", "n: 3")), none());
+}

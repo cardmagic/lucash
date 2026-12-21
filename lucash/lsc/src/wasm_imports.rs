@@ -93,7 +93,7 @@ impl Imports {
     pub fn return_types(&self) -> impl Iterator<Item = (String, String)> + '_ {
         self.functions
             .iter()
-            .map(|function| (function.name.clone(), "number".to_owned()))
+            .map(|function| (function.name.clone(), "integer".to_owned()))
     }
 
     /// Returns `true` if an extension import binds the name. The calls of
@@ -253,7 +253,7 @@ fn output_error(file: &str, name: &str, expected: &str, aliases: &Aliases) -> Op
         Diagnostic::in_file(
             file,
             format!(
-                "`{name}` returns a number, which cannot convert to {}",
+                "`{name}` returns an integer, which cannot convert to {}",
                 expected.noun()
             ),
         )

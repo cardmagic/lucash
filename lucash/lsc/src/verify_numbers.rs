@@ -57,6 +57,14 @@ pub fn negate(term: Term) -> Checked<Term> {
             str::to_owned,
         )
     });
+    if term.integer
+        && term
+            .literal
+            .as_ref()
+            .is_some_and(|value| value.parse::<i128>() == Ok(i128::MIN))
+    {
+        return Err("integer negation overflow");
+    }
     let integer = term.integer;
     let operand = term.require(Sort::Real)?;
     Ok(Term {
@@ -68,6 +76,9 @@ pub fn negate(term: Term) -> Checked<Term> {
 }
 
 pub fn divide(left: &Term, right: &Term) -> Checked<Term> {
+    if left.sort != Sort::Real || right.sort != Sort::Real {
+        return Err("unsupported operand type");
+    }
     let quotient = left
         .literal
         .as_deref()
@@ -87,6 +98,16 @@ pub fn remainder(left: Term, right: Term) -> Checked<Term> {
         .is_ok_and(|value| value.abs() >= f64::MIN_POSITIVE)
     {
         return Err("remainder divisor may be zero");
+    }
+    if left.integer
+        && right.integer
+        && left
+            .literal
+            .as_ref()
+            .is_some_and(|value| value.parse::<i128>() == Ok(i128::MIN))
+        && divisor.parse::<i128>() == Ok(-1)
+    {
+        return Err("integer remainder overflow");
     }
     let integer = left.integer && right.integer;
     let first = left.require(Sort::Real)?;
@@ -119,6 +140,23 @@ mod tests {
             term = super::remainder(term, super::number("1").unwrap()).unwrap();
         }
         assert!(term.text.len() < 20_000, "{}", term.text.len());
+    }
+
+    #[test]
+    fn overflowing_integer_literals_do_not_produce_a_proof_term() {
+        let min = i128::MIN.to_string();
+        assert!(matches!(
+            super::negate(super::number(&min).unwrap()),
+            Err("integer negation overflow")
+        ));
+        assert!(matches!(
+            super::remainder(super::number(&min).unwrap(), super::number("-1").unwrap()),
+            Err("integer remainder overflow")
+        ));
+        assert!(matches!(
+            super::divide(&super::number(&min).unwrap(), &super::number("-1").unwrap()),
+            Err("unsupported operator")
+        ));
     }
 
     #[test]

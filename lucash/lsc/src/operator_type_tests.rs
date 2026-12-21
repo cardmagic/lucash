@@ -89,13 +89,27 @@ fn long_integer_expression_is_inferred_once_per_operand() {
 
 #[test]
 fn untyped_var_widens_integer_members_at_every_depth() {
-    for source in [
-        "var xs = [1 + 1]\nconst result: integer[] = xs\n",
-        "var xs = { nested: { value: 2 + 3 } }\nconst result: { nested: { value: integer } } = xs\n",
-        "var xs = [[1 + 1]]\nconst result: integer[][] = xs\n",
+    for (source, expected) in [
+        (
+            "var xs = [1 + 1]\nconst result: integer[] = xs\n",
+            "an integer[], but the value is a number[]",
+        ),
+        (
+            "var xs = { nested: { value: 2 + 3 } }\nconst result: { nested: { value: integer } } = xs\n",
+            "a { nested: { value: integer } }, but the value is a { nested: { value: number } }",
+        ),
+        (
+            "var xs = [[1 + 1]]\nconst result: integer[][] = xs\n",
+            "an integer[][], but the value is a number[][]",
+        ),
     ] {
-        let errors = messages(source);
-        assert!(!errors.is_empty(), "{source}");
+        assert_eq!(
+            messages(source),
+            [format!(
+                "deploy.lsh:2:1: error: `result` must be {expected}"
+            )],
+            "{source}"
+        );
     }
 }
 
@@ -109,9 +123,11 @@ fn exact_literal_division_is_integer_but_non_exact_division_is_number() {
         "5 / 2",
         "2 / 0",
         "170141183460469231731687303715884105728 / 1",
+        "-(-170141183460469231731687303715884105728)",
     ] {
-        assert!(
-            !messages(&format!("const days: integer = {value}\n")).is_empty(),
+        assert_eq!(
+            messages(&format!("const days: integer = {value}\n")),
+            ["deploy.lsh:1:1: error: `days` must be an integer, but the value is a number"],
             "{value}"
         );
     }
