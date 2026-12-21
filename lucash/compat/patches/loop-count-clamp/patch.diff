@@ -96,7 +96,7 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709
      fn test_call_stack_new() {
          let stack = CallStack::new();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 66fe002d014c4c2ff6905eb375557007a9b02ce9..9e1a25fa54fadf721714ddb42c6fd334d6a91722 100644
+index 02ebca4aa40a443d75fa7b99230a06494e60e272..62feda7c89804d0dedd069adf5aba2c66065d14e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -856,6 +856,7 @@ impl Execute for ast::ForClauseCommand {

@@ -214,7 +214,7 @@ index 0000000000000000000000000000000000000000..c2741d03c640fbba6493b3839b223aae
 +        .collect()
 +}
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c6d32e89689f9c0a80e8ec66ec276f6219f6214c..e33a2513792ee0c9721ee542272c7e9fe887f69b 100644
+index 5c9976d2fd0959ea65275fff546c34fb43b2c3d6..42c0c90fe75811d0a76ea0640d3b20867d04f923 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1211,6 +1211,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma

@@ -11,7 +11,7 @@ index 44018b9451facce52284ace9b2dbd93fbd69257f..09f1962b4431d900e144f69666f9b7f2
      // Command substitutions don't inherit errexit by default. Only inherit it when
      // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4e7581f64d4a4092e7829f85d1d934b4a96168f1..3bd3cf2272d6e8b8cef98b7c19f5fbb419c4a63c 100644
+index 0a72fe9567794241140f02363a942a47c77ffdba..33bb3be3d9c8aa065c93b8a0d18862a39b456d58 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -903,6 +903,7 @@ async fn wait_for_pipeline_processes_and_update_status(
@@ -44,7 +44,7 @@ index 4e7581f64d4a4092e7829f85d1d934b4a96168f1..3bd3cf2272d6e8b8cef98b7c19f5fbb4
      // Apply pipefail semantics if enabled
      if shell.options().return_last_failure_from_pipeline {
          if let Some(failure_exit_code) = last_failure_exit_code {
-@@ -2509,6 +2518,7 @@ fn setup_process_substitution(
+@@ -2510,6 +2519,7 @@ fn setup_process_substitution(
      // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
      let mut subshell = shell.clone();
      subshell.traps_mut().remove_caught_signal_handlers();

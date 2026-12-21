@@ -2143,12 +2143,13 @@ async fn apply_assignment(
         }
     }
 
-    // The keys of a compound value for an indexed array are arithmetic.
+    // The keys of a compound value for an indexed array are arithmetic. A readonly array
+    // refuses the value without an evaluation.
     if let ShellValueLiteral::Array(literal) = &mut new_value
         && !shell
             .env()
             .get(variable_name)
-            .is_some_and(|(_, var)| var.value().is_associative_array())
+            .is_some_and(|(_, var)| var.value().is_associative_array() || var.is_readonly())
     {
         shell.evaluate_indexed_keys(params, literal).await?;
     }

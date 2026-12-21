@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index be6701d788c69c285c4b4292c4d262dfbf5e3dc5..0de40639b5000d14112cecda53dc48e624549c05 100644
+index 66302b176240d604e931a4a2d41831c0e1bde2a2..51083b3ee0b3af3b29eea3114ba931a154f22773 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1281,7 +1281,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma

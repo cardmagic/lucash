@@ -87,7 +87,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..91ea9cbf1124086f085ac5555a2386b7
          // First evaluate the index expression.
          let index_as_expr = brush_parser::arithmetic::parse(index)?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c1bc94a4757b620256e0070bc2aefe22656aa3cf..9d39b292aa7c6201e28742a359647e82a55eb382 100644
+index f2905b5a6037ab79e510ca92008f50f57cf84c30..f2430940a102ca9b6550992f8a3948b4906a405e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1748,7 +1748,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
@@ -102,7 +102,7 @@ index c1bc94a4757b620256e0070bc2aefe22656aa3cf..9d39b292aa7c6201e28742a359647e82
                      args.append(&mut next_args);
                  }
              }
-@@ -2613,6 +2616,34 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
+@@ -2614,6 +2617,34 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
  }
  
  // Sizes depend on the platform's types, so they're only checked where they were measured.

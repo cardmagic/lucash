@@ -12,7 +12,7 @@ index 09f1962b4431d900e144f69666f9b7f2e537b74f..7ed03f7175edbcf67580e68373395704
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fb6fe88c14dac3c7c3dbb9614c20685ab8249c0d..c1bc94a4757b620256e0070bc2aefe22656aa3cf 100644
+index b6c7bd7a561f1cb904d410465ce6413c0d6bf13f..f2905b5a6037ab79e510ca92008f50f57cf84c30 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {

@@ -58,3 +58,13 @@ cases:
       m+=([2+2]=y)
       declare -A 'n=([3*3]=z)'
       declare -p m n
+
+  - name: "A compound value for a readonly array evaluates no key"
+    ignore_stderr: true
+    stdin: |
+      declare -ar a=(old); i=0; a=([i++]=new)
+      echo "$i:${a[0]}"
+      a+=([i++]=new)
+      echo "$i:${a[0]}"
+      a[i++]=new
+      echo "$i:${a[0]}"

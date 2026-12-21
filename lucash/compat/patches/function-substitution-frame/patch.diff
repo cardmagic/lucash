@@ -181,7 +181,7 @@ index d91e020b20b431baa6395a80edddff744becba12..9f1ec4baae6c16a9d4f3f30b001a335b
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9d39b292aa7c6201e28742a359647e82a55eb382..d04504552db46baba023deb0e68ca8c167014710 100644
+index f2430940a102ca9b6550992f8a3948b4906a405e..7d7fca81b48fd01f3618e17d97386ea8cf5b7e9d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -845,6 +845,28 @@ async fn spawn_pipeline_processes(

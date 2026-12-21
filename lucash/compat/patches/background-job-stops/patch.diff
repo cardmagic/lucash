@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 67fd81c9a1a8f2537e6bedb276c6e98528f1783c..b51f0b1b60a3f7e1c86d759d0a89d28fc3e629e8 100644
+index 50a7adc03387ca3b9dcbf179bec3e620d1ff26f9..c7191cfad83fd1a20ff6a1137f6cead7ca5bb5be 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -876,6 +876,23 @@ fn foreground_interrupt_exit(
