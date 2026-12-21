@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index ffb39e6b1ede0071860ca99e912df17d6ba896d5..e1306471e48e253f6befc26bada1d257b843faf0 100644
+index ffb39e6b1ede0071860ca99e912df17d6ba896d5..1ddce162f5257f497c1e3861e948c13032800e70 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
-@@ -397,6 +397,17 @@ fn assign(
+@@ -397,6 +397,16 @@ fn assign(
  ) -> Result<i64, EvalError> {
      match lvalue {
          ast::ArithmeticTarget::Variable(name) => {
-+            // A name reference to an array element assigns to the element.
 +            if let Ok(Some(target)) = shell
 +                .env()
 +                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
@@ -21,7 +20,7 @@ index ffb39e6b1ede0071860ca99e912df17d6ba896d5..e1306471e48e253f6befc26bada1d257
                  .env_mut()
                  .update_or_add(
 diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
-index 1f2eed89c69e44315b00713c8d1c3233093821e0..8d6cc03e0ef8836695e7a1a6f2b2f3828ed71cd8 100644
+index 1f2eed89c69e44315b00713c8d1c3233093821e0..9e1da016ee32782bd6c2ccdf6802b33ddc025cd2 100644
 --- a/brush-core/src/env.rs
 +++ b/brush-core/src/env.rs
 @@ -342,6 +342,10 @@ impl ShellEnvironment {
@@ -35,11 +34,10 @@ index 1f2eed89c69e44315b00713c8d1c3233093821e0..8d6cc03e0ef8836695e7a1a6f2b2f382
          self.unset_unresolved(&name)
      }
  
-@@ -500,6 +504,21 @@ impl ShellEnvironment {
+@@ -500,6 +504,20 @@ impl ShellEnvironment {
          let name = name.into();
          let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
  
-+        // A name reference to an array element updates the element.
 +        if let Some((array, index)) = split_subscript(&name) {
 +            let variables::ShellValueLiteral::Scalar(value) = value else {
 +                return Err(error::ErrorKind::AssigningListToArrayMember.into());
@@ -57,7 +55,7 @@ index 1f2eed89c69e44315b00713c8d1c3233093821e0..8d6cc03e0ef8836695e7a1a6f2b2f382
          let auto_export = self.export_variables_on_modification;
          if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
              var.assign(value, false)?;
-@@ -678,6 +697,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
+@@ -678,6 +696,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
      }
  }
  

@@ -420,7 +420,6 @@ fn assign(
 ) -> Result<i64, EvalError> {
     match lvalue {
         ast::ArithmeticTarget::Variable(name) => {
-            // A name reference to an array element assigns to the element.
             if let Ok(Some(target)) = shell
                 .env()
                 .resolve_nameref(name, env::EnvironmentLookup::Anywhere)

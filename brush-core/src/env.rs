@@ -504,7 +504,6 @@ impl ShellEnvironment {
         let name = name.into();
         let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
 
-        // A name reference to an array element updates the element.
         if let Some((array, index)) = split_subscript(&name) {
             let variables::ShellValueLiteral::Scalar(value) = value else {
                 return Err(error::ErrorKind::AssigningListToArrayMember.into());
