@@ -53,3 +53,10 @@ cases:
       jobs -s >stopped.txt; echo "stopped: $(( $(wc -l <stopped.txt) ))"
       kill -9 %1
       rm stopped.txt resumed.txt
+
+  - name: "A last pipeline stage that lastpipe runs in the shell is no child"
+    stdin: |
+      shopt -s lastpipe
+      trap '((++n))' CHLD
+      echo x | read y; echo "$y:$n"
+      echo x | cat >/dev/null; echo "$n"

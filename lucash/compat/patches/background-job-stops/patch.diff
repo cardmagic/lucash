@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 50a7adc03387ca3b9dcbf179bec3e620d1ff26f9..c7191cfad83fd1a20ff6a1137f6cead7ca5bb5be 100644
+index 50a7adc03387ca3b9dcbf179bec3e620d1ff26f9..98ffec538a57f4283e8ba42d79b1fe679ea1d0af 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -876,6 +876,23 @@ fn foreground_interrupt_exit(
@@ -26,11 +26,17 @@ index 50a7adc03387ca3b9dcbf179bec3e620d1ff26f9..c7191cfad83fd1a20ff6a1137f6cead7
  async fn wait_for_pipeline_processes_and_update_status(
      pipeline: &ast::Pipeline,
      mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
-@@ -896,7 +913,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -894,9 +911,13 @@ async fn wait_for_pipeline_processes_and_update_status(
+         let separate_group = matches!(&child,
+             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
          let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
-         // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
-         let child_process = pipeline.seq.len() > 1 || program;
+-        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
+-        let child_process = pipeline.seq.len() > 1 || program;
 -        let (wait_result, signal) = if stopped_children.is_empty() {
++        // Each stage of a pipeline of more than one command is a child of the shell, as in bash,
++        // except a last one that lastpipe runs in the shell itself.
++        let child_process = program
++            || (pipeline.seq.len() > 1 && matches!(&child, ExecutionSpawnResult::StartedTask(_)));
 +        let (wait_result, signal) = if let Some(programs) = &params.job_processes {
 +            wait_in_background_job(child, programs).await?
 +        } else if stopped_children.is_empty() {

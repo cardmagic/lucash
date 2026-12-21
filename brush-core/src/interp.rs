@@ -944,8 +944,10 @@ async fn wait_for_pipeline_processes_and_update_status(
         let separate_group = matches!(&child,
             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
         let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
-        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
-        let child_process = pipeline.seq.len() > 1 || program;
+        // Each stage of a pipeline of more than one command is a child of the shell, as in bash,
+        // except a last one that lastpipe runs in the shell itself.
+        let child_process = program
+            || (pipeline.seq.len() > 1 && matches!(&child, ExecutionSpawnResult::StartedTask(_)));
         let (wait_result, signal) = if let Some(programs) = &params.job_processes {
             wait_in_background_job(child, programs).await?
         } else if stopped_children.is_empty() {

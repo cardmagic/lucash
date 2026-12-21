@@ -181,7 +181,7 @@ index d91e020b20b431baa6395a80edddff744becba12..9f1ec4baae6c16a9d4f3f30b001a335b
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f2430940a102ca9b6550992f8a3948b4906a405e..7d7fca81b48fd01f3618e17d97386ea8cf5b7e9d 100644
+index d381d79aa7e135c7421ce5f33d2ee9560510cdb3..74bb1e15e833bf8597eff8d1dc3389e0135b7edd 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -845,6 +845,28 @@ async fn spawn_pipeline_processes(
@@ -213,7 +213,7 @@ index f2430940a102ca9b6550992f8a3948b4906a405e..7d7fca81b48fd01f3618e17d97386ea8
  /// Applies a SIGINT that reached the foreground job alone.
  fn foreground_interrupt_exit(
      shell: &Shell<impl extensions::ShellExtensions>,
-@@ -1017,7 +1039,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1019,7 +1041,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
          pipeline_context.shell.set_current_cmd(self);
  
          match self {
@@ -224,7 +224,7 @@ index f2430940a102ca9b6550992f8a3948b4906a405e..7d7fca81b48fd01f3618e17d97386ea8
              Self::Compound(compound, redirects) => {
                  // Set up any additional redirects.
                  if let Some(redirects) = redirects {
-@@ -1034,7 +1058,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1036,7 +1060,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {
