@@ -123,3 +123,20 @@ pub fn arguments(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
         })
     })
 }
+
+/// Returns each argument of a call, in order: the word of a plain word or
+/// of a `name=value` word, and `None` for a process substitution. Bash
+/// gives a `name=value` word after the command name to the command as an
+/// argument. A redirect is not an argument.
+pub fn call_arguments(command: &SimpleCommand) -> impl Iterator<Item = Option<&Word>> {
+    command
+        .suffix
+        .iter()
+        .flat_map(|suffix| suffix.0.iter())
+        .filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word)
+            | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => Some(Some(word)),
+            CommandPrefixOrSuffixItem::ProcessSubstitution(..) => Some(None),
+            CommandPrefixOrSuffixItem::IoRedirect(_) => None,
+        })
+}

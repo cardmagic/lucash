@@ -3,34 +3,27 @@
 
 use brush_parser::{
     ParserOptions,
-    ast::{CommandPrefixOrSuffixItem, SimpleCommand},
+    ast::SimpleCommand,
     word::{
         BraceExpressionOrText, Parameter, ParameterExpr, ParameterTransformOp, SpecialParameter,
         WordPiece, WordPieceWithSource,
     },
 };
 
-use crate::expansions::{conditional_word, indirect};
+use crate::{
+    expansions::{conditional_word, indirect},
+    words::call_arguments,
+};
 
 /// The characters that start a pattern in text outside quotes.
 const PATTERN_CHARACTERS: [char; 4] = ['*', '?', '[', '('];
 
 /// Returns the number of words that the arguments of a command give, or
 /// `None` if an argument can give zero words or more than one word. A
-/// redirect gives no word, and a process substitution gives one word.
+/// process substitution gives one word.
 pub fn known_count(command: &SimpleCommand) -> Option<usize> {
-    command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
-        .map(|item| match item {
-            CommandPrefixOrSuffixItem::Word(word)
-            | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => {
-                gives_one_word(&word.value).then_some(1)
-            }
-            CommandPrefixOrSuffixItem::ProcessSubstitution(..) => Some(1),
-            CommandPrefixOrSuffixItem::IoRedirect(_) => Some(0),
-        })
+    call_arguments(command)
+        .map(|argument| argument.map_or(Some(1), |word| gives_one_word(&word.value).then_some(1)))
         .sum()
 }
 

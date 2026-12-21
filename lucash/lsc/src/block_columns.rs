@@ -24,13 +24,17 @@ impl Head<'_> {
 }
 
 /// Returns each diagnostic, with the column in the source for a
-/// diagnostic in the head of a call with a block.
+/// diagnostic in the head of a call with a block. A diagnostic whose column
+/// is in the source already keeps its column.
 pub fn restore(source: &str, translated: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let source_lines: Vec<&str> = source.lines().collect();
     let translated_lines: Vec<&str> = translated.lines().collect();
     diagnostics
         .into_iter()
         .map(|diagnostic| {
+            if diagnostic.has_source_column() {
+                return diagnostic;
+            }
             let lines = (source_lines.as_slice(), translated_lines.as_slice());
             match source_position(lines, diagnostic.position()) {
                 Some((line, column)) => diagnostic.moved_to(line, column),
@@ -104,4 +108,33 @@ fn opens_block(after: Option<&str>) -> bool {
     };
     let word = after.split_whitespace().next();
     after.starts_with(char::is_whitespace) && matches!(word, Some("do" | "{"))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Diagnostic;
+
+    const SOURCE: &str = "function it(name: string, body: block): boolean {\n  \"$body\"\n}\nit a b do\n  echo x\ndone\n";
+
+    #[test]
+    fn a_diagnostic_with_a_column_in_the_source_keeps_its_column() {
+        let translated = lucash_syntax::translate(SOURCE);
+        let diagnostics = vec![
+            Diagnostic::at("main.lsh", 4, 34, String::from("source")).in_source(),
+            Diagnostic::at("main.lsh", 4, 34, String::from("translated")),
+        ];
+
+        let restored: Vec<String> = super::restore(SOURCE, &translated, diagnostics)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        assert_eq!(
+            restored,
+            [
+                "main.lsh:4:34: error: source",
+                "main.lsh:4:1: error: translated"
+            ]
+        );
+    }
 }

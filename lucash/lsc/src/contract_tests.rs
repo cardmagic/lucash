@@ -253,3 +253,13 @@ fn each_parameter_of_an_arrow_function_is_a_known_name() {
 
     assert_eq!(messages(source), Vec::<String>::new());
 }
+
+#[test]
+fn an_assignment_word_is_an_argument_of_the_fold() {
+    let source = with_calls("  requires replicas >= 1\n", "deploy name=web 0\n");
+
+    assert_eq!(
+        messages(&source),
+        ["deploy.lsh:6:1: error: call of `deploy` breaks `requires replicas >= 1` (line 2)"]
+    );
+}

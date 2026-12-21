@@ -3,7 +3,7 @@
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{BLOCK_PREFIX, BLOCK_TYPE, TypedFunction};
 
-use crate::Diagnostic;
+use crate::{Diagnostic, words::call_arguments};
 
 /// Returns an error for a call that has too few arguments to hold the block
 /// of a function whose last parameter is a block. A call whose last
@@ -21,9 +21,10 @@ pub fn check(file: &str, function: &TypedFunction, command: &SimpleCommand) -> O
         .iter()
         .filter(|type_name| !type_name.starts_with("..."))
         .count();
-    let given = crate::arguments(command).count();
-    let has_block = crate::arguments(command)
+    let given = call_arguments(command).count();
+    let has_block = call_arguments(command)
         .last()
+        .flatten()
         .is_some_and(|word| word.value.starts_with(BLOCK_PREFIX));
     if given >= needed || has_block {
         return None;

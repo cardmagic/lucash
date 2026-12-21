@@ -69,3 +69,11 @@ fn an_error_in_the_head_of_a_call_with_a_block_is_at_its_column_in_the_file() {
         ]
     );
 }
+
+#[test]
+fn assignment_words_count_toward_the_block_of_a_call() {
+    assert_eq!(
+        messages(&format!("{IT}it a=1 b=2 c=3\n")),
+        [error(4, 1, "`it` takes 2 arguments, but the call gives 3")]
+    );
+}

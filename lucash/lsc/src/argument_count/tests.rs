@@ -261,3 +261,29 @@ fn a_call_of_a_function_with_the_prefix_of_the_helpers_is_counted() {
         )]
     );
 }
+
+#[test]
+fn a_type_check_counts_each_assignment_word_and_process_substitution_as_an_argument() {
+    assert_eq!(
+        messages(&format!(
+            "{SCALE}scale k=v nope\nscale nope k=v\nscale <(echo web) nope\n"
+        )),
+        [
+            error(
+                4,
+                11,
+                "argument 2 of `scale` must be a number, but \"nope\" is not a number"
+            ),
+            error(
+                5,
+                12,
+                "argument 2 of `scale` must be a number, but \"k=v\" is not a number"
+            ),
+            error(
+                6,
+                19,
+                "argument 2 of `scale` must be a number, but \"nope\" is not a number"
+            ),
+        ]
+    );
+}

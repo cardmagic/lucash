@@ -7,13 +7,14 @@ use lucash_syntax::{TypedFunction, types::Type};
 use crate::{
     Diagnostic, Script,
     aliases::{self, Aliases},
-    annotations, arguments, calls,
+    annotations, calls,
     commands::Commands,
     contract_calls, expression_types,
     inference::{TypeContext, may_convert},
     literals,
     located_contract::LocatedContract,
     modules, name_types, narrowing, typed_names,
+    words::call_arguments,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -179,9 +180,12 @@ impl Calls<'_> {
         function: &TypedFunction,
         command: &SimpleCommand,
     ) -> Vec<Diagnostic> {
-        arguments(command)
+        call_arguments(command)
             .zip(&function.parameter_types)
             .zip(1..)
+            .filter_map(|((argument, type_name), position)| {
+                Some(((argument?, type_name), position))
+            })
             .filter(|((word, _type_name), position)| !takes_empty_text(function, *position, word))
             .filter_map(|((word, type_name), position)| {
                 let call = Call { function, position };
