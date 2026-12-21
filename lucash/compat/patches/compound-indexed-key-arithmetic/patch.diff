@@ -95,7 +95,7 @@ index 076602d928c7a1333f52670ff92c92304e9b076c..f9929df890b02cd605e50124eede5ef1
              variables::ShellValueUnsetType::Untyped,
          ));
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..061cfb90d4fe50cce3d262cc3ed349d0ff86c0a3 100644
+index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..b528292ccb03d8e725c0b6f475ca6a7c3d90982c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1596,7 +1596,7 @@ async fn apply_assignment(
@@ -107,12 +107,10 @@ index 3f3edd0a9fad02c9b21baefe3501d03fbc370e56..061cfb90d4fe50cce3d262cc3ed349d0
          ast::AssignmentValue::Scalar(unexpanded_value) => {
              let value =
                  expansion::basic_expand_assignment_word(shell, params, unexpanded_value).await?;
-@@ -1683,6 +1683,17 @@ async fn apply_assignment(
+@@ -1683,6 +1683,15 @@ async fn apply_assignment(
          }
      }
  
-+    // The keys of a compound value for an indexed array are arithmetic. A readonly array
-+    // refuses the value without an evaluation.
 +    if let ShellValueLiteral::Array(literal) = &mut new_value
 +        && !shell
 +            .env()

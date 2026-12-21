@@ -112,7 +112,7 @@ index db008ddd969c23c52bbbc2394c4de1078fa0a48c..eeb2c56ed8ad20850ecc9c62e846a743
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 7e995707ba92bfddec60920fc3aaac0f5e491fca..9468c92c0c21e5741cc47ff6cdd942e110a2baa7 100644
+index c306853728080f24aabc54ba6c67fc5a9ee1c35f..1af5227458182f987d8e46296e025f08aff6f150 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -950,7 +950,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {

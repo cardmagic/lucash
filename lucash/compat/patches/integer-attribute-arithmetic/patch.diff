@@ -98,10 +98,10 @@ index b990cd5b1d620db8b4e40235d565e8dab2398784..b11399434297afa1fcc99d5c7f0a7fbd
              variables::ShellValueUnsetType::Untyped,
          ));
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 061cfb90d4fe50cce3d262cc3ed349d0ff86c0a3..02ebca4aa40a443d75fa7b99230a06494e60e272 100644
+index b528292ccb03d8e725c0b6f475ca6a7c3d90982c..f1e5f0d87a3f553198121244aaf9aa049404d6d9 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1694,6 +1694,18 @@ async fn apply_assignment(
+@@ -1692,6 +1692,18 @@ async fn apply_assignment(
          shell.evaluate_indexed_keys(params, literal).await?;
      }
  

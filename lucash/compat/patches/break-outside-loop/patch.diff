@@ -63,7 +63,7 @@ index 213ee3b5a8c8bab22e9488330bfc12e6f4929612..01a0051881ec1ec38c24f63bb6e40848
  
          Ok(result)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 62feda7c89804d0dedd069adf5aba2c66065d14e..083b79a6a17ae2b383be89b980f52d63b997344d 100644
+index dff53243332230e72df78529aa7690f198813ed2..929f8063c426cac5c7ed3697a48fd7df40db52b2 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -287,6 +287,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(

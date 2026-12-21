@@ -2178,8 +2178,6 @@ async fn apply_assignment(
         }
     }
 
-    // The keys of a compound value for an indexed array are arithmetic. A readonly array
-    // refuses the value without an evaluation.
     if let ShellValueLiteral::Array(literal) = &mut new_value
         && !shell
             .env()

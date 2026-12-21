@@ -12,7 +12,7 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ba1ee116b4debd0a7a764e16c2186340ef3773cd..dff9383f280bc6252ab262f0bcbc1650028a05bd 100644
+index 6d3dc7d4c838c11fad350d9f9cf249c357bf4be8..e7144639f8f3d943b6bc7d7e334e2e8dc3a20529 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -884,9 +884,9 @@ async fn wait_for_pipeline_processes_and_update_status(

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 891db9aee904ba4c79db90df523a864e9742678e..fb2170f57c0acdb73880277b3cfc89de21a24f83 100644
+index 2615da26be89e11e97bf1f2d1d7536a60fe89593..590a6f5d23b13646fd0d2af98eefb30a91de4a36 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -780,10 +780,19 @@ async fn spawn_pipeline_processes(
