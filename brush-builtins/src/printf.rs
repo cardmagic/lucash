@@ -273,24 +273,38 @@ fn write_text(
         }
     };
     let (text, flow) = match spec.conversion {
-        b'b' => expand_escapes(&arg, truncate)?,
-        b'Q' => (quote(&truncate(&arg)), ControlFlow::Continue(())),
-        _ => (truncate(&quote(&arg)), ControlFlow::Continue(())),
+        b'b' => {
+            let (bytes, flow) = expand_escapes(&arg)?;
+            let text = match String::from_utf8(bytes) {
+                Ok(text) => truncate(&text).into_bytes(),
+                Err(error) => error.into_bytes().into_iter().take(limit).collect(),
+            };
+            (text, flow)
+        }
+        b'Q' => (
+            quote(&truncate(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
+        _ => (
+            truncate(&quote(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
     };
     let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
+    let padding = " ".repeat(fill);
     if spec.left || width < 0 {
-        write!(writer, "{text}{}", " ".repeat(fill))?;
+        writer.write_all(&text)?;
+        writer.write_all(padding.as_bytes())?;
     } else {
-        write!(writer, "{}{text}", " ".repeat(fill))?;
+        writer.write_all(padding.as_bytes())?;
+        writer.write_all(&text)?;
     }
     Ok(flow)
 }
 
-/// Expands the escapes of a `%b` argument. Unlike the escapes of the format, `\"` stays.
-fn expand_escapes(
-    arg: &str,
-    truncate: impl Fn(&str) -> String,
-) -> Result<(String, ControlFlow<()>), brush_core::Error> {
+/// Expands the escapes of a `%b` argument to bytes, which need not be UTF-8. Unlike the
+/// escapes of the format, `\"` stays.
+fn expand_escapes(arg: &str) -> Result<(Vec<u8>, ControlFlow<()>), brush_core::Error> {
     use format::FormatChar;
     let parts: Vec<_> = arg
         .split("\\\\")
@@ -308,7 +322,7 @@ fn expand_escapes(
             break;
         }
     }
-    Ok((truncate(&String::from_utf8_lossy(&out)), flow))
+    Ok((out, flow))
 }
 
 #[cfg(test)]

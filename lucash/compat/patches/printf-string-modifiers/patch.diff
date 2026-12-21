@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
-index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d190c195b 100644
+index 244dc8d48a3a1e480771a58134b1fe170a372175..761afd93a7142b6801d2f2ff6bd931831cd07c53 100644
 --- a/brush-builtins/src/printf.rs
 +++ b/brush-builtins/src/printf.rs
 @@ -111,7 +111,7 @@ fn format_via_uucore(
@@ -54,7 +54,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
  
              let control_flow = item
                  .write(&mut writer, &mut format_args_wrapper)
-@@ -183,37 +190,125 @@ fn quote_printf_q(s: &str) -> String {
+@@ -183,37 +190,139 @@ fn quote_printf_q(s: &str) -> String {
      escape::quote(s, &options).into_owned()
  }
  
@@ -98,7 +98,10 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
 +    width: Option<i64>,
 +    precision: Option<i64>,
 +}
-+
+ 
+-    // Observe any errors we encountered along the way.
+-    let format_items = format_items
+-        .map_err(|e| ErrorKind::PrintfInvalidUsage(format!("printf parsing error: {e}")))?;
 +fn parse_format_string(format_string: &str) -> Vec<Item> {
 +    use format::{EscapedChar, FormatItem::Char, FormatItem::Spec, Spec::EscapedString};
 +    let mut items = vec![];
@@ -119,7 +122,8 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
 +    }
 +    items
 +}
-+
+ 
+-    Ok(format_items)
 +/// Parses `[flags][width][.precision]` and the conversion of a `%b`, `%q`, or `%Q` spec.
 +fn text_spec(spec: &[u8]) -> Option<Item> {
 +    let (&conversion, rest) = spec.split_last().filter(|(c, _)| b"bqQ".contains(c))?;
@@ -141,10 +145,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
 +        precision: precision.map_or(Some(Some(-1)), count)?,
 +    }))
 +}
- 
--    // Observe any errors we encountered along the way.
--    let format_items = format_items
--        .map_err(|e| ErrorKind::PrintfInvalidUsage(format!("printf parsing error: {e}")))?;
++
 +/// Writes the argument of a `%b`, `%q`, or `%Q` spec, as bash does.
 +fn write_text(
 +    spec: &TextSpec,
@@ -168,25 +169,38 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
 +        }
 +    };
 +    let (text, flow) = match spec.conversion {
-+        b'b' => expand_escapes(&arg, truncate)?,
-+        b'Q' => (quote(&truncate(&arg)), ControlFlow::Continue(())),
-+        _ => (truncate(&quote(&arg)), ControlFlow::Continue(())),
++        b'b' => {
++            let (bytes, flow) = expand_escapes(&arg)?;
++            let text = match String::from_utf8(bytes) {
++                Ok(text) => truncate(&text).into_bytes(),
++                Err(error) => error.into_bytes().into_iter().take(limit).collect(),
++            };
++            (text, flow)
++        }
++        b'Q' => (
++            quote(&truncate(&arg)).into_bytes(),
++            ControlFlow::Continue(()),
++        ),
++        _ => (
++            truncate(&quote(&arg)).into_bytes(),
++            ControlFlow::Continue(()),
++        ),
 +    };
 +    let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
++    let padding = " ".repeat(fill);
 +    if spec.left || width < 0 {
-+        write!(writer, "{text}{}", " ".repeat(fill))?;
++        writer.write_all(&text)?;
++        writer.write_all(padding.as_bytes())?;
 +    } else {
-+        write!(writer, "{}{text}", " ".repeat(fill))?;
++        writer.write_all(padding.as_bytes())?;
++        writer.write_all(&text)?;
 +    }
 +    Ok(flow)
 +}
- 
--    Ok(format_items)
-+/// Expands the escapes of a `%b` argument. Unlike the escapes of the format, `\"` stays.
-+fn expand_escapes(
-+    arg: &str,
-+    truncate: impl Fn(&str) -> String,
-+) -> Result<(String, ControlFlow<()>), brush_core::Error> {
++
++/// Expands the escapes of a `%b` argument to bytes, which need not be UTF-8. Unlike the
++/// escapes of the format, `\"` stays.
++fn expand_escapes(arg: &str) -> Result<(Vec<u8>, ControlFlow<()>), brush_core::Error> {
 +    use format::FormatChar;
 +    let parts: Vec<_> = arg
 +        .split("\\\\")
@@ -204,7 +218,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..9e5ae354bd3c345ef1e00206989de65d
 +            break;
 +        }
 +    }
-+    Ok((truncate(&String::from_utf8_lossy(&out)), flow))
++    Ok((out, flow))
  }
  
  #[cfg(test)]

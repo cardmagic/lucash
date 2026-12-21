@@ -45,3 +45,10 @@ cases:
     stdin: |
       printf 'a%yb\n'; echo "rc=$?"
       printf '%s-%y\n' 1 2 3; echo "rc=$?"
+
+  - name: "printf %b writes bytes that are not UTF-8 as they are"
+    stdin: |
+      printf '%b' '\x80\xff' | od -An -tx1
+      printf '[%5b]' '\x80' | od -An -tx1
+      printf '[%.1b]' '\x80\x81' | od -An -tx1
+      printf '[%-3b]' 'é' | od -An -tx1
