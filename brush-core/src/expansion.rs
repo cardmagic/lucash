@@ -2581,7 +2581,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         if !indirect {
             Ok(expansion)
         } else if expansion.fields.is_empty() {
-            // As in bash, the indirection of a list with no elements is unset.
             Ok(Expansion::undefined())
         } else {
             let parameter_str: String = self.fields_to_string(expansion);

@@ -1,13 +1,12 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index f9d7b3d1a039f92cce1666863cd779a7dca225d2..42630e7e7341a21a397fe65575b16dbe898bd66f 100644
+index f9d7b3d1a039f92cce1666863cd779a7dca225d2..215d1e360a38d9e1d1293cd54cce60e9e4168e85 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2443,6 +2443,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2443,6 +2443,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .await?;
          if !indirect {
              Ok(expansion)
 +        } else if expansion.fields.is_empty() {
-+            // As in bash, the indirection of a list with no elements is unset.
 +            Ok(Expansion::undefined())
          } else {
              let parameter_str: String = self.fields_to_string(expansion);
