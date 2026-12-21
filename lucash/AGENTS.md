@@ -1,12 +1,12 @@
 # Agent guide for lucash
 
-Lucash is **a regular old bash shell with modern gradual typing**. Plain bash is valid lucash. A user adds type annotations step by step, the same way TypeScript adds types to JavaScript.
+Lucash is **Provably Safe Bash for Agents**: a bash shell with gradual typing and contracts. Plain bash is valid lucash. A user or an agent adds type annotations step by step, the same way TypeScript adds types to JavaScript.
 
 This file adds to the root `AGENTS.md`, which comes from brush. Where the two files disagree, this file wins.
 
 ## Product rules
 
-- Describe lucash as "a regular old bash shell with modern gradual typing". Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
+- Describe lucash as "Provably Safe Bash for Agents". Back each safety claim with the check that makes it true: the strong gate of `lsc`, `lsc --verify`, or the runtime. Never claim that lucash makes a command safe: a contract limits values, not the effects of a command. Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
 - Gradual typing comes first. The new data syntax (arrays, records, iteration) comes after it.
 - Syntax mode: lucash syntax starts only after a lucash keyword (`var`, `const`, `type`, a typed `function`, `for (… of …)`), on a name that `var` or `const` declared, or on a call with a block (`name … do` or `name … {`) where `import` bound `name` or `name` is a typed function of the file with a `block` parameter last. All other text is bash. The `--posix-bash` flag turns the keywords off.
 - Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.

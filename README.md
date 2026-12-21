@@ -1,10 +1,72 @@
 # lucash
 
-**A regular old bash shell with modern gradual typing.**
+**Provably Safe Bash for Agents.**
 
-Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+Agents already write bash. Lucash is a bash shell with types and contracts, and it checks that bash before it runs. In a strong file, no line runs until `lsc`, the lucash type checker, passes. `lsc --verify` proves contracts with Z3, and the runtime checks the data that comes in. You or your agent add types one step at a time, the same way TypeScript adds types to JavaScript.
 
 > **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
+
+## Why agents need lucash
+
+A coding agent writes bash and runs it in the same step. A wrong path, a bad number, or an injected value does its damage before a person reads the script. A filter on the command text cannot see a value that comes in during the run. Lucash checks the script itself: before the first line, at each call, and with proofs.
+
+- **Agents already write bash.** An agent does not need to learn a new shell language. Lucash reads bash, and its types and contracts use the TypeScript forms that agents also know.
+- **No line runs until `lsc` passes.** Mark a file `# typed: strong`, and lucash checks the whole file first. `eval`, `source`, a word that can split, a command name from a variable, or a call that breaks a contract stops the file.
+- **Contracts on dangerous values.** Put `requires` clauses on a path, a replica count, or a cleanup age. The runtime checks each call, also with a value from outside, and stops the script before the command runs.
+- **Proofs, not guesses.** `lsc --verify` uses Z3 to prove that no call breaks a contract, or it gives the values that do. The checks use rules and Z3, not a language model, so no prompt can talk them out of an error.
+
+A destructive call stops the whole file. Here the agent asks for a cleanup of `/`, so lucash refuses the file, and the good call on line 11 does not run either:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+# cleanup.lsh
+function cleanup(dir: string, days: number): boolean
+  requires dir.startsWith("/srv/app/tmp/")
+  requires days >= 7
+{
+  find "$dir" -type f -mtime "+$days" -delete
+}
+
+cleanup /srv/app/tmp/build 30
+cleanup / 0
+```
+
+```console
+$ lucash cleanup.lsh
+cleanup.lsh:12:1: error: call of `cleanup` breaks `requires days >= 7` (line 6)
+cleanup.lsh:12:1: error: call of `cleanup` breaks `requires dir.startsWith("/srv/app/tmp/")` (line 5)
+lucash: cleanup.lsh is strong and has 2 type errors. No line ran.
+```
+
+An injected value cannot become code. A value such as `--force main` cannot reach `eval`, cannot become a command name, and cannot split into extra arguments:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+# push.lsh
+const branch: string = "$BRANCH"
+const tool: string = "$TOOL"
+eval "git push origin $branch"
+"$tool" push origin "$branch"
+git push origin $branch
+```
+
+```console
+$ lucash push.lsh
+push.lsh:6:1: error: `eval` is not allowed in a strong file
+push.lsh:7:1: error: the command name `"$tool"` comes from an expansion; use a fixed name
+push.lsh:8:17: error: `$branch` can split into words; put it in double quotes
+lucash: push.lsh is strong and has 3 type errors. No line ran.
+```
+
+Each error gives the file, the line, and the column. The agent reads the errors, fixes the script, and runs it again. When a value comes in during the run, such as a path in `$TARGET`, the runtime checks the contract at the call and stops the script before `find` runs.
+
+### What "provably safe" means
+
+- **Proven:** `lsc --verify` proves the contracts in the part of lucash that Z3 models: booleans, numbers, some string methods, local values, and `if` branches. For a clause that it cannot prove, it gives a counterexample or a note. See [Contracts](#contracts).
+- **Checked:** each strong file before its first line runs. Each declared type and each contract at each call during the run. Each package version against its hash in `lucash.lock`, and each new `gh:` version against the public checksum log.
+- **Not proven:** what a command does. `rm -rf "$dir"` is valid lucash: a contract can limit `dir`, but not `rm`. Run an agent in a sandbox too, such as a container, or a WASI runtime, where lucash cannot start other programs.
 
 ## How new keywords extend bash
 
@@ -553,7 +615,7 @@ Some bash features are still missing, including `select`, `wait -n`, `disown`, a
 
 ## Build with the engine
 
-Lucash is a regular old bash shell with modern gradual typing. A program can embed the same engine, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
+A program, such as an agent runtime, can embed the bash engine of lucash, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
 
 ```rust
 let mut shell = brush_core::Shell::builder().build().await?;

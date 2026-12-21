@@ -2,7 +2,7 @@
 
 **Status:** Lucash implements each section of this spec. One goal is not met yet: goal 5 of section 1, 95% of the bash compatibility cases. `just compat` prints the current score. Section 11 records the decisions on the questions of the draft.
 
-Lucash is a regular old bash shell with modern gradual typing. This spec defines:
+Lucash is Provably Safe Bash for Agents: a bash shell with gradual typing and contracts. This spec defines:
 
 - how types attach to plain bash,
 - the new keywords,
