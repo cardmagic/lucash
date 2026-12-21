@@ -88,7 +88,7 @@ series_prefix() {
     series_ids
     return
   fi
-  series_ids | head -n "${count}"
+  series_ids | awk -v count="${count}" 'NR <= count'
 }
 
 queue_tree() {
@@ -154,7 +154,8 @@ compat_tree_shell() {
     "${COMPAT_BUILD}" "${PWD}" "${PWD}/${compat_work}/tree"
     return
   fi
-  env -u RUSTUP_TOOLCHAIN cargo build -q -p brush-shell -p lucash-shell >&2
+  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${PWD}/target" cargo build -q -p brush-shell -p lucash-shell >&2 ||
+    return 1
   echo "${PWD}/target/debug/brush"
 }
 
@@ -170,8 +171,10 @@ compat_pristine() {
   git worktree remove --force "${source}" >/dev/null 2>&1 || true
   git worktree add -q --detach "${source}" "${commit}" >&2
   local built
-  built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build") ||
+  if ! built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build"); then
+    git worktree remove --force "${source}" >/dev/null 2>&1 || true
     die "the build of pristine brush at ${commit} failed"
+  fi
   mkdir -p "${cache}"
   cp "${built}" "${cache}/brush"
   git worktree remove --force "${source}"
@@ -221,8 +224,8 @@ compat_check_runner() {
   if [[ -n "${COMPAT_RUN_CASES:-}" ]]; then
     return
   fi
-  compat_oracle >/dev/null
-  compat_harness >/dev/null
+  compat_oracle >/dev/null || return 1
+  compat_harness >/dev/null || return 1
 }
 
 compat_run_cases() {

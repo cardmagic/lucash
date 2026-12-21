@@ -20,6 +20,9 @@
 #   compat-measure.sh show-failures CORPUS SHELL NAME...
 #                                        Runs the named Set::Case cases of CORPUS with
 #                                        SHELL, and prints the difference of each.
+#   compat-measure.sh run-complete OUTPUT COMMAND...
+#                                        Runs COMMAND with its output in OUTPUT, and
+#                                        once more when the output has no total line.
 #   compat-measure.sh with-limit SECONDS COMMAND...
 #                                        Runs COMMAND, and stops it and its child
 #                                        processes after SECONDS.
@@ -174,7 +177,7 @@ run_complete() {
   shift
   local round
   for round in 1 2; do
-    "$@" >"${output}"
+    "$@" >"${output}" || true
     if awk -F'\t' '$1 == "total" { found = 1 } END { exit !found }' "${output}"; then
       return
     fi

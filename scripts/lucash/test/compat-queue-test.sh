@@ -296,6 +296,36 @@ EOF
   export COMPAT_BUILD=${build}
   assert_status 1
   assert_contains "${output}" "the build of pristine brush"
+  assert_not_contains "$(git worktree list)" "worktrees/"
+}
+
+test_record_stops_when_the_tree_does_not_build() {
+  run queue new beta
+  replace_line brush-core/src/lib.rs "line 10" "line 10 fixed"
+  write_cases beta 10
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 10 is fixed"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  cat >"${work}/bin/build-not-tree" <<'EOF'
+#!/usr/bin/env bash
+if [[ $2 == */tree ]]; then exit 1; fi
+exec "$(dirname "$0")/build" "$@"
+EOF
+  chmod +x "${work}/bin/build-not-tree"
+  local build=${COMPAT_BUILD}
+  export COMPAT_BUILD="${work}/bin/build-not-tree"
+  run queue record beta
+  export COMPAT_BUILD=${build}
+  assert_status 1
+  assert_contains "${output}" "the build of the shell of this tree failed"
+}
+
+test_check_fails_for_a_retired_patch_with_no_cases() {
+  add_patch alpha 20
+  mkdir -p lucash/compat/retired/gone
+  git config -f lucash/compat/retired/gone/patch.ini patch.retiredBy "$(git rev-parse HEAD)"
+  run queue check
+  assert_status 1
+  assert_contains "${output}" "the retired patch gone has no cases.yaml"
 }
 
 test_record_amends_the_last_patch_of_the_series() {
@@ -322,6 +352,7 @@ test_record_amends_a_patch_that_is_not_committed_yet() {
   replace_line brush-core/src/lib.rs "line 11" "line 11 fixed"
   run queue record beta
   assert_status 0
+  assert_not_contains "${output}" "line count"
   assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 10 fixed"
   assert_contains "$(cat lucash/compat/patches/beta/patch.diff)" "+line 11 fixed"
   assert_eq "beta" "$(cat lucash/compat/series)" "the series holds beta one time"
@@ -507,6 +538,24 @@ test_sync_continue_refuses_an_adapted_patch_that_fails_its_cases() {
   run queue sync --continue
   assert_status 3
   assert_contains "${output}" "beta"
+}
+
+test_sync_checks_the_oracle_before_it_writes_its_state() {
+  (cd "${work}/upstream" && echo "line 31" >>brush-core/src/lib.rs)
+  commit_upstream "upstream adds a line" >/dev/null
+  git fetch -q upstream
+  cat >"${work}/bin/old-bash" <<'EOF'
+#!/bin/sh
+echo "GNU bash, version 1.0.0(1)-release"
+EOF
+  chmod +x "${work}/bin/old-bash"
+  local runner=${COMPAT_RUN_CASES}
+  unset COMPAT_RUN_CASES
+  BASH_PATH="${work}/bin/old-bash" run queue sync upstream/main
+  export COMPAT_RUN_CASES=${runner}
+  assert_status 1
+  assert_contains "${output}" "pins bash"
+  assert_eq "no" "$([[ -e target/compat/sync ]] && echo yes || echo no)" "no sync state is written"
 }
 
 test_sync_abort_returns_to_the_start() {

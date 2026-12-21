@@ -56,6 +56,7 @@ sync_preconditions() {
   if ! (command_check >/dev/null); then
     die "the queue does not match the tree. Fix the errors of compat-queue.sh check first."
   fi
+  compat_check_runner
 }
 
 sync_start() {
@@ -98,7 +99,6 @@ sort_patches_by_behavior() {
   : >"${sync_state}/retained"
   : >"${sync_state}/adapted"
   pristine=$(compat_pristine "${new}")
-  compat_check_runner
   while IFS= read -r id; do
     if compat_run_cases "${patches_dir}/${id}" "${pristine}" >"${sync_state}/retire-${id}.log" 2>&1; then
       state_add retired "${id}"

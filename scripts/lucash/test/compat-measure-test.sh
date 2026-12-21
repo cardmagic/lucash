@@ -222,6 +222,19 @@ EOF
   assert_contains "${output}" "round 1 of 2"
 }
 
+test_run_complete_takes_a_complete_run_that_fails() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+printf 'fail\tS\tC\ntotal\t1\n'
+exit 1
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner"
+  assert_status 0
+  assert_contains "$(cat "${work}/out.tsv")" "total"
+  assert_not_contains "${output}" "round 1 of 2"
+}
+
 test_run_complete_stops_after_two_runs_that_stop_early() {
   cat >"${work}/runner" <<'EOF'
 #!/bin/sh

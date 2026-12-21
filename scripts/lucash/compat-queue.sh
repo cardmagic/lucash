@@ -190,6 +190,8 @@ check_retired() {
     if [[ -z "$(git config -f "${folder}patch.ini" --get patch.retiredBy || true)" ]]; then
       report_error "the retired patch ${folder} has no retiredBy in its patch.ini"
     fi
+    [[ -f "${folder}cases.yaml" ]] ||
+      report_error "the retired patch $(basename "${folder}") has no cases.yaml. Its cases stay as regression cases."
     check_cases_file "${folder}cases.yaml" "the retired patch $(basename "${folder}")"
   done
 }
@@ -259,7 +261,9 @@ record_affected_cases() {
 verify_new_cases() {
   local id=$1
   local folder="${patches_dir}/${id}"
-  if ! compat_run_cases "${folder}" "$(compat_tree_shell)" >"${scratch}/tree-run.log" 2>&1; then
+  local tree
+  tree=$(compat_tree_shell) || die "the build of the shell of this tree failed"
+  if ! compat_run_cases "${folder}" "${tree}" >"${scratch}/tree-run.log" 2>&1; then
     cat "${scratch}/tree-run.log" >&2
     die "the cases of ${id} fail on the shell of this tree. Fix the behavior first."
   fi
