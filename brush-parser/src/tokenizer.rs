@@ -352,6 +352,8 @@ struct ExpansionFrame {
     cases: Vec<CaseState>,
     /// Whether the last token was a word that leaves the next one out of command position.
     after_word: bool,
+    /// Whether the tokens are in a `[[ ... ]]` command, whose words start no command.
+    in_conditional: bool,
 }
 
 /// Where a `case` command in a command substitution is, as far as its parens go.
@@ -388,7 +390,16 @@ impl ExpansionFrame {
         if text.is_empty() {
             return;
         }
+        if self.in_conditional {
+            self.in_conditional = !(is_word && text == "]]");
+            self.after_word = true;
+            return;
+        }
         let command_start = !self.after_word;
+        if command_start && is_word && text == "[[" {
+            self.in_conditional = true;
+            return;
+        }
         self.after_word = is_word
             && !(command_start
                 && matches!(

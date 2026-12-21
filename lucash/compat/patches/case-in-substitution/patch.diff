@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..4090e7365b4b43c697b8040e0d87145181b185f3 100644
+index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..a248e9fbc7c41455fa2e5ce1f1cd9ed54e172502 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -335,9 +335,79 @@ struct ExpansionFrame {
+@@ -335,9 +335,90 @@ struct ExpansionFrame {
      /// arithmetic expansion's contents, `<<` is always a shift; see
      /// [`NestedExpansion::is_arithmetic`].)
      arithmetic_command_parens: usize,
@@ -10,6 +10,8 @@ index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..4090e7365b4b43c697b8040e0d871451
 +    cases: Vec<CaseState>,
 +    /// Whether the last token was a word that leaves the next one out of command position.
 +    after_word: bool,
++    /// Whether the tokens are in a `[[ ... ]]` command, whose words start no command.
++    in_conditional: bool,
 +}
 +
 +/// Where a `case` command in a command substitution is, as far as its parens go.
@@ -43,7 +45,16 @@ index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..4090e7365b4b43c697b8040e0d871451
 +        if text.is_empty() {
 +            return;
 +        }
++        if self.in_conditional {
++            self.in_conditional = !(is_word && text == "]]");
++            self.after_word = true;
++            return;
++        }
 +        let command_start = !self.after_word;
++        if command_start && is_word && text == "[[" {
++            self.in_conditional = true;
++            return;
++        }
 +        self.after_word = is_word
 +            && !(command_start
 +                && matches!(
@@ -82,7 +93,7 @@ index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..4090e7365b4b43c697b8040e0d871451
      /// Notes that `c` was read unquoted from the frame's own contents (not from anything
      /// nested in them), keeping count of the closing chars the expansion needs: an opener
      /// needs one more, and a closing char that doesn't end the expansion closes an opener.
-@@ -951,6 +1021,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -951,6 +1032,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
  
          loop {
              let result = self.next_token()?;

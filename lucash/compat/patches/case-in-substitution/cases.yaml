@@ -30,3 +30,8 @@ cases:
       echo "$(echo if case x in test)"
       echo "$(echo then case y in z)"
       echo "$(if true; then case a in a) echo in-case;; esac; fi)"
+
+  - name: "case and in inside [[ ]] in a command substitution are words"
+    stdin: |
+      echo "$([[ a == b || case != in ]] && echo ok)"
+      echo "$([[ x == x ]] && case a in a) echo in;; esac)"
