@@ -14,6 +14,8 @@ use lucash_syntax::{
 use crate::expression_types::{Names, type_of};
 
 #[cfg(test)]
+mod chain_tests;
+#[cfg(test)]
 mod place_tests;
 #[cfg(test)]
 mod quiet_tests;

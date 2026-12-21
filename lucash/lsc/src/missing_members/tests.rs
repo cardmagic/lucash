@@ -215,6 +215,12 @@ fn the_check_runs_at_each_level_except_off() {
         messages(body),
         [error(2, 20, "a string has no method `toUpperCas`")]
     );
+    for level in ["strict", "strong"] {
+        assert_eq!(
+            messages(&format!("# typed: {level}\n{body}")),
+            [error(3, 20, "a string has no method `toUpperCas`")]
+        );
+    }
     assert_eq!(
         messages(&format!("# typed: off\n{body}")),
         Vec::<String>::new()

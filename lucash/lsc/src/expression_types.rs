@@ -35,7 +35,7 @@ const METHOD_TYPES: [(&str, ResultType); 11] = [
 ];
 
 /// The methods whose result has the type of the receiver.
-const SAME_TYPE_METHODS: [&str; 3] = ["filter", "slice", "sort"];
+const SAME_TYPE_METHODS: [&str; 4] = ["filter", "slice", "sort", "each"];
 
 /// The types of the names that `const` and `var` declare.
 pub type Names = BTreeMap<String, Type>;
@@ -141,6 +141,9 @@ fn method_type(receiver: &Type, method: &str) -> Option<Type> {
     }
     if SAME_TYPE_METHODS.contains(&method) && matches!(receiver, Type::Array(_)) {
         return Some(receiver.clone());
+    }
+    if method == "map" && matches!(receiver, Type::Array(_)) {
+        return Some(Type::Array(Box::new(Type::Any)));
     }
     METHOD_TYPES
         .iter()
