@@ -435,9 +435,8 @@ async fn complete_quoted_filenames() -> Result<()> {
 
     results = test_shell.complete_end_of_line("ls item1'").await?;
     assert!(
-        results
-            .iter()
-            .all(|result| ["item1 item2", "item1'item2"].contains(&result.as_str()))
+        results.is_empty() || results == ["item1 item2", "item1'item2"],
+        "unexpected completions: {results:?}"
     );
 
     results = test_shell.complete_end_of_line("ls item1").await?;
