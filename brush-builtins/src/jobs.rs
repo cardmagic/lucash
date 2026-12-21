@@ -62,11 +62,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
 
         let mut result = ExecutionResult::success();
         for spec in &self.job_specs {
-            let id = context
-                .shell
-                .jobs_mut()
-                .resolve_job_spec(spec)
-                .map(|job| job.id);
+            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
+                Some(job) => job.poll_done().map(|_| Some(job.id))?,
+                None => None,
+            };
             let Some(job) = context
                 .shell
                 .jobs()

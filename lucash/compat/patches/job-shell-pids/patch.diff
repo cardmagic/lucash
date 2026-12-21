@@ -130,7 +130,7 @@ index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37
          // Fill out the fd variable.
          let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bbb03e5749 100644
+index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab7718f26b245 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -6,6 +6,7 @@ use std::fmt::Display;
@@ -215,7 +215,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
      /// Returns the current job, if there is one.
      pub fn current_job(&self) -> Option<&Job> {
          self.jobs
-@@ -171,6 +227,7 @@ impl JobManager {
+@@ -181,6 +237,7 @@ impl JobManager {
          for job in &mut self.jobs {
              let _ = job.wait().await?;
          }
@@ -223,7 +223,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          Ok(())
      }
  
-@@ -198,9 +255,7 @@ impl JobManager {
+@@ -208,9 +265,7 @@ impl JobManager {
  
              let ((job_id, result), _, _) = futures::future::select_all(waits).await;
              let result = result?;
@@ -234,7 +234,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
                  return Ok(Some(result));
              }
          }
-@@ -320,6 +375,9 @@ pub struct Job {
+@@ -330,6 +385,9 @@ pub struct Job {
      // The builtin can observe completion just as a signal interrupts its wait.
      final_status: Option<crate::ExecutionExitCode>,
      wait_interrupted: bool,
@@ -244,7 +244,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
  }
  
  impl Display for Job {
-@@ -352,6 +410,7 @@ impl Job {
+@@ -362,6 +420,7 @@ impl Job {
              state,
              final_status: None,
              wait_interrupted: false,
@@ -252,7 +252,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          }
      }
  
-@@ -498,6 +557,8 @@ impl Job {
+@@ -508,6 +567,8 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -261,7 +261,7 @@ index ce233fce45010f8c0cd5ce4f92979182517fbc1c..4a1a8140eba56c04b50598a8e2e143bb
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -527,6 +588,12 @@ impl Job {
+@@ -537,6 +598,12 @@ impl Job {
          Ok(())
      }
  

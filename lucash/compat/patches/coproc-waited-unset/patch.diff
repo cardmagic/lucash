@@ -31,7 +31,7 @@ index 5574db25755c96488c0b683459a2f780ef69dee6..f00eed5ff3233e8373bb243aa020048c
  
          // Fill out the fd variable.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 493e90ff6d28bec4221bb66eb57d076475306ad3..87c3bdd230a97104f2efbc990eff31ed2e57948d 100644
+index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f11074fe6be2 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -85,6 +85,9 @@ pub struct JobManager {
@@ -52,7 +52,7 @@ index 493e90ff6d28bec4221bb66eb57d076475306ad3..87c3bdd230a97104f2efbc990eff31ed
          true
      }
  
-@@ -383,7 +387,9 @@ impl JobManager {
+@@ -393,7 +397,9 @@ impl JobManager {
          let mut i = 0;
          while i != self.jobs.len() {
              if self.jobs[i].tasks.is_empty() {
@@ -63,7 +63,7 @@ index 493e90ff6d28bec4221bb66eb57d076475306ad3..87c3bdd230a97104f2efbc990eff31ed
              } else {
                  i += 1;
              }
-@@ -470,6 +476,9 @@ pub struct Job {
+@@ -480,6 +486,9 @@ pub struct Job {
  
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
@@ -73,7 +73,7 @@ index 493e90ff6d28bec4221bb66eb57d076475306ad3..87c3bdd230a97104f2efbc990eff31ed
  }
  
  impl Display for Job {
-@@ -506,6 +515,7 @@ impl Job {
+@@ -516,6 +525,7 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,

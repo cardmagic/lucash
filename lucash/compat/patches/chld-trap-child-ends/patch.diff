@@ -60,7 +60,7 @@ index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58c
              }
              Self::ForClause(f) => f.execute(shell, params).await,
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index d7be4a51d0c0546a8af11322c1a120c4d0a89e65..6816b3fd98373cc8cf871fc6ec6dd7571f518ec9 100644
+index 76bf7a64274bf237a5451f4ecee38b6c51800c83..4736946e7e8dfcdd665a265ae0b4ceb39cd9854f 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -39,6 +39,11 @@ pub struct JobManager {

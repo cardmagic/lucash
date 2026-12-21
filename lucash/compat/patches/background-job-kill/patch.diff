@@ -69,7 +69,7 @@ index fa2616f4216cf847d71cf0d8ace4bd37e8aa6812..8093475acf670d7afe3c7f980e0bfd42
  
  #[async_trait::async_trait]
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4d0a89e65 100644
+index 5985ac57ca2cc424414de4cd5c8ab7718f26b245..76bf7a64274bf237a5451f4ecee38b6c51800c83 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -3,6 +3,7 @@
@@ -90,7 +90,7 @@ index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4
  /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
  /// highest process ID of each system, so that no process has one.
  const FIRST_OWN_PID: sys::process::ProcessId = 1 << 22;
-@@ -378,6 +382,16 @@ pub struct Job {
+@@ -388,6 +392,16 @@ pub struct Job {
  
      /// The ID of the shell's own that `$!` gives for the job when it has no process.
      own_pid: Option<sys::process::ProcessId>,
@@ -107,7 +107,7 @@ index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4
  }
  
  impl Display for Job {
-@@ -411,9 +425,23 @@ impl Job {
+@@ -421,9 +435,23 @@ impl Job {
              final_status: None,
              wait_interrupted: false,
              own_pid: None,
@@ -131,7 +131,7 @@ index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4
      /// Returns a pid-style string for the job.
      pub fn to_pid_style_string(&self) -> String {
          let display_pid = self
-@@ -504,7 +532,7 @@ impl Job {
+@@ -514,7 +542,7 @@ impl Job {
          self.state = JobState::Done;
          self.final_status = Some(result.exit_code);
  
@@ -140,7 +140,7 @@ index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4
      }
  
      /// Moves the job to execute in the background.
-@@ -576,7 +604,7 @@ impl Job {
+@@ -586,7 +614,7 @@ impl Job {
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::kill_process(pid, signal)?;
          } else {
@@ -149,7 +149,7 @@ index 4a1a8140eba56c04b50598a8e2e143bbb03e5749..d7be4a51d0c0546a8af11322c1a120c4
          }
  
          // As bash does, continue a stopped job sent SIGTERM or SIGHUP, so that it acts on it;
-@@ -588,6 +616,34 @@ impl Job {
+@@ -598,6 +626,34 @@ impl Job {
          Ok(())
      }
  
