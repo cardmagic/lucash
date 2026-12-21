@@ -29,3 +29,8 @@ cases:
       cb() { exit 4; }
       mapfile -t -c 1 -C cb arr <<< $'a\nb'
       echo after
+
+  - name: "A mapfile callback can read the input after its line"
+    stdin: |
+      printf 'a\nb\nc\n' | { cb() { read -r x; }; mapfile -t -c 1 -C cb a; echo "${a[*]}"; }
+      printf '1\n2\n\n3\n' | { mapfile -t -s 1 -n 2 a; echo "${#a[@]}:${a[*]}"; }

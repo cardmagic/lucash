@@ -118,16 +118,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                 .try_fd(fd)
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
         }
-        let input_file = context
+        let mut input_file = context
             .try_fd(fd)
             .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
-
-        // Read!
-        let counts = (
-            max_count.unwrap_or(0) as usize,
-            skip_count.unwrap_or(0) as usize,
-        );
-        let lines = self.read_lines(input_file, counts).await?;
+        let _term_mode = setup_terminal_settings(&input_file)?;
+        for _ in 0..skip_count.unwrap_or(0) {
+            if self.next_line(&mut input_file).await?.is_none() {
+                break;
+            }
+        }
 
         // Without -O, the array is cleared first. Each line is stored after the callback that
         // its group of lines runs, with the index and the text of the line.
@@ -141,8 +140,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                 env::EnvironmentScope::Global,
             )?;
         }
+        // Each line is read after the callback before it ran, which can read the input too.
         let quantum = u64::from(quantum.unwrap_or(5000));
-        for (done, value) in (1_u64..).zip(lines) {
+        let max_count = u64::from(max_count.unwrap_or(0));
+        for done in 1_u64.. {
+            if max_count != 0 && done > max_count {
+                break;
+            }
+            let Some(value) = self.next_line(&mut input_file).await? else {
+                break;
+            };
             // Like bash, the index wraps past 32 bits.
             let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
             if let Some(callback) = self.callback.as_ref().filter(|_| done % quantum == 0) {
@@ -172,69 +179,46 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
 }
 
 impl MapFileCommand {
-    async fn read_lines(
+    /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
+    /// at a time, so that a callback can read the input that follows the line.
+    async fn next_line(
         &self,
-        mut input_file: brush_core::openfiles::OpenFile,
-        (max_count, skip_count): (usize, usize),
-    ) -> Result<Vec<String>, brush_core::Error> {
-        let _term_mode = setup_terminal_settings(&input_file)?;
-
-        let mut entries = vec![];
-        let mut read_count = 0;
+        input_file: &mut brush_core::openfiles::OpenFile,
+    ) -> Result<Option<String>, brush_core::Error> {
         let delimiter = match &self.delimiter {
             Some(d) if d.is_empty() => b'\0',
             Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
             None => b'\n',
         };
-
+        let mut line = vec![];
         let mut buf = [0u8; 1];
-
-        while max_count == 0 || entries.len() < max_count {
-            let mut line = vec![];
-            let mut saw_delimiter = false;
-
-            loop {
-                match input_file.read(&mut buf) {
-                    Ok(0) => break,                                         // End of input
-                    Ok(1) if buf[0] == b'\x03' => break,                    // Ctrl+C
-                    Ok(1) if buf[0] == b'\x04' && line.is_empty() => break, // Ctrl+D
-                    Ok(1) => {
-                        let byte = buf[0];
-                        line.push(byte);
-                        if byte == delimiter {
-                            saw_delimiter = true;
-                            break;
-                        }
+        loop {
+            match input_file.read(&mut buf) {
+                Ok(0) => break,                                         // End of input
+                Ok(1) if buf[0] == b'\x03' => break,                    // Ctrl+C
+                Ok(1) if buf[0] == b'\x04' && line.is_empty() => break, // Ctrl+D
+                Ok(1) => {
+                    line.push(buf[0]);
+                    if buf[0] == delimiter {
+                        break;
                     }
-                    Ok(_) => unreachable!("input can only be 0, 1, or error"),
-                    // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
-                    // on wasm whose writer, another task, hasn't finished): let it run.
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        tokio::task::yield_now().await;
-                    }
-                    Err(e) => return Err(e.into()),
                 }
+                Ok(_) => unreachable!("input can only be 0, 1, or error"),
+                // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
+                // on wasm whose writer, another task, hasn't finished): let it run.
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    tokio::task::yield_now().await;
+                }
+                Err(e) => return Err(e.into()),
             }
-
-            if line.is_empty() && !saw_delimiter {
-                break;
-            }
-
-            if read_count < skip_count {
-                read_count += 1;
-                continue;
-            }
-
-            if self.remove_delimiter && line.ends_with(&[delimiter]) {
-                line.pop();
-            }
-
-            let line_str = String::from_utf8_lossy(&line).to_string();
-
-            entries.push(line_str);
         }
-
-        Ok(entries)
+        if line.is_empty() {
+            return Ok(None);
+        }
+        if self.remove_delimiter && line.ends_with(&[delimiter]) {
+            line.pop();
+        }
+        Ok(Some(String::from_utf8_lossy(&line).into_owned()))
     }
 }
 
@@ -279,7 +263,11 @@ mod tests {
             ignored: vec![],
         };
 
-        let lines = command.read_lines(file, (0, 0)).await.unwrap();
+        let mut file = file;
+        let mut lines = vec![];
+        while let Some(line) = command.next_line(&mut file).await.unwrap() {
+            lines.push(line);
+        }
         assert_eq!(lines, ["a", "b", "c"]);
     }
 }
