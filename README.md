@@ -1,19 +1,62 @@
 # lucash
 
-**Provably Safe Bash for Agents.**
+**Lucash: Provably Safe Bash for Agents**
 
-Agents already write bash. Lucash is a bash shell with types and contracts, and it checks that bash before it runs. In a strong file, no line runs until `lsc`, the lucash type checker, passes. `lsc --verify` proves contracts with Z3, and the runtime checks the data that comes in. You or your agent add types one step at a time, the same way TypeScript adds types to JavaScript.
+Agents already write bash. Lucash makes sure it's safe and correct before it runs.
+
+AI agents recommend TypeScript for real projects, because its compiler is an automated guardrail against hallucinations. Lucash puts that guardrail on bash, where an agent deletes files, deploys code, and handles secrets. `lsc`, the lucash type checker, finds a hallucinated value or a broken contract before the first line runs. `lsc --verify` proves contracts with Z3, and the runtime checks the data that comes in. You or your agent add types one step at a time, the same way TypeScript adds types to JavaScript.
 
 > **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
 
 ## Why agents need lucash
 
-A coding agent writes bash and runs it in the same step. A wrong path, a bad number, or an injected value does its damage before a person reads the script. A filter on the command text cannot see a value that comes in during the run. Lucash checks the script itself: before the first line, at each call, and with proofs.
+TypeScript guards the code that agents write. Lucash guards the bash that they run.
+
+AI agents recommend TypeScript for real projects, because `tsc` stops a hallucinated type or argument before the code runs. Bash has no such guardrail, but bash is where an agent deletes files, deploys code, and handles secrets. An agent runs its script in the same step that writes it, so a hallucination there does its damage before a person reads the script. Lucash checks the script itself: before the first line, at each call, and with proofs.
+
+### Hallucinations stop before the first line
+
+This agent forgot the quotes on `$service`, wrote a duration where the code needs a number, made up a `--replicas` flag, and asked for 50 replicas. `lsc` finds each mistake, and no line runs:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+# rollout.lsh
+function scale(service: string, replicas: number): boolean
+  requires replicas >= 1 && replicas <= 20
+{
+  ./scale-service $service "$replicas"
+}
+
+const timeout: number = "30s"
+scale web --replicas=3
+scale api 50
+```
+
+```console
+$ lucash rollout.lsh
+rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+```
+
+### What the guardrails catch today
+
+| When | What |
+|---|---|
+| Before the first line, with `lsc` | A literal value of the wrong type for a typed parameter or variable, such as `"30s"` for a number. A call with literal arguments that breaks a contract. In a strong file: `eval`, `source`, a word that can split, and a command name from a variable. A `# lsc-expect-error` comment allows the errors on its next line, but the runtime still checks each contract. |
+| Before the first line, with `lsc --verify` | A contract that some input can break, in the part of lucash that Z3 models. The counterexample gives that input. A clause outside that part, a timeout, or a missing Z3 gives a note, and the clause stays a runtime check. |
+| During the run, at that line | A value from outside of the wrong type, or a value that breaks a contract. A method that does not exist, and an import that the module does not export. |
+| Not caught yet | A misspelled variable name, which bash reads as empty. An extra argument. A flag that an external command does not have. A command that does not exist fails at its line, unless a `needs` line names it. |
+
+### More guardrails
 
 - **Agents already write bash.** An agent does not need to learn a new shell language. Lucash reads bash, and its types and contracts use the TypeScript forms that agents also know.
-- **No line runs until `lsc` passes.** Mark a file `# typed: strong`, and lucash checks the whole file first. `eval`, `source`, a word that can split, a command name from a variable, or a call that breaks a contract stops the file.
+- **No line runs until the checks pass.** Mark a file `# typed: strong`, and lucash runs the `lsc` checks on the whole file first. `eval`, `source`, a word that can split, a command name from a variable, or a call that breaks a contract stops the file. Only a `# lsc-expect-error` comment allows an error, so look for it in the code of an agent.
 - **Contracts on dangerous values.** Put `requires` clauses on a path, a replica count, or a cleanup age. The runtime checks each call, also with a value from outside, and stops the script before the command runs.
-- **Proofs, not guesses.** `lsc --verify` uses Z3 to prove that no call breaks a contract, or it gives the values that do. The checks use rules and Z3, not a language model, so no prompt can talk them out of an error.
+- **Proofs, not guesses.** For each clause that Z3 can model, `lsc --verify` proves that no input breaks it, or it gives an input that does. Other clauses get a note and stay runtime checks. The checks use rules and Z3, not a language model.
 
 A destructive call stops the whole file. Here the agent asks for a cleanup of `/`, so lucash refuses the file, and the good call on line 11 does not run either:
 
@@ -65,7 +108,7 @@ Each error gives the file, the line, and the column. The agent reads the errors,
 ### What "provably safe" means
 
 - **Proven:** `lsc --verify` proves the contracts in the part of lucash that Z3 models: booleans, numbers, some string methods, local values, and `if` branches. For a clause that it cannot prove, it gives a counterexample or a note. See [Contracts](#contracts).
-- **Checked:** each strong file before its first line runs. Each declared type and each contract at each call during the run. Each package version against its hash in `lucash.lock`, and each new `gh:` version against the public checksum log.
+- **Checked:** each strong file before its first line runs. Each declared type and each contract at each call during the run. Each locked package against its hash in `lucash.lock`. Each new public `gh:` version against the checksum log, unless `LUCASH_SUMDB` is `off`.
 - **Not proven:** what a command does. `rm -rf "$dir"` is valid lucash: a contract can limit `dir`, but not `rm`. Run an agent in a sandbox too, such as a container, or a WASI runtime, where lucash cannot start other programs.
 
 ## How new keywords extend bash
