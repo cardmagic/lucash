@@ -37,3 +37,9 @@ cases:
       echo x | cat
       echo x | cat | wc -l | tr -d ' '
       echo after
+
+  - name: "An exit in the DEBUG trap before a part of a loop ends the shell"
+    stdin: |
+      (trap 'trap - DEBUG; exit 7' DEBUG; for i in a; do echo hi; done); echo "for=$?"
+      (trap 'trap - DEBUG; exit 6' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "init=$?"
+      (trap '[[ $BASH_COMMAND == "i<1" ]] && exit 8' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "cond=$?"

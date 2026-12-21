@@ -1269,7 +1269,9 @@ impl Execute for ast::ForClauseCommand {
         let mut shell = shell.enter_loop();
         let text = commands::for_text(self);
         for value in expanded_values {
-            let _ = shell.before_command(text.clone(), params).await;
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text.clone(), params).await {
+                return Ok(exit);
+            }
 
             if shell.options().print_commands_and_arguments {
                 if let Some(unexpanded_values) = &self.values {
@@ -1543,6 +1545,16 @@ impl Execute for ast::ArithmeticCommand {
     }
 }
 
+/// Runs the DEBUG trap before a part of a loop, and returns the result of an `exit` in it.
+async fn exit_in_debug_trap(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    text: String,
+    params: &ExecutionParameters,
+) -> Option<ExecutionResult> {
+    let result = shell.before_command(text, params).await.ok()?;
+    result.is_exit().then_some(result)
+}
+
 /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
 /// command alone. An expression that fails to expand, or that names an unset variable under
 /// `set -u`, is a fatal error of the shell.
@@ -1577,9 +1589,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
     ) -> Result<ExecutionResult, error::Error> {
         let mut result = ExecutionResult::success();
         let part_text = commands::arithmetic_for_part_text;
-        let _ = shell
-            .before_command(part_text(self.initializer.as_ref()), params)
-            .await;
+        if let Some(exit) =
+            exit_in_debug_trap(shell, part_text(self.initializer.as_ref()), params).await
+        {
+            return Ok(exit);
+        }
         if let Some(initializer) = &self.initializer
             && let Err(err) = initializer.eval(shell, params, true).await
         {
@@ -1588,9 +1602,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
 
         let mut shell = shell.enter_loop();
         loop {
-            let _ = shell
-                .before_command(part_text(self.condition.as_ref()), params)
-                .await;
+            let text = part_text(self.condition.as_ref());
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text, params).await {
+                return Ok(exit);
+            }
             if let Some(condition) = &self.condition {
                 // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                 if !condition.value.is_empty() {
@@ -1615,9 +1630,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
                 break;
             }
 
-            let _ = shell
-                .before_command(part_text(self.updater.as_ref()), params)
-                .await;
+            let text = part_text(self.updater.as_ref());
+            if let Some(exit) = exit_in_debug_trap(&mut shell, text, params).await {
+                return Ok(exit);
+            }
             if let Some(updater) = &self.updater
                 && let Err(err) = updater.eval(&mut shell, params, true).await
             {

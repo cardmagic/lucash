@@ -37,10 +37,10 @@ index c116616254b91c5ae33205ad0e01eeb7c9c4a80d..b3a160bdfa31884487fd5c6466c6fddc
          }
          let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index e3d918e1e967ae526d6c50ad69bcbfd38617d4b4..29bbb055e7f6c96ae1717b9d18aab270c076f9e5 100644
+index 6d2189e5c933b4fe7384c28d9173b75a3b75325f..3890d9f866ebb4029e0ff6f1c6efa9e6854ae593 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -2178,12 +2178,13 @@ async fn apply_assignment(
+@@ -2194,12 +2194,13 @@ async fn apply_assignment(
      // A variable with the integer attribute takes the arithmetic value of each value. A
      // readonly one refuses the value without an evaluation, and one for a single command keeps
      // its text.
