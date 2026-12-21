@@ -925,16 +925,12 @@ peg::parser! {
             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
             !brace_expr() !stop_condition() "{" {}
 
-        // Text with paired braces, in which quotes, backslashes, and command substitutions
-        // quote.
         rule brace_paired_text() =
             "{" brace_paired_text()* "}" /
             "$(" paren_paired_text()* ")" /
             quoted_paired_text() /
             [^'{' | '}' | '\\' | '\'' | '"' | '`']
 
-        // Text with paired parentheses, in which quotes, backslashes, and parameter expansions
-        // quote.
         rule paren_paired_text() =
             "(" paren_paired_text()* ")" /
             "${" brace_paired_text()* "}" /

@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 334661068d19f25d15084e986afeef40e5c06d5d..a7cecf4dab0c24ae341246eae0e89a3848e9a4bb 100644
+index 5a3eebd8ac40bf9535f527d4489fc172d1f38cca..31cd13f5b130a487bfac6dfc5642547af1ee816f 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
-@@ -1267,8 +1267,8 @@ peg::parser! {
+@@ -1263,8 +1263,8 @@ peg::parser! {
          // As in bash, these always start an expansion, whose end the tokenizer finds (so it
          // always does, in a word the tokenizer accepted). If none parses, the text is malformed
          // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
