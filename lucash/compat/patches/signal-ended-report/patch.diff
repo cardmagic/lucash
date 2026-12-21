@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 8b51eed5435f341d839107bccdcd446fc49328fc..0314184346943005efb6cb79e84d7770a7040f4d 100644
+index 9f63d455e479179c787b0f68a1b1bbb5d0b54c34..84f445ba973129b08a35b850268b84d734f68e1f 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -942,6 +942,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -940,6 +940,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
      // Instantiate a subshell to run the command in.
      let mut subshell = shell.clone();
      *subshell.jobs_mut() = shell.jobs().copy_for_listing();

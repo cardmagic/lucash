@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 6c33d1d0583d3e72965fb7aaf8736dff4bf6d84b..96492a43f1f36ed6d5e1cecd5721c1fc0cfb8449 100644
+index 85b28273f1bfb7018dbc406cc17c4e888ccded21..60ca78456341939a1cda412fd42824f34334c160 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -957,7 +957,10 @@ async fn run_substitution_command(
+@@ -955,7 +955,10 @@ async fn run_substitution_command(
                  }
              ) =>
          {

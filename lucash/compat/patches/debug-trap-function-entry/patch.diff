@@ -1,13 +1,11 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index a7530742a989b38cca9431f0c8079453d99eee5b..bd6a93e0c75481a9f1e8ff5d3bd50006aa3e3a5d 100644
+index a7530742a989b38cca9431f0c8079453d99eee5b..cc3016c44ac61094d8de83999ece31c14b56dab7 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -792,6 +792,16 @@ pub(crate) async fn invoke_shell_function(
+@@ -792,6 +792,14 @@ pub(crate) async fn invoke_shell_function(
              .shell
              .enter_function(context.command_name.as_str(), &function, positional_args)?;
  
-+    // When the function inherits the DEBUG trap, the trap runs once more as the function starts.
-+    // An exit in it ends the shell before the body runs.
 +    if let Ok(entry) = shell
 +        .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
 +        .await

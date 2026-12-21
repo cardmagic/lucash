@@ -894,8 +894,6 @@ pub(crate) async fn invoke_shell_function(
             .shell
             .enter_function(context.command_name.as_str(), &function, positional_args)?;
 
-    // When the function inherits the DEBUG trap, the trap runs once more as the function starts.
-    // An exit in it ends the shell before the body runs.
     if let Ok(entry) = shell
         .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
         .await
