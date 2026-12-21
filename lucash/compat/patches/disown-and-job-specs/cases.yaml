@@ -59,3 +59,11 @@ cases:
       jobs %1 >listed.txt
       grep -c Done listed.txt
       rm listed.txt
+
+  - name: "disown resolves each job spec before it removes a job"
+    stdin: |
+      set -m
+      sleep 2 &
+      sleep 2 &
+      disown %+ %-; echo "disown: $?"
+      jobs | wc -l | tr -d ' '

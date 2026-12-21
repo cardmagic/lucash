@@ -1,9 +1,9 @@
 diff --git a/brush-builtins/src/disown.rs b/brush-builtins/src/disown.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9293690091a46839da8b8abef6f448c8ad47f1c8
+index 0000000000000000000000000000000000000000..bf105980cde353208d2ed85179e4b8581d1a2d1d
 --- /dev/null
 +++ b/brush-builtins/src/disown.rs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,72 @@
 +use std::io::Write;
 +
 +use brush_core::{ExecutionResult, builtins, jobs};
@@ -53,6 +53,7 @@ index 0000000000000000000000000000000000000000..9293690091a46839da8b8abef6f448c8
 +        } else {
 +            self.job_specs
 +        };
++        let mut ids = Vec::with_capacity(specs.len());
 +        for spec in specs {
 +            let table = context.shell.jobs_mut();
 +            let Some(id) = table.resolve_job_spec(&spec).map(|job| job.id) else {
@@ -65,8 +66,11 @@ index 0000000000000000000000000000000000000000..9293690091a46839da8b8abef6f448c8
 +                result = ExecutionResult::general_error();
 +                continue;
 +            };
-+            if !self.keep_in_table {
-+                table.remove_job(id);
++            ids.push(id);
++        }
++        if !self.keep_in_table {
++            for id in ids {
++                context.shell.jobs_mut().remove_job(id);
 +            }
 +        }
 +        Ok(result)
