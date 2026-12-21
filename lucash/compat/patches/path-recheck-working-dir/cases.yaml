@@ -100,3 +100,12 @@ cases:
       PATH="$PWD/b:$fb"; cd b; prog; cd ../a; prog; cd ..
       PATH="./x:.:$fb"; cd b; prog; cd ../a; prog; hash -t prog; cd ..
       PATH=".:$fb"; cd b; prog; cd ../a; type prog; hash -t prog; command -v prog; prog; cd ..
+
+  - name: "A PATH for one command keeps the table of programs"
+    stdin: |
+      mkdir d1 d2
+      printf '#!/bin/sh\necho one\n' > d1/p; printf '#!/bin/sh\necho two\n' > d2/p
+      chmod +x d1/p d2/p
+      PATH="$PWD/d1:$PATH"; hash p
+      PATH="$PWD/d2" p
+      command -v p | sed "s|$PWD/||"

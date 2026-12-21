@@ -256,6 +256,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
 
         let found_path = self.resolve_command_in_path(&name)?;
+        // As in bash, a PATH for one command finds a program that the table doesn't keep.
+        if let Some((crate::env::EnvironmentScope::Command, _)) = self.env().get("PATH") {
+            return Some(found_path);
+        }
         let origin = self.search_origin(&found_path);
         self.program_location_cache
             .set_with_origin(name.as_str(), found_path, origin);
