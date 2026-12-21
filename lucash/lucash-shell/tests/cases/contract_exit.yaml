@@ -121,3 +121,31 @@ cases:
           echo unreachable
     expected_stdout: ""
     expected_exit_code: 7
+
+  - name: "A successful exec with a command replaces the shell before postconditions"
+    stdin: |
+      function replace_shell(): boolean
+        ensures false
+      {
+        exec sh -c 'exit 7'
+      }
+      replace_shell
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: ""
+    expected_exit_code: 7
+
+  - name: "An exec with only a redirection leaves postconditions in force"
+    args: ["redirect.lsh"]
+    test_files:
+      - path: "redirect.lsh"
+        contents: |
+          function redirect(): boolean
+            ensures false
+          {
+            exec > output
+          }
+          redirect
+    expected_stdout: ""
+    expected_stderr: "redirect.lsh:2: error: `redirect` breaks `ensures false` (status 0)\n"
+    expected_exit_code: 2
