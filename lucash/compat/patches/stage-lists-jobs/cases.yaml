@@ -16,3 +16,10 @@ cases:
       x=$(echo; jobs %1); [ -n "$x" ] && echo "listed after a command"
       { jobs; } | wc -l
       wait
+
+  - name: "A subshell keeps the $! of its parent"
+    stdin: |
+      sleep 0.1 & p=$!
+      ( [[ $! == "$p" ]]; echo "subshell=$?" )
+      echo "$( [[ $! == "$p" ]]; echo "substitution=$?" )"
+      wait

@@ -236,6 +236,15 @@ impl JobManager {
         let jobs = self.jobs.iter().map(copy).collect();
         Self {
             jobs,
+            ..self.for_subshell()
+        }
+    }
+
+    /// Returns the jobs of a subshell, which has none of its own yet but keeps the `$!` of its
+    /// parent.
+    pub(crate) fn for_subshell(&self) -> Self {
+        Self {
+            last_background_pid: self.last_background_pid,
             ..Self::default()
         }
     }

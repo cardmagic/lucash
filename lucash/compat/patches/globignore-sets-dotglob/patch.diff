@@ -21,7 +21,7 @@ index c2832aa311cb9c5ce66f53436fa73c4e917bb196..5925c9b72d8dfc6c1dc022d7597e24e4
                  .iter()
                  .flat_map(|value| value.split(':'))
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index cadaead43991a4348611cdfb6071a831fe482577..12a13a43d4a353d3324403aab8497454be5c7d3a 100644
+index 842763d9c0e07d12948d0a1c148640c126caa3c9..f90c2609efd74d2ff114d4783424dde4e9ef157c 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -155,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
