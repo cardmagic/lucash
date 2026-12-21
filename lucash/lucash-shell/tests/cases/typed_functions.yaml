@@ -238,3 +238,13 @@ cases:
       }
       scale web 3 extra
     expected_stdout: "scale web 3 count=3\n"
+
+  - name: "A parameter of a typed function hides a global constant of the same name"
+    stdin: |
+      const name = "outer"
+      function greet(name: string) {
+        echo "$name"
+      }
+      greet inner
+      echo "$name"
+    expected_stdout: "inner\nouter\n"

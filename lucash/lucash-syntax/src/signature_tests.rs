@@ -26,7 +26,7 @@ fn a_typed_function_name_can_have_a_hyphen() {
 
     assert_eq!(
         translate(source),
-        "__lucash_signature_define deploy-web host 'string' required ''; function deploy-web { local host=\"$1\";\n"
+        "__lucash_signature_define deploy-web host 'string' required ''; function deploy-web { __lucash_local host=\"$1\";\n"
     );
 }
 
@@ -43,7 +43,7 @@ fn a_rest_parameter_binds_the_remaining_arguments_as_an_array() {
 
     assert_eq!(
         translate(source),
-        "__lucash_signature_define run first 'string' required '' others 'string[]' rest ''; function run { local first=\"$1\" others=(\"${@:2}\");\n"
+        "__lucash_signature_define run first 'string' required '' others 'string[]' rest ''; function run { __lucash_local first=\"$1\" others=(\"${@:2}\");\n"
     );
 }
 
@@ -98,7 +98,7 @@ fn a_return_type_with_a_space_inside_its_brackets_still_translates() {
 
     assert_eq!(
         translate(source),
-        "__lucash_signature_define check level 'number' required ''; function check { local level=\"$1\"; __lucash_check_argument check 1 level 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
+        "__lucash_signature_define check level 'number' required ''; function check { __lucash_local level=\"$1\"; __lucash_check_argument check 1 level 'number' \"${BASH_SOURCE[1]:-$0}\" \"${BASH_LINENO[0]}\" || return 2;\n"
     );
 }
 
@@ -115,7 +115,7 @@ fn each_parameter_type_that_does_not_take_all_text_gets_a_check() {
     assert_eq!(
         translate(source),
         format!(
-            "__lucash_signature_define deploy host 'string' required '' port 'number' required '' verbose 'boolean' required ''; function deploy {{ local host=\"$1\" port=\"$2\" verbose=\"$3\";{}{}\n",
+            "__lucash_signature_define deploy host 'string' required '' port 'number' required '' verbose 'boolean' required ''; function deploy {{ __lucash_local host=\"$1\" port=\"$2\" verbose=\"$3\";{}{}\n",
             check("deploy", 2, "port", "number"),
             check("deploy", 3, "verbose", "boolean")
         )
@@ -128,7 +128,7 @@ fn a_string_any_or_unknown_parameter_gets_no_check() {
 
     assert_eq!(
         translate(source),
-        "__lucash_signature_define show a 'string' required '' b 'any' required '' c 'unknown' required '' d 'string | number' required ''; function show { local a=\"$1\" b=\"$2\" c=\"$3\" d=\"$4\";\n"
+        "__lucash_signature_define show a 'string' required '' b 'any' required '' c 'unknown' required '' d 'string | number' required ''; function show { __lucash_local a=\"$1\" b=\"$2\" c=\"$3\" d=\"$4\";\n"
     );
 }
 
@@ -139,7 +139,7 @@ fn a_parameter_type_can_hold_commas_parentheses_and_braces() {
     assert_eq!(
         translate(source),
         format!(
-            "__lucash_signature_define deploy ports 'Record<string, number>' required '' hosts '(\"web1\" | \"db1\")[]' required '' target '{{ host: string; port?: number }}' required ''; function deploy {{ local ports=\"$1\" hosts=\"$2\" target=\"$3\";{}{}{}\n",
+            "__lucash_signature_define deploy ports 'Record<string, number>' required '' hosts '(\"web1\" | \"db1\")[]' required '' target '{{ host: string; port?: number }}' required ''; function deploy {{ __lucash_local ports=\"$1\" hosts=\"$2\" target=\"$3\";{}{}{}\n",
             check("deploy", 1, "ports", "Record<string, number>"),
             check("deploy", 2, "hosts", "(\"web1\" | \"db1\")[]"),
             check("deploy", 3, "target", "{ host: string; port?: number }")
@@ -154,7 +154,7 @@ fn a_literal_type_with_a_quote_is_quoted_for_bash() {
     assert_eq!(
         translate(source),
         format!(
-            "__lucash_signature_define greet word '\"it'\\''s\"' required ''; function greet {{ local word=\"$1\"; __lucash_check_argument greet 1 word '\"it'\\''s\"' {LOCATION}\n"
+            "__lucash_signature_define greet word '\"it'\\''s\"' required ''; function greet {{ __lucash_local word=\"$1\"; __lucash_check_argument greet 1 word '\"it'\\''s\"' {LOCATION}\n"
         )
     );
 }
@@ -166,7 +166,7 @@ fn an_optional_parameter_gets_a_check_only_with_an_argument_that_is_not_empty() 
     assert_eq!(
         translate(source),
         format!(
-            "__lucash_signature_define check host 'string' required '' verbose 'boolean' optional ''; function check {{ local host=\"$1\" verbose=\"${{2-}}\"; [[ -z \"$verbose\" ]] ||{}\n",
+            "__lucash_signature_define check host 'string' required '' verbose 'boolean' optional ''; function check {{ __lucash_local host=\"$1\" verbose=\"${{2-}}\"; [[ -z \"$verbose\" ]] ||{}\n",
             check("check", 2, "verbose", "boolean")
         )
     );
