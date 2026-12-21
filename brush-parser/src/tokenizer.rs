@@ -388,7 +388,6 @@ impl ExpansionFrame {
             Token::Word(text, _) => (text.trim_matches([' ', '\t']), true),
             Token::Operator(text, _) => (text.trim_matches([' ', '\t']), false),
         };
-        // Blanks are kept in the tokens of a substitution; one of only blanks is no word.
         if text.is_empty() {
             return;
         }

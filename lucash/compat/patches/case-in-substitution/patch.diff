@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad..08923d34b2f9186f5723a1718403cb3119f66161 100644
+index 04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad..2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -335,9 +335,90 @@ struct ExpansionFrame {
+@@ -335,9 +335,89 @@ struct ExpansionFrame {
      /// arithmetic expansion's contents, `<<` is always a shift; see
      /// [`NestedExpansion::is_arithmetic`].)
      arithmetic_command_parens: usize,
@@ -41,7 +41,6 @@ index 04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad..08923d34b2f9186f5723a1718403cb31
 +            Token::Word(text, _) => (text.trim_matches([' ', '\t']), true),
 +            Token::Operator(text, _) => (text.trim_matches([' ', '\t']), false),
 +        };
-+        // Blanks are kept in the tokens of a substitution; one of only blanks is no word.
 +        if text.is_empty() {
 +            return;
 +        }
@@ -93,7 +92,7 @@ index 04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad..08923d34b2f9186f5723a1718403cb31
      /// Notes that `c` was read unquoted from the frame's own contents (not from anything
      /// nested in them), keeping count of the closing chars the expansion needs: an opener
      /// needs one more, and a closing char that doesn't end the expansion closes an opener.
-@@ -951,6 +1032,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -951,6 +1031,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
  
          loop {
              let result = self.next_token()?;
