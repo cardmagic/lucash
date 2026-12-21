@@ -131,8 +131,6 @@ pub(super) fn parse(
             }
         }
 
-        // As in bash, the alias joins the rest of the input directly: the word ended at a blank,
-        // an operator, or a newline, so the body and the next word can't merge.
         text.replace_range(start..end, body);
         let new_end = start + body.len();
         edits.push(SourceEdit {
@@ -191,8 +189,6 @@ fn map_position(
     edits: &[SourceEdit],
     line_offset: usize,
 ) {
-    // Keep byte offsets in the expanded text: the grammar uses them to detect
-    // adjacent tokens, e.g. the descriptor and operator in 2>&1.
     let original = edits
         .iter()
         .rev()

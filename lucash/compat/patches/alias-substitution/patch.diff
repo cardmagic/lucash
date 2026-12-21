@@ -253,10 +253,10 @@ index 8f24ecc7e193928c969935fc3c3e0f7276fbfe87..ee2fcb1129699eb8f9f38617e2ac44af
      /// Returns the options that should be used for parsing shell programs; reflects
 diff --git a/brush-parser/src/parser/aliases.rs b/brush-parser/src/parser/aliases.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a8ccf9ef957aa35dbc46d017ffd9436fc3df94c
+index 0000000000000000000000000000000000000000..f4c3c498400e4eac5cdd41433aad307e10f0d1ef
 --- /dev/null
 +++ b/brush-parser/src/parser/aliases.rs
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,203 @@
 +use std::{cell::Cell, collections::HashMap, ops::Range, sync::Arc};
 +
 +use crate::error::ParseError;
@@ -390,8 +390,6 @@ index 0000000000000000000000000000000000000000..7a8ccf9ef957aa35dbc46d017ffd9436
 +            }
 +        }
 +
-+        // As in bash, the alias joins the rest of the input directly: the word ended at a blank,
-+        // an operator, or a newline, so the body and the next word can't merge.
 +        text.replace_range(start..end, body);
 +        let new_end = start + body.len();
 +        edits.push(SourceEdit {
@@ -450,8 +448,6 @@ index 0000000000000000000000000000000000000000..7a8ccf9ef957aa35dbc46d017ffd9436
 +    edits: &[SourceEdit],
 +    line_offset: usize,
 +) {
-+    // Keep byte offsets in the expanded text: the grammar uses them to detect
-+    // adjacent tokens, e.g. the descriptor and operator in 2>&1.
 +    let original = edits
 +        .iter()
 +        .rev()
