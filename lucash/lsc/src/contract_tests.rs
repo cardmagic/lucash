@@ -143,7 +143,7 @@ fn a_call_with_an_expansion_is_not_checked() {
 
 #[test]
 fn a_missing_argument_is_empty_text_and_a_default_gives_its_value() {
-    let source = "function greet(name: string, place: string = home): boolean\n  requires name != \"\" && place == \"home\"\n{\n}\ngreet\ngreet ann\ngreet ann work\n";
+    let source = "function greet(name?: string, place: string = home): boolean\n  requires name != \"\" && place == \"home\"\n{\n}\ngreet\ngreet ann\ngreet ann work\n";
 
     assert_eq!(
         messages(source),

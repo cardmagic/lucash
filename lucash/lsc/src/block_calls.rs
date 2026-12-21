@@ -1,22 +1,17 @@
 //! The calls of a function whose last parameter is a block.
 
 use brush_parser::ast::SimpleCommand;
-use lucash_syntax::{BLOCK_TYPE, TypedFunction};
+use lucash_syntax::{BLOCK_PREFIX, BLOCK_TYPE, TypedFunction};
 
 use crate::Diagnostic;
 
 /// Returns an error for a call that has too few arguments to hold the block
-/// of a function whose last parameter is a block. The runtime checks the
+/// of a function whose last parameter is a block. A call whose last
+/// argument is the function of a block on the call has its block, so the
+/// count of its arguments explains the problem. The runtime checks the
 /// other calls, because an argument can name any function.
-pub fn check(
-    file: &str,
-    functions: &[TypedFunction],
-    command: &SimpleCommand,
-) -> Option<Diagnostic> {
+pub fn check(file: &str, function: &TypedFunction, command: &SimpleCommand) -> Option<Diagnostic> {
     let name = command.word_or_name.as_ref()?;
-    let function = functions
-        .iter()
-        .find(|function| function.name == name.value.trim_end_matches('\r'))?;
     if function.parameter_types.last()? != BLOCK_TYPE {
         return None;
     }
@@ -25,7 +20,11 @@ pub fn check(
         .iter()
         .filter(|type_name| !type_name.starts_with("..."))
         .count();
-    if crate::arguments(command).count() >= needed {
+    let given = crate::arguments(command).count();
+    let has_block = crate::arguments(command)
+        .last()
+        .is_some_and(|word| word.value.starts_with(BLOCK_PREFIX));
+    if given >= needed || has_block {
         return None;
     }
     let start = &name.loc.as_ref()?.start;

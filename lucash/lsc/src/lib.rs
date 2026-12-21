@@ -16,6 +16,7 @@ pub use project::project_level;
 
 mod aliases;
 mod annotations;
+mod argument_count;
 mod audit;
 mod basic;
 mod block_calls;
@@ -67,6 +68,7 @@ mod verify_subset;
 #[cfg(test)]
 mod wasm_import_tests;
 mod wasm_imports;
+mod word_count;
 mod words;
 
 #[cfg(test)]
