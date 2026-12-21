@@ -1,14 +1,12 @@
 diff --git a/brush-builtins/src/exit.rs b/brush-builtins/src/exit.rs
-index 59386619380afd2232ea3f9a5f9dbe938683edaa..91d704c389e6658ccf98c6fa4b9f2c22c9e30f27 100644
+index 59386619380afd2232ea3f9a5f9dbe938683edaa..b938d7c1c11664f5de002b8e40f4d9a972c2e233 100644
 --- a/brush-builtins/src/exit.rs
 +++ b/brush-builtins/src/exit.rs
-@@ -11,7 +11,13 @@ pub(crate) struct ExitCommand {
+@@ -11,7 +11,11 @@ pub(crate) struct ExitCommand {
      code: Vec<String>,
  }
  
 -brush_winnow_args_adapter::impl_parse_args!(ExitCommand);
-+// Like bash, `exit -Z` is a status that isn't a number, and logout outside a login shell fails
-+// before it reads its words.
 +brush_winnow_args_adapter::impl_parse_args!(
 +    ExitCommand,
 +    parse =
@@ -17,7 +15,7 @@ index 59386619380afd2232ea3f9a5f9dbe938683edaa..91d704c389e6658ccf98c6fa4b9f2c22
  
  impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
      type Error = brush_core::Error;
-@@ -20,7 +26,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
+@@ -20,7 +24,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExitCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {

@@ -11,8 +11,6 @@ pub(crate) struct ExitCommand {
     code: Vec<String>,
 }
 
-// Like bash, `exit -Z` is a status that isn't a number, and logout outside a login shell fails
-// before it reads its words.
 brush_winnow_args_adapter::impl_parse_args!(
     ExitCommand,
     parse =
