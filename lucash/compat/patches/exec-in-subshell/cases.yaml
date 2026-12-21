@@ -41,6 +41,10 @@ cases:
       (trap 'echo trap' EXIT; exec false); echo "s=$?"
       (trap 'echo trap' EXIT; exec ./missing-program); echo "s=$?"
       (shopt -s execfail; trap 'echo trap' EXIT; exec ./missing-program; echo "kept=$?"); echo "s=$?"
+
+  - name: "exec of a command name that is not found in a subshell runs its EXIT trap"
+    ignore_stderr: true
+    stdin: |
       (trap 'echo trap' EXIT; exec no_such_command_xyz); echo "s=$?"
 
   - name: "A failed exec of a program that ends the shell runs no EXIT trap"

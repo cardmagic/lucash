@@ -12,7 +12,6 @@ cases:
       PATH=/nonexistent; command -p cat </dev/null; echo "rc=$?"; hash; hash -t cat
 
   - name: "command -p puts no path in the hash table while hashing is off"
-    ignore_stderr: true
     stdin: |
       PATH=/missing
       set +h
