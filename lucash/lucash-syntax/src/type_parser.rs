@@ -183,6 +183,7 @@ impl TypeParser<'_> {
         Ok(match word.as_str() {
             "string" => Type::String,
             "number" => Type::Number,
+            "integer" => Type::Integer,
             "boolean" => Type::Boolean,
             "null" => Type::Null,
             "any" => Type::Any,

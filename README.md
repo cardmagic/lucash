@@ -47,7 +47,7 @@ A few new keywords turn on lucash syntax. All other text is bash.
 | Keyword | What it adds to bash | Example |
 |---|---|---|
 | `function name(…): type` | Named parameters with types, and a return type | `function check(host: string, port: number = 80): boolean { … }` |
-| `const`, `var` | Declared values with types: strings, numbers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
+| `const`, `var` | Declared values with types: strings, numbers, integers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
 | `local name: type` | A type on a bash variable. Each later assignment checks it, also from `read` | `local count: number = 0` |
 | `type` | Named types | `type Service = { host: string, port: number }` |
 | `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
@@ -194,7 +194,7 @@ echo "${#hosts[@]} ${hosts[1]}"
 
 ## Types and narrowing
 
-A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, the number of arguments of a typed call, and the types that it infers for bash words.
+A type can be `string`, `number`, `integer`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, the number of arguments of a typed call, and the types that it infers for bash words. Use `integer` for a whole number in the signed 128-bit range (decimal digits, optional sign, no fractional spelling). Each integer is a number. The runtime checks typed inputs, and `lsc --verify` models integer parameters as integral values.
 
 `lsc` narrows a name in an `if` branch. `typeof x == "kind"` keeps the members of that kind. `x != null` removes `null`. `} else {` uses the opposite condition. Narrowing exists only in `lsc`. The runtime still checks each value against the declared type. A branch on one line does not narrow.
 

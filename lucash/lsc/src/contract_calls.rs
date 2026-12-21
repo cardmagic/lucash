@@ -8,7 +8,7 @@ use lucash_syntax::{
     contract::{Clause, ClauseKind, Contract, ContractParameter},
     expression::{self, Expression, TemplatePart},
     operators::{Operator, Scalar, compare},
-    types::is_number,
+    types::{is_integer, is_number},
 };
 
 use crate::{Diagnostic, located_contract::LocatedContract};
@@ -128,7 +128,8 @@ fn argument_values(contract: &Contract, command: &SimpleCommand) -> Option<Vec<(
 
 fn literal(parameter: &ContractParameter, text: String) -> Option<Literal> {
     match parameter.type_name.as_str() {
-        "number" => is_number(&text).then_some(Literal::Number(text)),
+        "number" => is_number(text.trim()).then(|| Literal::Number(text.trim().to_owned())),
+        "integer" => is_integer(text.trim()).then(|| Literal::Number(text.trim().to_owned())),
         "boolean" if text == "true" || text == "false" => Some(Literal::Boolean(text == "true")),
         _ => Some(Literal::Text(text)),
     }

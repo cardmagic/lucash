@@ -1,6 +1,6 @@
 //! Assignability of one type to another: structural, as in TypeScript.
 
-use crate::types::{Field, Literal, Type};
+use crate::types::{Field, Literal, Type, is_integer};
 
 /// Returns `true` if each value of `source` is a value of `target`.
 ///
@@ -46,12 +46,14 @@ fn one_to_one(source: &Type, target: &Type) -> bool {
         }
         (Type::String | Type::Block, Type::String)
         | (Type::Block, Type::Block)
-        | (Type::Number, Type::Number)
+        | (Type::Number | Type::Integer, Type::Number)
+        | (Type::Integer, Type::Integer)
         | (Type::Boolean, Type::Boolean)
         | (Type::Null, Type::Null) => true,
         (
             Type::String
             | Type::Number
+            | Type::Integer
             | Type::Boolean
             | Type::Null
             | Type::Any
@@ -68,7 +70,10 @@ fn one_to_one(source: &Type, target: &Type) -> bool {
     }
 }
 
-const fn literal_fits(literal: &Literal, target: &Type) -> bool {
+fn literal_fits(literal: &Literal, target: &Type) -> bool {
+    if let (Literal::Number(value), Type::Integer) = (literal, target) {
+        return is_integer(value);
+    }
     matches!(
         (literal, target),
         (Literal::Text(_), Type::String | Type::Block)

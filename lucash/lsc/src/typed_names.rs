@@ -190,7 +190,9 @@ fn output_error(
         .iter()
         .find(|(known, _type)| known == function)?;
     let returns = returns.as_ref()?;
-    let differs = !declared.accepts_all_text() && *returns != Type::Boolean && returns != declared;
+    let differs = !declared.accepts_all_text()
+        && *returns != Type::Boolean
+        && !lucash_syntax::types::assignable(returns, declared);
     differs.then(|| {
         format!(
             "`{name}` must be {}, but `{function}` returns {}",

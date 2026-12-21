@@ -246,3 +246,33 @@ fn a_strong_block_parameter_in_a_longer_word_is_still_a_dynamic_name() {
         ]
     );
 }
+
+#[test]
+fn integer_aliases_are_numeric_in_strong_mode() {
+    assert_eq!(
+        strong(
+            "type Count = integer\nvar days: Count = 2\nfunction show(n: Count) {\n  echo $n\n}\necho $days\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn known_numeric_expansions_do_not_implicitly_convert_to_integer() {
+    let source = r#"function need(days: integer) {
+  echo $days
+}
+function caller(n: number) {
+  need "$n"
+}
+"#;
+    assert!(
+        strong(source)
+            .iter()
+            .any(|message| message.contains("an integer"))
+    );
+    assert_eq!(
+        strong(&source.replace("n: number", "n: integer")),
+        Vec::<String>::new()
+    );
+}

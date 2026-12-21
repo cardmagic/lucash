@@ -164,6 +164,7 @@ pub fn widen(found: &Type) -> Type {
         }
         Type::String
         | Type::Number
+        | Type::Integer
         | Type::Boolean
         | Type::Null
         | Type::Any
@@ -207,7 +208,7 @@ pub fn errors(
             ));
         }
         let converts = matches!(parsed, Some(Expression::Template(_)));
-        let value = parsed.and_then(|parsed| type_of(&parsed, &visible));
+        let value = parsed.as_ref().and_then(|parsed| type_of(parsed, &visible));
         if declaration.type_text.is_empty() {
             let kept = value.map(|value_type| declaration.untyped(&value_type));
             update(&mut names, declaration.name, kept);
@@ -217,6 +218,9 @@ pub fn errors(
         if let (Some(value), Some(declared)) = (&value, &declared)
             && !converts
             && !assignable(value, declared)
+            && !parsed.as_ref().is_some_and(|expr| {
+                crate::integer_types::structured_literal_fits(expr, declared, &visible)
+            })
         {
             diagnostics.push(declaration.error(file, value, declared));
         }
@@ -269,7 +273,7 @@ impl<'program> Declaration<'program> {
     /// literal type, and a `var` widens it.
     fn untyped(&self, found: &Type) -> Type {
         if self.kind == "var" {
-            return widen(found);
+            return crate::integer_types::widen_mutable(found);
         }
         found.clone()
     }

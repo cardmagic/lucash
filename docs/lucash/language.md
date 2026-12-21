@@ -297,15 +297,15 @@ Run `lsc --verify script.lsh` with `z3` on `PATH`. Use `# typed: strong` or `lsc
 
 A `proven` note means Z3 ruled out a violation under the assumptions. Contradictory assumptions make a proof vacuous. A counterexample gives values that violate the clause and exits with status 1. For a call, the diagnostic identifies both the call and the clause. A skip note leaves the exit status unchanged. Missing Z3, including on WASI, produces one availability note. A timeout or an inconclusive solver response leaves the clause unchecked.
 
-The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*` and unary minus. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
+The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, integers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*`, unary minus, and `%` with a nonzero exactly representable literal divisor; division of known integer literals is supported only when the quotient is exactly representable. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
 
-Numbers in a proof are exact mathematical reals. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
+Numbers in a proof are exact mathematical reals; integer parameters additionally have an integrality constraint and the signed 128-bit bounds. A remainder uses truncation toward zero, with the sign of the dividend, rather than Euclidean modulo. A zero, nonliteral or subnormal divisor (which the runtime rejects as zero) is outside the proof model. Remainders with integer divisor `-1` and negations of integer terms are also skipped when the dividend or operand could be the minimum signed integer. Integer arguments at a modeled call must be established as integer expressions and satisfy the integer bounds. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
 
 At runtime, addition, subtraction, multiplication and numeric comparisons use signed 128-bit integers when both operands parse as integers in that range. Otherwise the runtime falls back to 64-bit floating point. Proofs give no guarantee about rounding or overflow in intermediate results.
 
 The verifier skips function bodies with optional, defaulted or rest parameters. At a call it can still check `requires` for an optional parameter when the argument is supplied. It skips the call check when an argument is omitted or the signature uses defaults or rest parameters.
 
-Division, remainder, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
+Other division, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
 
 ##### A two-interval Riemann sum
 
@@ -601,6 +601,7 @@ Expressions occur:
 | Declared type | Accepted text | Value |
 |---|---|---|
 | `string` | Any text | The text |
+| `integer` | A signed decimal integer in the signed 128-bit range, with no decimal point (even `2.0` is a fractional spelling). Leading and trailing space is ignored. | The number, without the space |
 | `number` | A decimal integer or decimal fraction, with an optional sign. Space before or after it does not count, so `$(wc -l < file)` is a number on macOS, where `wc` puts spaces before the count. | The number, without the space |
 | `boolean` | `true`, `false` | The boolean |
 | `null` | Empty text, and the text `null` | `null` |
@@ -629,6 +630,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 | Form | Meaning |
 |---|---|
 | `string`, `number`, `boolean` | Text, a number, or `true` and `false` |
+| `integer` | An exact signed 128-bit decimal integer |
 | `null` | No value |
 | `block` | The name of a function: the type of a parameter that takes a block on a call (section 3.2.1) |
 | `"web1"`, `'web1'`, `8080`, `true` | A literal type: one exact value |
@@ -641,6 +643,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 | `any` | Each value, with no checks |
 | `unknown` | Each value. A use of the value needs a check first. |
 
+- An `integer` is assignable to `number`, but a general `number` is not assignable to `integer`. An integer literal or arithmetic on integers using `+`, `-`, `*` or `%` is an integer (overflow and division by zero remain runtime errors). Division of known integer literals has type `integer` when the quotient is exactly representable as an integer; other division has type `number`. At a shell boundary, text converts only if it is a valid integer. The runtime kind reported by `typeof` is still `"number"`.
 - `[]` binds closer than `|`. Thus `string | number[]` is a string or an array of numbers.
 - A union can start with `|`, as in TypeScript.
 - In an object type, `;` or `,` separates the fields. A separator after the last field is allowed.
@@ -679,7 +682,7 @@ function deploy(stage: Stage, server: Server) {
 ```
 
 - `type Name = T` gives a name to a type. The line is lucash only with `=` as its third word. Thus `type ls` and `type -t cd` stay the bash builtin.
-- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `block`, `true`, `false`, or `Record`.
+- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `integer`, `boolean`, `null`, `any`, `unknown`, `block`, `true`, `false`, or `Record`.
 - The alias line runs as a command, and the alias exists after its line runs. Thus an alias can use only the aliases before it, and an alias cannot refer to itself.
 - A typed parameter, a typed variable, and a contract find an alias when their code runs. Thus a function can use an alias from a later line, if the call comes after that line.
 - An alias has the scopes of an import (section 9.3):

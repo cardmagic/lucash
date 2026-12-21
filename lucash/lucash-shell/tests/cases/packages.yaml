@@ -340,9 +340,9 @@ cases:
           import { add, add as sum } from "gh:acme/fast-math@^1"
           import * as math from "gh:acme/fast-math@^1"
           PATH=/does-not-exist
-          const answer: number = $(add 2 3)
+          const answer: integer = $(add 2 3)
           echo "$answer"
-          const evaluated: number = add(5, 6)
+          const evaluated: integer = add(5, 6)
           echo "$evaluated"
           sum 4 5
           math.add 9007199254740992 1

@@ -104,19 +104,19 @@ impl Declare {
         let Ok(expected) = lucash_syntax::types::parse(&self.type_text) else {
             return Ok(value);
         };
+        let noun = expected.noun();
         if let (Expression::Template(_), Value::Text(text)) = (expression, &value) {
             return from_text(&expected, text).ok_or_else(|| {
                 let reason = describe(&expected, &value);
-                format!("`{}` must be a {}, but {reason}", self.name, self.type_text)
+                format!("`{}` must be {noun}, but {reason}", self.name)
             });
         }
         if accepts(&expected, &value) {
             return Ok(value);
         }
         Err(format!(
-            "`{}` must be a {}, but the value is {}",
+            "`{}` must be {noun}, but the value is {}",
             self.name,
-            self.type_text,
             value.kind()
         ))
     }
