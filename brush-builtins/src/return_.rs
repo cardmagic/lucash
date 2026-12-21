@@ -11,7 +11,6 @@ pub(crate) struct ReturnCommand {
     code: Vec<String>,
 }
 
-// Like bash, `return -Z` is a status that isn't a number.
 brush_winnow_args_adapter::impl_parse_args!(
     ReturnCommand,
     parse =
