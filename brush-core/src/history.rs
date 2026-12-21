@@ -22,6 +22,7 @@ pub struct History {
     next_id: ItemId,
     /// Whether the newest item is the command line that runs now, which `history -s` and
     /// `fc` replace.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub has_current_line: bool,
     /// The count of history file lines that the shell has read, or appended to the file.
     /// `history -n` reads the lines after them.
@@ -667,6 +668,19 @@ mod tests {
 
     fn command_lines<'a>(items: impl Iterator<Item = &'a Item>) -> Vec<&'a str> {
         items.map(|item| item.command_line.as_str()).collect()
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_current_line_flag_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("has_current_line");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert!(!loaded.has_current_line);
+        assert_eq!(loaded.count(), 1);
+        Ok(())
     }
 
     /// Removing an item shifts the positions of those after it (as `history -d` shows), but

@@ -80,12 +80,12 @@ index e0763b929a51633187451c4af2168cb66003f3ed..19b71e61e79f7ecbe2e8f212db2d5872
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d733984441237b66 100644
+index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..4449cf9139e941446947d297f5e3f562677055e3 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -23,6 +23,9 @@ pub struct History {
-     /// Whether the newest item is the command line that runs now, which `history -s` and
+@@ -24,6 +24,9 @@ pub struct History {
      /// `fc` replace.
+     #[cfg_attr(feature = "serde", serde(default))]
      pub has_current_line: bool,
 +    /// The count of history file lines that the shell has read, or appended to the file.
 +    /// `history -n` reads the lines after them.
@@ -93,7 +93,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
  }
  
  impl History {
-@@ -44,6 +47,7 @@ impl History {
+@@ -45,6 +48,7 @@ impl History {
  
          let mut next_timestamp = None;
          for line_result in buf_reader.lines() {
@@ -101,7 +101,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
              let line = match line_result {
                  Ok(line) => line,
                  // If we couldn't decode the line due to invalid data (perhaps it wasn't
-@@ -70,6 +74,9 @@ impl History {
+@@ -71,6 +75,9 @@ impl History {
  
                  continue;
              }
@@ -111,7 +111,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
  
              let item = Item {
                  id: history.next_id,
-@@ -165,6 +172,7 @@ impl History {
+@@ -166,6 +173,7 @@ impl History {
  
          item.id = id;
          self.next_id += 1;
@@ -119,7 +119,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
  
          self.items.push_back_mut(item);
  
-@@ -220,6 +228,7 @@ impl History {
+@@ -221,6 +229,7 @@ impl History {
              std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
  
          let mut written = Vec::new();
@@ -127,7 +127,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
          for (index, item) in self.items.iter().enumerate() {
              if unsaved_items_only && !item.dirty {
                  continue;
-@@ -227,9 +236,11 @@ impl History {
+@@ -228,9 +237,11 @@ impl History {
  
              if write_timestamps && let Some(timestamp) = item.timestamp {
                  writeln!(file, "#{}", timestamp.as_unix_seconds())?;
@@ -139,7 +139,7 @@ index d83829465c9e803a62b704fe4947bd5e07e9963a..28919f307095fd1029c97581d7339844
  
              if unsaved_items_only {
                  written.push(index);
-@@ -245,6 +256,9 @@ impl History {
+@@ -246,6 +257,9 @@ impl History {
                  item.dirty = false;
              }
          }

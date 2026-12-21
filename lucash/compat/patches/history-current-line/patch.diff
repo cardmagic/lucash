@@ -50,19 +50,40 @@ index bf943a9121a3e35ce61d471f5a2a58d018dad3a8..ef370316f6a95af6f16d90952642adb9
              return Ok(ExecutionResult::success());
          }
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index 967d3137d16771e61b1be6e00a0f673701e8e905..37220e17ee3698fde7d85ae7da77304673c0558b 100644
+index 967d3137d16771e61b1be6e00a0f673701e8e905..2844276c2c5d8bc872492e57894000cb958cdcbf 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -20,6 +20,9 @@ pub struct History {
+@@ -20,6 +20,10 @@ pub struct History {
      /// finds an item by ID (by binary search) without a separate map from IDs to items.
      items: rpds::VectorSync<Item>,
      next_id: ItemId,
 +    /// Whether the newest item is the command line that runs now, which `history -s` and
 +    /// `fc` replace.
++    #[cfg_attr(feature = "serde", serde(default))]
 +    pub has_current_line: bool,
  }
  
  impl History {
+@@ -645,6 +649,19 @@ mod tests {
+         items.map(|item| item.command_line.as_str()).collect()
+     }
+ 
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_history_saved_before_the_current_line_flag_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("has_current_line");
++        }
++        let loaded: History = serde_json::from_value(saved)?;
++        assert!(!loaded.has_current_line);
++        assert_eq!(loaded.count(), 1);
++        Ok(())
++    }
++
+     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
+     /// no item's ID changes: an ID names its item for good.
+     #[test]
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
 index 721f5dea1e70ab9999eb9539e62b772e506d01ab..8b910bbc761c6753acf6ceb8481b718e7c95691e 100644
 --- a/brush-core/src/shell/history.rs
