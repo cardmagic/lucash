@@ -412,14 +412,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
         result
     });
 
-    shell.jobs_mut().add_background(
-        jobs::Job::new(
-            [jobs::JobTask::Internal(join_handle)],
-            ao_list.to_string(),
-            jobs::JobState::Running,
-        )
-        .with_abort(abort, processes),
+    let job = jobs::Job::new(
+        [jobs::JobTask::Internal(join_handle)],
+        ao_list.to_string(),
+        jobs::JobState::Running,
     )
+    .with_abort(abort, processes, shell.options());
+    shell.jobs_mut().add_background(job)
 }
 
 #[async_trait::async_trait]
@@ -1194,7 +1193,7 @@ impl Execute for ast::CoprocessCommand {
             format!("coproc {name}"),
             jobs::JobState::Running,
         )
-        .with_abort(abort, processes);
+        .with_abort(abort, processes, shell.options());
         job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
         let job = shell.jobs_mut().add_background(job);
         let job_id = job.pid().unwrap_or_default();

@@ -408,7 +408,11 @@ impl JobManager {
             } else if matches!(self.jobs[i].state, JobState::Done) {
                 // TODO(jobs): This is a workaround to remove jobs that are done but for which we
                 // don't know what happened.
-                results.push((self.jobs.remove(i), Ok(ExecutionResult::success())));
+                let job = self.jobs.remove(i);
+                let status = job
+                    .final_status
+                    .map_or_else(ExecutionResult::success, Into::into);
+                results.push((job, Ok(status)));
             } else {
                 i += 1;
             }
@@ -515,6 +519,9 @@ pub struct Job {
     /// The status of the job once `kill` ended its shell code.
     killed: Option<u8>,
 
+    /// Whether the job started under job control, where SIGINT and SIGQUIT end its programs.
+    under_job_control: bool,
+
     /// The name and file descriptors of the coprocess that the job runs.
     pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
 }
@@ -553,6 +560,7 @@ impl Job {
             abort: None,
             processes: None,
             killed: None,
+            under_job_control: false,
             coprocess: None,
         }
     }
@@ -562,9 +570,11 @@ impl Job {
         mut self,
         abort: futures::future::AbortHandle,
         processes: Option<JobProcesses>,
+        options: &crate::options::RuntimeOptions,
     ) -> Self {
         self.abort = Some(abort);
         self.processes = processes;
+        self.under_job_control = options.enable_job_control;
         self
     }
 
@@ -632,7 +642,8 @@ impl Job {
 
         self.state = JobState::Done;
 
-        Ok(result)
+        let killed = self.killed;
+        Ok(result.map(|result| result.map(|result| killed.map_or(result, ExecutionResult::new))))
     }
 
     /// Marks a job whose explicit wait must be able to observe its result again.
@@ -669,9 +680,9 @@ impl Job {
         }
 
         self.state = JobState::Done;
+        let result = self.killed.map_or(result, ExecutionResult::new);
         self.final_status = Some(result.exit_code);
-
-        Ok(self.killed.map_or(result, ExecutionResult::new))
+        Ok(result)
     }
 
     /// Moves the job to execute in the background.
@@ -763,10 +774,20 @@ impl Job {
     /// programs; another job, or one with no running program yet, ends. Another signal changes
     /// nothing.
     fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
-        let Some(abort) = &self.abort else {
+        if self.final_status.is_none()
+            && let Some(result) = self.poll_done()?
+        {
+            self.final_status = Some(result?.exit_code);
+        }
+        let Some(abort) = self.abort.as_ref().filter(|_| self.final_status.is_none()) else {
             return Err(error::ErrorKind::FailedToSendSignal.into());
         };
-        if !sys::signal::ends_background_job(signal) {
+        let ends = if self.under_job_control {
+            sys::signal::ends_subshell(signal)
+        } else {
+            sys::signal::ends_background_job(signal)
+        };
+        if !ends {
             return Ok(());
         }
         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {

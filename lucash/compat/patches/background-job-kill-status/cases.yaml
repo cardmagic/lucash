@@ -1,0 +1,28 @@
+name: "Compat patch background-job-kill-status"
+cases:
+  - name: "kill of a background job that ended fails, and wait gives its status"
+    ignore_stderr: true
+    stdin: |
+      (exit 9) & pid=$!
+      sleep 0.2
+      kill "$pid"; echo "kill=$?"
+      kill -0 "$pid"; echo "alive=$?"
+      wait "$pid"; echo "wait=$?"
+
+  - name: "jobs keeps the status of a killed job for wait"
+    ignore_stderr: true
+    stdin: |
+      { sleep 0.3; exit 3; } & p=$!
+      kill "$p"
+      sleep 0.1
+      jobs >/dev/null
+      wait "$p"; echo "wait=$?"
+
+  - name: "kill -INT ends a background program under job control"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sleep 0.5 & p=$!
+      sleep 0.1
+      kill -INT "$p"
+      wait "$p"; echo "wait=$?"
