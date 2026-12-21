@@ -133,31 +133,33 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb541
          // First evaluate the index expression.
          let index_as_expr = brush_parser::arithmetic::parse(index)?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8dd1c56080cc0c24d3a6fc13daf4b756368086f2..16719d441cb16722721938c8b7503d9a462bff12 100644
+index 8dd1c56080cc0c24d3a6fc13daf4b756368086f2..0cbbe846ca2a5cb1c227d481dc2b4d33462b1d98 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1760,7 +1760,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1760,6 +1760,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                                      && r.declaration_role() == builtins::DeclarationRole::Utility
                              });
  
--                    let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
-+                    let mut next_args = quote_unset_subscripts(&args, &arg.value, next_args)
-+                        .into_iter()
-+                        .map(CommandArg::String)
-+                        .collect();
++                    let next_args = match context.shell.funcs().get("unset") {
++                        Some(_) => next_args,
++                        None => quote_unset_subscripts(&args, &arg.value, next_args),
++                    };
+                     let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
                      args.append(&mut next_args);
                  }
-             }
-@@ -2626,6 +2629,34 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
+@@ -2626,6 +2630,37 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
  }
  
  // Sizes depend on the platform's types, so they're only checked where they were measured.
 +/// Returns the expanded fields of a word of an `unset` command, with the subscript of each
 +/// `name[...]` field in single quotes when the source wrote the word as `name[...]`. As in
 +/// bash, the expansion of such a word is the only expansion of its subscript, and `unset`
-+/// doesn't expand it again.
++/// doesn't expand it again. `unset -f` names a function, and keeps the word as it is.
 +fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) -> Vec<String> {
-+    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset");
++    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset")
++        && !args.iter().any(|arg| {
++            matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
++        });
 +    let names_an_element = word
 +        .split_once('[')
 +        .is_some_and(|(name, _)| crate::env::valid_variable_name(name));

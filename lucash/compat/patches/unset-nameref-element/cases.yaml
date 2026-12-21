@@ -56,3 +56,11 @@ cases:
       declare -r s=1; declare -ar ra=(1 2); i=0
       unset 's[$((i++))]'; echo "$? $i"
       unset 'ra[$((i++))]'; echo "$? $i ${ra[*]}"
+
+  - name: "unset -f and a function named unset keep the word a[0] as it is"
+    stdin: |
+      f[0]() { echo still; }
+      unset -f f[0]
+      f[0] 2>/dev/null; echo "rc=$?"
+      unset() { printf '<%s>\n' "$@"; }
+      unset a[0]

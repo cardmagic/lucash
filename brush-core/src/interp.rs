@@ -1823,10 +1823,11 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                                     && r.declaration_role() == builtins::DeclarationRole::Utility
                             });
 
-                    let mut next_args = quote_unset_subscripts(&args, &arg.value, next_args)
-                        .into_iter()
-                        .map(CommandArg::String)
-                        .collect();
+                    let next_args = match context.shell.funcs().get("unset") {
+                        Some(_) => next_args,
+                        None => quote_unset_subscripts(&args, &arg.value, next_args),
+                    };
+                    let mut next_args = next_args.into_iter().map(CommandArg::String).collect();
                     args.append(&mut next_args);
                 }
             }
@@ -2696,9 +2697,12 @@ fn setup_open_file_with_contents(contents: &str) -> Result<OpenFile, error::Erro
 /// Returns the expanded fields of a word of an `unset` command, with the subscript of each
 /// `name[...]` field in single quotes when the source wrote the word as `name[...]`. As in
 /// bash, the expansion of such a word is the only expansion of its subscript, and `unset`
-/// doesn't expand it again.
+/// doesn't expand it again. `unset -f` names a function, and keeps the word as it is.
 fn quote_unset_subscripts(args: &[CommandArg], word: &str, fields: Vec<String>) -> Vec<String> {
-    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset");
+    let is_unset = matches!(args.first(), Some(CommandArg::String(name)) if name == "unset")
+        && !args.iter().any(|arg| {
+            matches!(arg, CommandArg::String(option) if option.starts_with('-') && option.contains('f'))
+        });
     let names_an_element = word
         .split_once('[')
         .is_some_and(|(name, _)| crate::env::valid_variable_name(name));
