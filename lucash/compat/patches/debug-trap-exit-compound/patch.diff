@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2f2059148 100644
+index 929c224fd1888e9e94401912bec23f0a329d7c19..da4649f6cc6f0a8721fcc30e20ecb98c08187f4f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -780,10 +780,22 @@ async fn spawn_pipeline_processes(
+@@ -780,10 +780,19 @@ async fn spawn_pipeline_processes(
                  && shell.options().run_last_pipeline_cmd_in_current_shell
                  && !shell.options().enable_job_control);
  
@@ -10,9 +10,6 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
 -        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
 -            let text = commands::simple_command_text(simple);
 -            let _ = shell.before_command(text, params).await;
-+        // A simple command in a shell of its own has its DEBUG trap run in this shell first. An
-+        // `exit` in the handler ends the shell before the stage runs. Under extdebug, a status
-+        // that skips a command skips the stage, and its pipe ends close.
 +        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command)
 +            && let Some(debug_result) = shell
 +                .result_before_command(commands::simple_command_text(simple), params)
@@ -29,7 +26,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
          }
  
          // Set up parameters appropriate for this command.
-@@ -1124,9 +1136,10 @@ impl Execute for ast::CompoundCommand {
+@@ -1124,9 +1133,10 @@ impl Execute for ast::CompoundCommand {
              Self::ArithmeticForClause(a) => a.execute(shell, params).await,
              Self::Coprocess(c) => c.execute(shell, params).await,
              Self::ExtendedTest(e) => {
@@ -43,7 +40,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
                  let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                  Ok(ExecutionResult::new(result))
              }
-@@ -1256,7 +1269,9 @@ impl Execute for ast::ForClauseCommand {
+@@ -1256,7 +1266,9 @@ impl Execute for ast::ForClauseCommand {
          let mut shell = shell.enter_loop();
          let text = commands::for_text(self);
          for value in expanded_values {
@@ -54,7 +51,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
  
              if shell.options().print_commands_and_arguments {
                  if let Some(unexpanded_values) = &self.values {
-@@ -1320,9 +1335,12 @@ impl Execute for ast::CaseClauseCommand {
+@@ -1320,9 +1332,12 @@ impl Execute for ast::CaseClauseCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -70,7 +67,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
  
          // N.B. One would think it makes sense to trace the expanded value being switched
          // on, but that's not it.
-@@ -1505,9 +1523,12 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1505,9 +1520,12 @@ impl Execute for ast::ArithmeticCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -86,7 +83,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
          let value = match self.expr.eval(shell, params, true).await {
              Ok(value) => value,
              Err(err) => return arithmetic_command_failure(shell, params, err),
-@@ -1524,6 +1545,16 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1524,6 +1542,16 @@ impl Execute for ast::ArithmeticCommand {
      }
  }
  
@@ -103,7 +100,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
  /// command alone. An expression that fails to expand, or that names an unset variable under
  /// `set -u`, is a fatal error of the shell.
-@@ -1558,9 +1589,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1558,9 +1586,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
      ) -> Result<ExecutionResult, error::Error> {
          let mut result = ExecutionResult::success();
          let part_text = commands::arithmetic_for_part_text;
@@ -118,7 +115,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
          if let Some(initializer) = &self.initializer
              && let Err(err) = initializer.eval(shell, params, true).await
          {
-@@ -1569,9 +1602,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1569,9 +1599,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
  
          let mut shell = shell.enter_loop();
          loop {
@@ -132,7 +129,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..a9d1da13e20c46b805a549a2cd152af2
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                  if !condition.value.is_empty() {
-@@ -1596,9 +1630,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1596,9 +1627,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  break;
              }
  

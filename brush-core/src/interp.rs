@@ -780,9 +780,6 @@ async fn spawn_pipeline_processes(
                 && shell.options().run_last_pipeline_cmd_in_current_shell
                 && !shell.options().enable_job_control);
 
-        // A simple command in a shell of its own has its DEBUG trap run in this shell first. An
-        // `exit` in the handler ends the shell before the stage runs. Under extdebug, a status
-        // that skips a command skips the stage, and its pipe ends close.
         if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command)
             && let Some(debug_result) = shell
                 .result_before_command(commands::simple_command_text(simple), params)
