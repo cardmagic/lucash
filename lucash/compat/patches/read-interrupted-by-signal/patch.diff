@@ -307,7 +307,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..04f6cc2b0b5608571725685c48d91556
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 1b5431e9ecef5098fb3f64c4f8bfda5e5131b826..8fa90c539340ca897373e54d1bdbb8614a7e7abd 100644
+index da596aa8c191c8c83e848e7ca0c7281d2665d094..9caa179119fb95906f0966a67e2bb9610d629ed3 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -99,6 +99,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

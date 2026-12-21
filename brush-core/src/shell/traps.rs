@@ -364,7 +364,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if !self.traps.runs_handler(TrapSignal::Exit) {
             return result;
         }
-        // Like bash, an error that ends the subshell is shown before the handler runs.
         let result = result.unwrap_or_else(|err| {
             let _ = self.display_error(&mut params.stderr(self), &err);
             err.into_result(self)

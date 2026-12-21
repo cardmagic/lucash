@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 92fc49ede67eccb87e4e8022412c5ffb2d533854..472ae6bd5a7da6d160862640ad63b3d77e227e20 100644
+index 92fc49ede67eccb87e4e8022412c5ffb2d533854..902d11e77d1653dfddcb973319bcbb89e0885f7c 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -65,12 +65,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -65,12 +65,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          result: Result<ExecutionResult, error::Error>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -13,7 +13,6 @@ index 92fc49ede67eccb87e4e8022412c5ffb2d533854..472ae6bd5a7da6d160862640ad63b3d7
 -            return Ok(result);
 +            return result;
          }
-+        // Like bash, an error that ends the subshell is shown before the handler runs.
 +        let result = result.unwrap_or_else(|err| {
 +            let _ = self.display_error(&mut params.stderr(self), &err);
 +            err.into_result(self)
