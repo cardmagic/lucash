@@ -1,13 +1,11 @@
 diff --git a/brush-core/src/options.rs b/brush-core/src/options.rs
-index d0a244abdf0b700d498223ef129f7e57c1eed55d..185485c9c07e02e97782d6caaa0adafcaa686d99 100644
+index d0a244abdf0b700d498223ef129f7e57c1eed55d..953010bf21cc7f42b464efb63c163ee18b4ec813 100644
 --- a/brush-core/src/options.rs
 +++ b/brush-core/src/options.rs
-@@ -245,6 +245,9 @@ impl RuntimeOptions {
+@@ -245,6 +245,7 @@ impl RuntimeOptions {
              interactive_comments: true,
              expand_prompt_strings: true,
              source_builtin_searches_path: true,
-+            // The parser can read a whole script before it executes `shopt -s extglob`.
-+            // Keep the existing default, but let startup options override it.
 +            extended_globbing: true,
              perform_brace_expansion: true,
              quote_all_metachars_in_completion: true,
@@ -90,7 +88,7 @@ index 887e136d15891fc4681dc168eff99f21c6423174..1b0bb677ca692e8f1f4e672132c95f69
  pub fn move_to_foreground(pid: sys::process::ProcessId) -> Result<(), error::Error> {
      nix::unistd::tcsetpgrp(std::io::stdin(), nix::unistd::Pid::from_raw(pid))?;
 diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
-index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69160ca444 100644
+index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..923312fae1abe732a5d516cbaa4784ef1fd070d1 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
 @@ -3,6 +3,8 @@
@@ -218,12 +216,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
      pub print_commands_and_arguments: bool,
  
      /// Enable xtrace and configure for the given output file.
-@@ -282,10 +229,117 @@ pub struct CommandLineArgs {
-     pub disabled_events: Vec<events::TraceEvent>,
- 
-     /// Path and arguments for script to execute (optional).
-+    // Once the first operand is read, even "--" is a literal argument.
-     #[arg(positional, stop_flags, value_name = "SCRIPT_PATH [SCRIPT_ARGS]...")]
+@@ -286,6 +233,112 @@ pub struct CommandLineArgs {
      pub script_args: Vec<String>,
  }
  
@@ -336,7 +329,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
  impl CommandLineArgs {
      /// Returns a `CommandLineArgs` with all of its declared default values.
      ///
-@@ -453,6 +507,7 @@ mod tests {
+@@ -453,6 +506,7 @@ mod tests {
          for flag in flags {
              let names: Vec<_> = [
                  flag.short.map(|short| format!("-{short}")),

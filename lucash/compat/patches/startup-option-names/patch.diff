@@ -116,10 +116,10 @@ index e98389289f88882343ae7c83d602937a22878dd9..e0659dfa6fad2039950433cde028bc2f
      context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
  ) -> Result<Vec<u8>, brush_core::Error> {
 diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
-index 0343949721ec6505eb8f1965e3757a69160ca444..27799d7c893432ce304df18e846395197596d2d9 100644
+index 923312fae1abe732a5d516cbaa4784ef1fd070d1..b49e5d3e100d77fc122a3f630b91e5dcf8036b3a 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
-@@ -296,10 +296,15 @@ pub(crate) enum StartupOption {
+@@ -295,10 +295,15 @@ pub(crate) enum StartupOption {
      #[arg(short = 'x', plus = 'x')]
      Xtrace(bool),
      /// Set a named shell option, or list them if no name is supplied.

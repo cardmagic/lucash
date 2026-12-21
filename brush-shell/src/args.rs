@@ -230,7 +230,6 @@ pub struct CommandLineArgs {
     pub disabled_events: Vec<events::TraceEvent>,
 
     /// Path and arguments for script to execute (optional).
-    // Once the first operand is read, even "--" is a literal argument.
     #[arg(positional, stop_flags, value_name = "SCRIPT_PATH [SCRIPT_ARGS]...")]
     pub script_args: Vec<String>,
 }

@@ -1,5 +1,5 @@
 diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
-index 27799d7c893432ce304df18e846395197596d2d9..a86d93f9a27bf0afc9b5e80ba1a3a9e677fbf98c 100644
+index b49e5d3e100d77fc122a3f630b91e5dcf8036b3a..edb34dd335d3007ca650df58132ee65440095f86 100644
 --- a/brush-shell/src/args.rs
 +++ b/brush-shell/src/args.rs
 @@ -209,14 +209,15 @@ pub struct CommandLineArgs {
