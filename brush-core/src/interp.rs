@@ -1542,6 +1542,10 @@ fn arithmetic_command_failure(
     ) {
         return Err(error::Error::from(err).into_fatal());
     }
+    // An exit, break, or continue in a function substitution acts on the caller.
+    if matches!(err, arithmetic::EvalError::SubstitutionFlow(..)) {
+        return Err(err.into());
+    }
     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
     let result = ExecutionResult::general_error();
     shell.set_last_exit_status(result.exit_code.into());

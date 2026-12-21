@@ -181,7 +181,7 @@ index d91e020b20b431baa6395a80edddff744becba12..9f1ec4baae6c16a9d4f3f30b001a335b
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d381d79aa7e135c7421ce5f33d2ee9560510cdb3..74bb1e15e833bf8597eff8d1dc3389e0135b7edd 100644
+index d381d79aa7e135c7421ce5f33d2ee9560510cdb3..4ec8db993a7c781b689a06b1d7dffcc91bc92135 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -845,6 +845,28 @@ async fn spawn_pipeline_processes(
@@ -233,6 +233,17 @@ index d381d79aa7e135c7421ce5f33d2ee9560510cdb3..74bb1e15e833bf8597eff8d1dc3389e0
                              Err(e) if redirects.is_some() => {
                                  Err(e.report_on(shell, params.stderr(shell)))
                              }
+@@ -1506,6 +1530,10 @@ fn arithmetic_command_failure(
+     ) {
+         return Err(error::Error::from(err).into_fatal());
+     }
++    // An exit, break, or continue in a function substitution acts on the caller.
++    if matches!(err, arithmetic::EvalError::SubstitutionFlow(..)) {
++        return Err(err.into());
++    }
+     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
+     let result = ExecutionResult::general_error();
+     shell.set_last_exit_status(result.exit_code.into());
 diff --git a/brush-core/src/results.rs b/brush-core/src/results.rs
 index c39be3b15a68eb5101cfefa9a412b9233fa38362..b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745 100644
 --- a/brush-core/src/results.rs
