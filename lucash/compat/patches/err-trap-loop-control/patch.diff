@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 5725d3b95293cbb28e73a8045af7836760dba77b..9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003 100644
+index 9356364d744ac42b4532e1d7b59a486f04d7a521..afa044505e66bf4796814347f17b577e516375a6 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -442,16 +442,17 @@ impl Execute for ast::Pipeline {
+@@ -441,16 +441,17 @@ impl Execute for ast::Pipeline {
                      .await?;
  
                  // An `exit` or `return` in the handler takes effect here, with its own status.

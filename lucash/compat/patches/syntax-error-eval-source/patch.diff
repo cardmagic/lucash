@@ -42,10 +42,10 @@ index a211a2434a2d81caab38d29656d39709efeb3e78..fe63fa5a6a592a27f2ef42b50ca87e24
      /// `break` or `continue` can leave.
      pub const fn loop_depth(&self) -> usize {
 diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
-index 38e41b6acdd97878dce51622f9f46b556eed1a1b..b8fc0e965646202dd2feed6b2357a57eb2462c55 100644
+index d57f6652ef12a05824f0105c4cc404c8589d0891..c43c7e901733fe67ab277ab005189b91e1dc2c5e 100644
 --- a/brush-core/src/shell/callstack.rs
 +++ b/brush-core/src/shell/callstack.rs
-@@ -152,6 +152,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -151,6 +151,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          self.call_stack.set_loop_depth(0);
      }
  
@@ -58,7 +58,7 @@ index 38e41b6acdd97878dce51622f9f46b556eed1a1b..b8fc0e965646202dd2feed6b2357a57e
      /// Enters the body of a loop on the shell, until the returned guard is dropped.
      pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
          let loops = self.call_stack.loop_depth();
-@@ -248,6 +254,7 @@ enum Leave {
+@@ -247,6 +253,7 @@ enum Leave {
      Loop {
          loops: usize,
      },
@@ -66,7 +66,7 @@ index 38e41b6acdd97878dce51622f9f46b556eed1a1b..b8fc0e965646202dd2feed6b2357a57e
  }
  
  impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
-@@ -360,6 +367,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+@@ -358,6 +365,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
                  self.shell.call_stack.set_loop_depth(loops);
                  true
              }

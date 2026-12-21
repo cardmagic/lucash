@@ -13,10 +13,10 @@ index d0a244abdf0b700d498223ef129f7e57c1eed55d..185485c9c07e02e97782d6caaa0adafc
              quote_all_metachars_in_completion: true,
              programmable_completion: true,
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 4bd85c150959e303e63c451345a657357337e75f..7d9f889c6b3ff1ef7b714597607aaebd37eb3e96 100644
+index ad3c8ef34ac222de310f91ec06ffc3b8d7c5732c..b0c14477d50521117a793b6afe990c6d5124b93b 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -237,10 +237,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -236,10 +236,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
      /// # Arguments
      ///
      /// * `options` - The options to use when creating the shell.
@@ -32,7 +32,7 @@ index 4bd85c150959e303e63c451345a657357337e75f..7d9f889c6b3ff1ef7b714597607aaebd
          // Instantiate the shell with some defaults.
          let mut shell = Self {
              error_formatter: options.error_formatter,
-@@ -263,10 +264,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -262,10 +263,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
          // Add in any open files provided.
          shell.open_files.update_from(options.fds.into_iter());
  

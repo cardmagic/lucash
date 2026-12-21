@@ -124,7 +124,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         };
         self.call_stack.set_loop_depth(0);
 
-        // The function doesn't see a trap that it doesn't inherit, until it returns.
         let traced = function.is_traced();
         let hidden_traps = crate::traps::uninherited_traps(&self.options)
             .filter(|signal| {
@@ -331,7 +330,6 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
 
 impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
     fn drop(&mut self) {
-        // A trap that the function didn't see comes back, unless the function set a new one.
         for hidden in std::mem::take(&mut self.hidden_traps) {
             self.shell.traps.restore(hidden);
         }

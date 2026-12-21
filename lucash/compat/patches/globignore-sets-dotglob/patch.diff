@@ -29,7 +29,7 @@ index de5d5365de96363a8a4f9b7676480ec5f6b1fb8f..6f37786edb813cf8ad301a385aacccae
                  .iter()
                  .flat_map(|value| value.split(':'))
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 842763d9c0e07d12948d0a1c148640c126caa3c9..f90c2609efd74d2ff114d4783424dde4e9ef157c 100644
+index eba157396946a5d0d319be1e0ec73260d237b305..657b7155728c0ced5226870817d01786e4605b42 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -155,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -43,7 +43,7 @@ index 842763d9c0e07d12948d0a1c148640c126caa3c9..f90c2609efd74d2ff114d4783424dde4
      /// Parser implementation to use.
      #[cfg_attr(feature = "serde", serde(skip))]
      parser_impl: crate::parser::ParserImpl,
-@@ -214,6 +218,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -213,6 +217,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              program_location_cache: self.program_location_cache.clone(),
              last_stopwatch_time: self.last_stopwatch_time,
              last_stopwatch_offset: self.last_stopwatch_offset,
@@ -51,7 +51,7 @@ index 842763d9c0e07d12948d0a1c148640c126caa3c9..f90c2609efd74d2ff114d4783424dde4
              parser_impl: self.parser_impl,
              key_bindings: self.key_bindings.clone(),
              history: self.history.clone(),
-@@ -440,6 +445,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -439,6 +444,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
      pub(crate) const fn command_number(&self) -> usize {
          self.command_number
      }
@@ -105,7 +105,7 @@ index 23a56d6b3f0383d86d2a6752acf3dc1c03d48442..7f2edea52bb87d42e60b7beacba162c5
  
      /// Resolves a command name by searching the shell's current PATH.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e094cf394dee6b5efda2dac76eb7eec7012157b2..695fff9dabc9b23a843af5467b550ed8ef5994e0 100644
+index 3c9f06777a3bde573b6b59a67d41434dafc648e9..585e4dcc944d6c6b70d5597e6940fb84bf29ff15 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -436,6 +436,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

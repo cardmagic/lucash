@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bbe8de72717a0d8f0aa6439499b83869dfec8d33..5725d3b95293cbb28e73a8045af7836760dba77b 100644
+index 0b368e0a9409f8eb543897013bb9feabf5102758..9356364d744ac42b4532e1d7b59a486f04d7a521 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -433,7 +433,10 @@ impl Execute for ast::Pipeline {
+@@ -432,7 +432,10 @@ impl Execute for ast::Pipeline {
          // `: | exit 3` comes back here as a plain failed status.
          if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
          {
@@ -14,7 +14,7 @@ index bbe8de72717a0d8f0aa6439499b83869dfec8d33..5725d3b95293cbb28e73a8045af78367
                  let trap_result = shell
                      .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                      .await?;
-@@ -447,6 +450,7 @@ impl Execute for ast::Pipeline {
+@@ -446,6 +449,7 @@ impl Execute for ast::Pipeline {
                  if trap_result.is_return_or_exit() {
                      result = trap_result;
                      shell.set_last_exit_status(result.exit_code.into());
@@ -22,7 +22,7 @@ index bbe8de72717a0d8f0aa6439499b83869dfec8d33..5725d3b95293cbb28e73a8045af78367
                  }
              }
          }
-@@ -484,6 +488,33 @@ impl Execute for ast::Pipeline {
+@@ -483,6 +487,33 @@ impl Execute for ast::Pipeline {
      }
  }
  

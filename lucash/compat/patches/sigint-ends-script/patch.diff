@@ -12,10 +12,10 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1b0815c30c5da57defca539f2331e8b59a898dad..c6fce3d0a4b5d602908411b4245bd17d7c1dcc61 100644
+index fd15b06608ff9a82973e2cee28962d24abbd2b70..63ad4a8a2d0681b00df42ea09058d11ac9549259 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -884,9 +884,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -883,9 +883,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -27,7 +27,7 @@ index 1b0815c30c5da57defca539f2331e8b59a898dad..c6fce3d0a4b5d602908411b4245bd17d
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -904,6 +904,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -903,6 +903,9 @@ async fn wait_for_pipeline_processes_and_update_status(
                  if child_process {
                      shell.jobs().child_ended();
                  }
@@ -38,7 +38,7 @@ index 1b0815c30c5da57defca539f2331e8b59a898dad..c6fce3d0a4b5d602908411b4245bd17d
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index d330139edbf206acfa6c908aa8b2ee6fba46a1e1..5f09a560e808b5d1ec431c011ee98ce1d41264b0 100644
+index 19686fbf792967a64c33ee93053e7ef20ffc22d7..ebace2520d7778273a50188577d71048e7136fca 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -82,7 +82,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

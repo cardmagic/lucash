@@ -27,7 +27,7 @@ index 25e5c9af17e80fd75fd3ea09ab79a06d609ab562..a12439f0e0976ab729b2b0caa507f34a
  pub mod tasks;
  pub mod terminal;
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index fca71e8655519a90d13940ddbc6ae0273b465c41..cadaead43991a4348611cdfb6071a831fe482577 100644
+index 0ee29fc10457ed4b16d43a38fec9f8f93329fff1..3a2abd544da8bf14b64d2475a7dac25f03c760e0 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -117,6 +117,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -50,7 +50,7 @@ index fca71e8655519a90d13940ddbc6ae0273b465c41..cadaead43991a4348611cdfb6071a831
              error_formatter: self.error_formatter.clone(),
              process_launcher: self.process_launcher.clone(),
              task_spawner: self.task_spawner.clone(),
-@@ -215,7 +219,10 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -214,7 +218,10 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              history: self.history.clone(),
              depth: self.depth + 1,
              command_number: self.command_number,
@@ -75,7 +75,7 @@ index c8b2e65071e1226868a7b6a88253ec3e6ee68bb0..b38be1827f636a2b8829392c9dacc66b
              args: vec![],
              version: None,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index f4bf07e80544542df03afe3fc90c94fef3d65929..cb543c62ced6c1d4c3d6e9b333d6546fe0712842 100644
+index 1b0faba0ec0b36ddbe2317e8e778b7a837e1a9cd..7f4e3a5e02f5dc94f32bfcec995d2ed48b566769 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -36,6 +36,60 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

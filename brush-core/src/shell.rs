@@ -179,7 +179,6 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             task_spawner: self.task_spawner.clone(),
             builtin_states: self.builtin_states.clone(),
             traps: {
-                // A subshell lists the traps that it doesn't inherit, but doesn't run them.
                 let mut traps = self.traps.clone();
                 crate::traps::uninherited_traps(&self.options)
                     .for_each(|signal| traps.deactivate(signal));

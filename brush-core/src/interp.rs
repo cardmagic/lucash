@@ -499,7 +499,6 @@ impl Execute for ast::Pipeline {
         };
         let mut params = params.clone();
 
-        // The ERR trap runs for the pipeline only if it was set when the pipeline started.
         let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
 
         // If this pipeline is negated, suppress errexit for commands within it

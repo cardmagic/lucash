@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1f62f4d2f7a7cdbc7b96edbbbcc4cf8db48a0316..678dc5668bc574b9c7e6188d0451da0388abe24c 100644
+index b1fc31c24a0306ac6e2f9bb8976dd17cd53d2c5c..2937fdd3a6e8d5d1d99d030d56d73c53da25ccde 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1282,7 +1282,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1281,7 +1281,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
      ) -> Result<ExecutionSpawnResult, error::Error> {
          if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
              let text = simple_command_text(shell, self);

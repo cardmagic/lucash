@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index b96ee7327703f080eecf1dca29d4bc981fca7328..a4d1182196df6ed4409310602177ac48e8782991 100644
+index 04303148c6ac5f94f80becb7fbc295f6a5a3c97e..d90f4d30c9e15f2ef24773f7527c9b9107d7e9ab 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -2,6 +2,10 @@

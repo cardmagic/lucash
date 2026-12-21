@@ -16,7 +16,7 @@ index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98
  
  // Detects a subshell command that consists solely of a single input redirection
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003..1f62f4d2f7a7cdbc7b96edbbbcc4cf8db48a0316 100644
+index afa044505e66bf4796814347f17b577e516375a6..b1fc31c24a0306ac6e2f9bb8976dd17cd53d2c5c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
@@ -37,7 +37,7 @@ index 9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003..1f62f4d2f7a7cdbc7b96edbbbcc4cf8d
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      });
  
-@@ -773,6 +777,7 @@ impl Execute for ast::CompoundCommand {
+@@ -772,6 +776,7 @@ impl Execute for ast::CompoundCommand {
                  // Handle errors within the subshell context to prevent fatal errors
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
@@ -45,7 +45,7 @@ index 9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003..1f62f4d2f7a7cdbc7b96edbbbcc4cf8d
                  Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
              }
              Self::ForClause(f) => f.execute(shell, params).await,
-@@ -2235,10 +2240,11 @@ fn setup_process_substitution(
+@@ -2234,10 +2239,11 @@ fn setup_process_substitution(
      let subshell_cmd = subshell_cmd.to_owned();
      shell.task_spawner().spawn(async move {
          // Intentionally ignore the result of the subshell command.
@@ -59,10 +59,10 @@ index 9f0bfa7fccf0e28612d7e24e53c8bf6e175a6003..1f62f4d2f7a7cdbc7b96edbbbcc4cf8d
  
      // Starting at 63 (a.k.a. 64-1)--and decrementing--look for an
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 64f2b4ae6573f9d88f1892410c98ab70e3d3700d..60724fc76969d8c7a46833c87a3e8071ccaff613 100644
+index db08ce621eead6bc3ca698a0cc3a718c8c9c9312..c830585cb3c9725c2502d7a704f931a73f5e8796 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -175,6 +175,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -174,6 +174,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
                  let mut traps = self.traps.clone();
                  crate::traps::uninherited_traps(&self.options)
                      .for_each(|signal| traps.deactivate(signal));
@@ -71,7 +71,7 @@ index 64f2b4ae6573f9d88f1892410c98ab70e3d3700d..60724fc76969d8c7a46833c87a3e8071
              },
              open_files: self.open_files.clone(),
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 5d3aa31c61ef4ff54c9202314885d1915b614612..6f26b48d7aa8d875d29e34d593b4e01168546c4d 100644
+index 5c6efcc6e63c1f7216ee5a6ee47b07c740544e79..264903b6ea6dce480e8601f9859c00c5d2e48426 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

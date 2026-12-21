@@ -514,7 +514,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(ExecutionResult::success());
         }
 
-        // A subshell doesn't run a handler that it lists but doesn't inherit.
         if !self.traps.runs_handler(signal) {
             return Ok(ExecutionResult::success());
         }

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 60724fc76969d8c7a46833c87a3e8071ccaff613..2167f0c85105eba5a33ef5542e9173af23533c09 100644
+index c830585cb3c9725c2502d7a704f931a73f5e8796..1360693056ff22e5f574edfa1669c9b615c27108 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -284,9 +284,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -283,9 +283,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
  
          // Set up history, if relevant. The history file itself is loaded later, once startup
          // files have run, since they may change HISTFILE.

@@ -24,10 +24,10 @@ index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4954c5b899800d790c842154aa8cc53dfb9ab4cd..ab005d52dda9e352a1d3536271de468e222dcb89 100644
+index cc952eec736595a2047d2b4874ba8ab1e39a8440..e025b1edb022722c81640fcd0fad72dd0d8df276 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -567,6 +567,12 @@ impl Execute for ast::Pipeline {
+@@ -566,6 +566,12 @@ impl Execute for ast::Pipeline {
              }
          }
  
@@ -41,7 +41,7 @@ index 4954c5b899800d790c842154aa8cc53dfb9ab4cd..ab005d52dda9e352a1d3536271de468e
          // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
          // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 5f10968215f90fde041d2b7102ef4e49f4d2aa6c..b96ee7327703f080eecf1dca29d4bc981fca7328 100644
+index 472ae6bd5a7da6d160862640ad63b3d77e227e20..04303148c6ac5f94f80becb7fbc295f6a5a3c97e 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

@@ -181,10 +181,10 @@ index 6f37786edb813cf8ad301a385aacccae417ebe99..b8d3fb9757c865db12a58f7a101f843f
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index e9a22039f28fb617c61da7204413b8d7d42b9359..a2ee6f0af5354f66aef147c1eca08eac34f88c67 100644
+index 46a416db617699afc18dc64b4669ac11ec66d3a1..984327f2a1a63e34558d42c0e349e819788c9266 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -855,6 +855,28 @@ async fn spawn_pipeline_processes(
+@@ -854,6 +854,28 @@ async fn spawn_pipeline_processes(
      Ok(spawn_results)
  }
  
@@ -213,7 +213,7 @@ index e9a22039f28fb617c61da7204413b8d7d42b9359..a2ee6f0af5354f66aef147c1eca08eac
  /// Applies a SIGINT that reached the foreground job alone.
  fn foreground_interrupt_exit(
      shell: &Shell<impl extensions::ShellExtensions>,
-@@ -1029,7 +1051,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1028,7 +1050,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
          pipeline_context.shell.set_current_cmd(self);
  
          match self {
@@ -224,7 +224,7 @@ index e9a22039f28fb617c61da7204413b8d7d42b9359..a2ee6f0af5354f66aef147c1eca08eac
              Self::Compound(compound, redirects) => {
                  // Set up any additional redirects.
                  if let Some(redirects) = redirects {
-@@ -1046,7 +1070,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -1045,7 +1069,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {
@@ -233,7 +233,7 @@ index e9a22039f28fb617c61da7204413b8d7d42b9359..a2ee6f0af5354f66aef147c1eca08eac
                              Err(e) if redirects.is_some() => {
                                  Err(e.report_on(shell, params.stderr(shell)))
                              }
-@@ -1516,6 +1540,9 @@ fn arithmetic_command_failure(
+@@ -1515,6 +1539,9 @@ fn arithmetic_command_failure(
      ) {
          return Err(error::Error::from(err).into_fatal());
      }
@@ -266,10 +266,10 @@ index c39be3b15a68eb5101cfefa9a412b9233fa38362..b2df3b6cfe6f06e1ebee81587ff0f0a5
      /// Continue normal execution.
      #[default]
 diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
-index b8fc0e965646202dd2feed6b2357a57eb2462c55..4f534b6d4c1780dcb4c2e611b6e1538dc7997491 100644
+index c43c7e901733fe67ab277ab005189b91e1dc2c5e..377ec4d744c528553e10622a05ca4c9d31815aa4 100644
 --- a/brush-core/src/shell/callstack.rs
 +++ b/brush-core/src/shell/callstack.rs
-@@ -152,6 +152,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -151,6 +151,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          self.call_stack.set_loop_depth(0);
      }
  
@@ -285,7 +285,7 @@ index b8fc0e965646202dd2feed6b2357a57eb2462c55..4f534b6d4c1780dcb4c2e611b6e1538d
      /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
      pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
          self.call_stack.change_eval_depth(1);
-@@ -255,6 +264,9 @@ enum Leave {
+@@ -254,6 +263,9 @@ enum Leave {
          loops: usize,
      },
      Eval,
@@ -295,7 +295,7 @@ index b8fc0e965646202dd2feed6b2357a57eb2462c55..4f534b6d4c1780dcb4c2e611b6e1538d
  }
  
  impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
-@@ -371,6 +383,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+@@ -369,6 +381,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
                  self.shell.call_stack.change_eval_depth(-1);
                  true
              }

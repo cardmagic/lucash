@@ -12,7 +12,7 @@ index 84f445ba973129b08a35b850268b84d734f68e1f..b29f94c4ca4d9f65d08f92aac721c1c7
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc48c02904 100644
+index 26be6f2a34fbbc76487f50748a711e46a038f00c..369831fcb4e8be0a81b8f35deb86c9de83c8480e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {
@@ -52,7 +52,7 @@ index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc
      }
  
      /// Uses the given process-group policy even when the shell changes its monitor option.
-@@ -514,11 +519,11 @@ impl Execute for ast::Pipeline {
+@@ -513,11 +518,11 @@ impl Execute for ast::Pipeline {
  
          // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
          // as needed.
@@ -66,7 +66,7 @@ index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc
  
          // Negation tests a completed pipeline's status. It cannot change the
          // status of an exit or a return, but it negates that of break or continue.
-@@ -553,13 +558,13 @@ impl Execute for ast::Pipeline {
+@@ -552,13 +557,13 @@ impl Execute for ast::Pipeline {
          if result.is_normal_flow()
              && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
@@ -82,7 +82,7 @@ index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc
              .await?;
              if !trap.is_normal_flow() {
                  return Ok(trap);
-@@ -589,7 +594,7 @@ impl Execute for ast::Pipeline {
+@@ -588,7 +593,7 @@ impl Execute for ast::Pipeline {
          }
  
          if result.is_normal_flow()
@@ -91,7 +91,7 @@ index 98468435233f6b3e1b682a7595df527fb4ade3af..387aa3733ac125d364289439000ed8bc
          {
              return Ok(trap);
          }
-@@ -1784,7 +1789,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1783,7 +1788,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  

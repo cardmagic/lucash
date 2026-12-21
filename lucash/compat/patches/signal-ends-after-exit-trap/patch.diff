@@ -11,10 +11,10 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ab005d52dda9e352a1d3536271de468e222dcb89..c7af46c9fc4e75af521eaf0099d7e408236c9c68 100644
+index e025b1edb022722c81640fcd0fad72dd0d8df276..d4e6acaee047cecbe57a62a0456b6beb215b2917 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {
+@@ -495,8 +495,7 @@ impl Execute for ast::Pipeline {
  
          // Wait for the processes. This also has a side effect of updating pipeline status.
          let (mut result, foreground_interrupted) =
@@ -24,7 +24,7 @@ index ab005d52dda9e352a1d3536271de468e222dcb89..c7af46c9fc4e75af521eaf0099d7e408
  
          // Negation tests a completed pipeline's status. It cannot change the
          // status of an exit or a return, but it negates that of break or continue.
-@@ -664,6 +663,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -663,6 +662,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  
@@ -57,7 +57,7 @@ index ab005d52dda9e352a1d3536271de468e222dcb89..c7af46c9fc4e75af521eaf0099d7e408
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 320fc50b807655c88f16561e5c34898e9491892f..f5c696b2a745ad0e84c02fabf96cfc42b9b2f1ff 100644
+index 5c1a0b59ce7ca7a31fb05c6e4e5087daab7e7f1f..1b5431e9ecef5098fb3f64c4f8bfda5e5131b826 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

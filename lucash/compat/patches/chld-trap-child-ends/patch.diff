@@ -11,7 +11,7 @@ index af8a9cfcdd4093561413f42efb4ea266033c4c8e..161014039a8728fd4b4f503a6412121b
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c7af46c9fc4e75af521eaf0099d7e408236c9c68..1b0815c30c5da57defca539f2331e8b59a898dad 100644
+index d4e6acaee047cecbe57a62a0456b6beb215b2917..fd15b06608ff9a82973e2cee28962d24abbd2b70 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
@@ -31,7 +31,7 @@ index c7af46c9fc4e75af521eaf0099d7e408236c9c68..1b0815c30c5da57defca539f2331e8b5
      });
  
      shell.jobs_mut().add_background(
-@@ -881,6 +884,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -880,6 +883,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -41,7 +41,7 @@ index c7af46c9fc4e75af521eaf0099d7e408236c9c68..1b0815c30c5da57defca539f2331e8b5
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -895,6 +901,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -894,6 +900,9 @@ async fn wait_for_pipeline_processes_and_update_status(
  
          match wait_result {
              ExecutionWaitResult::Completed(current_result) => {
@@ -51,7 +51,7 @@ index c7af46c9fc4e75af521eaf0099d7e408236c9c68..1b0815c30c5da57defca539f2331e8b5
                  result = current_result;
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
-@@ -1023,6 +1032,7 @@ impl Execute for ast::CompoundCommand {
+@@ -1022,6 +1031,7 @@ impl Execute for ast::CompoundCommand {
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
                  let result = subshell.run_subshell_exit_trap(result, params).await;
@@ -100,7 +100,7 @@ index c70e151cb55a395c5f658102cc9dddfe24207def..1f4bcce261fda2a4c1dbe28c8b630c70
      /// returns an immutable reference to the job.
      ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 15c124e2b5fb73889a07c566b24943af06bb1991..d330139edbf206acfa6c908aa8b2ee6fba46a1e1 100644
+index e2363a79baae131dba6e3d9c6fc95cce0f237dae..19686fbf792967a64c33ee93053e7ef20ffc22d7 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

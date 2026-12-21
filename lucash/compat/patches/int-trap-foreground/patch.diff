@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f07232dd2bc1a50a68e5044d7d7648e4611f52ab..65e9a7758b2c8d3da5d2f00597af0a86fb63acdd 100644
+index b924148dd56621cfe5d74f77af6c17e3d4f8bd85..e94533bc52b2e15f280f17104a465e6e18775ddc 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {
@@ -10,7 +10,7 @@ index f07232dd2bc1a50a68e5044d7d7648e4611f52ab..65e9a7758b2c8d3da5d2f00597af0a86
      async fn execute(
          &self,
          shell: &mut Shell<impl extensions::ShellExtensions>,
-@@ -420,6 +421,15 @@ impl Execute for ast::Pipeline {
+@@ -419,6 +420,15 @@ impl Execute for ast::Pipeline {
              params.suppress_errexit = true;
          }
  
@@ -26,7 +26,7 @@ index f07232dd2bc1a50a68e5044d7d7648e4611f52ab..65e9a7758b2c8d3da5d2f00597af0a86
          // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
          // as needed.
          let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
-@@ -451,6 +461,23 @@ impl Execute for ast::Pipeline {
+@@ -450,6 +460,23 @@ impl Execute for ast::Pipeline {
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
@@ -50,7 +50,7 @@ index f07232dd2bc1a50a68e5044d7d7648e4611f52ab..65e9a7758b2c8d3da5d2f00597af0a86
          if result.is_normal_flow()
              && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
-@@ -557,6 +584,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+@@ -556,6 +583,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  

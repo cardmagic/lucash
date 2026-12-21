@@ -68,10 +68,10 @@ index 7b8813ea916bd115e2d73701e67858860eb9128a..53e117ac9d501634e7f76b28a8558749
          if (self.processes.as_ref()).is_some_and(|programs| programs.stop_status().is_some()) {
              self.state = JobState::Stopped;
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index cadaead43991a4348611cdfb6071a831fe482577..842763d9c0e07d12948d0a1c148640c126caa3c9 100644
+index 3a2abd544da8bf14b64d2475a7dac25f03c760e0..eba157396946a5d0d319be1e0ec73260d237b305 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -188,7 +188,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -187,7 +187,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              env: self.env.clone(),
              funcs: self.funcs.clone(),
              options: self.options.clone(),

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 7d9f889c6b3ff1ef7b714597607aaebd37eb3e96..fca71e8655519a90d13940ddbc6ae0273b465c41 100644
+index b0c14477d50521117a793b6afe990c6d5124b93b..0ee29fc10457ed4b16d43a38fec9f8f93329fff1 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -176,6 +176,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -175,6 +175,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
                  crate::traps::uninherited_traps(&self.options)
                      .for_each(|signal| traps.deactivate(signal));
                  traps.deactivate(crate::traps::TrapSignal::Exit);

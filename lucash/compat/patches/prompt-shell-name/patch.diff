@@ -14,10 +14,10 @@ index 0c419973266b827b5a168132d6f6c9beb0ea0d24..6b482f6771cfa25e9ab73f8df8a5f930
                      .map(|name| name.to_string_lossy().to_string())
                      .unwrap_or_default()
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index b52718dfc68a238cce6530730a0f5f18f5e2b458..4bd85c150959e303e63c451345a657357337e75f 100644
+index 7ba264b4a9c60ec9adb7813627dc313d4209860a..ad3c8ef34ac222de310f91ec06ffc3b8d7c5732c 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -426,6 +426,12 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+@@ -425,6 +425,12 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
          self.last_exit_status_change_count
      }
  

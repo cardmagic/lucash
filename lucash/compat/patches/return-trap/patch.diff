@@ -78,7 +78,7 @@ index 3fe01545fad7dd1aca4be69b47af10075cd52e83..74ff63c41ad505b7e6d3eba4b5c3048d
          // other control flow is preserved.
          if matches!(
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 6f26b48d7aa8d875d29e34d593b4e01168546c4d..7da12e5d6a3e08dc9d06994a2336b7b8b33fbb7f 100644
+index 264903b6ea6dce480e8601f9859c00c5d2e48426..869643f3996112521327396b022c7d5a4ce10746 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -56,6 +56,34 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

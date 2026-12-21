@@ -24,20 +24,19 @@ index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7ab
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 547af3f8e0e80c39575e26c3563dc933874a7053..bbe8de72717a0d8f0aa6439499b83869dfec8d33 100644
+index 547af3f8e0e80c39575e26c3563dc933874a7053..0b368e0a9409f8eb543897013bb9feabf5102758 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -399,6 +399,9 @@ impl Execute for ast::Pipeline {
+@@ -399,6 +399,8 @@ impl Execute for ast::Pipeline {
  
          let mut params = params.clone();
  
-+        // The ERR trap runs for the pipeline only if it was set when the pipeline started.
 +        let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
 +
          // If this pipeline is negated, suppress errexit for commands within it
          if self.bang {
              params.suppress_errexit = true;
-@@ -430,7 +433,7 @@ impl Execute for ast::Pipeline {
+@@ -430,7 +432,7 @@ impl Execute for ast::Pipeline {
          // `: | exit 3` comes back here as a plain failed status.
          if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
          {
@@ -47,16 +46,15 @@ index 547af3f8e0e80c39575e26c3563dc933874a7053..bbe8de72717a0d8f0aa6439499b83869
                      .invoke_trap_handler(crate::traps::TrapSignal::Err, &params)
                      .await?;
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index 80f7514e1218f5abc508a679bb980ca03be36508..64f2b4ae6573f9d88f1892410c98ab70e3d3700d 100644
+index 80f7514e1218f5abc508a679bb980ca03be36508..db08ce621eead6bc3ca698a0cc3a718c8c9c9312 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
-@@ -170,7 +170,13 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+@@ -170,7 +170,12 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
              process_launcher: self.process_launcher.clone(),
              task_spawner: self.task_spawner.clone(),
              builtin_states: self.builtin_states.clone(),
 -            traps: self.traps.clone(),
 +            traps: {
-+                // A subshell lists the traps that it doesn't inherit, but doesn't run them.
 +                let mut traps = self.traps.clone();
 +                crate::traps::uninherited_traps(&self.options)
 +                    .for_each(|signal| traps.deactivate(signal));
@@ -66,15 +64,14 @@ index 80f7514e1218f5abc508a679bb980ca03be36508..64f2b4ae6573f9d88f1892410c98ab70
              working_dir: self.working_dir.clone(),
              env: self.env.clone(),
 diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
-index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b556eed1a1b 100644
+index d86aa867bd879f1cfda7f4aefef10da761dc5619..d57f6652ef12a05824f0105c4cc404c8589d0891 100644
 --- a/brush-core/src/shell/callstack.rs
 +++ b/brush-core/src/shell/callstack.rs
-@@ -124,7 +124,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -124,7 +124,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          };
          self.call_stack.set_loop_depth(0);
  
 -        Ok(ShellGuard::new(self, leave))
-+        // The function doesn't see a trap that it doesn't inherit, until it returns.
 +        let traced = function.is_traced();
 +        let hidden_traps = crate::traps::uninherited_traps(&self.options)
 +            .filter(|signal| {
@@ -90,7 +87,7 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b55
      }
  
      /// Enters a new variable scope on the shell, until the returned guard is dropped.
-@@ -208,6 +220,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
+@@ -208,6 +219,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
  pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
      shell: &'a mut crate::Shell<SE>,
      leave: Leave,
@@ -98,7 +95,7 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b55
  }
  
  /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
-@@ -239,7 +252,11 @@ enum Leave {
+@@ -239,7 +251,11 @@ enum Leave {
  
  impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
      const fn new(shell: &'a mut crate::Shell<SE>, leave: Leave) -> Self {
@@ -111,11 +108,10 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b55
      }
  }
  
-@@ -295,6 +312,11 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
+@@ -295,6 +311,10 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
  
  impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
      fn drop(&mut self) {
-+        // A trap that the function didn't see comes back, unless the function set a new one.
 +        for hidden in std::mem::take(&mut self.hidden_traps) {
 +            self.shell.traps.restore(hidden);
 +        }
@@ -124,10 +120,10 @@ index d86aa867bd879f1cfda7f4aefef10da761dc5619..38e41b6acdd97878dce51622f9f46b55
          // borrowed this one; so unless something left the shell out of balance, what this
          // entered is on top. If it isn't, report that and pop nothing, rather than risk
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5d3aa31c61ef4ff54c9202314885d1915b614612 100644
+index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5c6efcc6e63c1f7216ee5a6ee47b07c740544e79 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -99,11 +99,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -99,11 +99,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              return Ok(ExecutionResult::success());
          }
  
@@ -136,12 +132,11 @@ index 0ded5ce3ddd4124e01487d9cb6d9acac7d35522a..5d3aa31c61ef4ff54c9202314885d191
 -        if (self.in_function() || self.is_subshell())
 -            && !self.is_trap_inherited_in_current_scope(signal)
 -        {
-+        // A subshell doesn't run a handler that it lists but doesn't inherit.
 +        if !self.traps.runs_handler(signal) {
              return Ok(ExecutionResult::success());
          }
  
-@@ -132,20 +129,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -132,20 +128,4 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .run_string(&handler.command, &handler.source_info, &params)
              .await
      }
