@@ -8,8 +8,8 @@ use crate::strict_reads::is_environment_name;
 /// Returns the known name nearest to `name`, if one is near enough. A name
 /// in another case is the nearest. Then a name of 4 characters or fewer can
 /// be 1 edit away, and a longer name 2 edits. An edit adds, removes, or
-/// changes a character, or swaps two characters next to each other. A tie
-/// gives the first name in sorted order.
+/// changes a character, or swaps two characters (see `edit_distance`). A
+/// tie gives the first name in sorted order.
 ///
 /// A name in uppercase does not match the same name in lowercase:
 /// `declare region: string = "$REGION"` reads an environment variable into
@@ -35,8 +35,9 @@ pub fn near_name<'known>(
 }
 
 /// Returns the number of edits from one text to another: adds, removes,
-/// changes, and swaps of two characters next to each other. A swap can
-/// have edits between its characters, so `caxyz` is 2 edits from `abcxyz`.
+/// changes, and swaps of two characters. The two characters of a swap can
+/// have other edits between them, so `caxyz` is 2 edits from `abcxyz`: one
+/// swap of `c` and `a`, and one add of `b` between them.
 pub fn edit_distance(from: &str, to: &str) -> usize {
     let from: Vec<char> = from.chars().collect();
     let to: Vec<char> = to.chars().collect();

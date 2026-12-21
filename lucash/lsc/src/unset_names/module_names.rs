@@ -23,7 +23,8 @@ use super::{
 
 /// Returns each name that the imports of a program bind or that their
 /// modules set, at any depth. Returns `None` if lsc cannot see the names
-/// of a module: it cannot read or parse the module or a word of it, or the
+/// of a module: it cannot read the module, it cannot parse the module or a
+/// word, a command substitution, or an arithmetic expression of it, or the
 /// module runs `source`, `.`, or `eval`.
 pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<BTreeSet<String>> {
     let mut walk = ModuleWalk::default();

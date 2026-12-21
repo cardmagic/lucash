@@ -2,8 +2,10 @@
 //! value of an option, such as the prompt in `read -p 'host: ' value`, is
 //! not a name.
 
+use brush_parser::ast::SimpleCommand;
+
 /// The options of `read` that take a value. `-a` takes the name of an
-/// array, which `read` sets.
+/// array, which `read` sets. With `-a`, `read` sets no other name.
 const READ_VALUES: [char; 8] = ['a', 'd', 'i', 'n', 'N', 'p', 't', 'u'];
 
 /// The options of `mapfile` and `readarray` that take a value.
@@ -18,10 +20,16 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
     let names = match command {
         "read" => {
             let parsed = options(words, &READ_VALUES);
-            parsed
-                .values_of('a')
-                .chain(parsed.operands.iter().map(|operand| (*operand).to_owned()))
-                .collect()
+            let arrays: Vec<String> = parsed.values_of('a').collect();
+            if arrays.is_empty() {
+                parsed
+                    .operands
+                    .iter()
+                    .map(|operand| (*operand).to_owned())
+                    .collect()
+            } else {
+                arrays
+            }
         }
         "mapfile" | "readarray" => {
             let parsed = options(words, &MAPFILE_VALUES);
@@ -32,6 +40,19 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
         _ => return None,
     };
     Some(names)
+}
+
+/// Returns `true` for `mapfile` or `readarray` with no array name, which
+/// sets `MAPFILE`.
+pub fn sets_mapfile(command: &SimpleCommand) -> bool {
+    let Some(name) = command.word_or_name.as_ref() else {
+        return false;
+    };
+    let words: Vec<String> = crate::arguments(command)
+        .map(|word| brush_parser::unquote_str(&word.value))
+        .collect();
+    matches!(name.value.as_str(), "mapfile" | "readarray")
+        && input_names(&name.value, &words).is_some_and(|names| names == [MAPFILE])
 }
 
 /// The options and the operands of a command.

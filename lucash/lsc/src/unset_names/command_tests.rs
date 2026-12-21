@@ -78,3 +78,18 @@ fn a_login_variable_is_allowed_but_still_needs_a_type_at_strict() {
         ]
     );
 }
+
+#[test]
+fn read_with_an_array_sets_only_the_array() {
+    assert_eq!(
+        unset_names("read -a values typo\necho \"${values[0]} $typo\"\n"),
+        ["$typo"]
+    );
+}
+
+#[test]
+fn a_nameless_mapfile_sets_mapfile_for_the_strict_environment_rule() {
+    let source = "# typed: strict\nmapfile -t < list.txt\necho \"${MAPFILE[0]}\"\nreadarray -d '' < list.txt\n";
+
+    assert_eq!(check("deploy.lsh", source), Vec::new());
+}

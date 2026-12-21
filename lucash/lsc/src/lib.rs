@@ -193,7 +193,9 @@ fn check_with_solver(
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let imported = unset_names::import_names(script, &found);
+    let imported = (level >= Level::Strict)
+        .then(|| unset_names::import_names(script, &found))
+        .flatten();
     let parts = (&found, functions.as_slice(), translated.as_str());
     let checked = normal_checks(script, parts, level, imported.as_ref());
     let mut diagnostics = block_columns::restore(source, &translated, checked);

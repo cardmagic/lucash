@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
 
 use expression_uses::expression_uses;
+pub use input_commands::sets_mapfile;
 pub use module_names::import_names;
 use name_uses::{Place, Read, found_uses};
 use near_names::near_name;
