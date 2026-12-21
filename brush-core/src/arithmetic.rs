@@ -216,7 +216,7 @@ fn get_var_value<'a>(
 
 /// Returns the subscript of an element of the array `name`: for an associative array, also
 /// one that is declared and empty, the expression as the parser shows it, which is the text
-/// for a name or a number; otherwise its value.
+/// of a name; otherwise its value.
 fn subscript(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     name: &str,

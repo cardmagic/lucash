@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 33461a021154d4808dce3af1d214caaacf3cee44..acc2cb397f4d1ba40999591179a557fa9efb81a8 100644
+index e1306471e48e253f6befc26bada1d257b843faf0..e5b213a710094555aedc9d391a3a2c2eaeeb68b3 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -72,7 +72,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {

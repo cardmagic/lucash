@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 17d6abeec3d0ef8cc2dd01f157d697155eb8a07a..33461a021154d4808dce3af1d214caaacf3cee44 100644
+index ffb39e6b1ede0071860ca99e912df17d6ba896d5..e1306471e48e253f6befc26bada1d257b843faf0 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -397,6 +397,17 @@ fn assign(

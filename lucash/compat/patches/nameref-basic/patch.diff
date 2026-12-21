@@ -103,7 +103,7 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6b03b8e450de3069a248f92798c7839c19ede419..17d6abeec3d0ef8cc2dd01f157d697155eb8a07a 100644
+index 6b03b8e450de3069a248f92798c7839c19ede419..ffb39e6b1ede0071860ca99e912df17d6ba896d5 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -177,6 +177,15 @@ fn get_var_value<'a>(
@@ -128,7 +128,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..17d6abeec3d0ef8cc2dd01f157d69715
  
 +/// Returns the subscript of an element of the array `name`: for an associative array, also
 +/// one that is declared and empty, the expression as the parser shows it, which is the text
-+/// for a name or a number; otherwise its value.
++/// of a name; otherwise its value.
 +fn subscript(
 +    shell: &mut Shell<impl extensions::ShellExtensions>,
 +    name: &str,
