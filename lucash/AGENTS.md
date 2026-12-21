@@ -156,5 +156,5 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 ## Known local issues
 
 - "Regex with stacked quantifiers" fails only off macOS: the regex library of macOS rejects `?*`, as brush does, but glibc accepts it. Its marker names the other platforms.
-- Some cases fail only on macOS for reasons outside the shell, and their markers are for macOS only (`known_failure_platforms: ["macos"]`): the two CHLD cases that run `/bin/true`, which macOS 27 does not have, and "compgen -f with quoted tilde", because Homebrew bash on macOS expands `~` with the HOME that it started with.
+- "compgen -f with quoted tilde" fails only on macOS, because Homebrew bash on macOS expands `~` with the HOME that it started with. Its marker is for macOS only (`known_failure_platforms: ["macos"]`).
 - The `lucash.yml` workflow runs the compat suite on Linux.
