@@ -445,6 +445,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     pub(crate) const fn command_number(&self) -> usize {
         self.command_number
     }
+
+    /// Sets `dotglob` when `GLOBIGNORE` changed since the last check, as bash does: a value
+    /// that is not empty turns it on, and an unset turns it off. Else `dotglob` stays.
+    pub(crate) fn sync_globignore(&mut self) {
+        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
+        if current != self.globignore_seen && current.as_deref() != Some("") {
+            self.options.glob_matches_dotfiles = current.is_some();
+        }
+        self.globignore_seen = current;
+    }
 }
 
 /// Snapshot of the state the last command left behind: `$?`, `PIPESTATUS`, and `$_`.
@@ -458,24 +468,6 @@ pub struct SavedCommandStatus {
     exit_status_change_count: usize,
     pipeline_statuses: Vec<u8>,
     last_arg: Option<String>,
-}
-
-impl<SE: extensions::ShellExtensions> Shell<SE> {
-    /// Sets `dotglob` as bash does when `GLOBIGNORE` changed since the last check: a value
-    /// that is not empty turns it on, an unset turns it off, and an empty value keeps it.
-    /// Without a change, `dotglob` keeps the value that `shopt` gave it.
-    pub(crate) fn sync_globignore(&mut self) {
-        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
-        if current == self.globignore_seen {
-            return;
-        }
-        match current.as_deref() {
-            None => self.options.glob_matches_dotfiles = false,
-            Some("") => {}
-            Some(_) => self.options.glob_matches_dotfiles = true,
-        }
-        self.globignore_seen = current;
-    }
 }
 
 #[inherent::inherent]

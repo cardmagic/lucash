@@ -21,7 +21,7 @@ index c2832aa311cb9c5ce66f53436fa73c4e917bb196..5925c9b72d8dfc6c1dc022d7597e24e4
                  .iter()
                  .flat_map(|value| value.split(':'))
 diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
-index cadaead43991a4348611cdfb6071a831fe482577..662b899cf2ef510ca04c3c101a8e666361b82c35 100644
+index cadaead43991a4348611cdfb6071a831fe482577..12a13a43d4a353d3324403aab8497454be5c7d3a 100644
 --- a/brush-core/src/shell.rs
 +++ b/brush-core/src/shell.rs
 @@ -155,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
@@ -43,31 +43,23 @@ index cadaead43991a4348611cdfb6071a831fe482577..662b899cf2ef510ca04c3c101a8e6663
              parser_impl: self.parser_impl,
              key_bindings: self.key_bindings.clone(),
              history: self.history.clone(),
-@@ -455,6 +460,24 @@ pub struct SavedCommandStatus {
-     last_arg: Option<String>,
- }
- 
-+impl<SE: extensions::ShellExtensions> Shell<SE> {
-+    /// Sets `dotglob` as bash does when `GLOBIGNORE` changed since the last check: a value
-+    /// that is not empty turns it on, an unset turns it off, and an empty value keeps it.
-+    /// Without a change, `dotglob` keeps the value that `shopt` gave it.
+@@ -440,6 +445,16 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+     pub(crate) const fn command_number(&self) -> usize {
+         self.command_number
+     }
++
++    /// Sets `dotglob` when `GLOBIGNORE` changed since the last check, as bash does: a value
++    /// that is not empty turns it on, and an unset turns it off. Else `dotglob` stays.
 +    pub(crate) fn sync_globignore(&mut self) {
 +        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
-+        if current == self.globignore_seen {
-+            return;
-+        }
-+        match current.as_deref() {
-+            None => self.options.glob_matches_dotfiles = false,
-+            Some("") => {}
-+            Some(_) => self.options.glob_matches_dotfiles = true,
++        if current != self.globignore_seen && current.as_deref() != Some("") {
++            self.options.glob_matches_dotfiles = current.is_some();
 +        }
 +        self.globignore_seen = current;
 +    }
-+}
-+
- #[inherent::inherent]
- impl<SE: extensions::ShellExtensions> ShellState for Shell<SE> {
-     /// Returns whether or not this shell is a subshell.
+ }
+ 
+ /// Snapshot of the state the last command left behind: `$?`, `PIPESTATUS`, and `$_`.
 diff --git a/brush-core/src/shell/builder.rs b/brush-core/src/shell/builder.rs
 index b38be1827f636a2b8829392c9dacc66bdcf9ccde..3f1a7f6c4f10b4300bea1ca91b37c5752f786d54 100644
 --- a/brush-core/src/shell/builder.rs
