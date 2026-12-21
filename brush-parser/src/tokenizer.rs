@@ -2038,7 +2038,6 @@ pub fn unquote_str(s: &str) -> String {
                 result.extend(chars.next());
             }
             (_, Some(q)) if c == q => quote = None,
-            // As in bash, `$'...'` is ANSI-C quoted text, and `$"..."` double-quoted text.
             ('$', None) if chars.peek() == Some(&'\'') => {
                 chars.next();
                 push_ansi_c_quoted(&mut chars, &mut result);
