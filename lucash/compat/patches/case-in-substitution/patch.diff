@@ -1,8 +1,8 @@
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..358442bce7b9548a143944e8bab0b3e01d1b9066 100644
+index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..4090e7365b4b43c697b8040e0d87145181b185f3 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -335,9 +335,78 @@ struct ExpansionFrame {
+@@ -335,9 +335,79 @@ struct ExpansionFrame {
      /// arithmetic expansion's contents, `<<` is always a shift; see
      /// [`NestedExpansion::is_arithmetic`].)
      arithmetic_command_parens: usize,
@@ -45,10 +45,11 @@ index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..358442bce7b9548a143944e8bab0b3e0
 +        }
 +        let command_start = !self.after_word;
 +        self.after_word = is_word
-+            && !matches!(
-+                text,
-+                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
-+            );
++            && !(command_start
++                && matches!(
++                    text,
++                    "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
++                ));
 +        let next = match (self.cases.last(), is_word, text) {
 +            (Some(CaseState::Subject), true, _) => Some(CaseState::In),
 +            (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
@@ -81,7 +82,7 @@ index 9e8dd840bcdfbfbf064a15e0183c9ffe330af393..358442bce7b9548a143944e8bab0b3e0
      /// Notes that `c` was read unquoted from the frame's own contents (not from anything
      /// nested in them), keeping count of the closing chars the expansion needs: an opener
      /// needs one more, and a closing char that doesn't end the expansion closes an opener.
-@@ -951,6 +1020,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -951,6 +1021,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
  
          loop {
              let result = self.next_token()?;

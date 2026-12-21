@@ -69,7 +69,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..f7bf5a94fdf7ea3519ff1e6fc75c8c91
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 358442bce7b9548a143944e8bab0b3e01d1b9066..27d37c38974bb8bc0fcfdbf21de215b0738c525b 100644
+index 4090e7365b4b43c697b8040e0d87145181b185f3..b2e6ead36c27c34b3e20babd8c962e418a8b927b 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -98,7 +98,7 @@ index 358442bce7b9548a143944e8bab0b3e01d1b9066..27d37c38974bb8bc0fcfdbf21de215b0
          }
      }
  
-@@ -810,6 +813,15 @@ pub(crate) fn command_substitution_body<'a>(
+@@ -811,6 +814,15 @@ pub(crate) fn command_substitution_body<'a>(
      expansion_body(input, options, NestedExpansion::CommandSubstitution)
  }
  
@@ -114,7 +114,7 @@ index 358442bce7b9548a143944e8bab0b3e01d1b9066..27d37c38974bb8bc0fcfdbf21de215b0
  /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
  /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
  /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
-@@ -1161,7 +1173,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1162,7 +1174,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                      // Consume the '{' and add it to the token.
                      state.append_char(self.next_char()?.unwrap());
  

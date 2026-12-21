@@ -387,10 +387,11 @@ impl ExpansionFrame {
         }
         let command_start = !self.after_word;
         self.after_word = is_word
-            && !matches!(
-                text,
-                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
-            );
+            && !(command_start
+                && matches!(
+                    text,
+                    "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+                ));
         let next = match (self.cases.last(), is_word, text) {
             (Some(CaseState::Subject), true, _) => Some(CaseState::In),
             (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),

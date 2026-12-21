@@ -24,3 +24,9 @@ cases:
       esac)"
       echo $(echo case in x) $(for w in case esac; do echo $w; done)
       echo $(if true; then case 1 in 1) echo in-if;; esac; fi)
+
+  - name: "A reserved word as an argument does not start a command in a substitution"
+    stdin: |
+      echo "$(echo if case x in test)"
+      echo "$(echo then case y in z)"
+      echo "$(if true; then case a in a) echo in-case;; esac; fi)"

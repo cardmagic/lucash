@@ -388,10 +388,10 @@ index fc84324e62283cabad2d936335a3885136e4af89..99576a9a81b09dc377d854a328589e29
          tracing::debug!(target: "tokenize", "Tokenizing...");
  
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index ab11c553c425eec5e3a7df113ca2153e55e18e6e..05bffd83c95b7503b0cbf0d449d34828b78929c5 100644
+index bac3b0beb9e85413b53077c1d9e8e633e1e24d73..c150a06f8281b17c1f5bad61a487f34ebff3f749 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
-@@ -856,6 +856,10 @@ fn expansion_body<'a>(
+@@ -857,6 +857,10 @@ fn expansion_body<'a>(
  
  impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
      pub fn new(reader: &'a mut R, options: &TokenizerOptions) -> Self {
@@ -402,7 +402,7 @@ index ab11c553c425eec5e3a7df113ca2153e55e18e6e..05bffd83c95b7503b0cbf0d449d34828
          Tokenizer {
              options: options.clone(),
              char_reader: CharReader::new(reader.chars()),
-@@ -864,7 +868,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -865,7 +869,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
              cross_state: CrossTokenParseState {
                  cursor: SourcePosition {
                      byte_offset: 0,
