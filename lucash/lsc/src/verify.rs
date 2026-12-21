@@ -20,6 +20,16 @@ pub fn below_strong(file: &str, solver: Option<&mut Solver>) -> Vec<Diagnostic> 
         .collect()
 }
 
+fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
+    lucash_syntax::typed_functions(script.source)
+        .into_iter()
+        .chain(crate::modules::imported_functions(script, found))
+        .any(|function| {
+            function.name.starts_with("__lucash_")
+                || matches!(function.name.as_str(), "return" | "local")
+        })
+}
+
 pub fn check(
     script: &Script<'_>,
     found: &Found<'_>,
@@ -28,6 +38,15 @@ pub fn check(
 ) -> Vec<Diagnostic> {
     if level != Level::Strong {
         return below_strong(script.name, Some(solver));
+    }
+    if shadowed(script, found) {
+        return vec![
+            Diagnostic::in_file(
+                script.name,
+                "verification skipped: a function shadows a shell helper".into(),
+            )
+            .into_note(),
+        ];
     }
     let mut diagnostics = Vec::new();
     for contract in contracts(script.source)
@@ -107,7 +126,10 @@ fn report(
     let at = |message| Diagnostic::at(file, clause.line, clause.column, message);
     let target = format!("`ensures {}` of `{}`", clause.expression, contract.name);
     match answer {
-        Ok(Answer::Proven) => at(format!("proven {target}")).into_note(),
+        Ok(Answer::Proven) => at(format!(
+            "proven {target} (exact reals, excluding runtime rounding and overflow)"
+        ))
+        .into_note(),
         Ok(Answer::Refuted) => at(format!("cannot prove {target}")),
         Ok(Answer::Unknown) => at(format!(
             "verification skipped for {target}: inconclusive solver response"

@@ -12,9 +12,10 @@ pub fn apply(file: &str, source: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diag
     let comments = comments(source);
     let (allowed, mut kept): (Vec<Diagnostic>, Vec<Diagnostic>) =
         diagnostics.into_iter().partition(|diagnostic| {
-            diagnostic
-                .line()
-                .is_some_and(|line| comments.iter().any(|comment| comment.line + 1 == line))
+            diagnostic.is_error()
+                && diagnostic
+                    .line()
+                    .is_some_and(|line| comments.iter().any(|comment| comment.line + 1 == line))
         });
     kept.extend(
         comments
@@ -31,6 +32,15 @@ pub fn apply(file: &str, source: &str, diagnostics: Vec<Diagnostic>) -> Vec<Diag
             }),
     );
     kept
+}
+
+pub fn has_unexpected(source: &str, diagnostics: &[Diagnostic]) -> bool {
+    let comments = comments(source);
+    diagnostics.iter().any(|diagnostic| {
+        !comments
+            .iter()
+            .any(|comment| diagnostic.line() == Some(comment.line + 1))
+    })
 }
 
 struct Comment {

@@ -109,6 +109,7 @@ impl Path {
         let status = self.returned.unwrap_or(0);
         self.names
             .insert("status".into(), number(&status.to_string())?);
+        self.names.remove("result");
         if contract.return_type == "boolean" {
             self.names.insert(
                 "result".into(),

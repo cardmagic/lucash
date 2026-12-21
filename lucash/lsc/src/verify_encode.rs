@@ -185,6 +185,10 @@ fn binary(operator: Operator, left: Term, right: Term) -> Checked<Term> {
     if left.sort != right.sort && matches!(operator, Equal | NotEqual) {
         return Ok(Term::new(Sort::Bool, (operator == NotEqual).to_string()));
     }
+    if left.sort == Sort::Text && matches!(operator, Less | LessOrEqual | Greater | GreaterOrEqual)
+    {
+        return Ok(text_order(operator, left.text, right.require(Sort::Text)?));
+    }
     let (symbol, input, output) = match operator {
         And => ("and", Sort::Bool, Sort::Bool),
         Or => ("or", Sort::Bool, Sort::Bool),
@@ -201,4 +205,18 @@ fn binary(operator: Operator, left: Term, right: Term) -> Checked<Term> {
     let first = left.require(input)?;
     let second = right.require(input)?;
     Ok(Term::new(output, format!("({symbol} {first} {second})")))
+}
+
+fn text_order(operator: Operator, left: String, right: String) -> Term {
+    let symbol = if matches!(operator, Operator::Less | Operator::Greater) {
+        "str.<"
+    } else {
+        "str.<="
+    };
+    let (first, second) = if matches!(operator, Operator::Greater | Operator::GreaterOrEqual) {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    Term::new(Sort::Bool, format!("({symbol} {first} {second})"))
 }

@@ -174,12 +174,12 @@ fn check_with_solver(
     let found = calls::walk(&program);
     let mut diagnostics = normal_checks(script, &found, &functions, level);
     diagnostics.extend(contract_errors);
-    let mut diagnostics = expect::apply(file, source, diagnostics);
-    if diagnostics.is_empty()
-        && let Some(solver) = solver
+    if let Some(solver) = solver
+        && !expect::has_unexpected(source, &diagnostics)
     {
         diagnostics.extend(verify::check(script, &found, level, solver));
     }
+    let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
     diagnostics
 }
