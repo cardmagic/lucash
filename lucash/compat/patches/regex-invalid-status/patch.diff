@@ -107,7 +107,7 @@ index bbfdc4e1979d66ba02a0d292eef4298d6d2808c6..d4f6ccb4285e87bef46d732997608ddc
              }
          }
 diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
-index 942d6c15f12d12d72aac9c22e52a26677a40711a..f54f87db473304cfd3670cfb68b37de868497087 100644
+index 942d6c15f12d12d72aac9c22e52a26677a40711a..b62b9c28d97eb1ee0225dec7ba4a0e3a168b5e65 100644
 --- a/brush-shell/tests/cases/compat/extended_tests.yaml
 +++ b/brush-shell/tests/cases/compat/extended_tests.yaml
 @@ -274,7 +274,6 @@ cases:
@@ -118,3 +118,12 @@ index 942d6c15f12d12d72aac9c22e52a26677a40711a..f54f87db473304cfd3670cfb68b37de8
      ignore_stderr: true
      stdin: |
        [[ x =~ ^[9-0]$ ]]
+@@ -283,7 +282,7 @@ cases:
+   # POSIX ERE reads '?*' as two stacked quantifiers; `fancy_regex` rejects the
+   # second as having no valid target.
+   - name: "Regex with stacked quantifiers"
+-    known_failure: true
++    known_failure_platforms: ["linux", "wasi", "windows"] # glibc accepts ?*, so bash on Linux matches where brush reports an invalid regex
+     ignore_stderr: true
+     stdin: |
+       [[ "]" =~ ^[a]?*]$ ]]

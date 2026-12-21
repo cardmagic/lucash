@@ -282,7 +282,7 @@ cases:
   # POSIX ERE reads '?*' as two stacked quantifiers; `fancy_regex` rejects the
   # second as having no valid target.
   - name: "Regex with stacked quantifiers"
-    known_failure: true
+    known_failure_platforms: ["linux", "wasi", "windows"] # glibc accepts ?*, so bash on Linux matches where brush reports an invalid regex
     ignore_stderr: true
     stdin: |
       [[ "]" =~ ^[a]?*]$ ]]
