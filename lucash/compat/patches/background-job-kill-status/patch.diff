@@ -59,7 +59,7 @@ index 4ec8db993a7c781b689a06b1d7dffcc91bc92135..1eb0969f2de986b33914bb26465a11aa
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..a4d6253d4a94c80990e234296cabd2015285ac31 100644
+index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..ea8d113ba52abe534af376b804c2aad5804ba859 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -231,6 +231,7 @@ impl JobManager {
@@ -139,9 +139,18 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..a4d6253d4a94c80990e234296cabd201
      }
  
      /// Moves the job to execute in the background.
-@@ -773,15 +789,22 @@ impl Job {
-     /// programs; another job, or one with no running program yet, ends. Another signal changes
-     /// nothing.
+@@ -768,20 +784,27 @@ impl Job {
+         Ok(())
+     }
+ 
+-    /// Sends a signal that would end a process in the background to a job of shell code, which
+-    /// has no process of its own. A job that runs only programs passes it to its running
+-    /// programs; another job, or one with no running program yet, ends. Another signal changes
+-    /// nothing.
++    /// Sends a signal to a job of shell code, which has no process of its own. The job passes
++    /// the signal to each program that it runs at the time. A signal that would end a process in
++    /// the background ends a job that runs no program at the time; another signal does nothing
++    /// to such a job.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
 -        let Some(abort) = &self.abort else {
 +        if self.final_status.is_none()

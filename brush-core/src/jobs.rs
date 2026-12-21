@@ -784,10 +784,10 @@ impl Job {
         Ok(())
     }
 
-    /// Sends a signal that would end a process in the background to a job of shell code, which
-    /// has no process of its own. A job that runs only programs passes it to its running
-    /// programs; another job, or one with no running program yet, ends. Another signal changes
-    /// nothing.
+    /// Sends a signal to a job of shell code, which has no process of its own. The job passes
+    /// the signal to each program that it runs at the time. A signal that would end a process in
+    /// the background ends a job that runs no program at the time; another signal does nothing
+    /// to such a job.
     fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
         if self.final_status.is_none()
             && let Some(result) = self.poll_done()?
