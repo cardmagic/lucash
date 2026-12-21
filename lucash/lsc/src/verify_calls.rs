@@ -26,9 +26,29 @@ pub struct Call {
 }
 
 #[derive(Default)]
-pub struct Headers(BTreeMap<usize, (usize, usize)>);
+pub struct Columns(BTreeMap<(usize, usize), usize>);
 
-impl Headers {
+impl Columns {
+    fn record(&mut self, line: usize, (mut translated, mut original): (usize, usize), body: &str) {
+        if translated != original {
+            self.0.insert((line, translated), original);
+        }
+        let mut copied = 0;
+        for edit in lucash_syntax::typed_local_edits(body) {
+            let Some(before) = body.get(copied..edit.start) else {
+                break;
+            };
+            let Some(replaced) = body.get(edit.start..edit.end) else {
+                break;
+            };
+            let unchanged = before.chars().count();
+            original += unchanged + replaced.chars().count();
+            translated += unchanged + edit.text.chars().count();
+            self.0.insert((line, translated), original);
+            copied = edit.end;
+        }
+    }
+
     pub fn restore_columns(&self, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
         diagnostics
             .into_iter()
@@ -38,8 +58,8 @@ impl Headers {
 
     fn original(&self, report: Diagnostic) -> Diagnostic {
         if let Some((line, column)) = report.position()
-            && let Some(&(translated, original)) = self.0.get(&line)
-            && column > translated
+            && let Some((&(_, translated), &original)) =
+                self.0.range((line, 0)..(line, column)).next_back()
         {
             return report.moved_to(line, original + (column - translated));
         }
@@ -47,14 +67,15 @@ impl Headers {
     }
 }
 
-pub fn callers(source: &str) -> (Vec<(Contract, usize)>, Headers) {
-    let mut headers = Headers::default();
+pub fn callers(source: &str) -> (Vec<(Contract, usize)>, Columns) {
+    let mut columns = Columns::default();
     let mut functions = contracts(source)
         .into_iter()
         .map(|contract| (contract, usize::MAX))
         .collect::<Vec<_>>();
     for (line, text) in source.lines().enumerate() {
         if !text.contains("function ") {
+            columns.record(line + 1, (0, 0), text);
             continue;
         }
         let Some((head, mut signature)) = text.match_indices('{').find_map(|(index, _)| {
@@ -68,12 +89,11 @@ pub fn callers(source: &str) -> (Vec<(Contract, usize)>, Headers) {
         signature.opening = Opening::Line(line + 1);
         let prefix = lucash_syntax::translate(&format!("{head}{{"));
         let translated = prefix.trim_end().chars().count();
-        headers
-            .0
-            .insert(signature.line, (translated, head.chars().count() + 1));
+        let body = text.get(head.len() + 1..).unwrap_or_default();
+        columns.record(signature.line, (translated, head.chars().count() + 1), body);
         functions.push((signature, translated));
     }
-    (functions, headers)
+    (functions, columns)
 }
 
 pub fn top_level(
@@ -247,5 +267,25 @@ impl Argument {
             return Err("argument conversion");
         }
         Ok(term)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn restores_columns_after_inline_declarations() {
+        for line in [
+            "function test(n: number): boolean { local x: string = \"é\"; need 1; local y: number = 1; need 2; }",
+            "    local x: string = \"é\"; need 1; local y: number = 1; need 2",
+        ] {
+            let (_, columns) = super::callers(line);
+            let translated = lucash_syntax::translate(line);
+            for call in ["need 1", "need 2"] {
+                let column = |source: &str| source.split_once(call).unwrap().0.chars().count() + 1;
+                let report =
+                    crate::Diagnostic::at("test.lsh", 1, column(&translated), String::new());
+                assert_eq!(columns.original(report).position(), Some((1, column(line))));
+            }
+        }
     }
 }

@@ -61,7 +61,7 @@ pub fn check(
     }
     let (aliases, _) = crate::aliases::collect(script, found);
     let contracts = basic::source_contracts(script, found, &imported, &aliases);
-    let (mut diagnostics, headers) = functions(script, found, (&aliases, &contracts), solver);
+    let (mut diagnostics, columns) = functions(script, found, (&aliases, &contracts), solver);
     if !solver.unavailable {
         diagnostics.extend(verify_calls::top_level(
             script.name,
@@ -81,7 +81,7 @@ pub fn check(
     } else {
         verify_calls::skips(script.name, found, &contracts, &mut diagnostics);
     }
-    headers.restore_columns(diagnostics)
+    columns.restore_columns(diagnostics)
 }
 
 fn functions(
@@ -89,10 +89,10 @@ fn functions(
     found: &Found<'_>,
     (aliases, contracts): (&crate::aliases::Aliases, &[LocatedContract]),
     solver: &mut Solver,
-) -> (Vec<Diagnostic>, verify_calls::Headers) {
+) -> (Vec<Diagnostic>, verify_calls::Columns) {
     let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
-    let (callers, headers) = verify_calls::callers(script.source);
+    let (callers, columns) = verify_calls::callers(script.source);
     for (contract, prefix_length) in callers {
         if solver.unavailable {
             break;
@@ -110,7 +110,7 @@ fn functions(
             Err(_) => {}
         }
     }
-    (diagnostics, headers)
+    (diagnostics, columns)
 }
 
 fn skipped(file: &str, contract: &Contract, reason: &str) -> Diagnostic {
