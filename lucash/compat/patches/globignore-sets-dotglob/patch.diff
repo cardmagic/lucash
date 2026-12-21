@@ -81,7 +81,7 @@ index b38be1827f636a2b8829392c9dacc66bdcf9ccde..3f1a7f6c4f10b4300bea1ca91b37c575
              key_bindings: None,
              history: None,
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index d07409de08c3c90bb0f632e3236aba2fda36fdcb..54cce98e33b927e12fb1c3c7e409b449523c24b2 100644
+index 23a56d6b3f0383d86d2a6752acf3dc1c03d48442..7f2edea52bb87d42e60b7beacba162c5cbef8673 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
 @@ -206,7 +206,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

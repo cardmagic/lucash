@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
-index b936bf606e444a717e8a481ec9ce12ba35c613ff..d07409de08c3c90bb0f632e3236aba2fda36fdcb 100644
+index dba8b2496f8e618a33939d432844ce6a383be4ed..23a56d6b3f0383d86d2a6752acf3dc1c03d48442 100644
 --- a/brush-core/src/shell/fs.rs
 +++ b/brush-core/src/shell/fs.rs
 @@ -1,6 +1,6 @@
@@ -51,7 +51,7 @@ index b936bf606e444a717e8a481ec9ce12ba35c613ff..d07409de08c3c90bb0f632e3236aba2f
      /// Tilde-shortens the given string, replacing the user's home directory with a tilde.
      ///
      /// # Arguments
-@@ -390,6 +415,22 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
+@@ -389,6 +414,22 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
      }
  }
  
