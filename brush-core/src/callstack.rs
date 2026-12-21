@@ -683,6 +683,7 @@ mod tests {
 
     #[cfg(feature = "serde")]
     #[test]
+    #[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
     fn a_call_stack_saved_before_loop_depth_loads() -> anyhow::Result<()> {
         let mut saved = serde_json::to_value(CallStack::new())?;
         if let Some(fields) = saved.as_object_mut() {
