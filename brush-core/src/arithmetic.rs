@@ -214,6 +214,24 @@ fn get_var_value<'a>(
     Ok("".into())
 }
 
+/// Returns the subscript of an element of the array `name`: for an associative array, the
+/// text of `index_expr`, as bash takes it; otherwise its value.
+fn subscript(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    name: &str,
+    index_expr: &ast::ArithmeticExpr,
+    depth: u32,
+) -> Result<String, EvalError> {
+    if shell
+        .env()
+        .get(name)
+        .is_some_and(|(_, var)| matches!(var.value(), variables::ShellValue::AssociativeArray(_)))
+    {
+        return Ok(index_expr.to_string());
+    }
+    Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
+}
+
 fn deref_lvalue(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     lvalue: &ast::ArithmeticTarget,
@@ -222,7 +240,7 @@ fn deref_lvalue(
     let value_str: Cow<'_, str> = match lvalue {
         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+            let index_str = subscript(shell, name, index_expr, depth)?;
 
             shell
                 .env()
@@ -414,7 +432,7 @@ fn assign(
                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
         }
         ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+            let index_str = subscript(shell, name, index_expr, depth)?;
 
             shell
                 .env_mut()
