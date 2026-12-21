@@ -226,6 +226,7 @@ mod proof {
         .unwrap();
         fs::write(directory.path().join("main.lsh"), source).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
+            .env_remove("LUCASH_LEVEL")
             .current_dir(directory.path())
             .args(["--verify", "main.lsh"])
             .output()

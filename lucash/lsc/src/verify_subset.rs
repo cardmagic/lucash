@@ -103,8 +103,13 @@ pub fn top_level(program: &brush_parser::ast::Program) -> Vec<Statement> {
             Ok(Command::Function(_)) => continue,
             Ok(Command::Simple(simple))
                 if words(simple).is_ok_and(|(name, _)| {
-                    matches!(name, "__lucash_signature_define" | "__lucash_export")
-                        || (body.is_empty() && name == "__lucash_import")
+                    matches!(
+                        name,
+                        "__lucash_signature_define"
+                            | "__lucash_export"
+                            | "__lucash_type_alias"
+                            | "__lucash_needs"
+                    ) || (body.is_empty() && name == "__lucash_import")
                 }) =>
             {
                 continue;

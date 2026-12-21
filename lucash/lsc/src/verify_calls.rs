@@ -5,7 +5,7 @@ use crate::{
     located_contract::LocatedContract,
     verify,
     verify_encode::{Checked, Names, Sort, domain, encode},
-    verify_paths::{Path, argument},
+    verify_paths::{Path, argument, membership},
     verify_solver::{Answer, Solver},
 };
 use lucash_syntax::contract::{Clause, ClauseKind, Contract, Opening, contracts};
@@ -25,7 +25,30 @@ pub struct Call {
     pub arguments: Vec<Argument>,
 }
 
-pub fn callers(source: &str) -> Vec<(Contract, usize)> {
+#[derive(Default)]
+pub struct Headers(BTreeMap<usize, (usize, usize)>);
+
+impl Headers {
+    pub fn restore_columns(&self, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        diagnostics
+            .into_iter()
+            .map(|report| self.original(report))
+            .collect()
+    }
+
+    fn original(&self, report: Diagnostic) -> Diagnostic {
+        if let Some((line, column)) = report.position()
+            && let Some(&(translated, original)) = self.0.get(&line)
+            && column > translated
+        {
+            return report.moved_to(line, original + (column - translated));
+        }
+        report
+    }
+}
+
+pub fn callers(source: &str) -> (Vec<(Contract, usize)>, Headers) {
+    let mut headers = Headers::default();
     let mut functions = contracts(source)
         .into_iter()
         .map(|contract| (contract, usize::MAX))
@@ -44,9 +67,13 @@ pub fn callers(source: &str) -> Vec<(Contract, usize)> {
         signature.line = line + 1;
         signature.opening = Opening::Line(line + 1);
         let prefix = lucash_syntax::translate(&format!("{head}{{"));
-        functions.push((signature, prefix.trim_end().chars().count()));
+        let translated = prefix.trim_end().chars().count();
+        headers
+            .0
+            .insert(signature.line, (translated, head.chars().count() + 1));
+        functions.push((signature, translated));
     }
-    functions
+    (functions, headers)
 }
 
 pub fn top_level(
@@ -127,13 +154,14 @@ pub fn check(
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
     let mut reports = Vec::new();
-    for (call, states) in grouped(paths).into_values() {
+    for (position, (call, states)) in grouped(paths) {
         let Some(callee) = contracts
             .iter()
             .find(|located| located.contract.name == call.name)
         else {
             continue;
         };
+        let partial = paths.iter().any(|path| path.missed.contains(&position));
         for clause in callee
             .contract
             .clauses
@@ -150,12 +178,13 @@ pub fn check(
                 call.name,
                 callee.location(clause)
             );
-            reports.push(verify::report(
-                file,
-                (call.line, call.column),
-                &target,
-                &answer,
-            ));
+            if partial {
+                let skipped = Err("an earlier effect or unsupported statement on another path");
+                reports.push(verify::report(file, position, &target, &skipped));
+            }
+            if !partial || matches!(answer, Ok(Answer::Refuted(_))) {
+                reports.push(verify::report(file, position, &target, &answer));
+            }
         }
     }
     reports
@@ -170,12 +199,12 @@ impl Call {
     ) -> Checked<Answer> {
         verify::combine(paths.iter().map(|path| {
             let mut state = (**path).clone();
-            let names = self.bind(callee, &mut state)?;
+            let names = self.bind(callee, &mut state, solver)?;
             verify::query(&state, &names, clause, solver)
         }))
     }
 
-    fn bind(&self, callee: &Contract, path: &mut Path) -> Checked<Names> {
+    fn bind(&self, callee: &Contract, path: &mut Path, solver: &mut Solver) -> Checked<Names> {
         if self.arguments.len() != callee.parameters.len() {
             return Err("call arity");
         }
@@ -185,14 +214,26 @@ impl Call {
                 return Err("rest or default argument");
             }
             let (sort, choices) = domain(&parameter.type_name)?;
-            if !choices.is_empty() {
-                return Err("literal argument conversion");
-            }
             let value = word.bind(path, sort)?;
+            check_domain(path, &value.text, &choices, solver)?;
             names.insert(parameter.name.clone(), value);
         }
         Ok(names)
     }
+}
+
+fn check_domain(path: &Path, term: &str, choices: &[String], solver: &mut Solver) -> Checked<()> {
+    if choices.iter().any(|choice| choice == term) {
+        return Ok(());
+    }
+    let Some(constraint) = membership(term, choices) else {
+        return Ok(());
+    };
+    let query = format!("{}(assert (not {constraint}))", path.assertions);
+    if solver.check(&query, &Names::new()) != Answer::Proven {
+        return Err("argument not proven to belong to literal domain");
+    }
+    Ok(())
 }
 
 impl Argument {

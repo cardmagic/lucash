@@ -18,6 +18,7 @@ pub struct Path {
     version: usize,
     returned: Option<u8>,
     pub call: Option<crate::verify_calls::Call>,
+    pub missed: BTreeSet<(usize, usize)>,
     pub skipped: Option<&'static str>,
 }
 
@@ -31,12 +32,8 @@ impl Path {
             let (sort, values) = domain(&parameter.type_name)?;
             let symbol = format!("p{index}");
             let _ = writeln!(path.assertions, "(declare-const {symbol} {})", sort.name());
-            if !values.is_empty() {
-                let choices = values
-                    .iter()
-                    .map(|value| format!("(= {symbol} {value})"))
-                    .collect::<Vec<_>>();
-                path.assume(&format!("(or {})", choices.join(" ")));
+            if let Some(constraint) = membership(&symbol, &values) {
+                path.assume(&constraint);
             }
             path.names
                 .insert(parameter.name.clone(), Term::new(sort, symbol));
@@ -88,10 +85,35 @@ impl Path {
             .insert(name.to_owned(), Term::new(term.sort, symbol));
     }
 
-    fn step(mut self, statement: &Statement) -> Checked<Vec<Self>> {
-        if self.returned.is_some() || self.call.is_some() || self.skipped.is_some() {
+    fn advance(mut self, statement: &Statement) -> Checked<Vec<Self>> {
+        if self.returned.is_some() {
             return Ok(vec![self]);
         }
+        if self.call.is_some() || self.skipped.is_some() {
+            self.record_missed(statement);
+            return Ok(vec![self]);
+        }
+        self.step(statement)
+    }
+
+    fn record_missed(&mut self, statement: &Statement) {
+        match statement {
+            Statement::Call(call) => {
+                self.missed.insert((call.line, call.column));
+            }
+            Statement::Branch(_, yes, no) => {
+                for child in yes.iter().chain(no) {
+                    self.record_missed(child);
+                }
+            }
+            Statement::Declare { .. }
+            | Statement::Assign(..)
+            | Statement::Return(_)
+            | Statement::Unsupported(_) => {}
+        }
+    }
+
+    fn step(mut self, statement: &Statement) -> Checked<Vec<Self>> {
         match statement {
             Statement::Unsupported(reason) => self.skipped = Some(reason),
             Statement::Call(call) => self.call = Some(call.clone()),
@@ -153,6 +175,17 @@ impl Path {
     }
 }
 
+pub fn membership(symbol: &str, values: &[String]) -> Option<String> {
+    if values.is_empty() {
+        return None;
+    }
+    let choices = values
+        .iter()
+        .map(|value| format!("(= {symbol} {value})"))
+        .collect::<Vec<_>>();
+    Some(format!("(or {})", choices.join(" ")))
+}
+
 fn compatible(annotation: &str, sort: Sort) -> bool {
     annotation.is_empty()
         || matches!(
@@ -201,7 +234,7 @@ pub fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>
     for statement in statements {
         let mut next = Vec::new();
         for path in paths {
-            match path.step(statement) {
+            match path.advance(statement) {
                 Ok(successors) => next.extend(successors),
                 Err(reason) => next.push(Path {
                     skipped: Some(reason),
