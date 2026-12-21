@@ -168,6 +168,30 @@ EOF
     "$(grep -v '^ *$' <<<"${output}" | grep -E '^(pass|fail|skip|total)')" "the outcome comes from the comparison"
 }
 
+test_show_failures_prints_the_difference_of_each_named_case() {
+  local oracle
+  oracle=$(command -v bash)
+  mkdir -p "${work}/cases"
+  cat >"${work}/cases/sample.yaml" <<'EOF'
+name: "Sample"
+cases:
+  - name: "same output"
+    stdin: |
+      echo same
+
+  - name: "other output"
+    stdin: |
+      echo "${FAKE:-none}"
+EOF
+  printf '#!/bin/sh\nFAKE=1 exec %s --norc --noprofile\n' "${oracle}" >"${work}/shell"
+  chmod +x "${work}/shell"
+  BASH_PATH="${oracle}" run measure show-failures "${work}/cases" "${work}/shell" "Sample::other output"
+  assert_status 0
+  assert_contains "${output}" "other output"
+  assert_contains "${output}" "- none"
+  assert_not_contains "${output}" "same output"
+}
+
 test_area_table_counts_failures_by_set() {
   write_outcomes "${work}/a.tsv" $'fail\tNameref\tone' $'fail\tNameref\ttwo' $'fail\tdeclare\tthree' $'pass\tdeclare\tfour' $'skip\tOther\tfive' $'total\t5'
   run measure areas "${work}/a.tsv"

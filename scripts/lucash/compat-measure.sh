@@ -17,6 +17,9 @@
 #   compat-measure.sh oracle             Prints the path of the pinned bash.
 #   compat-measure.sh harness            Builds the compat harness and prints its path.
 #   compat-measure.sh signals            Fails when SIGINT or SIGQUIT is ignored here.
+#   compat-measure.sh show-failures CORPUS SHELL NAME...
+#                                        Runs the named Set::Case cases of CORPUS with
+#                                        SHELL, and prints the difference of each.
 #   compat-measure.sh with-limit SECONDS COMMAND...
 #                                        Runs COMMAND, and stops it and its child
 #                                        processes after SECONDS.
@@ -262,6 +265,15 @@ report_failing() {
   gate_failures=$((gate_failures + 1))
 }
 
+command_show_failures() {
+  local corpus=$1
+  local shell=$2
+  shift 2
+  with_limit "${run_limit_seconds}" "$(compat_harness)" --bash-path "$(compat_oracle)" \
+    --test-cases-path "${corpus}" --brush-path "${shell}" --exact "$@" 2>&1 |
+    grep -E '^ *\* Test case|DIFFERS|mismatch|^ +[-+] ' || true
+}
+
 check_patch_cases() {
   local shell failing
   if [[ -z "$(find "${queue_dir}" -name cases.yaml -print -quit)" ]]; then
@@ -271,8 +283,16 @@ check_patch_cases() {
     failing="${measure_dir}/patch-cases-${shell}"
     run_harness "${PWD}/${queue_dir}" "${shell}" |
       awk -F'\t' '$1 == "fail" { print $2 "\t" $3 }' | LC_ALL=C sort -u >"${failing}"
-    report_failing "$(still_failing "${PWD}/${queue_dir}" "${shell}" "${failing}")" \
-      "$(shell_label "${shell}") fails the cases above of the compat patches"
+    local remaining
+    remaining=$(still_failing "${PWD}/${queue_dir}" "${shell}" "${failing}")
+    if [[ "${shell}" == brush && -n "${remaining}" ]]; then
+      local names=() set_name case_name
+      while IFS=$'\t' read -r set_name case_name; do
+        names+=("${set_name}::${case_name}")
+      done <<<"${remaining}"
+      command_show_failures "${PWD}/${queue_dir}" "${PWD}/target/debug/brush" "${names[@]}" >&2
+    fi
+    report_failing "${remaining}" "$(shell_label "${shell}") fails the cases above of the compat patches"
   done
 }
 
@@ -371,6 +391,7 @@ case "${1:-}" in
   oracle) compat_oracle ;;
   harness) compat_harness ;;
   signals) command_signals ;;
+  show-failures) command_show_failures "${@:2}" ;;
   with-limit)
     shift
     with_limit "$@"
