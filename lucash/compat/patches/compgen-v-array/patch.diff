@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index cafa53d8cd474e4f30733fdd3c2e1713e6167b1a..5fa7907fd07ddf1a00b339989e1eefd628a2fce9 100644
+index 741bafa5af43bdf135fdee9449b53fa025a4dc4a..b4ef85f61d1579208e612158367885fdd50c3fbc 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
 @@ -5,7 +5,7 @@ use std::io::Write;
@@ -11,7 +11,7 @@ index cafa53d8cd474e4f30733fdd3c2e1713e6167b1a..5fa7907fd07ddf1a00b339989e1eefd6
  
  /// A completion option or action name (`-o nospace`, `-A arrayvar`), parsed by
  /// its strum name. `CompleteAction` and `CompleteOption` live in brush-core,
-@@ -510,6 +510,10 @@ impl CompleteCommand {
+@@ -509,6 +509,10 @@ impl CompleteCommand {
  #[derive(winnow_args::Args)]
  #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
  pub(crate) struct CompGenCommand {
@@ -22,7 +22,7 @@ index cafa53d8cd474e4f30733fdd3c2e1713e6167b1a..5fa7907fd07ddf1a00b339989e1eefd6
      #[arg(flatten)]
      common_args: CommonCompleteCommandArgs,
  
-@@ -524,10 +528,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -523,10 +527,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
  
      async fn execute(
          self,
@@ -46,7 +46,7 @@ index cafa53d8cd474e4f30733fdd3c2e1713e6167b1a..5fa7907fd07ddf1a00b339989e1eefd6
              return Ok(ExecutionResult::success());
          }
  
-@@ -550,15 +565,60 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -549,15 +564,60 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
  
          // We are expected to return 1 if there are no candidates, even if no errors
          // occurred along the way.

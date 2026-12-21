@@ -1,12 +1,10 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index 794eed7e5bbe3c9069ff9c0f7e703d8488521888..7048c899fabc344b29dad693ec30e96613347678 100644
+index 794eed7e5bbe3c9069ff9c0f7e703d8488521888..f5301497581fa918465d1d0b96bc52680a555009 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
-@@ -459,9 +459,13 @@ impl CompleteCommand {
-                 write!(s, " {flag} {arg}")?;
+@@ -460,8 +460,11 @@ impl CompleteCommand {
              }
          }
-+        // Like bash, an empty function name is shown as it is, unquoted.
          if let Some(function_name) = &spec.function_name {
 -            let function_name =
 -                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote);
