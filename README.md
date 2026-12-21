@@ -266,7 +266,7 @@ check web2 8081 || echo "web2 is down" >&2
 
 A path that starts with `./` or `../` is relative to the file that imports it. `import * as hosts from "./hosts.lsh"` binds each export with a prefix, for example `hosts.check web1`.
 
-`lsc` checks each call to an imported function with the signature in the module. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`. The runtime does not read declaration files.
+`lsc` checks each call to an imported function with the signature in the module. It also reports each name that an import lists and the module does not export. A declaration file, such as `hosts.d.lsh` for `hosts.lsh`, gives the types of the exports of a module, the same as a `.d.ts` file in TypeScript. Each line is a declaration without a body, for example `export function check(host: string, port: number): boolean`. The runtime does not read declaration files.
 
 A `.d.lsh` file can also give the types of external commands. `lsc` then checks a call of that command the same way as a call of a typed function. The runtime does not check the arguments or the output of an external command.
 

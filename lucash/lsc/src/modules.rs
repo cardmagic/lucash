@@ -244,17 +244,20 @@ impl Import<'_> {
     }
 
     /// Returns the text of the module, or empty text if lsc cannot read it.
-    /// lsc reads a standard module from the binary, and never writes it.
     pub fn module_text(&self, script: &Script<'_>) -> String {
+        self.module_source(script).unwrap_or_default()
+    }
+
+    /// Returns the text of the module, or `None` if lsc cannot read it.
+    /// lsc reads a standard module from the binary, and never writes it.
+    pub fn module_source(&self, script: &Script<'_>) -> Option<String> {
         if std_library::is_std(&self.specifier) {
             return std_library::module_name(&self.specifier)
                 .ok()
                 .and_then(std_library::text)
-                .unwrap_or_default()
-                .to_owned();
+                .map(str::to_owned);
         }
-        module_path(script, &self.specifier)
-            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
-            .unwrap_or_default()
+        let path = module_path(script, &self.specifier).ok()?;
+        std::fs::read_to_string(path).ok()
     }
 }
