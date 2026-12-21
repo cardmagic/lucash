@@ -54,3 +54,20 @@ cases:
       arr=(a b c d)
       declare -n ref2=arr
       [[ -v "ref2[2]" ]] && echo "set" || echo "unset"
+
+  - name: "The subscript of a -v operand gets its expansions"
+    stdin: |
+      a=(x y); i=3; j=1
+      [[ -v 'a[$i]' ]] || echo "missing $i"
+      [[ -v 'a[$j]' ]] && echo "set $j"
+      declare -A m=([k]=1); key=k
+      [[ -v 'm[$key]' ]] && echo "key set"
+
+  - name: "-v of an associative array tests the keys @ and * as written"
+    stdin: |
+      declare -A a=([x]=1)
+      [[ -v 'a[@]' ]]; echo "at=$?"
+      a[@]=2
+      [[ -v 'a[@]' ]]; echo "at=$?"
+      b=(1)
+      [[ -v 'b[@]' ]]; echo "indexed=$?"
