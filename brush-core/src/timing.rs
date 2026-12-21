@@ -109,14 +109,46 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
 
     // In lenient mode, formatting only fails if writing to the string does, which it can't.
     jiff::fmt::strtime::BrokenDownTime::from(datetime)
-        .to_string_with_config(&config, format)
+        .to_string_with_config(&config, with_zone_abbreviation(datetime, format).as_ref())
         .unwrap_or_default()
+}
+
+/// Returns `format` with each `%Z` replaced by the abbreviation of the zone as the zone has it,
+/// such as the `Asia` that glibc takes from an unknown `TZ=Asia/Tokyo`; jiff writes it in upper
+/// case.
+fn with_zone_abbreviation<'a>(
+    datetime: &jiff::ZonedDateTime,
+    format: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    if !format.contains("%Z") {
+        return std::borrow::Cow::Borrowed(format);
+    }
+    let info = datetime.time_zone().to_offset_info(datetime.timestamp());
+    let abbreviation = info.abbreviation().replace('%', "%%");
+    let mut replaced = String::with_capacity(format.len());
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        let next = if c == '%' { chars.next() } else { None };
+        match next {
+            Some('Z') => replaced.push_str(&abbreviation),
+            Some(next) => replaced.extend([c, next]),
+            None => replaced.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(replaced)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn strftime_writes_the_zone_abbreviation_as_it_is() {
+        let zone = jiff::tz::TimeZone::posix("Asia0").unwrap();
+        let dt = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(zone);
+        assert_eq!(strftime(&dt, "%Z %%Z %z"), "Asia %Z +0000");
+    }
 
     #[test]
     fn test_strftime() {
