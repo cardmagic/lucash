@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0804fbc85 100644
+index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db3c340e3d 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -19,7 +19,19 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
  
  /// ASCII control character for Ctrl+C (ETX - End of Text).
  const CTRL_C: char = '\x03';
-@@ -151,7 +154,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -135,7 +138,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+         }
+ 
+-        if let Some(name) = self.variable_names.first() {
++        // A zero timeout only tests the input, and assigns nothing.
++        if let Some(name) = self.variable_names.first()
++            && timeout != Some(Duration::ZERO)
++        {
+             check_name(name)?;
+         }
+ 
+@@ -151,7 +157,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
  
          // Perform the read operation (potentially with timeout).
          let read_result = self
@@ -33,10 +45,12 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
              .await?;
  
          // Determine whether to skip IFS splitting (for -N option).
-@@ -172,6 +180,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -171,17 +182,26 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 partial.clone(),
                  brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
              ),
-             ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
+-            ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
++            ReadResult::InputReady => return Ok(brush_core::ExecutionResult::success()),
 +            ReadResult::Signaled(signal) => {
 +                let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
 +                let status = u8::try_from(status).unwrap_or(1);
@@ -44,8 +58,68 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
 +            }
          };
  
-         // Assign input to variables based on options.
-@@ -351,6 +364,8 @@ enum ReadResult {
+-        // Assign input to variables based on options.
++        // Assign input to variables based on options, each element after its subscript expands.
++        let mut names = Vec::with_capacity(self.variable_names.len());
++        for name in &self.variable_names {
++            names.push(assigned_name(context.shell, &context.params, name).await);
++        }
+         assign_input_to_variables(
+             context.shell,
+             input_line.as_deref(),
+             &ifs,
+             skip_ifs_splitting,
+             self.array_variable.as_deref(),
+-            &self.variable_names,
++            &names,
+         )?;
+ 
+         Ok(result)
+@@ -254,9 +274,8 @@ fn assign_to_named_variables(
+             fields.pop_front().unwrap_or_default()
+         };
+ 
+-        let name = assigned_name(shell, name);
+         shell.env_mut().update_or_add(
+-            &name,
++            name,
+             variables::ShellValueLiteral::Scalar(value),
+             |_| Ok(()),
+             env::EnvironmentLookup::Anywhere,
+@@ -270,11 +289,12 @@ fn assign_to_named_variables(
+     Ok(())
+ }
+ 
+-/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
+-/// directly or by a name reference, that element with its subscript evaluated, as an
+-/// assignment does.
+-fn assigned_name(
++/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
++/// a name reference, that element with its subscript expanded, and evaluated for an indexed
++/// array, as an assignment does.
++async fn assigned_name(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     name: &str,
+ ) -> String {
+     let lookup = env::EnvironmentLookup::Anywhere;
+@@ -285,10 +305,13 @@ fn assigned_name(
+     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+         return target;
+     };
+-    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
++    let Ok(index) = shell.basic_expand_string(params, index).await else {
+         return target;
++    };
++    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
++        return format!("{array}[{index}]");
+     }
+-    let value = brush_parser::arithmetic::parse(index).ok();
++    let value = brush_parser::arithmetic::parse(&index).ok();
+     match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
+         Some(value) => format!("{array}[{value}]"),
+         None => target,
+@@ -351,6 +374,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -54,7 +128,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -382,6 +397,8 @@ enum InputEvent {
+@@ -382,6 +407,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -63,7 +137,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -395,6 +412,7 @@ impl InputReader {
+@@ -395,6 +422,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -71,7 +145,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -404,6 +422,8 @@ impl InputReader {
+@@ -404,6 +432,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -80,7 +154,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
                  },
              ),
              pending: VecDeque::new(),
-@@ -444,6 +464,9 @@ impl InputReader {
+@@ -444,6 +474,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -90,7 +164,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -475,6 +498,10 @@ struct PolledInput {
+@@ -475,6 +508,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -101,7 +175,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
  }
  
  impl Read for PolledInput {
-@@ -482,6 +509,27 @@ impl Read for PolledInput {
+@@ -482,6 +519,27 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -129,7 +203,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -552,6 +600,8 @@ async fn read_line_with_reader(
+@@ -552,6 +610,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -138,7 +212,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -636,6 +686,7 @@ impl ReadCommand {
+@@ -636,6 +696,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -146,7 +220,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -670,7 +721,7 @@ impl ReadCommand {
+@@ -670,7 +731,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -155,7 +229,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -842,7 +893,8 @@ mod tests {
+@@ -842,7 +903,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -165,7 +239,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..d76616b63794a8aa4c6a96aba375bba0
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -871,7 +923,7 @@ mod tests {
+@@ -871,7 +933,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);

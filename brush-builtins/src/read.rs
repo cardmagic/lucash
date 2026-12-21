@@ -138,7 +138,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
         }
 
-        if let Some(name) = self.variable_names.first() {
+        // A zero timeout only tests the input, and assigns nothing.
+        if let Some(name) = self.variable_names.first()
+            && timeout != Some(Duration::ZERO)
+        {
             check_name(name)?;
         }
 
@@ -179,7 +182,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 partial.clone(),
                 brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
             ),
-            ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
+            ReadResult::InputReady => return Ok(brush_core::ExecutionResult::success()),
             ReadResult::Signaled(signal) => {
                 let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
                 let status = u8::try_from(status).unwrap_or(1);
@@ -187,14 +190,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             }
         };
 
-        // Assign input to variables based on options.
+        // Assign input to variables based on options, each element after its subscript expands.
+        let mut names = Vec::with_capacity(self.variable_names.len());
+        for name in &self.variable_names {
+            names.push(assigned_name(context.shell, &context.params, name).await);
+        }
         assign_input_to_variables(
             context.shell,
             input_line.as_deref(),
             &ifs,
             skip_ifs_splitting,
             self.array_variable.as_deref(),
-            &self.variable_names,
+            &names,
         )?;
 
         Ok(result)
@@ -267,9 +274,8 @@ fn assign_to_named_variables(
             fields.pop_front().unwrap_or_default()
         };
 
-        let name = assigned_name(shell, name);
         shell.env_mut().update_or_add(
-            &name,
+            name,
             variables::ShellValueLiteral::Scalar(value),
             |_| Ok(()),
             env::EnvironmentLookup::Anywhere,
@@ -283,11 +289,12 @@ fn assign_to_named_variables(
     Ok(())
 }
 
-/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
-/// directly or by a name reference, that element with its subscript evaluated, as an
-/// assignment does.
-fn assigned_name(
+/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
+/// a name reference, that element with its subscript expanded, and evaluated for an indexed
+/// array, as an assignment does.
+async fn assigned_name(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
     name: &str,
 ) -> String {
     let lookup = env::EnvironmentLookup::Anywhere;
@@ -298,10 +305,13 @@ fn assigned_name(
     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
         return target;
     };
-    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+    let Ok(index) = shell.basic_expand_string(params, index).await else {
         return target;
+    };
+    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+        return format!("{array}[{index}]");
     }
-    let value = brush_parser::arithmetic::parse(index).ok();
+    let value = brush_parser::arithmetic::parse(&index).ok();
     match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
         Some(value) => format!("{array}[{value}]"),
         None => target,

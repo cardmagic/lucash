@@ -41,3 +41,13 @@ cases:
       exec 3< <(sleep 0.5; kill -INT $$; sleep 1; echo late)
       read -r -u 3 x
       echo "rc=$? x=$x"
+
+  - name: "read -t 0 checks no variable name, and assigns nothing"
+    stdin: |
+      read -t 0 bad-name <<< data; echo $?
+      x=5; REPLY=r; read -t 0 x <<< data; read -t 0 <<< data; echo "$? [$x] [$REPLY]"
+
+  - name: "read expands the subscript of an element that it names"
+    stdin: |
+      a=(one two); i=1; read 'a[$i]' <<< new; echo "${a[*]}"
+      declare -A m; k=x; read 'm[$k]' <<< C; declare -p m
