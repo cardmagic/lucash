@@ -12,7 +12,8 @@ pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
 /// zone with those letters as its name and an offset of 0; macOS uses UTC.
 pub(crate) fn unknown_time_zone(tz: &str) -> jiff::tz::TimeZone {
     let name: String = tz
-        .trim_start_matches(':')
+        .strip_prefix(':')
+        .unwrap_or(tz)
         .chars()
         .take_while(char::is_ascii_alphabetic)
         .collect();

@@ -107,10 +107,10 @@ index b36190831180a3c75c947e043d0e2b4209b5c6ff..0c419973266b827b5a168132d6f6c9be
      shell: &Shell<impl extensions::ShellExtensions>,
      tilde_replaced: bool,
 diff --git a/brush-core/src/sys/unix/env.rs b/brush-core/src/sys/unix/env.rs
-index 33c85242f08a22111c528e98dc95766da886db7c..a4dbfe95deef81487485d85f2119d8018e3c49a5 100644
+index 33c85242f08a22111c528e98dc95766da886db7c..3a340f37c3a414cbf5ff69dddbf2b2814ebb12b0 100644
 --- a/brush-core/src/sys/unix/env.rs
 +++ b/brush-core/src/sys/unix/env.rs
-@@ -6,3 +6,18 @@
+@@ -6,3 +6,19 @@
  pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
      std::env::vars()
  }
@@ -120,7 +120,8 @@ index 33c85242f08a22111c528e98dc95766da886db7c..a4dbfe95deef81487485d85f2119d801
 +/// zone with those letters as its name and an offset of 0; macOS uses UTC.
 +pub(crate) fn unknown_time_zone(tz: &str) -> jiff::tz::TimeZone {
 +    let name: String = tz
-+        .trim_start_matches(':')
++        .strip_prefix(':')
++        .unwrap_or(tz)
 +        .chars()
 +        .take_while(char::is_ascii_alphabetic)
 +        .collect();
@@ -266,3 +267,19 @@ index 8a80a971240c5f7c5ad16cc263a9fe67a5e836f9..8c610d60bb260858cace3aa7f8239ce1
      env:
        TZ: "UTC"
      stdin: |
+diff --git a/brush-shell/tests/completion_tests.rs b/brush-shell/tests/completion_tests.rs
+index 26ae6a44c4afea5a864491739af1cc21fed29ebf..a1ca6e39932dfde624fd49d5278f5feaa6ce5dea 100644
+--- a/brush-shell/tests/completion_tests.rs
++++ b/brush-shell/tests/completion_tests.rs
+@@ -435,9 +435,8 @@ async fn complete_quoted_filenames() -> Result<()> {
+ 
+     results = test_shell.complete_end_of_line("ls item1'").await?;
+     assert!(
+-        results
+-            .iter()
+-            .all(|result| ["item1 item2", "item1'item2"].contains(&result.as_str()))
++        results.is_empty() || results == ["item1 item2", "item1'item2"],
++        "unexpected completions: {results:?}"
+     );
+ 
+     results = test_shell.complete_end_of_line("ls item1").await?;

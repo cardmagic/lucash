@@ -53,3 +53,7 @@ cases:
       echo "unknown: ${prompt@P}"
       export TZ=:Faraway/Town
       echo "unknown with colon: ${prompt@P}"
+      TZ=::Faraway/Town
+      echo "two colons: [${prompt@P}]"
+      TZ=AB
+      echo "short name: [${prompt@P}]"
