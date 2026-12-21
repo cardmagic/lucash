@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index d30dbdea9b9781dd81eaa92a531fa21d754b6208..8bbe476cf13347f56d8bd4087312458e17f018da 100644
+index 819edc1eea0b1b759acbdecf046ae9a2e829cbcd..07a7a9bdf353e1d6412108a31258b3d9690e200e 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -751,7 +751,7 @@ pub(crate) fn execute_external_command(
+@@ -753,7 +753,7 @@ pub(crate) fn execute_external_command(
                  sys::terminal::move_self_to_foreground()?;
              }
  
@@ -11,7 +11,7 @@ index d30dbdea9b9781dd81eaa92a531fa21d754b6208..8bbe476cf13347f56d8bd4087312458e
          }
      }
  }
-@@ -759,11 +759,16 @@ pub(crate) fn execute_external_command(
+@@ -761,11 +761,16 @@ pub(crate) fn execute_external_command(
  /// Translates an error from starting an external command into a shell error.
  fn spawn_error(
      context: ExecutionContext<'_, impl extensions::ShellExtensions>,

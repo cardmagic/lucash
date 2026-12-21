@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index f1069a1958a8e1a13fd3f62bdecdd5bb03cba705..63b4cb3f45837b27ab0f57cb67989ced5dd23dc9 100644
+index 1b233ba6d9f1b84dbf7fa6d6e249c1943dbeeea0..a1b78044219094c95184e9d66b11a9089b047a73 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -503,6 +503,7 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -505,6 +505,7 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          let mut shell = self.shell;
          let last_arg = Self::take_last_arg(&self.args);
  
@@ -10,7 +10,7 @@ index f1069a1958a8e1a13fd3f62bdecdd5bb03cba705..63b4cb3f45837b27ab0f57cb67989ced
          let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
  
          let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
-@@ -512,6 +513,14 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -514,6 +515,14 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
  
          let result = result?;
  
@@ -25,7 +25,7 @@ index f1069a1958a8e1a13fd3f62bdecdd5bb03cba705..63b4cb3f45837b27ab0f57cb67989ced
          Ok(result.into())
      }
  
-@@ -773,12 +782,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+@@ -775,12 +784,27 @@ pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
          .is_some_and(holds_fatal_error)
  }
  

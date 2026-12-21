@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 6c59e1baef50ad68caded69164220037da2cd0fd..4a60434e0bad21cc5d5e0150d99da96825002e06 100644
+index 9246d33816a2592fce5da7a02a272da0d242b491..10ede02f3ad0738f948b78e7322a3f87720edcd2 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -711,7 +711,9 @@ pub(crate) fn execute_external_command(
+@@ -713,7 +713,9 @@ pub(crate) fn execute_external_command(
      );
  
      match context.shell.process_launcher().spawn(request) {

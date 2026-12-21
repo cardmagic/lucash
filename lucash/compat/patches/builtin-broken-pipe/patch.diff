@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96ba4d8e0b5 100644
+index a656e0e6bd02443cc772023d629e2c23c8786534..98f0eb5d93f4cb73dbd9d70b73b864035c09b2b6 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -524,6 +524,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -526,6 +526,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
              let cmd_context = ExecutionContext::new(&mut shell, command_name, params);
  
              let result = execute_builtin_command(&builtin, cmd_context, args).await;
@@ -13,7 +13,7 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
              let result = shell.end_subshell(result, || stderr);
  
              // Update $_ after command execution.
-@@ -546,6 +550,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -548,6 +552,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
  
          let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
@@ -24,7 +24,7 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
  
          // Update $_ after command execution.
          shell.update_last_arg_variable(last_arg);
-@@ -793,21 +801,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -795,21 +803,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  ) -> Result<ExecutionResult, error::Error> {
      // In POSIX mode, special builtins that return errors are to be treated as fatal.
      let mark_errors_fatal = builtin.is_special() && context.shell.options().posix_mode;
@@ -49,7 +49,7 @@ index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96b
              }
  
              // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-@@ -823,6 +823,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -825,6 +825,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
      }
  }
  

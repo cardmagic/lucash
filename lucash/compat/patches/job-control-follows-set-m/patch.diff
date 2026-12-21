@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 2d186c3b18c5a8e1447c384216974972d356c6f3..6c59e1baef50ad68caded69164220037da2cd0fd 100644
+index 526a3389f9e00fa8b9e3f277a29763974d09a871..9246d33816a2592fce5da7a02a272da0d242b491 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -690,7 +690,9 @@ pub(crate) fn execute_external_command(
+@@ -692,7 +692,9 @@ pub(crate) fn execute_external_command(
              processes::ProcessGroup::NewSession
          } else {
              processes::ProcessGroup::New {
@@ -13,7 +13,7 @@ index 2d186c3b18c5a8e1447c384216974972d356c6f3..6c59e1baef50ad68caded69164220037
              }
          }
      } else if let Some(pgid) = process_group_id {
-@@ -875,7 +877,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -877,7 +879,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  
      // Get our own set of parameters we can customize and use.
      let mut params = params.clone();

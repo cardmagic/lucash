@@ -457,7 +457,9 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         let path = match &self.path_dirs {
             Some(path_dirs) if !sys::fs::contains_path_separator(&self.command_name) => {
                 let found = pathsearch::resolve_command(path_dirs, self.command_name.as_str());
-                if let Some(found) = &found {
+                if let Some(found) = &found
+                    && self.shell.options().remember_command_locations
+                {
                     let cache = self.shell.program_location_cache_mut();
                     cache.set(self.command_name.as_str(), found.clone());
                     cache.hit(&self.command_name);
