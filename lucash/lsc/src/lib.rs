@@ -39,6 +39,7 @@ mod inference;
 mod level;
 mod literals;
 mod located_contract;
+mod missing_exports;
 mod module_resolution;
 mod modules;
 mod name_types;
@@ -207,6 +208,7 @@ fn normal_checks(
     diagnostics.extend(needs::check(file, source));
     diagnostics.extend(conditions::check(file, source));
     diagnostics.extend(packages::check(script, found));
+    diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
         diagnostics.extend(strict::check(script, found, functions));
     }
