@@ -18,3 +18,22 @@ cases:
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
+
+  - name: "A later stage of a background pipeline stops on writing to the terminal, with tostop set"
+    pty: true
+    ignore_stdout: true # Prompts and job notices don't line up
+    stdin: |
+      #expect-prompt
+      stty tostop
+      #send:Enter
+      #expect-prompt
+      echo in | sh -c 'cat >/dev/null; echo to-terminal; touch written.txt' &
+      #send:Enter
+      #expect-prompt
+      sleep 1
+      #send:Enter
+      #expect-prompt
+      kill -9 %1; stty -tostop
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
