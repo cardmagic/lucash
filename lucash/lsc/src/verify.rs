@@ -59,8 +59,9 @@ pub fn check(
     if solver.unavailable {
         return Vec::new();
     }
-    let contracts = basic::source_contracts(script, found, &imported);
-    let mut diagnostics = functions(script, found, &contracts, solver);
+    let (aliases, _) = crate::aliases::collect(script, found);
+    let contracts = basic::source_contracts(script, found, &imported, &aliases);
+    let mut diagnostics = functions(script, found, (&aliases, &contracts), solver);
     if !solver.unavailable {
         diagnostics.extend(verify_calls::top_level(
             script.name,
@@ -86,17 +87,16 @@ pub fn check(
 fn functions(
     script: &Script<'_>,
     found: &Found<'_>,
-    contracts: &[LocatedContract],
+    (aliases, contracts): (&crate::aliases::Aliases, &[LocatedContract]),
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
-    let (aliases, _) = crate::aliases::collect(script, found);
     let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
     for (contract, prefix_length) in verify_calls::callers(script.source) {
         if solver.unavailable {
             break;
         }
-        let contract = crate::modules::in_aliases(&aliases, contract);
+        let contract = crate::modules::in_aliases(aliases, contract);
         let extracted = verify_subset::body((&contract, prefix_length), found, &signatures)
             .and_then(|body| verify_paths::extract(&contract, &body));
         match extracted {

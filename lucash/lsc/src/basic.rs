@@ -34,7 +34,7 @@ pub fn basic_errors(
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
     let mut callable = modules::imported_functions(script, found);
-    let contracts = source_contracts(script, found, &callable);
+    let contracts = source_contracts(script, found, &callable, &context.aliases);
     callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
     let calls = Calls {
@@ -66,6 +66,7 @@ pub fn source_contracts(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     imported: &[TypedFunction],
+    aliases: &Aliases,
 ) -> Vec<LocatedContract> {
     let local = lucash_syntax::contract::contracts(script.source)
         .into_iter()
@@ -75,7 +76,7 @@ pub fn source_contracts(
                 .any(|function| function.name == contract.name)
         })
         .map(|contract| LocatedContract {
-            contract,
+            contract: modules::in_aliases(aliases, contract),
             file: None,
         });
     modules::imported_contracts(script, found)

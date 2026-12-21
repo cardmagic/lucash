@@ -261,4 +261,31 @@ function trimmed(name: string): boolean
             "{text}"
         );
     }
+
+    #[test]
+    fn resolves_aliases_on_both_sides_of_a_call() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = "# typed: strong
+type Count = number
+function positive(x: Count): boolean
+  requires x > 0
+{
+  return 0
+}
+function test(n: Count): boolean
+  requires n >= 0
+{
+  const ok: boolean = positive(n + 1)
+  return 0
+}
+";
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert!(output.contains("proven `requires x > 0`"), "{output}");
+        let (failed, failure) = check(&source.replace("n + 1", "n"));
+        assert_eq!(failed, Some(1), "{failure}");
+        assert!(failure.contains("n=0"), "{failure}");
+    }
 }
