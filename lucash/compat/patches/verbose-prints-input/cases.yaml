@@ -52,3 +52,9 @@ cases:
     stdin: |
       echo from-stdin
       . ./verbose.sh
+
+  - name: "set -v prints each line of an eval string before it runs"
+    stdin: |
+      exec 2>&1
+      set -v
+      eval $'echo a\necho b'
