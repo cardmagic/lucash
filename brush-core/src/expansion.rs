@@ -2294,35 +2294,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .await;
         let mut params = self.params.clone();
         params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
-        let source_info = crate::SourceInfo::from("main");
-        let result = self.shell.run_string(command, &source_info, &params).await;
+        let result = self
+            .run_function_substitution(command, &params, false)
+            .await;
         drop(params);
         let mut output: String = output.await??;
-        self.shell.set_last_exit_status(result?.exit_code.into());
+        result?;
         output.truncate(output.trim_end_matches('\n').len());
         Ok(output)
     }
 
-    /// Runs the command of `${| command; }` in this shell, with `REPLY` unset, and returns the
-    /// value that it leaves in `REPLY`. `REPLY` then gets its value from before.
+    /// Runs the command of `${| command; }` in this shell, with a local `REPLY` that starts
+    /// unset, and returns the value that it leaves in `REPLY`.
     async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
-        let saved = self.shell.env_mut().unset("REPLY")?;
+        let params = self.params;
+        self.run_function_substitution(command, params, true).await
+    }
+
+    /// Runs the command of a function substitution as bash does: in this shell, in a scope of
+    /// its own for local variables, where `return` ends it. An `exit`, `break`, or `continue`
+    /// acts on the command that holds it. Returns the value of a local `REPLY`, if `reply`.
+    async fn run_function_substitution(
+        &mut self,
+        command: String,
+        params: &ExecutionParameters,
+        reply: bool,
+    ) -> Result<String, error::Error> {
         let source_info = crate::SourceInfo::from("main");
-        let result = self
-            .shell
-            .run_string(command, &source_info, self.params)
-            .await;
-        let value = self
-            .shell
-            .env_str("REPLY")
-            .map(|value| value.into_owned())
-            .unwrap_or_default();
-        self.shell.env_mut().unset("REPLY")?;
-        if let Some(saved) = saved {
-            self.shell.env_mut().set_global("REPLY", saved)?;
+        let mut shell = self.shell.enter_function_substitution();
+        if reply {
+            let unset = ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped));
+            shell
+                .env_mut()
+                .add("REPLY", unset, crate::env::EnvironmentScope::Local)?;
         }
-        self.shell.set_last_exit_status(result?.exit_code.into());
-        Ok(value)
+        let result = shell.run_string(command, &source_info, params).await;
+        let value = shell.env_str("REPLY").filter(|_| reply).unwrap_or_default();
+        let value = value.into_owned();
+        drop(shell);
+        let result = result?;
+        self.shell.set_last_exit_status(result.exit_code.into());
+        match result.next_control_flow {
+            crate::ExecutionControlFlow::Normal
+            | crate::ExecutionControlFlow::ReturnFromFunctionOrScript => Ok(value),
+            flow => Err(
+                error::Error::from(error::ErrorKind::FunctionSubstitutionFlow(
+                    flow,
+                    result.exit_code,
+                ))
+                .into_reported(),
+            ),
+        }
     }
 
     async fn assign_to_parameter<T: Into<String>>(

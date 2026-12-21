@@ -1017,7 +1017,22 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
         pipeline_context.shell.set_current_cmd(self);
 
         match self {
-            Self::Simple(simple) => simple.execute_in_pipeline(pipeline_context, params).await,
+            Self::Simple(simple) => {
+                match simple.execute_in_pipeline(pipeline_context, params).await {
+                    Err(e) => match *e.kind() {
+                        error::ErrorKind::FunctionSubstitutionFlow(
+                            next_control_flow,
+                            exit_code,
+                        ) => Ok(ExecutionResult {
+                            next_control_flow,
+                            exit_code,
+                        }
+                        .into()),
+                        _ => Err(e),
+                    },
+                    result => result,
+                }
+            }
             Self::Compound(compound, redirects) => {
                 // Set up any additional redirects.
                 if let Some(redirects) = redirects {

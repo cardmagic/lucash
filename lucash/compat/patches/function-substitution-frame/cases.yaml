@@ -1,0 +1,31 @@
+name: "Compat patch function-substitution-frame"
+cases:
+  - name: "local in a function substitution is local to it"
+    stdin: |
+      x=${ local v=1; echo $v; }; echo "x=$x v=${v-unset}"
+      v=g; f() { x=${ local v=2; echo $v; }; echo "x=$x v=${v-unset}"; }; f
+
+  - name: "REPLY of a REPLY substitution is local to it"
+    stdin: |
+      REPLY=global
+      f() { local REPLY=local; echo "${| REPLY=answer; }"; echo "$REPLY"; }
+      f
+      echo "$REPLY"
+
+  - name: "return ends a function substitution"
+    stdin: |
+      x=${ return 3; echo no; }; echo "x=$x s=$?"
+
+  - name: "exit in a function substitution ends the shell"
+    stdin: |
+      x=${ exit 42; }
+      echo continued
+
+  - name: "exit in a REPLY substitution ends the shell"
+    stdin: |
+      echo "${| exit 7; }"
+      echo after
+
+  - name: "break in a function substitution ends the loop"
+    stdin: |
+      for i in 1 2; do x=${ break; }; echo "i=$i"; done; echo done

@@ -152,6 +152,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.call_stack.set_loop_depth(0);
     }
 
+    /// Enters the command of a function substitution on the shell, with its own scope for local
+    /// variables but no frame, until the returned guard is dropped.
+    pub(crate) fn enter_function_substitution(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_function_substitution_depth(1);
+        self.env.push_scope(env::EnvironmentScope::Local);
+        let scopes = self.env.scope_depth();
+        ShellGuard::new(self, Leave::FunctionSubstitution { scopes })
+    }
+
     /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
     pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
         self.call_stack.change_eval_depth(1);
@@ -255,6 +264,9 @@ enum Leave {
         loops: usize,
     },
     Eval,
+    FunctionSubstitution {
+        scopes: usize,
+    },
 }
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
@@ -370,6 +382,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
             Leave::Eval => {
                 self.shell.call_stack.change_eval_depth(-1);
                 true
+            }
+            Leave::FunctionSubstitution { scopes } => {
+                self.shell.call_stack.change_function_substitution_depth(-1);
+                self.pop_scope(scopes, env::EnvironmentScope::Local)
             }
         };
 

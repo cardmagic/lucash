@@ -28,6 +28,11 @@ pub struct Error {
 #[derive(thiserror::Error, Debug)]
 #[non_exhaustive]
 pub enum ErrorKind {
+    /// A function substitution ended with `exit`, `break`, or `continue`, which acts on the
+    /// command that holds it, with the given status.
+    #[error("a function substitution ended its command")]
+    FunctionSubstitutionFlow(results::ExecutionControlFlow, results::ExecutionExitCode),
+
     /// A tilde expression was used without a valid HOME variable
     #[error("cannot expand tilde expression with HOME not set")]
     TildeWithoutValidHome,
@@ -409,6 +414,7 @@ where
 impl From<&ErrorKind> for results::ExecutionExitCode {
     fn from(value: &ErrorKind) -> Self {
         match value {
+            ErrorKind::FunctionSubstitutionFlow(_, exit_code) => *exit_code,
             ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
             ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
             ErrorKind::Unimplemented(..) => Self::Unimplemented,
@@ -576,6 +582,12 @@ impl Error {
         self,
         shell: &Shell<impl extensions::ShellExtensions>,
     ) -> results::ExecutionResult {
+        if let ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code) = *self.kind {
+            return results::ExecutionResult {
+                next_control_flow,
+                exit_code,
+            };
+        }
         let next_control_flow = self.to_control_flow(shell);
         // Like bash, a fatal parameter error ends a `-c` command string with status 127.
         let exit_code = if self.fatal

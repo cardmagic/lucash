@@ -248,3 +248,4 @@ readline-variables-in-bindings
 globignore-sets-dotglob
 declare-nameref-itself
 unset-nameref-element
+function-substitution-frame

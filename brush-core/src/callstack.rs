@@ -293,6 +293,8 @@ pub struct CallStack {
     loop_depth: usize,
     #[cfg_attr(feature = "serde", serde(default))]
     eval_depth: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    function_substitution_depth: usize,
 }
 
 impl CallStack {
@@ -657,9 +659,17 @@ impl CallStack {
         self.trap_delivery_suppress_count = self.trap_delivery_suppress_count.saturating_sub(1);
     }
 
-    /// Returns whether or not the shell is actively executing in a shell function.
+    /// Returns whether or not the shell is actively executing in a shell function, or in a
+    /// function substitution, which `local` and `return` take as a function.
     pub fn in_function(&self) -> bool {
-        self.iter_function_calls().next().is_some()
+        self.function_substitution_depth > 0 || self.iter_function_calls().next().is_some()
+    }
+
+    /// Adds `change` to the count of function substitutions that run now.
+    pub(crate) const fn change_function_substitution_depth(&mut self, change: isize) {
+        self.function_substitution_depth = self
+            .function_substitution_depth
+            .saturating_add_signed(change);
     }
 
     /// Returns the current depth of the call stack.
