@@ -3,7 +3,7 @@
 //! constant has the same name: a parameter is a variable of the function,
 //! and the constant stays as it is outside the function.
 
-use brush_core::parser::ast::{Assignment, AssignmentValue};
+use brush_core::parser::ast::{Assignment, AssignmentName, AssignmentValue};
 use brush_core::{
     CommandArg, ExecutionContext, ExecutionResult, ShellExtensions, ShellValue, ShellVariable,
     builtins::{
@@ -30,9 +30,11 @@ impl ParseArgs for Local {
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
         let assignments = invocation.args().iter().map(|argument| match argument {
-            CommandArg::Assignment(assignment) => Ok(assignment.clone()),
-            CommandArg::String(word) => Err(UsageError::new(format!(
-                "__lucash_local: {word}: not a parameter binding"
+            CommandArg::Assignment(assignment) if binds_parameter(assignment) => {
+                Ok(assignment.clone())
+            }
+            CommandArg::Assignment(_) | CommandArg::String(_) => Err(UsageError::new(format!(
+                "__lucash_local: {argument}: not a parameter binding"
             ))),
         });
         Ok(Self {
@@ -73,4 +75,15 @@ impl Local {
         }
         Ok(ExecutionResult::success())
     }
+}
+
+/// Returns whether an assignment binds a whole variable to a value, or to a list of values
+/// with no keys, as the binding of a parameter does.
+fn binds_parameter(assignment: &Assignment) -> bool {
+    !assignment.append
+        && matches!(assignment.name, AssignmentName::VariableName(_))
+        && match &assignment.value {
+            AssignmentValue::Scalar(_) => true,
+            AssignmentValue::Array(items) => items.iter().all(|(key, _)| key.is_none()),
+        }
 }

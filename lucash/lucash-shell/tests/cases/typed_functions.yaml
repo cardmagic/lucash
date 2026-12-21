@@ -248,3 +248,8 @@ cases:
       greet inner
       echo "$name"
     expected_stdout: "inner\nouter\n"
+
+  - name: "__lucash_local refuses an element, an append, and an array with keys"
+    stdin: |
+      f() { __lucash_local x[1]=a 2>/dev/null; echo "$?"; __lucash_local x+=a 2>/dev/null; echo "$?"; __lucash_local y=([2]=b) 2>/dev/null; echo "$?"; __lucash_local z=c w=(d e); echo "$? $z ${w[*]}"; }; f
+    expected_stdout: "2\n2\n2\n0 c d e\n"
