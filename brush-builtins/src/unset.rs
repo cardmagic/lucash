@@ -91,7 +91,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
-                        // Like bash, the variables of the call stack can't be unset.
                         Parameter::Named(name)
                             if matches!(
                                 name.as_str(),
