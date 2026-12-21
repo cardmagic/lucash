@@ -16,7 +16,6 @@ pub(crate) struct FgCommand {
     job_spec: Vec<String>,
 }
 
-// Like bash, fg checks job control before it reads its words.
 brush_winnow_args_adapter::impl_parse_args!(
     FgCommand,
     parse = |invocation| crate::loop_count::take_words::<Self>(invocation)
