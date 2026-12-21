@@ -57,11 +57,11 @@ pub(crate) struct ReadCommand {
     /// Read only the first N characters or until a specified
     /// delimiter is reached, whichever happens first.
     #[arg(short = 'n', value_name = "COUNT", allow_hyphen_values)]
-    return_after_n_chars: Option<String>,
+    return_after_n_chars: Vec<String>,
 
     /// Read exactly N characters, ignoring any specified delimiter.
     #[arg(short = 'N', value_name = "COUNT", allow_hyphen_values)]
-    return_after_n_chars_no_delimiter: Option<String>,
+    return_after_n_chars_no_delimiter: Vec<String>,
 
     /// Prompt to display before reading.
     #[arg(short = 'p', allow_hyphen_values)]
@@ -112,11 +112,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
         }
 
         // Like bash, a count or a descriptor that is not a number of 31 bits fails with status 1.
-        let counts = [
-            &self.return_after_n_chars,
-            &self.return_after_n_chars_no_delimiter,
-        ];
-        let counts = counts.into_iter().flatten().map(|text| (text, "number"));
+        let counts = (self.return_after_n_chars.iter())
+            .chain(&self.return_after_n_chars_no_delimiter)
+            .map(|text| (text, "number"));
         let fds = self
             .fd_num_to_read
             .iter()
@@ -165,7 +163,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             .await?;
 
         // Determine whether to skip IFS splitting (for -N option).
-        let skip_ifs_splitting = self.return_after_n_chars_no_delimiter.is_some();
+        let skip_ifs_splitting = !self.return_after_n_chars_no_delimiter.is_empty();
 
         // Extract the input line and determine exit code based on result.
         let (input_line, result) = match &read_result {
@@ -675,7 +673,7 @@ impl ReadCommand {
         }
 
         // Determine delimiter based on options.
-        let delimiter = if self.return_after_n_chars_no_delimiter.is_some() {
+        let delimiter = if !self.return_after_n_chars_no_delimiter.is_empty() {
             None
         } else if let Some(delimiter_str) = &self.delimiter {
             if delimiter_str.is_empty() {
@@ -689,9 +687,9 @@ impl ReadCommand {
 
         let char_limit = self
             .return_after_n_chars_no_delimiter
-            .as_deref()
-            .or(self.return_after_n_chars.as_deref())
-            .and_then(count);
+            .last()
+            .or_else(|| self.return_after_n_chars.last())
+            .and_then(|text| count(text));
         if char_limit == Some(0) {
             return Ok(ReadResult::Line(String::new()));
         }

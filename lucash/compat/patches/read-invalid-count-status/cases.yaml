@@ -17,3 +17,9 @@ cases:
       read -N +1 x <<< ab; echo "+1: $? [$x]"
       exec 300<<< data
       read -u 300 x; echo "fd 300: $? [$x]"
+
+  - name: "read checks each -n count, not only the last"
+    ignore_stderr: true
+    stdin: |
+      printf 'data\n' | { read -n bad -n 1 x; echo "s=$?"; read y; echo "$y"; }
+      printf 'data\n' | { read -N bad -N 1 x; echo "s=$?"; read y; echo "$y"; }
