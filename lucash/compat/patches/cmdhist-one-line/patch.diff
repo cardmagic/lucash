@@ -112,3 +112,17 @@ index e772d884a10f43a6bd798603246d7eb9b60888ce..a7cb722c72ec35f43b377ce9bd895ea0
      ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
      args: ["-i"]
      env:
+diff --git a/e2e/fzf/xfail-list.txt b/e2e/fzf/xfail-list.txt
+index cdac3092fc3e486e1e2e473f3057494f4c6ca2d0..152850e490eb2341241b4f53ab313acd06628ba8 100644
+--- a/e2e/fzf/xfail-list.txt
++++ b/e2e/fzf/xfail-list.txt
+@@ -10,9 +10,6 @@ test_alt_c_absolute_cmd
+ test_alt_c_command
+ test_alt_c_symlink
+ 
+-# Ctrl-R recall of a multi-line entry comes back empty:
+-# https://github.com/reubeno/brush/issues/738
+-test_ctrl_r_multiline
+ 
+ # Completion does not trigger for the second command of a `;` sequence.
+ test_completion_in_command_sequence

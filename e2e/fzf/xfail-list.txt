@@ -10,9 +10,6 @@ test_alt_c_absolute_cmd
 test_alt_c_command
 test_alt_c_symlink
 
-# Ctrl-R recall of a multi-line entry comes back empty:
-# https://github.com/reubeno/brush/issues/738
-test_ctrl_r_multiline
 
 # Completion does not trigger for the second command of a `;` sequence.
 test_completion_in_command_sequence
