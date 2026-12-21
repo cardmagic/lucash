@@ -447,3 +447,32 @@ cases:
       host variable unchanged
       no host value exported
     expected_stderr: ""
+
+  - name: "WASM integer arguments and function names work with CRLF line endings"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          source ./prepare-wasm.sh
+          printf '%s\r\n' 'import { add } from "gh:acme/fast-math@^1"' 'add 2 3' > crlf.lsh
+          "$BASH" crlf.lsh >result 2>&1
+          echo "status $?"
+          cat result
+          printf '%s\r\n' 'import { add } from "gh:acme/fast-math@^1"' 'add 2 9223372036854775808' > crlf.lsh
+          "$BASH" crlf.lsh >result 2>&1
+          echo "status $?"
+          grep -q 'signed 64-bit integer' result && echo "overflow rejected"
+          printf '%s\r\n' 'import { add } from "gh:acme/fast-math@^1"' 'add' > crlf.lsh
+          "$BASH" crlf.lsh >result 2>&1
+          echo "status $?"
+          grep -q 'command not found' result && echo "unexpected lookup failure"
+          :
+    expected_stdout: |
+      status 0
+      5
+      status 2
+      overflow rejected
+      status 2
+    expected_stderr: ""

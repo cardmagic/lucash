@@ -100,8 +100,11 @@ pub(crate) fn snapshot_extension(root: &Path) -> Result<ExtensionTree, String> {
     })
 }
 
-/// Check metadata on the opened handle, not just on the pathname, and
-/// reject replaced files. The retained bytes must still match the locked digest.
+/// Check the opened handle and pathname metadata for regular files and
+/// best-effort replacement detection. Unix additionally compares device and
+/// inode identity. Stable Windows/WASI APIs lack equivalent file identities;
+/// size and timestamp agreement is not proof of identity. The authenticated
+/// tree digest, computed from the retained bytes, is the integrity check.
 fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     let err = |error| cannot("read", path, &error);
     let before = fs::symlink_metadata(path).map_err(err)?;
@@ -119,8 +122,8 @@ fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     let after = fs::symlink_metadata(path).map_err(err)?;
     if !opened.is_file()
         || !after.is_file()
-        || !same_file(&before, &opened)
-        || !same_file(&opened, &after)
+        || !metadata_match(&before, &opened)
+        || !metadata_match(&opened, &after)
     {
         return Err(invalid());
     }
@@ -133,13 +136,13 @@ fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(unix)]
-fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+fn metadata_match(first: &fs::Metadata, second: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     first.dev() == second.dev() && first.ino() == second.ino()
 }
 
 #[cfg(not(unix))]
-fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+fn metadata_match(first: &fs::Metadata, second: &fs::Metadata) -> bool {
     first.len() == second.len() && first.modified().ok() == second.modified().ok()
 }
 

@@ -71,3 +71,30 @@ fn a_declaration_file_cannot_exceed_the_export_limit() {
     assert_eq!(parse(&functions).unwrap().len(), 128);
     assert!(parse(&format!("{functions}export function next(): number\n")).is_err());
 }
+
+#[test]
+fn integer_abi_only_normalizes_trailing_carriage_returns() {
+    use super::wasm_declaration::integer_argument;
+    for (input, expected) in [
+        ("0", 0),
+        ("2\r", 2),
+        ("-2\r\r", -2),
+        ("-9223372036854775808", i64::MIN),
+        ("9223372036854775807\r", i64::MAX),
+    ] {
+        assert_eq!(integer_argument(input), Ok(expected));
+    }
+    for input in [
+        "",
+        "\r",
+        " 3",
+        "3 ",
+        "3\n",
+        "3.0",
+        "3e0",
+        "9223372036854775808",
+        "1\r2",
+    ] {
+        assert!(integer_argument(input).is_err(), "accepted {input:?}");
+    }
+}

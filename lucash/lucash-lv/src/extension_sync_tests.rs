@@ -209,3 +209,35 @@ fn extension_intake_digest_matches_existing_tree_format() {
     let hash = crate::tree::hash(module.parent().unwrap()).unwrap();
     assert_eq!(world.locked().get(EXTENSION_SPEC).unwrap().hash, hash);
 }
+
+#[test]
+fn replacement_with_same_length_and_modified_time_still_fails_locked_digest() {
+    use crate::resolve::Resolver;
+    use std::io::Write;
+    let world = extension_world();
+    let (module, _) = extension_pair(&world);
+    let original = fs::metadata(&module).unwrap();
+    let modified = original.modified().unwrap();
+    fs::remove_file(&module).unwrap();
+    let replacement = fs::File::create(&module).unwrap();
+    (&replacement).write_all(b"\0asm\x02\0\0\0").unwrap();
+    replacement
+        .set_times(fs::FileTimes::new().set_modified(modified))
+        .unwrap();
+    drop(replacement);
+    let metadata = fs::metadata(&module).unwrap();
+    assert_eq!(metadata.len(), original.len());
+    assert_eq!(metadata.modified().unwrap(), modified);
+
+    let settings = world.settings(Mode::Offline);
+    let resolver = Resolver {
+        settings: &settings,
+        lock: Some(world.project.path()),
+    };
+    assert!(
+        resolver
+            .resolve_module(EXTENSION_SPEC)
+            .unwrap_err()
+            .contains("hash")
+    );
+}

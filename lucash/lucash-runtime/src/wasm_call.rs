@@ -85,7 +85,7 @@ pub fn numbers(words: &[String]) -> Result<Vec<i64>, String> {
         .iter()
         .enumerate()
         .map(|(index, word)| {
-            word.parse::<i64>().map_err(|_error| {
+            lucash_syntax::wasm_declaration::integer_argument(word).map_err(|_error| {
                 format!(
                     "Wasm argument {} must be a signed 64-bit integer",
                     index + 1

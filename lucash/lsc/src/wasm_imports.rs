@@ -187,7 +187,7 @@ impl Imports {
 
 fn integer_error(file: &str, word: &brush_parser::ast::Word) -> Option<Diagnostic> {
     let text = brush_parser::unquote_str(word.value.trim_end_matches('\r'));
-    if text.parse::<i64>().is_ok() {
+    if wasm_declaration::integer_argument(&text).is_ok() {
         return None;
     }
     at_word(

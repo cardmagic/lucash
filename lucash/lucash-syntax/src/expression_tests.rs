@@ -108,3 +108,20 @@ fn a_parenthesis_inside_parameter_expansion_does_not_close_a_command() {
         );
     }
 }
+
+#[test]
+fn backquoted_commands_inside_parameter_expansions_keep_their_delimiters() {
+    for command in [
+        "printf %s ${value:-`printf '%s' '} )'`}",
+        r"printf %s ${value:-`printf %s \`printf '%s' '} )'\``}",
+        r"printf %s ${value:-`printf '%s' '\`} )'`}",
+    ] {
+        assert_eq!(
+            parse(&format!("$({command})")),
+            Ok(Expression::Template(vec![
+                crate::expression::TemplatePart::Command(command.to_owned())
+            ]))
+        );
+    }
+    assert!(parse("$(printf %s ${value:-`printf '} )'})").is_err());
+}

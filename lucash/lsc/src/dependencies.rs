@@ -1,6 +1,7 @@
 //! The files that the check of a script reads besides the script: each
 //! module that it imports, the declaration file of each module, and the
-//! lockfile of the project of a script with a package import. The cache of
+//! manifest of each WASM extension, and the lockfile of the project of a
+//! script with a package import. The cache of
 //! the gate keeps the sha256 of each of these files.
 
 use std::{

@@ -189,14 +189,27 @@ pub fn install_hooks<SE: ShellExtensions>(shell: &mut Shell<SE>) {
 }
 
 /// Returns the function that a call to `name` in `file` calls, if an import
-/// of that file binds the name.
+/// of that file binds the name. A CRLF trailing carriage return is
+/// tolerated only for an imported, validated Wasm function.
 pub fn resolve_in<SE: ShellExtensions>(
     shell: &Shell<SE>,
     file: &str,
     name: &str,
 ) -> Option<String> {
     let modules = shell.builtin_state::<Modules>()?;
-    modules.resolve(file, name).map(str::to_owned)
+    if let Some(exact) = modules.resolve(file, name) {
+        return Some(exact.to_owned());
+    }
+    let trimmed = name.trim_end_matches('\r');
+    if trimmed == name {
+        return None;
+    }
+    let function = modules.resolve(file, trimmed)?;
+    let registration = shell.funcs().get(function)?;
+    shell
+        .builtin_state::<crate::wasm_extensions::WasmModules>()?
+        .get(&registration.source().source)?;
+    Some(function.to_owned())
 }
 
 /// Returns the function that a call to `name` in the current file calls,
@@ -206,10 +219,7 @@ pub fn resolve<SE: ShellExtensions>(shell: &Shell<SE>, name: &str) -> Option<Str
     if let Some(global) = name.strip_prefix(crate::function_lookup::GLOBAL_PREFIX) {
         return Some(global.to_owned());
     }
-    let modules = shell.builtin_state::<Modules>()?;
-    modules
-        .resolve(current_file(shell), name)
-        .map(str::to_owned)
+    resolve_in(shell, current_file(shell), name)
 }
 
 /// Returns the name that a function gets when `file` defines it. A module

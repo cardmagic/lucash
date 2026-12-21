@@ -122,3 +122,9 @@ fn numeric_signature(line: &str) -> bool {
         && line.matches('(').count() == 1
         && line.matches(')').count() == 1
 }
+
+/// Parses an exact signed integer argument of the extension ABI. A trailing
+/// carriage return from a CRLF script terminator is ignored.
+pub fn integer_argument(text: &str) -> Result<i64, std::num::ParseIntError> {
+    text.trim_end_matches('\r').parse()
+}

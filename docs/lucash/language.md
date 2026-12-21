@@ -1203,7 +1203,8 @@ represented as signed WebAssembly `i64`. The parameter and return types
 must match the binary exactly. Arguments are decimal integers in the
 signed 64-bit range; fractional values (including decimal notation such
 as `1.0`) and out-of-range integers are rejected, not rounded or
-truncated. The returned integer is printed as exact decimal text, as for
+truncated. Trailing carriage returns on extension command words are
+ignored to support CRLF script lines. The returned integer is printed as exact decimal text, as for
 an ordinary typed function. Wasm integer operations retain their specified
 Wasm semantics, including wrapping arithmetic. An import supports named,
 aliased and namespace bindings, and lsc uses the declarations without
