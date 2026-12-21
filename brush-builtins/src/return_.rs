@@ -11,7 +11,12 @@ pub(crate) struct ReturnCommand {
     code: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
+// Like bash, `return -Z` is a status that isn't a number.
+brush_winnow_args_adapter::impl_parse_args!(
+    ReturnCommand,
+    parse =
+        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|code| Self { code })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
     type Error = brush_core::Error;
@@ -20,7 +25,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
+        let operands = match self.code.as_slice() {
+            [first, rest @ ..] if first == "--" => rest,
+            operands => operands,
+        };
+        let code_8bit = match crate::exit::status_operand(&context, operands)? {
             crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
             crate::exit::StatusOperand::Status(code) => code,
             crate::exit::StatusOperand::NotNumeric if context.shell.options().posix_mode => {

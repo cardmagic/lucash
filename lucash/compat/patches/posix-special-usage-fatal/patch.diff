@@ -38,11 +38,11 @@ index f9047675180c0eb925eb31596851c139bc299942..e4e3fdd32cc9480ab3fba6ed31a3dec9
                  "cannot convert associative to indexed array"
              }
 diff --git a/brush-builtins/src/return_.rs b/brush-builtins/src/return_.rs
-index 7b9107b72dacea2a3376fca03cec7d2c03b51d68..10f10be7ce5d0d4338017f5bafa3701dbe5f19b8 100644
+index b0e8485a323c9d5b81eb8f2e55d9dd9aa52512ba..4428377282600bbb9e2fbb98ddfad92073f80c41 100644
 --- a/brush-builtins/src/return_.rs
 +++ b/brush-builtins/src/return_.rs
-@@ -23,6 +23,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
-         let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
+@@ -32,6 +32,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+         let code_8bit = match crate::exit::status_operand(&context, operands)? {
              crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
              crate::exit::StatusOperand::Status(code) => code,
 +            crate::exit::StatusOperand::NotNumeric if context.shell.options().posix_mode => {

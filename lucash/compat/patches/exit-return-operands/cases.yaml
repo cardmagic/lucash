@@ -32,3 +32,9 @@ cases:
       exit abc; echo "exit abc: $?"
       exit -- 3 4 || echo "ran ||"; echo "same line"
       echo "last line: $?"
+
+  - name: "return with an operand that starts with a dash"
+    stdin: |
+      f() { return -Z; echo "not here"; }
+      f 2>&1 | grep -o "numeric argument required"; f 2>/dev/null; echo "status $?"
+      g() { return -- 3; }; g; echo "after --: $?"
