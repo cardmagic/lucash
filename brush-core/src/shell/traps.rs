@@ -120,7 +120,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             let TrapSignal::Signal(native) = signal else {
                 continue;
             };
-            // At the deepest level, the trap runs again here for each signal that it sends.
             while self.signal_trap_depth(signal) < MAX_SIGNAL_TRAP_DEPTH
                 && crate::sys::signal::take_caught(native)
             {
@@ -500,7 +499,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         // Per-signal self-recursion guard: don't re-enter a trap that is
         // already being handled. Different traps *can* fire from each
         // other's handlers (e.g. ERR inside EXIT, EXIT inside ERR).
-        // The trap of a signal runs again for the signal arriving during it.
         if !matches!(signal, TrapSignal::Signal(_))
             && self.call_stack().is_trap_signal_active(signal)
         {

@@ -144,10 +144,10 @@ index 2ce98e5c72443818144ec33012a52b3e4fa895fe..dbcecf235301a9551b30c5dd765b9bef
                  && let Err(err) = updater.eval(&mut shell, params, true).await
              {
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 81fc6e64cd68f127766bfc6b1e9746d9fae30088..4977a9aa343705823a55a54c8119f41eb7a57c21 100644
+index fee8e5db173b76e5dd9ece948b3df011f93e4b26..fd873ae34fea4d4d836d16aa2dab1b82cdf52025 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -427,6 +427,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -426,6 +426,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          })
      }
  

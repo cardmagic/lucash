@@ -307,10 +307,10 @@ index e40cd42a74ff2cf32641db155f43ef15a5127cb8..88417e702ebc7e857438000f9f303913
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index da596aa8c191c8c83e848e7ca0c7281d2665d094..9caa179119fb95906f0966a67e2bb9610d629ed3 100644
+index 02389b87e7b4ff75506a9c01064376cee00b772a..e11bd145ebbb3af9abda610ceb023bc9171a7416 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -99,6 +99,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -98,6 +98,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .collect()
      }
  

@@ -38,10 +38,10 @@ index a05b4fd54b41433d0422df32ffeae80b23241666..215a8c28682c493742da2bdeb566bc0e
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 28accd2b3e84a4f97a7fdef7e6690198c4ff029d..850449efe4a895c00c6d6d0b12758387e95fd334 100644
+index d67f7fc7308d5a401284957e716663cca5fc15c4..f09d04a3cead642283d8e9edfc1e0c1adeb0901c 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -82,7 +82,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -81,7 +81,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          if let Some(result) = self.run_chld_traps(params).await? {
              return Ok(Some(result));
          }
@@ -51,7 +51,7 @@ index 28accd2b3e84a4f97a7fdef7e6690198c4ff029d..850449efe4a895c00c6d6d0b12758387
              if let TrapSignal::Signal(native) = signal
                  && crate::sys::signal::take_caught(native)
              {
-@@ -92,6 +93,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -91,6 +92,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(None)
      }
  
@@ -89,7 +89,7 @@ index 28accd2b3e84a4f97a7fdef7e6690198c4ff029d..850449efe4a895c00c6d6d0b12758387
      /// Returns the signals that end the shell after its `EXIT` trap. A subshell has none.
      pub(crate) fn signals_ending_shell(&self) -> Vec<TrapSignal> {
          if self.is_subshell() {
-@@ -106,6 +138,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -105,6 +137,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
      pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
          let mut signals = self.signals_ending_shell();

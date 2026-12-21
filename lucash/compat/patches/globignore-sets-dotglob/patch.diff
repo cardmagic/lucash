@@ -105,10 +105,10 @@ index 23a56d6b3f0383d86d2a6752acf3dc1c03d48442..7f2edea52bb87d42e60b7beacba162c5
  
      /// Resolves a command name by searching the shell's current PATH.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e174553ddef048efa5ce1b51b185d3d4b35cd51b..81fc6e64cd68f127766bfc6b1e9746d9fae30088 100644
+index ddffa8dc990b09169dc940b9297a8fc0b29fac59..fee8e5db173b76e5dd9ece948b3df011f93e4b26 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -435,6 +435,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -434,6 +434,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          text: String,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {

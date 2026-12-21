@@ -57,7 +57,7 @@ index aa4b1385d5c60102bc51f9a62625752be82d3026..2fbf9f83ce87e6f924931e8166fac74a
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 185ddac3d46dc9db25e7b57457469092fbc55ded..da596aa8c191c8c83e848e7ca0c7281d2665d094 100644
+index b624c2de688522b7c832563c9720405fd1060ea3..02389b87e7b4ff75506a9c01064376cee00b772a 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -78,7 +78,7 @@ index 185ddac3d46dc9db25e7b57457469092fbc55ded..da596aa8c191c8c83e848e7ca0c7281d
          Ok(())
      }
  
-@@ -73,9 +79,44 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -72,9 +78,44 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                  }
              }
          }
@@ -123,7 +123,7 @@ index 185ddac3d46dc9db25e7b57457469092fbc55ded..da596aa8c191c8c83e848e7ca0c7281d
      /// Returns how many traps of `signal` are running, one in another.
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
-@@ -99,6 +140,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -98,6 +139,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
              .ok()
              .and_then(|number| u8::try_from(128 + number).ok())
              .ok_or_else(|| error::ErrorKind::InvalidSignal(signal.to_string()))?;
