@@ -30,7 +30,7 @@ async fn a_host_formatter_does_not_show_a_reported_error() -> Result<()> {
 
     let mut shown = Vec::new();
     shell.display_error(&mut shown, &error)?;
-    assert!(!shown.is_empty());
+    assert_ne!(String::from_utf8(shown)?, "");
 
     let mut shown = Vec::new();
     shell.display_error(&mut shown, &error.into_reported())?;
