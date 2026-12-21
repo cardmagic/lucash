@@ -374,7 +374,10 @@ impl ExpansionFrame {
     /// bash, the `)` that ends a pattern does not end the substitution, so a pattern with no
     /// `(` before it needs one more closing char.
     fn note_case_token(&mut self, token: &Token) {
-        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
+        if !matches!(
+            self.expansion,
+            Some(NestedExpansion::CommandSubstitution | NestedExpansion::FunctionSubstitution)
+        ) {
             return;
         }
         let (text, is_word) = match token {
@@ -390,8 +393,23 @@ impl ExpansionFrame {
             && !(command_start
                 && matches!(
                     text,
-                    "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+                    "then"
+                        | "do"
+                        | "else"
+                        | "elif"
+                        | "if"
+                        | "while"
+                        | "until"
+                        | "!"
+                        | "{"
+                        | "}"
+                        | "fi"
+                        | "done"
+                        | "esac"
                 ));
+        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
+            return;
+        }
         let next = match (self.cases.last(), is_word, text) {
             (Some(CaseState::Subject), true, _) => Some(CaseState::In),
             (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
@@ -421,6 +439,13 @@ impl ExpansionFrame {
         }
     }
 
+    /// Whether a closing char ends the expansion here: in a function substitution, as in
+    /// bash, only a `}` that starts a word in command position does.
+    fn may_close(&self, in_word: bool) -> bool {
+        self.expansion != Some(NestedExpansion::FunctionSubstitution)
+            || (!in_word && !self.after_word)
+    }
+
     /// Notes that `c` was read unquoted from the frame's own contents (not from anything
     /// nested in them), keeping count of the closing chars the expansion needs: an opener
     /// needs one more, and a closing char that doesn't end the expansion closes an opener.
@@ -433,8 +458,11 @@ impl ExpansionFrame {
         } else if expansion.closing_char() == c {
             // A closing char that ends the expansion is taken as such before it's read as
             // contents, so it never gets here.
-            debug_assert!(self.closers_needed > 1, "read the expansion's closing char");
-            self.closers_needed -= 1;
+            debug_assert!(
+                self.closers_needed > 1 || expansion == NestedExpansion::FunctionSubstitution,
+                "read the expansion's closing char"
+            );
+            self.closers_needed = self.closers_needed.saturating_sub(1).max(1);
         }
     }
 }
@@ -1437,6 +1465,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                 && !state.in_operator()
                 && closing_char == Some(c)
                 && self.cross_state.frame.closers_needed == 1
+                && self
+                    .cross_state
+                    .frame
+                    .may_close(!state.current_token().trim_matches([' ', '\t']).is_empty())
             {
                 let reason = if state.started_token() {
                     TokenEndReason::Other

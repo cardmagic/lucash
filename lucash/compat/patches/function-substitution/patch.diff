@@ -69,7 +69,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..f7bf5a94fdf7ea3519ff1e6fc75c8c91
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 4090e7365b4b43c697b8040e0d87145181b185f3..b2e6ead36c27c34b3e20babd8c962e418a8b927b 100644
+index 4090e7365b4b43c697b8040e0d87145181b185f3..8ea0ae610ce927648f2f3254747cfefc09018ff4 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -98,7 +98,72 @@ index 4090e7365b4b43c697b8040e0d87145181b185f3..b2e6ead36c27c34b3e20babd8c962e41
          }
      }
  
-@@ -811,6 +814,15 @@ pub(crate) fn command_substitution_body<'a>(
+@@ -361,7 +364,10 @@ impl ExpansionFrame {
+     /// bash, the `)` that ends a pattern does not end the substitution, so a pattern with no
+     /// `(` before it needs one more closing char.
+     fn note_case_token(&mut self, token: &Token) {
+-        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
++        if !matches!(
++            self.expansion,
++            Some(NestedExpansion::CommandSubstitution | NestedExpansion::FunctionSubstitution)
++        ) {
+             return;
+         }
+         let (text, is_word) = match token {
+@@ -377,8 +383,23 @@ impl ExpansionFrame {
+             && !(command_start
+                 && matches!(
+                     text,
+-                    "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
++                    "then"
++                        | "do"
++                        | "else"
++                        | "elif"
++                        | "if"
++                        | "while"
++                        | "until"
++                        | "!"
++                        | "{"
++                        | "}"
++                        | "fi"
++                        | "done"
++                        | "esac"
+                 ));
++        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
++            return;
++        }
+         let next = match (self.cases.last(), is_word, text) {
+             (Some(CaseState::Subject), true, _) => Some(CaseState::In),
+             (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
+@@ -408,6 +429,13 @@ impl ExpansionFrame {
+         }
+     }
+ 
++    /// Whether a closing char ends the expansion here: in a function substitution, as in
++    /// bash, only a `}` that starts a word in command position does.
++    fn may_close(&self, in_word: bool) -> bool {
++        self.expansion != Some(NestedExpansion::FunctionSubstitution)
++            || (!in_word && !self.after_word)
++    }
++
+     /// Notes that `c` was read unquoted from the frame's own contents (not from anything
+     /// nested in them), keeping count of the closing chars the expansion needs: an opener
+     /// needs one more, and a closing char that doesn't end the expansion closes an opener.
+@@ -420,8 +448,11 @@ impl ExpansionFrame {
+         } else if expansion.closing_char() == c {
+             // A closing char that ends the expansion is taken as such before it's read as
+             // contents, so it never gets here.
+-            debug_assert!(self.closers_needed > 1, "read the expansion's closing char");
+-            self.closers_needed -= 1;
++            debug_assert!(
++                self.closers_needed > 1 || expansion == NestedExpansion::FunctionSubstitution,
++                "read the expansion's closing char"
++            );
++            self.closers_needed = self.closers_needed.saturating_sub(1).max(1);
+         }
+     }
+ }
+@@ -811,6 +842,15 @@ pub(crate) fn command_substitution_body<'a>(
      expansion_body(input, options, NestedExpansion::CommandSubstitution)
  }
  
@@ -114,7 +179,7 @@ index 4090e7365b4b43c697b8040e0d87145181b185f3..b2e6ead36c27c34b3e20babd8c962e41
  /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
  /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
  /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
-@@ -1162,7 +1174,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1162,7 +1202,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                      // Consume the '{' and add it to the token.
                      state.append_char(self.next_char()?.unwrap());
  
@@ -130,8 +195,19 @@ index 4090e7365b4b43c697b8040e0d87145181b185f3..b2e6ead36c27c34b3e20babd8c962e41
                  }
                  // `$$` is a parameter of its own; whatever follows it starts nothing.
                  Some('$') => {
+@@ -1404,6 +1451,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+                 && !state.in_operator()
+                 && closing_char == Some(c)
+                 && self.cross_state.frame.closers_needed == 1
++                && self
++                    .cross_state
++                    .frame
++                    .may_close(!state.current_token().trim_matches([' ', '\t']).is_empty())
+             {
+                 let reason = if state.started_token() {
+                     TokenEndReason::Other
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index c08d6e9eee0667964fcc23fc3d539ea32055dfbd..92c39bdc6f852329e594f3c884c72daa2089af7a 100644
+index c08d6e9eee0667964fcc23fc3d539ea32055dfbd..110658672586387d62eec6667ccf9f103d99f6a8 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -439,6 +439,14 @@ pub enum ParameterExpr {
@@ -149,20 +225,21 @@ index c08d6e9eee0667964fcc23fc3d539ea32055dfbd..92c39bdc6f852329e594f3c884c72daa
      /// Select member keys from the named array.
      MemberKeys {
          /// Name of the array variable.
-@@ -1239,6 +1247,12 @@ peg::parser! {
+@@ -1239,6 +1247,13 @@ peg::parser! {
          // at every enclosing level, taking time exponential in the nesting depth.
          #[cache]
          rule parameter_expansion() -> WordPiece =
-+            "${" reply:"|"? &(['|' | ' ' | '\t' | '\n']) command:function_substitution_body() "}" {
++            "${" reply:("|" { true } / &[' ' | '\t' | '\n'] { false })
++                command:function_substitution_body() "}" {
 +                WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
 +                    command: command.to_owned(),
-+                    reply: reply.is_some(),
++                    reply,
 +                })
 +            } /
              "${" e:parameter_expression() "}" {
                  WordPiece::ParameterExpansion(e)
              } /
-@@ -1415,6 +1429,15 @@ peg::parser! {
+@@ -1415,6 +1430,15 @@ peg::parser! {
              }
          }}
  

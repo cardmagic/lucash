@@ -1269,10 +1269,11 @@ peg::parser! {
         // at every enclosing level, taking time exponential in the nesting depth.
         #[cache]
         rule parameter_expansion() -> WordPiece =
-            "${" reply:"|"? &(['|' | ' ' | '\t' | '\n']) command:function_substitution_body() "}" {
+            "${" reply:("|" { true } / &[' ' | '\t' | '\n'] { false })
+                command:function_substitution_body() "}" {
                 WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
                     command: command.to_owned(),
-                    reply: reply.is_some(),
+                    reply,
                 })
             } /
             "${" e:parameter_expression() "}" {

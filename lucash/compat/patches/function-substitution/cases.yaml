@@ -21,3 +21,21 @@ cases:
       q=${ (exit 4); }; echo "q rc=$?"
       s=${ printf '%s\n' {1..20000}; }; echo "${#s}"
       echo "[${ echo "}"; }]"
+
+  - name: "A function substitution with | needs no blank after it"
+    stdin: |
+      echo "[${|REPLY=hello;}]"
+
+  - name: "A brace after a word does not end a function substitution"
+    ignore_stderr: true
+    stdin: |
+      echo "[${| echo ran; REPLY=ok }]"
+      echo after
+
+  - name: "A brace after a compound command ends a function substitution"
+    stdin: |
+      echo "[${ { echo a; } }]"
+      echo "[${ (echo b) }]"
+      echo "[${ if true; then echo c; fi }]"
+      echo "[${ echo d
+      }]"
