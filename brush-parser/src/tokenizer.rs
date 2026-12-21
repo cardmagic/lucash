@@ -405,7 +405,7 @@ impl ExpansionFrame {
                 _ => {}
             }
         }
-        if command_start && is_word && text == "[[" {
+        if command_start && is_word && text == "[[" && !self.in_case_pattern() {
             self.in_conditional = true;
             return;
         }

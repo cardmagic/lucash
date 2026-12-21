@@ -57,3 +57,8 @@ cases:
       echo ${ case "}" in (}) echo ok;; esac; }
       echo "[${ [[ -n x ]] }]"
       echo "${ echo a; echo {b,c}; }"
+
+  - name: "[[ as a case pattern word in a command substitution starts no conditional"
+    stdin: |
+      x=$(case b in a|[[) echo m;; b) echo n;; esac); echo "[$x]"
+      x=$(case "[[" in a|[[) echo m;; b) echo n;; esac); echo "[$x]"

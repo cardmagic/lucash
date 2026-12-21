@@ -71,7 +71,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..8fed451d175108cc1be864dae7bcab90
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index e56af3bc03ef436dba01a14724d85d6dac26aba7..1f13afdfaa8b2385f6488e0bff05ddbaa99ab45b 100644
+index e56af3bc03ef436dba01a14724d85d6dac26aba7..865ddb0dc86fc70afa6188cf2fc4f672969ff35d 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -121,7 +121,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..1f13afdfaa8b2385f6488e0bff05ddba
              return;
          }
          let (text, is_word) = match token {
-@@ -376,10 +384,17 @@ impl ExpansionFrame {
+@@ -376,11 +384,18 @@ impl ExpansionFrame {
          }
          if self.in_conditional {
              self.in_conditional = !(is_word && text == "]]");
@@ -130,6 +130,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..1f13afdfaa8b2385f6488e0bff05ddba
              return;
          }
          let command_start = !self.after_word;
+-        if command_start && is_word && text == "[[" {
 +        if command_start && is_word && !self.in_case_pattern() {
 +            match text {
 +                "{" => self.groups += 1,
@@ -137,9 +138,10 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..1f13afdfaa8b2385f6488e0bff05ddba
 +                _ => {}
 +            }
 +        }
-         if command_start && is_word && text == "[[" {
++        if command_start && is_word && text == "[[" && !self.in_case_pattern() {
              self.in_conditional = true;
              return;
+         }
 @@ -388,7 +403,20 @@ impl ExpansionFrame {
              && !(command_start
                  && matches!(
