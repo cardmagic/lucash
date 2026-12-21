@@ -213,7 +213,7 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 
 #### 2.6.1 Form
 
-- Each clause is on its own line, after the signature and before the body. The `{` of the body is on its own line after the last clause.
+- Each clause is on its own line, after the signature and before the body. The `{` of the body is on its own line after the last clause. In a declaration file a clause comes after its function declaration (section 9.6).
 - Blank lines and comment lines can be between the signature and the `{`. A comment cannot follow a clause on the same line.
 - A clause is `requires expression` or `ensures expression`. The expression is a lucash expression (section 4). Its value must be a `boolean`. Lucash does not change other values into a `boolean`.
 - A function can have zero or more clauses of each kind.
@@ -244,15 +244,18 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
   - `result` in a function without a return type.
   - `status` or `result` in a `requires` clause.
   - A parameter named `status` or `result` in a function with an `ensures` clause.
-  - A signature without `{` that has no `{` line after its clauses.
+  - A function implementation with no opening `{` after its signature and clauses. A `.d.lsh` declaration has no body and needs no brace.
   - A call whose arguments are all literal text, where a `requires` clause is false for these arguments. The error is at the call. `lsc` uses the operator rules of the runtime, and it also knows strings with parameters in them, such as `"$dir/bin"`, `length`, and the string methods `startsWith`, `endsWith`, `includes`, `trim`, `toUpperCase`, and `toLowerCase`. It skips a clause with another method, an index, `?.`, a call, or a command substitution.
 
 #### 2.6.4 Limits
 
-- No `ensures` clause runs if the body calls `exit`, or if `set -e` stops the script in the body.
+- If the body calls `exit` or `set -e` stops it, lucash checks `ensures` with the pending exit status, even for `exit 0`. The shell exits with that status if the clauses hold. A failed clause reports an error and exits with status 2. Nested calls check the innermost contract first, so the outer contract sees status 2 after an inner violation.
+- At the prompt a failed clause normally returns 2 and keeps the shell running. A pending exit or `set -e` can end the session. An exit inside a command substitution stays in the subshell. For a captured result the clause sees the output written before the exit. If lucash cannot read that output as UTF-8, it reports a capture error and returns status 2.
+- A `break` or `continue` inside a loop in the body works normally. A loop jump that would cross the function boundary is an invocation error. Lucash reports it at the first postcondition and stops the script with status 2.
+- A successful `exec` with a command replaces the shell process before postconditions can run. With redirections alone, `exec` returns and the postconditions still run.
 - If an `ensures` clause uses `result` and the return type is not `boolean`, lucash keeps the output of the body until the body returns, and then writes it. The output does not stream. The body still runs in the current shell, so its changes to variables stay.
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
-- A declaration file (section 9.6) does not declare contracts. The runtime still checks the contract of an imported function.
+- A declaration file (section 9.6) can declare the contracts of its functions: each clause line follows the function declaration. The runtime still checks the contract of an imported function.
 
 ## 3. Keywords and entry points
 
@@ -264,7 +267,7 @@ Lucash syntax starts only at these points. All other text is bash.
 | Constant | `const name: type = expression` |
 | Type alias | `type Name = type` (only with `=` as the third word; `type ls` stays the bash builtin) |
 | Typed function | `function name(parameters): type { … }` |
-| Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{` (section 2.6) |
+| Contract clause | `requires expression` or `ensures expression`, on a line between a typed signature and its `{`, or after a function declaration in a `.d.lsh` file (section 2.6, section 9.6) |
 | Typed local | `local name: type = expression`, and the same for `declare` and `readonly` |
 | Loop over a value | `for (const name of expression) { … }` |
 | Block on a call | `name arguments do … done` or `name arguments { … }`, where `import` bound `name`, or `name` is a typed function of the file whose last parameter is a `block` (section 3.2.1) |
@@ -748,19 +751,23 @@ A declaration file gives the types of the exports of a module, the same as a `.d
 # The exports of hosts.lsh
 export type Port = number
 export function check(host: string, port: Port): boolean
+  requires port > 0 && port <= 65535
 export const port: Port
 ```
 
 - Each line is blank, a comment, `export function name(parameters): type` without a body, `export const name: type`, `export var name: type`, `export type Name = type`, or `command name(parameters): type` (section 9.6.1).
+- A function declaration can have `requires` and `ensures` clause lines after it, the same as a function in the module (section 2.6). A clause line belongs to the function declaration before it. A declaration of a value, an alias, or a command has no clauses.
 - A type in a declaration file can use the aliases that the file declares with `export type`. Each other alias name makes the line an error.
 - `lsc hosts.d.lsh` checks these items:
-  - Each line is a declaration.
+  - Each line is a declaration or a clause of one.
   - `hosts.lsh` exports each declared name.
   - Each declared alias is an alias of the module, with the same type.
   - Each declared function has the same parameter types as in the module.
+  - Each declared function has the same clauses, in the same order, as in the module. Parameter names can differ when each reference still points to the same parameter position.
+  - Each clause has the names that it can use (section 2.6.2).
 - `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
-- `lsc` checks the arguments of each call to an imported function with the signature in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures are the same.
+- `lsc` checks the arguments of each call to an imported function with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
 - The runtime does not read declaration files.
 
 #### 9.6.1 Declarations of commands

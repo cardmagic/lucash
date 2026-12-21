@@ -153,7 +153,7 @@ cases:
     expected_stderr: "limit.lsh:2: error: `limit` cannot check `requires count`: the clause gives a number, not a boolean\n"
     expected_exit_code: 2
 
-  - name: "Under set -e, a failure in the body ends the script before the ensures clauses run"
+  - name: "Under set -e, a failed postcondition overrides the exiting status"
     args: ["strict-exit.lsh"]
     test_files:
       - path: "strict-exit.lsh"
@@ -169,8 +169,8 @@ cases:
           step 1
           echo "not reached either"
     expected_stdout: ""
-    expected_stderr: ""
-    expected_exit_code: 1
+    expected_stderr: "strict-exit.lsh:3: error: `step` breaks `ensures status == 0` (status 1)\n"
+    expected_exit_code: 2
 
   - name: "A function whose output breaks an ensures clause on result stops the script at the clause"
     args: ["ports.lsh"]

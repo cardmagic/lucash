@@ -51,7 +51,7 @@ mod cli {
         lsc_in(&directory)
             .assert()
             .code(2)
-            .stderr("usage: lsc [--level LEVEL] FILE...\n");
+            .stderr("usage: lsc [--verify] [--level LEVEL] FILE...\n");
     }
 
     const UNTYPED: &str = "check() {\n  eval \"echo checked\"\n}\n";
@@ -141,10 +141,10 @@ mod cli {
             .arg("--level")
             .assert()
             .code(2)
-            .stderr("usage: lsc [--level LEVEL] FILE...\n");
+            .stderr("usage: lsc [--verify] [--level LEVEL] FILE...\n");
     }
 
-    const USAGE: &str = "usage: lsc [--level LEVEL] FILE...\n";
+    const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...\n";
 
     #[test]
     fn lsc_help_prints_the_usage_and_exits_with_status_0() {

@@ -19,6 +19,8 @@ mod annotations;
 mod basic;
 mod block_calls;
 mod calls;
+mod check_files;
+mod clause_comparison;
 mod commands;
 mod conditions;
 mod contract_calls;
@@ -35,6 +37,7 @@ mod imports;
 mod inference;
 mod level;
 mod literals;
+mod located_contract;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -51,6 +54,11 @@ mod strict_reads;
 mod strong;
 mod substitutions;
 mod typed_names;
+mod verify;
+mod verify_encode;
+mod verify_paths;
+mod verify_solver;
+mod verify_subset;
 mod words;
 
 #[cfg(test)]
@@ -61,6 +69,8 @@ mod command_tests;
 mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod declaration_contract_tests;
 #[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
@@ -73,6 +83,8 @@ mod expression_type_tests;
 mod fold_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod imported_contract_tests;
 #[cfg(test)]
 mod inference_tests;
 #[cfg(test)]
@@ -132,6 +144,13 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
 /// Returns the type errors in a script. The check reads `${name@J}` as an
 /// expansion, as the lucash runtime does.
 pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
+    check_with_solver(script, None)
+}
+
+fn check_with_solver(
+    script: &Script<'_>,
+    solver: Option<&mut verify_solver::Solver>,
+) -> Vec<Diagnostic> {
     brush_parser::lucash::enable_json_transform();
     let Script {
         name: file, source, ..
@@ -142,7 +161,7 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
     };
     let level = level::level(source).max(script.floor).max(project);
     if level == Level::Off {
-        return Vec::new();
+        return verify::below_strong(file, solver);
     }
     if declaration_file::is_declaration_file(script.path) {
         return declaration_file::check(script);
@@ -154,21 +173,38 @@ pub fn check_script(script: &Script<'_>) -> Vec<Diagnostic> {
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let commands = commands::load(script, &found);
-    let mut diagnostics = basic::basic_errors(script, &found, &functions, &commands);
-    diagnostics.extend(commands.diagnostics);
+    let mut diagnostics = normal_checks(script, &found, &functions, level);
     diagnostics.extend(contract_errors);
-    diagnostics.extend(needs::check(file, source));
-    diagnostics.extend(conditions::check(file, source));
-    diagnostics.extend(packages::check(script, &found));
-    if level >= Level::Strict {
-        diagnostics.extend(strict::check(script, &found, &functions));
-    }
-    if level >= Level::Strong {
-        diagnostics.extend(strong_errors(script, &found, &functions));
+    if let Some(solver) = solver
+        && !expect::has_unexpected(source, &diagnostics)
+    {
+        diagnostics.extend(verify::check(script, &found, level, solver));
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
+    diagnostics
+}
+
+fn normal_checks(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    functions: &[TypedFunction],
+    level: Level,
+) -> Vec<Diagnostic> {
+    let file = script.name;
+    let source = script.source;
+    let commands = commands::load(script, found);
+    let mut diagnostics = basic::basic_errors(script, found, functions, &commands);
+    diagnostics.extend(commands.diagnostics);
+    diagnostics.extend(needs::check(file, source));
+    diagnostics.extend(conditions::check(file, source));
+    diagnostics.extend(packages::check(script, found));
+    if level >= Level::Strict {
+        diagnostics.extend(strict::check(script, found, functions));
+    }
+    if level >= Level::Strong {
+        diagnostics.extend(strong_errors(script, found, functions));
+    }
     diagnostics
 }
 
@@ -224,7 +260,7 @@ pub fn run(
     errors: &mut dyn Write,
 ) -> u8 {
     match options::parse(arguments, environment_level) {
-        Ok(options::Action::Check(parsed)) => check_files(&parsed, output, errors),
+        Ok(options::Action::Check(parsed)) => check_files::check_files(&parsed, output, errors),
         Ok(options::Action::Help) => {
             let _ = writeln!(output, "{}", options::USAGE);
             0
@@ -238,34 +274,6 @@ pub fn run(
             2
         }
     }
-}
-
-/// Checks each file of the options. Returns the exit status: 0 without
-/// errors, 1 when a file has type errors or cannot be read.
-fn check_files(options: &options::Options, output: &mut dyn Write, errors: &mut dyn Write) -> u8 {
-    let mut status = 0;
-    for path in &options.paths {
-        match std::fs::read_to_string(path) {
-            Ok(source) => {
-                let script = Script {
-                    name: path,
-                    path: Path::new(path),
-                    source: &source,
-                    floor: options.floor,
-                    packages: Mode::ReadOnly,
-                };
-                for diagnostic in check_script(&script) {
-                    let _ = writeln!(output, "{diagnostic}");
-                    status = 1;
-                }
-            }
-            Err(error) => {
-                let _ = writeln!(errors, "lsc: cannot read {path}: {error}");
-                status = 1;
-            }
-        }
-    }
-    status
 }
 
 /// Returns the plain words after the name of a command.

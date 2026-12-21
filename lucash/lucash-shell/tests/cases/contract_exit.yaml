@@ -1,0 +1,201 @@
+name: "contract exits"
+cases:
+  - name: "An explicit exit after output checks result and keeps its status"
+    stdin: |
+      function port(host: string): number
+        ensures result == 443 && status == 7
+      {
+        echo 443
+        exit 7
+      }
+      port web
+      echo unreachable
+    expected_stdout: "443\n"
+    expected_exit_code: 7
+
+  - name: "An exit with status zero can break a clause"
+    args: ["exit.lsh"]
+    test_files:
+      - path: "exit.lsh"
+        contents: |
+          function stop(code: number): boolean
+            ensures !result
+          {
+            exit 0
+          }
+          stop 0
+          echo unreachable
+    expected_stdout: ""
+    expected_stderr: "exit.lsh:2: error: `stop` breaks `ensures !result` (status 0)\n"
+    expected_exit_code: 2
+
+  - name: "A passing clause preserves errexit"
+    stdin: |
+      set -e
+      function stop(code: number): boolean
+        ensures status == 1
+      {
+        false
+        echo unreachable
+      }
+      stop 1
+      echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 1
+
+  - name: "A normal return preserves status and the caller continues"
+    stdin: |
+      function stop(code: number): boolean
+        ensures status == code
+      {
+        return 4
+      }
+      stop 4
+      echo "$?"
+    expected_stdout: "4\n"
+
+  - name: "An inner violation reaches the outer clause as status 2"
+    args: ["nested.lsh"]
+    test_files:
+      - path: "nested.lsh"
+        contents: |
+          function inner(code: number): boolean
+            ensures status == 0
+          {
+            exit 9
+          }
+          function outer(code: number): boolean
+            ensures status == 9
+          {
+            inner 9
+            echo unreachable
+          }
+          outer 9
+          echo unreachable
+    expected_stdout: ""
+    expected_stderr: |
+      nested.lsh:2: error: `inner` breaks `ensures status == 0` (status 9)
+      nested.lsh:7: error: `outer` breaks `ensures status == 9` (status 2)
+    expected_exit_code: 2
+
+  - name: "An exit in command substitution stays in that shell"
+    stdin: |
+      function step(code: number): boolean
+        ensures result
+      {
+        value=$(exit 9)
+        return 0
+      }
+      step 0
+      echo continued
+    expected_stdout: "continued\n"
+
+  - name: "An interactive violation preserves a pending exit"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      function stop(code: number): boolean
+        ensures result
+      {
+        exit 9
+      }
+      stop 9
+      echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 2
+
+  - name: "An imported body retains its module scope"
+    args: ["main.lsh"]
+    test_files:
+      - path: "module.lsh"
+        contents: |
+          export function stop(code: number): boolean
+            ensures status == code
+          {
+            exit 7
+          }
+      - path: "main.lsh"
+        contents: |
+          import { stop } from "./module.lsh"
+          stop 7
+          echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 7
+
+  - name: "A successful exec with a command replaces the shell before postconditions"
+    incompatible_platforms: ["windows", "wasi"]
+    stdin: |
+      function replace_shell(): boolean
+        ensures false
+      {
+        exec sh -c 'exit 7'
+      }
+      replace_shell
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: ""
+    expected_exit_code: 7
+
+  - name: "An exec with only a redirection leaves postconditions in force"
+    args: ["redirect.lsh"]
+    test_files:
+      - path: "redirect.lsh"
+        contents: |
+          function redirect(): boolean
+            ensures false
+          {
+            exec > output
+          }
+          redirect
+    expected_stdout: ""
+    expected_stderr: "redirect.lsh:2: error: `redirect` breaks `ensures false` (status 0)\n"
+    expected_exit_code: 2
+
+  - name: "Invalid captured text cannot satisfy an empty result contract"
+    stdin: |
+      function invalid(): string
+        ensures result == ""
+      {
+        printf '\377'
+        exit 7
+      }
+      invalid
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `invalid` cannot capture result: stream did not contain valid UTF-8\n"
+    expected_exit_code: 2
+
+  - name: "A missing body outcome reports an error at the clause"
+    stdin: |
+      __lucash_ensure missing boolean test.lsh -- 4 true
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "test.lsh:4: error: `missing` no matching body outcome\n"
+    expected_exit_code: 2
+
+  - name: "A loop jump across a function boundary fails the invocation"
+    stdin: |
+      function jump(): boolean
+        ensures true
+      {
+        break
+      }
+      for i in 1 2; do jump; echo unreachable; done
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `jump` cannot run body: not yet implemented: break or continue returned from function invocation\n"
+    expected_exit_code: 2
+
+  - name: "Local loop jumps preserve the postcondition check"
+    stdin: |
+      function inner_loop(): boolean
+        ensures !result
+      {
+        for i in 1 2; do continue; done
+        for i in 1 2; do break; done
+        return 0
+      }
+      inner_loop
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `inner_loop` breaks `ensures !result` (status 0)\n"
+    expected_exit_code: 2
