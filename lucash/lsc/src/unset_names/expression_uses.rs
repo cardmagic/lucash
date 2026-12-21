@@ -3,23 +3,27 @@
 //! clause has its own check of names. A name in a command of a template,
 //! such as `"$(ping "$host")"`, is a bash read.
 
+use std::collections::BTreeMap;
+
 use lucash_syntax::expression::{self, Expression, TemplatePart};
 
 use super::{
-    name_uses::{Form, Place, Uses},
+    name_uses::{Form, Place, Read, Uses},
     word_uses::substitution_uses,
 };
 use crate::{calls::Found, contract_names::free_names, strict_reads::is_environment_name};
 
-/// Returns the reads in the lucash expressions of a script. The place of
-/// each read is the start of its declaration or condition in the source.
-/// The value of a `const` or `var` with a type declares each environment
-/// variable that it reads, as the value of a typed `local` does.
+/// Returns the reads in the lucash expressions of a script, each at the
+/// place of its name in the source. The value of a `const` or `var` with a
+/// type declares each environment variable that it reads, as the value of
+/// a typed `local` does.
 pub fn expression_uses(found: &Found<'_>, source: &str) -> Uses {
+    let lines: Vec<&str> = source.lines().collect();
     let mut uses = Uses::default();
     for value in declared_values(found) {
         if let Ok(parsed) = expression::parse(&value.text) {
-            expression_reads(&parsed, value.place, &mut uses);
+            let start = value_start(&lines, &value);
+            expression_reads(&parsed, (&value.text, start), &mut uses);
             let inputs = free_names(&parsed, &[])
                 .into_iter()
                 .filter(|name| value.typed && is_environment_name(name));
@@ -30,14 +34,41 @@ pub fn expression_uses(found: &Found<'_>, source: &str) -> Uses {
     }
     for site in lucash_syntax::conditions(source) {
         if let Ok(parsed) = expression::parse(&site.expression) {
-            let place = Place {
+            let start = Start::Exact(Place {
                 line: site.line,
                 column: site.column,
-            };
-            expression_reads(&parsed, place, &mut uses);
+            });
+            expression_reads(&parsed, (&site.expression, start), &mut uses);
         }
     }
     uses
+}
+
+/// Where the text of an expression starts in the source.
+#[derive(Clone, Copy)]
+enum Start {
+    /// The first character of the text.
+    Exact(Place),
+    /// A place before the text on its first line, such as the start of
+    /// the declaration.
+    Near(Place),
+}
+
+/// Returns where the value of a declaration starts: the last place of its
+/// first line in the line of the declaration, because the value ends the
+/// line.
+fn value_start(lines: &[&str], value: &Value) -> Start {
+    let line = lines.get(value.place.line.saturating_sub(1)).copied();
+    let first = value.text.lines().next().unwrap_or_default();
+    let before = line
+        .filter(|_line| !first.trim().is_empty())
+        .and_then(|line| line.rfind(first).and_then(|start| line.get(..start)));
+    before.map_or(Start::Near(value.place), |before| {
+        Start::Exact(Place {
+            line: value.place.line,
+            column: before.chars().count() + 1,
+        })
+    })
 }
 
 /// The value of a `const` or `var`.
@@ -77,13 +108,64 @@ fn declared_values(found: &Found<'_>) -> Vec<Value> {
         .collect()
 }
 
-fn expression_reads(expression: &Expression, place: Place, uses: &mut Uses) {
-    for name in free_names(expression, &[]) {
-        uses.read(&name, place, Form::Expression);
+fn expression_reads(expression: &Expression, (text, start): (&str, Start), uses: &mut Uses) {
+    let names = free_names(expression, &[]);
+    let offsets = name_places(text, &names);
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for (name, offset) in names.iter().zip(offsets) {
+        let skip = seen.entry(name).or_default();
+        let read = match (start, offset) {
+            (Start::Exact(place), Some(offset)) => Read {
+                name: name.clone(),
+                place: place.after(&text.chars().take(offset).collect::<String>()),
+                form: Form::Expression,
+                skip: 0,
+            },
+            (Start::Exact(place) | Start::Near(place), _) => Read {
+                name: name.clone(),
+                place,
+                form: Form::Expression,
+                skip: *skip,
+            },
+        };
+        *skip += 1;
+        uses.reads.push(read);
     }
+    let (Start::Exact(place) | Start::Near(place)) = start;
     for command in commands(expression) {
         substitution_uses(command, place, uses);
     }
+}
+
+/// Returns the offset in the text of each free name, in order. The parser
+/// gives the place of each name that the expression reads, also of an
+/// arrow parameter in its body, so each free name takes the next place
+/// with its name.
+fn name_places(text: &str, names: &[String]) -> Vec<Option<usize>> {
+    let characters: Vec<char> = text.chars().collect();
+    let offsets = expression::name_offsets(text).unwrap_or_default();
+    let mut next = 0;
+    names
+        .iter()
+        .map(|name| {
+            let (index, offset) = offsets
+                .iter()
+                .enumerate()
+                .skip(next)
+                .find(|(_index, offset)| name_at(&characters, **offset) == *name)?;
+            next = index + 1;
+            Some(*offset)
+        })
+        .collect()
+}
+
+/// Returns the name that starts at an offset of the text.
+fn name_at(characters: &[char], offset: usize) -> String {
+    characters
+        .iter()
+        .skip(offset)
+        .take_while(|character| **character == '_' || character.is_ascii_alphanumeric())
+        .collect()
 }
 
 /// Returns the text of each command in the templates of an expression.

@@ -1,12 +1,11 @@
 //! The variables that the shell sets or reads itself, and the variables
-//! that a normal login sets. A strict file reads them without a type,
-//! because they do not come from the environment of the caller: bash sets
-//! `LINENO`, `BASH_SOURCE`, and `RANDOM`, it reads settings such as `HOME`,
-//! `PATH`, and `IFS`, and a login sets `USER` and `LANG`. No rule reports
-//! a read of one of these names as a name that the file does not set.
+//! that a normal login sets. Each list of known variables of lsc is here.
 
-/// The shell variables, in sorted order.
-pub const SHELL_VARIABLES: [&str; 121] = [
+/// The shell variables, in sorted order. A strict file reads them without
+/// a type, because they do not come from the environment of the caller:
+/// bash sets `LINENO`, `BASH_SOURCE`, and `RANDOM`, and it reads settings
+/// such as `HOME`, `PATH`, and `IFS`.
+pub const SHELL_VARIABLES: [&str; 110] = [
     "BASH",
     "BASHOPTS",
     "BASHPID",
@@ -70,27 +69,18 @@ pub const SHELL_VARIABLES: [&str; 121] = [
     "INPUTRC",
     "INSIDE_EMACS",
     "LANG",
-    "LC_ADDRESS",
     "LC_ALL",
     "LC_COLLATE",
     "LC_CTYPE",
-    "LC_IDENTIFICATION",
-    "LC_MEASUREMENT",
     "LC_MESSAGES",
-    "LC_MONETARY",
-    "LC_NAME",
     "LC_NUMERIC",
-    "LC_PAPER",
-    "LC_TELEPHONE",
     "LC_TIME",
     "LINENO",
     "LINES",
-    "LOGNAME",
     "MACHTYPE",
     "MAIL",
     "MAILCHECK",
     "MAILPATH",
-    "MAPFILE",
     "OLDPWD",
     "OPTARG",
     "OPTERR",
@@ -123,14 +113,34 @@ pub const SHELL_VARIABLES: [&str; 121] = [
     "TIMEFORMAT",
     "TMOUT",
     "TMPDIR",
-    "TZ",
     "UID",
-    "USER",
     "VISUAL",
     "_",
+];
+
+/// The variables that a normal login sets, in sorted order. They come
+/// from the environment, so a strict file gives them a type where it reads
+/// them first. But a read of one of them is not a read of a name that is
+/// not set.
+pub const LOGIN_VARIABLES: [&str; 10] = [
+    "LC_ADDRESS",
+    "LC_IDENTIFICATION",
+    "LC_MEASUREMENT",
+    "LC_MONETARY",
+    "LC_NAME",
+    "LC_PAPER",
+    "LC_TELEPHONE",
+    "LOGNAME",
+    "TZ",
+    "USER",
 ];
 
 /// Returns `true` for a shell variable.
 pub fn is_shell_variable(name: &str) -> bool {
     SHELL_VARIABLES.binary_search(&name).is_ok()
+}
+
+/// Returns `true` for a variable that the shell or a normal login sets.
+pub fn is_preset(name: &str) -> bool {
+    is_shell_variable(name) || LOGIN_VARIABLES.binary_search(&name).is_ok()
 }

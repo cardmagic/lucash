@@ -8,6 +8,7 @@ use brush_parser::ast::{
 
 use super::{
     arithmetic_uses::arithmetic_uses,
+    input_commands::input_names,
     name_uses::{Place, Uses},
     word_uses::{TextKind, text_uses},
 };
@@ -18,8 +19,9 @@ use crate::{
 /// The commands that declare the names of their arguments.
 const DECLARATIONS: [&str; 5] = ["local", "declare", "typeset", "readonly", "export"];
 
-/// The commands that set each name in their arguments.
-const INPUT_COMMANDS: [&str; 3] = ["read", "mapfile", "readarray"];
+/// The flags that make a declaration command print or find names, not
+/// declare them: `-p` prints, and `-f` and `-F` name functions.
+const QUERY_FLAGS: [char; 3] = ['p', 'f', 'F'];
 
 /// Adds the names that the commands, the loops, and the tests of a program
 /// set, and the reads in the arguments of `let`.
@@ -48,13 +50,21 @@ fn command_sets(command: &SimpleCommand, origin: Place, uses: &mut Uses) {
         typed_inputs(command, uses);
     }
     let arguments: Vec<&Word> = call_arguments(command).flatten().collect();
-    let words = arguments.iter().map(|word| word.value.as_str());
+    let unquoted: Vec<String> = arguments
+        .iter()
+        .map(|word| brush_parser::unquote_str(&word.value))
+        .collect();
+    if let Some(names) = input_names(&command_name.value, &unquoted) {
+        for name in &names {
+            set_identifier(name, uses);
+        }
+        return;
+    }
+    let words = unquoted.iter().map(String::as_str);
     let names: Vec<&str> = match command_name.value.as_str() {
         keyword if DECLARATIONS.contains(&keyword) => declared(command),
-        "__lucash_declare" | "__lucash_type" => words.skip(1).take(1).collect(),
-        keyword if INPUT_COMMANDS.contains(&keyword) => words.collect(),
-        "printf" | "[" | "test" => after_flag(words, "-v"),
-        "getopts" => words.skip(1).take(1).collect(),
+        "__lucash_declare" | "__lucash_type" | "getopts" => words.skip(1).take(1).collect(),
+        "[" | "test" => after_flag(words, "-v"),
         "let" => {
             let_uses(&arguments, origin, uses);
             Vec::new()
@@ -87,12 +97,18 @@ fn typed_inputs(command: &SimpleCommand, uses: &mut Uses) {
 }
 
 /// Returns each name that a declaration command declares, with or without
-/// a value: `local -a files` declares `files`.
+/// a value: `local -a files` declares `files`. A query, such as
+/// `declare -p name` or `export -f name`, declares no name.
 fn declared(command: &SimpleCommand) -> Vec<&str> {
-    command
-        .suffix
-        .iter()
-        .flat_map(|suffix| suffix.0.iter())
+    let items = || command.suffix.iter().flat_map(|suffix| suffix.0.iter());
+    let queries = items().any(|item| {
+        matches!(item, CommandPrefixOrSuffixItem::Word(word)
+            if word.value.starts_with(['-', '+']) && word.value.contains(QUERY_FLAGS))
+    });
+    if queries {
+        return Vec::new();
+    }
+    items()
         .filter_map(|item| match item {
             CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) => {
                 Some(assigned_name(assignment))

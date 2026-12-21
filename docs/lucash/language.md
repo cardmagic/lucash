@@ -230,26 +230,29 @@ deploy.lsh:3:20: error: `$hots` is not set in this file; did you mean `$host`?
 
 - A name is set in the file when a line of the file sets or declares it, in a function or at the top level. Bash has dynamic scope, so `lsc` does not follow the order of the lines. These forms set a name:
   - An assignment, `name=…` or `name+=…`, also before a command, such as `IFS= read -r line`.
-  - `local`, `declare`, `typeset`, `readonly`, and `export`, with or without a value. `local -a files` declares `files`.
+  - `local`, `declare`, `typeset`, `readonly`, and `export`, with or without a value. `local -a files` declares `files`. A query, such as `declare -p name`, `declare -f name`, or `export -p`, declares no name.
   - `const`, `var`, a parameter of a typed function, and each name that `import` binds.
-  - `read`, `mapfile` and `readarray` (the array name, or `MAPFILE`), `for name in`, `getopts SPEC name`, and `printf -v name`.
+  - `read` (each name, and the array of `-a`), `mapfile` and `readarray` (the array name, or `MAPFILE` when no name follows), `for name in`, `getopts SPEC name`, and `printf -v name`. The value of an option is not a name: in `read -p 'host: ' value`, `read` sets only `value`. `printf` takes `-v` only before its format, as its first option.
   - `${name:=…}`, `${name=…}`, and an assignment in arithmetic, such as `(( count += 1 ))` or `let "count = 1"`.
-  - A module that the file imports, and each module that this module imports. At runtime, the lines of a module set their names for the file that imports it.
-- A read that handles the unset case also declares the name for the whole file: `${name:-…}`, `${name-…}`, `${name:?…}`, `${name?…}`, `${name:+…}`, `${name+…}`, `[[ -v name ]]`, and `[ -v name ]`. Thus `declare target: string = "${TARGET:?set TARGET}"` reads an input from the environment, and the script stops when the input is not set.
+  - A module that the file imports, and each module that this module imports. At runtime, the lines of a module set their names for the file that imports it. A typed read of an environment variable in a module (next items) declares the variable for the file too.
+- A read that handles the unset case also declares the name for the whole file: `${name:-…}`, `${name-…}`, `${name:?…}`, `${name?…}`, `${name:+…}`, `${name+…}`, `[[ -v name ]]`, `[ -v name ]`, and `test -v name`. Thus `declare target: string = "${TARGET:?set TARGET}"` reads an input from the environment, and the script stops when the input is not set.
 - A typed read of an environment variable also declares it, because the strict rule asks for this read (section 2.4.2): `local no_color: string = "$NO_COLOR"` or `const token: string = "$API_TOKEN"`. This read gives empty text when the variable is not set. To stop the script instead, use `${NAME:?}`.
 - `lsc` never reports these names:
   - The positional and special parameters: `$1`, `$#`, `$@`, `$*`, `$?`, `$$`, `$!`, `$-`, and `$0`.
   - An indirect read, `${!name}`. The strong rules report it (section 2.4.3).
-  - A shell variable: a name that bash or a normal login sets, such as `HOME`, `PATH`, `PWD`, `IFS`, `RANDOM`, `LINENO`, `USER`, `LANG`, `TZ`, `TMPDIR`, `REPLY`, `OPTARG`, `MAPFILE`, `BASH_REMATCH`, and `BRUSH_VERSION`. The list is in `lucash/lsc/src/shell_variables.rs`.
-  - A name that the translator makes. It starts with `__lucash_`.
-- `lsc` looks for reads in each word that bash expands: in commands, double quotes, here-strings, the bodies of heredocs, `[[ … ]]`, `case`, redirects, `$( … )`, and backquotes. It also reads each bare name in arithmetic: `$(( count + 1 ))`, `(( i < limit ))`, `for (( … ))`, `let`, and the offset and the length in `${name:offset:length}`. Text in single quotes is not a read. The body of a heredoc with a quoted delimiter, such as `<<'EOF'`, is not a read.
+  - A shell variable: a name that bash sets or reads, such as `HOME`, `PATH`, `PWD`, `IFS`, `RANDOM`, `LINENO`, `LANG`, `TMPDIR`, `REPLY`, `OPTARG`, `BASH_REMATCH`, and `BRUSH_VERSION`.
+  - A variable that a normal login sets: `USER`, `LOGNAME`, `TZ`, and the `LC_` names that bash does not read, such as `LC_PAPER`. These variables come from the environment, so the strict rule still asks for a type where the file reads them first (section 2.4.2).
+  - The lists are in `lucash/lsc/src/shell_variables.rs`.
+- `lsc` looks for reads in each word that bash expands: in commands, double quotes, here-strings, the bodies of heredocs, `[[ … ]]`, `case`, redirects, `$( … )`, and backquotes. It also reads each bare name in arithmetic, also in double quotes: `$(( count + 1 ))`, `(( i < limit ))`, `for (( … ))`, `let`, and the offset and the length in `${name:offset:length}`. Each read is an error at its own column, so `(( missing + missing ))` gets two errors. Text in single quotes is not a read. The body of a heredoc with a quoted delimiter, such as `<<'EOF'`, is not a read.
 - `lsc` also reads the names in the value of each `const` and `var`, and in each `if`, `else if`, and `while` condition, such as `"http://$hots"` or `hots == "web1"`. A contract clause has its own check of names (section 2.6), so this rule does not read it.
 - At `strict`, `lsc` reports a read only when a name that the file sets is near it:
-  - The near name has the same letters in another case, or it is 1 edit away. For a name of 5 characters or more, 2 edits are near too. An edit adds, removes, or changes a character, or it swaps two characters next to each other.
+  - The near name has the same letters in another case, or it is 1 edit away. For a name of 5 characters or more, 2 edits are near too. An edit adds, removes, or changes a character, or it swaps two characters. The two characters of a swap can have other edits between them, so `caxyz` is 2 edits from `abcxyz`.
   - A name in uppercase is not near the same name in lowercase, because `declare region: string = "$REGION"` is not a typo.
   - A file with `source`, `.`, or `eval` gets no error from this rule, because that code can set names that `lsc` cannot see.
 - At `strong`, `lsc` reports each read of a name that is not set. When no name is near, the error tells how to read an input: `` `$BRANCH` is not set in this file; read an input from the environment with `${BRANCH:?}` or `${BRANCH:-default}` ``.
-- At `strict` and `strong`, a file gets no error from this rule if `lsc` cannot see the names of a module that the file imports: `lsc` cannot read or parse the module, or the module has `source`, `.`, or `eval`.
+- At `strict` and `strong`, a file gets no error from this rule in these cases:
+  - `lsc` cannot see the names of a module that the file imports: `lsc` cannot read or parse the module, or the module has `source`, `.`, or `eval`.
+  - `lsc` cannot parse a word, a command substitution, or an arithmetic expression of the file or of a module. For example, the word parser of lucash ends `$(case a in a) …)` at the first `)`.
 - `basic` and `off` do not have this rule.
 - The rule does not read a bare name in the index of an array, such as `${files[i]}`, or in an operand of a number test in `[[ … ]]`, such as `[[ $count -lt limit ]]`.
 

@@ -1,6 +1,8 @@
 //! The name that a typo was likely meant to be: a name with the same
 //! letters in another case, or a name a few edits away.
 
+use std::collections::BTreeMap;
+
 use crate::strict_reads::is_environment_name;
 
 /// Returns the known name nearest to `name`, if one is near enough. A name
@@ -33,41 +35,91 @@ pub fn near_name<'known>(
 }
 
 /// Returns the number of edits from one text to another: adds, removes,
-/// changes, and swaps of two characters next to each other.
+/// changes, and swaps of two characters next to each other. A swap can
+/// have edits between its characters, so `caxyz` is 2 edits from `abcxyz`.
 pub fn edit_distance(from: &str, to: &str) -> usize {
     let from: Vec<char> = from.chars().collect();
     let to: Vec<char> = to.chars().collect();
-    let mut before: Vec<usize> = Vec::new();
-    let mut previous: Vec<usize> = (0..=to.len()).collect();
-    for (row, letter) in from.iter().enumerate() {
-        let mut current = vec![row + 1];
-        for (column, other) in to.iter().enumerate() {
-            let cost = usize::from(letter != other);
-            let mut best = cell(&previous, column + 1)
-                .saturating_add(1)
-                .min(cell(&current, column).saturating_add(1))
-                .min(cell(&previous, column).saturating_add(cost));
-            if swapped(&from, &to, row, column) {
-                best = best.min(cell(&before, column.saturating_sub(1)).saturating_add(1));
+    let mut table = Table::new(from.len(), to.len());
+    let mut last_row: BTreeMap<char, usize> = BTreeMap::new();
+    for (row, letter) in (1..).zip(&from) {
+        let mut last_column = 0;
+        for (column, other) in (1..).zip(&to) {
+            let swap = Swap {
+                row: last_row.get(other).copied().unwrap_or(0),
+                column: last_column,
+            };
+            let same = letter == other;
+            if same {
+                last_column = column;
             }
-            current.push(best);
+            table.fill(row, column, (usize::from(!same), swap));
         }
-        before = std::mem::replace(&mut previous, current);
+        last_row.insert(*letter, row);
     }
-    previous.last().copied().unwrap_or_default()
+    table.get(from.len() + 1, to.len() + 1)
 }
 
-/// Returns the value of a cell of a row of the table, or a value larger
-/// than each distance for a cell that is not there.
-fn cell(row: &[usize], index: usize) -> usize {
-    row.get(index).copied().unwrap_or(usize::MAX)
+/// The last row whose character is the character of this column, and the
+/// last column whose character is the character of this row.
+#[derive(Clone, Copy)]
+struct Swap {
+    row: usize,
+    column: usize,
 }
 
-/// Returns `true` if the two characters that end at `row` in `from` are
-/// the two characters that end at `column` in `to`, in the other order.
-fn swapped(from: &[char], to: &[char], row: usize, column: usize) -> bool {
-    row > 0
-        && column > 0
-        && from.get(row) == to.get(column - 1)
-        && from.get(row - 1) == to.get(column)
+/// The table of distances between the first characters of two texts. Row
+/// and column 0 hold a value larger than each distance, and row and column
+/// 1 hold the distance from the empty text.
+struct Table {
+    cells: Vec<usize>,
+    width: usize,
+}
+
+impl Table {
+    fn new(rows: usize, columns: usize) -> Self {
+        let larger = rows + columns;
+        let width = columns + 2;
+        let mut table = Self {
+            cells: vec![larger; (rows + 2) * width],
+            width,
+        };
+        for row in 0..=rows {
+            table.set(row + 1, 1, row);
+        }
+        for column in 0..=columns {
+            table.set(1, column + 1, column);
+        }
+        table
+    }
+
+    fn get(&self, row: usize, column: usize) -> usize {
+        self.cells
+            .get(row * self.width + column)
+            .copied()
+            .unwrap_or(usize::MAX)
+    }
+
+    fn set(&mut self, row: usize, column: usize, value: usize) {
+        if let Some(cell) = self.cells.get_mut(row * self.width + column) {
+            *cell = value;
+        }
+    }
+
+    /// Sets the distance for the first `row` characters of one text and
+    /// the first `column` characters of the other.
+    fn fill(&mut self, row: usize, column: usize, (cost, swap): (usize, Swap)) {
+        let swapped = self
+            .get(swap.row, swap.column)
+            .saturating_add(row - swap.row)
+            .saturating_add(column - swap.column)
+            .saturating_sub(1);
+        let best = self
+            .get(row, column)
+            .saturating_add(cost)
+            .min(self.get(row + 1, column).saturating_add(1))
+            .min(self.get(row, column + 1).saturating_add(1))
+            .min(swapped);
+        self.set(row + 1, column + 1, best);
+    }
 }

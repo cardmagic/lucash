@@ -1,5 +1,5 @@
 use super::near_names::{edit_distance, near_name};
-use crate::shell_variables::SHELL_VARIABLES;
+use crate::shell_variables::{LOGIN_VARIABLES, SHELL_VARIABLES};
 
 #[test]
 fn an_edit_adds_removes_changes_or_swaps_a_character() {
@@ -11,6 +11,12 @@ fn an_edit_adds_removes_changes_or_swaps_a_character() {
     assert_eq!(edit_distance("limitt", "limit"), 1);
     assert_eq!(edit_distance("", "abc"), 3);
     assert_eq!(edit_distance("ab", "ba"), 1);
+}
+
+#[test]
+fn a_swap_can_have_edits_between_its_characters() {
+    assert_eq!(edit_distance("caxyz", "abcxyz"), 2);
+    assert_eq!(edit_distance("ca", "abc"), 2);
 }
 
 #[test]
@@ -42,4 +48,5 @@ fn a_tie_gives_the_first_name_in_sorted_order() {
 #[test]
 fn the_shell_variables_are_sorted_for_the_binary_search() {
     assert!(SHELL_VARIABLES.is_sorted());
+    assert!(LOGIN_VARIABLES.is_sorted());
 }

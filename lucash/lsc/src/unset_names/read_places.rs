@@ -28,13 +28,16 @@ pub struct Located {
 pub fn locate(read: &Read, lines: &Lines<'_>) -> Located {
     let index = read.place.line.saturating_sub(1);
     let source = chars(lines.source.get(index));
-    let name: Vec<char> = read.name.chars().collect();
+    let word = Word {
+        name: read.name.chars().collect(),
+        form: read.form,
+    };
     let column = match read.form {
-        Form::Expression => first_from(&source, &name, read.place.column),
+        Form::Expression => word.nth_from(&source, read.place.column, read.skip),
         Form::Expansion | Form::Bare => {
             let translated = chars(lines.translated.get(index));
-            first_from(&translated, &name, read.place.column)
-                .and_then(|column| in_source(&translated, &source, &name, column))
+            word.nth_from(&translated, read.place.column, read.skip)
+                .and_then(|column| word.in_source(&translated, &source, column))
         }
     };
     let default = match read.form {
@@ -52,6 +55,47 @@ pub fn locate(read: &Read, lines: &Lines<'_>) -> Located {
         || located(read, column, default),
         |start| located(read, start, Shown::Expansion),
     )
+}
+
+/// The name of a read, and how the read names it.
+struct Word {
+    name: Vec<char>,
+    form: Form,
+}
+
+impl Word {
+    /// Returns the column of each place of the name in a line. A bare name
+    /// in arithmetic is not the name of an expansion such as `$name`.
+    fn places(&self, line: &[char]) -> Vec<usize> {
+        occurrences(line, &self.name)
+            .into_iter()
+            .filter(|column| self.form != Form::Bare || dollar_before(line, *column).is_none())
+            .collect()
+    }
+
+    /// Returns the place of the name at or after a column, after `skip`
+    /// places.
+    fn nth_from(&self, line: &[char], column: usize, skip: usize) -> Option<usize> {
+        self.places(line)
+            .into_iter()
+            .filter(|start| *start >= column)
+            .nth(skip)
+    }
+
+    /// Returns the column in the source line of the place of the name at a
+    /// column of the translated line: the place with the same number.
+    fn in_source(&self, translated: &[char], source: &[char], column: usize) -> Option<usize> {
+        if translated == source {
+            return Some(column);
+        }
+        let before = self
+            .places(translated)
+            .into_iter()
+            .filter(|start| *start < column)
+            .count();
+        let found = self.places(source);
+        found.get(before).or_else(|| found.first()).copied()
+    }
 }
 
 /// How an error shows a name.
@@ -102,27 +146,6 @@ fn occurrences(line: &[char], name: &[char]) -> Vec<usize> {
 
 const fn is_name_character(character: char) -> bool {
     character == '_' || character.is_ascii_alphanumeric()
-}
-
-/// Returns the first occurrence of a name at or after a column.
-fn first_from(line: &[char], name: &[char], column: usize) -> Option<usize> {
-    occurrences(line, name)
-        .into_iter()
-        .find(|start| *start >= column)
-}
-
-/// Returns the column in the source line of the occurrence of a name at a
-/// column of the translated line: the occurrence with the same number.
-fn in_source(translated: &[char], source: &[char], name: &[char], column: usize) -> Option<usize> {
-    if translated == source {
-        return Some(column);
-    }
-    let before = occurrences(translated, name)
-        .into_iter()
-        .filter(|start| *start < column)
-        .count();
-    let found = occurrences(source, name);
-    found.get(before).or_else(|| found.first()).copied()
 }
 
 /// Returns the column of the `$` of an expansion whose name starts at a

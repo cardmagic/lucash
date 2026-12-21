@@ -30,17 +30,45 @@ pub fn text_uses(text: &str, place: Place, kind: TextKind, uses: &mut Uses) {
         TextKind::HereDoc => brush_parser::word::parse_heredoc(text, &options),
     };
     let Ok(pieces) = parsed else {
+        uses.unreadable = true;
         return;
     };
     for piece in all_pieces(&pieces) {
         let at = place.after(text.get(..piece.start_index).unwrap_or_default());
-        piece_uses(&piece.piece, at, uses);
+        let piece_text = text
+            .get(piece.start_index..piece.end_index)
+            .unwrap_or_default();
+        piece_uses(&piece.piece, Located::new(piece_text, at), uses);
     }
 }
 
-fn piece_uses(piece: &WordPiece, at: Place, uses: &mut Uses) {
+/// The text of a piece of a word, and the place where it starts.
+#[derive(Clone, Copy)]
+struct Located<'text> {
+    text: &'text str,
+    at: Place,
+}
+
+impl<'text> Located<'text> {
+    const fn new(text: &'text str, at: Place) -> Self {
+        Self { text, at }
+    }
+
+    /// Returns the place of a part of the piece, such as the default value
+    /// of `${name:-$other}`, or the start of the piece if the part is not
+    /// in its text.
+    fn place_of(self, part: &str) -> Place {
+        self.text
+            .find(part)
+            .and_then(|start| self.text.get(..start))
+            .map_or(self.at, |before| self.at.after(before))
+    }
+}
+
+fn piece_uses(piece: &WordPiece, located: Located<'_>, uses: &mut Uses) {
+    let at = located.at;
     match piece {
-        WordPiece::ParameterExpansion(expression) => parameter_uses(expression, at, uses),
+        WordPiece::ParameterExpansion(expression) => parameter_uses(expression, located, uses),
         WordPiece::CommandSubstitution(text) => substitution_uses(text, at.after("$("), uses),
         WordPiece::BackquotedCommandSubstitution(text) => {
             substitution_uses(text, at.after("`"), uses);
@@ -61,12 +89,14 @@ fn piece_uses(piece: &WordPiece, at: Place, uses: &mut Uses) {
 /// Adds the uses in the text of a command substitution. The parser keeps
 /// the text as a string, so lsc parses it by itself.
 pub fn substitution_uses(text: &str, place: Place, uses: &mut Uses) {
-    if let Ok(program) = crate::parse(text) {
-        uses.extend(program_uses(&program, place));
+    match crate::parse(text) {
+        Ok(program) => uses.extend(program_uses(&program, place)),
+        Err(_error) => uses.unreadable = true,
     }
 }
 
-fn parameter_uses(expression: &ParameterExpr, at: Place, uses: &mut Uses) {
+fn parameter_uses(expression: &ParameterExpr, located: Located<'_>, uses: &mut Uses) {
+    let at = located.at;
     if let ParameterExpr::MemberKeys { variable_name, .. } = expression {
         uses.read(variable_name, at, Form::Expansion);
         return;
@@ -82,9 +112,9 @@ fn parameter_uses(expression: &ParameterExpr, at: Place, uses: &mut Uses) {
         }
     }
     for word in parts.words.into_iter().chain(index) {
-        text_uses(word, at, TextKind::Word, uses);
+        text_uses(word, located.place_of(word), TextKind::Word, uses);
     }
     for text in parts.arithmetic {
-        arithmetic_uses(text, at, uses);
+        arithmetic_uses(text, located.place_of(text), uses);
     }
 }

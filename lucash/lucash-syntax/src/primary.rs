@@ -65,6 +65,7 @@ impl Parser<'_> {
     }
 
     fn name_or_arrow(&mut self, first: char) -> Result<Expression, ParseError> {
+        let place = self.name_place().map(|after| after + 1);
         let name = format!("{first}{}", self.word());
         self.skip_space();
         if !self.arrow_follows() {
@@ -72,7 +73,10 @@ impl Parser<'_> {
                 "true" => Expression::Boolean(true),
                 "false" => Expression::Boolean(false),
                 "null" => Expression::Null,
-                _ => Expression::Name(name),
+                _ => {
+                    self.record_name(place);
+                    Expression::Name(name)
+                }
             });
         }
         Ok(Expression::Arrow {
@@ -88,6 +92,7 @@ impl Parser<'_> {
         let mut lookahead = Parser {
             characters: self.characters.clone(),
             members: None,
+            names: None,
         };
         let parameters = lookahead.parameter_names()?;
         lookahead.skip_space();

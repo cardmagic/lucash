@@ -82,6 +82,9 @@ pub struct Read {
     pub place: Place,
     /// How the read names its value.
     pub form: Form,
+    /// The number of earlier places of the name, from `place`, that are
+    /// not this read, such as the first `count` in `(( count + count ))`.
+    pub skip: usize,
 }
 
 /// The reads of names and the names that are set.
@@ -91,6 +94,9 @@ pub struct Uses {
     pub reads: Vec<Read>,
     /// Each name that a line sets or declares.
     pub sets: BTreeSet<String>,
+    /// `true` if lsc cannot parse a word, a command substitution, or an
+    /// arithmetic expression. Its names are then not known.
+    pub unreadable: bool,
 }
 
 impl Uses {
@@ -100,6 +106,7 @@ impl Uses {
             name: name.to_owned(),
             place,
             form,
+            skip: 0,
         });
     }
 
@@ -112,6 +119,7 @@ impl Uses {
     pub fn extend(&mut self, other: Self) {
         self.reads.extend(other.reads);
         self.sets.extend(other.sets);
+        self.unreadable |= other.unreadable;
     }
 }
 

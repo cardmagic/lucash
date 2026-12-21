@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_shell_variable};
+use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
 
 use expression_uses::expression_uses;
 pub use module_names::import_names;
@@ -16,42 +16,49 @@ use near_names::near_name;
 use read_places::{Lines, locate};
 
 mod arithmetic_uses;
+#[cfg(test)]
+mod command_tests;
 mod expansion_parts;
 mod expression_uses;
 #[cfg(test)]
 mod forms_tests;
+mod input_commands;
 mod module_names;
 mod name_uses;
 mod near_names;
 #[cfg(test)]
 mod near_tests;
+#[cfg(test)]
+mod place_tests;
 mod read_places;
 mod set_commands;
 #[cfg(test)]
 mod tests;
 mod word_uses;
 
-/// The prefix of the names that the translator makes.
-const GENERATED_PREFIX: &str = "__lucash_";
-
 /// Returns an error for each read of a name that the file does not set.
-/// `translated` is the bash that the translator made from the script.
+/// `translated` is the bash that the translator made from the script, and
+/// `imported` holds the names that its imports give it, or `None` if lsc
+/// cannot see them.
 pub fn check(
     script: &Script<'_>,
-    found: &Found<'_>,
-    translated: &str,
+    (found, translated): (&Found<'_>, &str),
     level: Level,
+    imported: Option<&BTreeSet<String>>,
 ) -> Vec<Diagnostic> {
     if level < Level::Strict || (level == Level::Strict && runs_unseen_code(found)) {
         return Vec::new();
     }
-    let Some(imported) = import_names(script, found) else {
+    let Some(imported) = imported else {
         return Vec::new();
     };
     let mut uses = found_uses(found, Place::START);
     uses.extend(expression_uses(found, script.source));
+    if uses.unreadable {
+        return Vec::new();
+    }
     let mut known = uses.sets;
-    known.extend(imported);
+    known.extend(imported.iter().cloned());
     let lines = Lines {
         source: script.source.lines().collect(),
         translated: translated.lines().collect(),
@@ -75,13 +82,12 @@ pub fn runs_unseen_code(found: &Found<'_>) -> bool {
     })
 }
 
-/// Returns `true` for a name that the file sets, a shell variable, a name
-/// that the translator makes, or a positional parameter, such as `1` in a
-/// lucash template `"$1"`.
+/// Returns `true` for a name that the file sets, a variable that the shell
+/// or a login sets, or a positional parameter, such as `1` in a lucash
+/// template `"$1"`.
 fn is_allowed(name: &str, known: &BTreeSet<String>) -> bool {
     known.contains(name)
-        || is_shell_variable(name)
-        || name.starts_with(GENERATED_PREFIX)
+        || is_preset(name)
         || !name.starts_with(|character: char| character == '_' || character.is_ascii_alphabetic())
 }
 

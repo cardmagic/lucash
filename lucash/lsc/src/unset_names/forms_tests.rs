@@ -65,7 +65,7 @@ fn special_parameters_and_indirect_reads_are_allowed() {
 
 #[test]
 fn shell_and_login_variables_are_allowed() {
-    let source = "echo \"$HOME $PATH $PWD $OLDPWD $IFS $RANDOM $SECONDS $LINENO $PPID $UID $EUID\"\necho \"$HOSTNAME $HOSTTYPE $OSTYPE $MACHTYPE $SHELL $SHLVL $USER $LOGNAME $TERM $LANG\"\necho \"$LC_ALL $LC_CTYPE $LC_MONETARY $LC_PAPER $TZ $TMPDIR $EDITOR $VISUAL $PAGER\"\necho \"$PS1 $PS2 $PS3 $PS4 $OPTARG $OPTIND $OPTERR $REPLY ${MAPFILE[0]} ${PIPESTATUS[0]}\"\necho \"${FUNCNAME[0]} ${BASH_SOURCE[0]} ${BASH_LINENO[0]} ${BASH_REMATCH[0]} $BASH_VERSION\"\necho \"$BASHPID $COLUMNS $LINES $HISTFILE $BRUSH_VERSION $_\"\n";
+    let source = "echo \"$HOME $PATH $PWD $OLDPWD $IFS $RANDOM $SECONDS $LINENO $PPID $UID $EUID\"\necho \"$HOSTNAME $HOSTTYPE $OSTYPE $MACHTYPE $SHELL $SHLVL $USER $LOGNAME $TERM $LANG\"\necho \"$LC_ALL $LC_CTYPE $LC_MONETARY $LC_PAPER $TZ $TMPDIR $EDITOR $VISUAL $PAGER\"\necho \"$PS1 $PS2 $PS3 $PS4 $OPTARG $OPTIND $OPTERR $REPLY ${PIPESTATUS[0]}\"\necho \"${FUNCNAME[0]} ${BASH_SOURCE[0]} ${BASH_LINENO[0]} ${BASH_REMATCH[0]} $BASH_VERSION\"\necho \"$BASHPID $COLUMNS $LINES $HISTFILE $BRUSH_VERSION $_\"\n";
 
     assert_eq!(unset(source), none());
 }
@@ -239,5 +239,26 @@ fn a_declaration_file_sets_no_names() {
         [
             "main.lsh:3:7: error: `$deploy` is not set in this file; read an input from the environment with `${deploy:?}` or `${deploy:-default}`"
         ]
+    );
+}
+
+#[test]
+fn a_typed_read_of_an_environment_variable_in_a_module_declares_it() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strong\nconst token: string = \"$API_TOKEN\"\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        strong_in(
+            directory.path(),
+            "import \"./lib.lsh\"\necho \"$API_TOKEN\"\n"
+        )
+        .into_iter()
+        .filter(|message| message.contains("is not set"))
+        .collect::<Vec<_>>(),
+        none()
     );
 }

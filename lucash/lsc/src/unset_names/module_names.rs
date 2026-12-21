@@ -16,14 +16,15 @@ use crate::{
 };
 
 use super::{
+    expression_uses::expression_uses,
     name_uses::{Place, found_uses},
     runs_unseen_code,
 };
 
 /// Returns each name that the imports of a program bind or that their
 /// modules set, at any depth. Returns `None` if lsc cannot see the names
-/// of a module: it cannot read or parse the module, or the module runs
-/// `source`, `.`, or `eval`.
+/// of a module: it cannot read or parse the module or a word of it, or the
+/// module runs `source`, `.`, or `eval`.
 pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<BTreeSet<String>> {
     let mut walk = ModuleWalk::default();
     walk.imports(script, found)?;
@@ -56,8 +57,9 @@ impl ModuleWalk {
         }
         if std_library::is_std(&import.specifier) {
             let name = std_library::module_name(&import.specifier).ok()?;
-            let program = parse_module(std_library::text(name)?)?;
-            return self.add(&calls::walk(&program));
+            let text = std_library::text(name)?;
+            let program = parse_module(text)?;
+            return self.add(&calls::walk(&program), text);
         }
         let path = match resolved_module(script, &import.specifier).ok()? {
             ResolvedModule::Script(path) => std::fs::canonicalize(&path).unwrap_or(path),
@@ -69,7 +71,7 @@ impl ModuleWalk {
         let text = std::fs::read_to_string(&path).ok()?;
         let program = parse_module(&text)?;
         let found = calls::walk(&program);
-        self.add(&found)?;
+        self.add(&found, &text)?;
         let module = Script {
             name: script.name,
             path: &path,
@@ -80,13 +82,19 @@ impl ModuleWalk {
         self.imports(&module, &found)
     }
 
-    /// Adds the names that the parts of a module set and the names that
-    /// its imports bind.
-    fn add(&mut self, found: &Found<'_>) -> Option<()> {
+    /// Adds the names that the parts of a module set, the environment
+    /// variables that its typed values read, and the names that its
+    /// imports bind. `source` is the text of the module.
+    fn add(&mut self, found: &Found<'_>, source: &str) -> Option<()> {
         if runs_unseen_code(found) {
             return None;
         }
-        self.names.extend(found_uses(found, Place::START).sets);
+        let mut uses = found_uses(found, Place::START);
+        uses.extend(expression_uses(found, source));
+        if uses.unreadable {
+            return None;
+        }
+        self.names.extend(uses.sets);
         for import in imports(found) {
             self.names
                 .extend(import.local_names().into_iter().map(str::to_owned));
