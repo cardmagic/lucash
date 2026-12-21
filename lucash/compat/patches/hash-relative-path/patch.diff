@@ -25,10 +25,10 @@ index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf
          if !options.all_locations {
              return;
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496941cd0fc 100644
+index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..09ff1e4d510016062327ee9d75877a2d2156df5e 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -22,6 +22,18 @@ pub struct CachedPath {
+@@ -21,6 +21,18 @@ pub struct CachedPath {
      path: PathBuf,
      order: u64,
      hits: usize,
@@ -46,8 +46,8 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
 +    Searched,
  }
  
- /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
-@@ -70,6 +82,11 @@ impl CachedPath {
+ impl CachedPath {
+@@ -29,6 +41,11 @@ impl CachedPath {
          &self.path
      }
  
@@ -59,7 +59,7 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
      /// Returns how many times the shell has run a command by this path.
      pub const fn hits(&self) -> usize {
          self.hits
-@@ -100,6 +117,22 @@ impl PathCache {
+@@ -59,6 +76,22 @@ impl PathCache {
      /// * `name` - The name to set.
      /// * `path` - The path to associate with the name.
      pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
@@ -82,7 +82,7 @@ index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496
          self.added += 1;
          let order = self.added;
          self.cache.insert(
-@@ -108,10 +141,20 @@ impl PathCache {
+@@ -67,10 +100,20 @@ impl PathCache {
                  path,
                  order,
                  hits: 0,

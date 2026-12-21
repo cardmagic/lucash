@@ -54,10 +54,10 @@ index 8febcdb1dc36e9bbd9de3dc763ef9b2446741433..e091cd1e397e3b14e642b7b4ee2512bf
 +    Ok(ExecutionResult::success())
 +}
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83afa08d41dd 100644
+index 4cf71d677372d23d93190321f99d1466b4c2e88a..fb656cb95562225261f00ca751548b7a7e9a113d 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -1,14 +1,73 @@
+@@ -1,14 +1,32 @@
  //! Path cache
  
  use crate::{error, variables};
@@ -79,50 +79,9 @@ index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83af
 +/// A path in a [`PathCache`].
 +#[derive(Clone, Debug)]
 +#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-+#[cfg_attr(feature = "serde", serde(from = "SavedPath"))]
 +pub struct CachedPath {
 +    path: PathBuf,
 +    order: u64,
-+}
-+
-+/// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
-+/// cache kept its order, hits, and origin.
-+#[cfg(feature = "serde")]
-+#[derive(serde::Deserialize)]
-+#[serde(untagged)]
-+enum SavedPath {
-+    Entry {
-+        path: PathBuf,
-+        order: u64,
-+        hits: usize,
-+        origin: CachedOrigin,
-+    },
-+    Bare(PathBuf),
-+}
-+
-+#[cfg(feature = "serde")]
-+impl From<SavedPath> for CachedPath {
-+    fn from(saved: SavedPath) -> Self {
-+        match saved {
-+            SavedPath::Entry {
-+                path,
-+                order,
-+                hits,
-+                origin,
-+            } => Self {
-+                path,
-+                order,
-+                hits,
-+                origin,
-+            },
-+            SavedPath::Bare(path) => Self {
-+                path,
-+                order: 0,
-+                hits: 0,
-+                origin: CachedOrigin::Searched,
-+            },
-+        }
-+    }
 +}
 +
 +impl CachedPath {
@@ -133,7 +92,7 @@ index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83af
  }
  
  impl PathCache {
-@@ -23,7 +82,9 @@ impl PathCache {
+@@ -23,7 +41,9 @@ impl PathCache {
      ///
      /// * `name` - The name to lookup.
      pub fn get<S: AsRef<str>>(&self, name: S) -> Option<PathBuf> {
@@ -144,7 +103,7 @@ index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83af
      }
  
      /// Sets the path associated with the given name.
-@@ -33,7 +94,20 @@ impl PathCache {
+@@ -33,7 +53,20 @@ impl PathCache {
      /// * `name` - The name to set.
      /// * `path` - The path to associate with the name.
      pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
@@ -166,7 +125,7 @@ index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83af
      }
  
      /// Projects the cache into a shell value.
-@@ -41,7 +115,7 @@ impl PathCache {
+@@ -41,7 +74,7 @@ impl PathCache {
          let pairs = self
              .cache
              .iter()
@@ -175,24 +134,6 @@ index 4cf71d677372d23d93190321f99d1466b4c2e88a..9e7176f99f0530163dd202283f8c83af
              .collect::<Vec<_>>();
  
          variables::ShellValue::associative_array_from_literals(variables::ArrayLiteral(pairs))
-@@ -57,3 +131,17 @@ impl PathCache {
-         self.cache.remove(name.as_ref()).is_some()
-     }
- }
-+
-+#[cfg(test)]
-+#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
-+mod tests {
-+    #[cfg(feature = "serde")]
-+    #[test]
-+    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
-+        use super::{PathBuf, PathCache};
-+        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls" } });
-+        let cache: PathCache = serde_json::from_value(saved)?;
-+        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
-+        Ok(())
-+    }
-+}
 diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
 index e72b744eb2bd46a1d5c2b62502d3babf0be8d5bf..59114777df47f599edaeab2c2a9706666b5bdc09 100644
 --- a/brush-shell/tests/cases/compat/builtins/hash.yaml

@@ -12,18 +12,18 @@ index e091cd1e397e3b14e642b7b4ee2512bf51ab8bc0..97e6dfbaacfd46e10fe2aa8974fbd629
      }
      Ok(ExecutionResult::success())
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 9e7176f99f0530163dd202283f8c83afa08d41dd..6a912e34518e42de063cd124b92bd5b3044fa200 100644
+index fb656cb95562225261f00ca751548b7a7e9a113d..9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -21,6 +21,7 @@ pub struct PathCache {
+@@ -20,6 +20,7 @@ pub struct PathCache {
  pub struct CachedPath {
      path: PathBuf,
      order: u64,
 +    hits: usize,
  }
  
- /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
-@@ -68,6 +69,11 @@ impl CachedPath {
+ impl CachedPath {
+@@ -27,6 +28,11 @@ impl CachedPath {
      pub fn path(&self) -> &Path {
          &self.path
      }
@@ -35,7 +35,7 @@ index 9e7176f99f0530163dd202283f8c83afa08d41dd..6a912e34518e42de063cd124b92bd5b3
  }
  
  impl PathCache {
-@@ -96,7 +102,25 @@ impl PathCache {
+@@ -55,7 +61,25 @@ impl PathCache {
      pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
          self.added += 1;
          let order = self.added;
