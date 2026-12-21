@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
-index 7048f600f9db981ecbea9c01b57077190101ab7a..363a2aa67f000d349706f5dd3759f379f886dc14 100644
+index 7048f600f9db981ecbea9c01b57077190101ab7a..e5d5acd67e866718d9b901fbce57c65d2188c35e 100644
 --- a/brush-parser/src/ast.rs
 +++ b/brush-parser/src/ast.rs
 @@ -350,7 +350,7 @@ impl Display for Pipeline {
@@ -22,12 +22,11 @@ index 7048f600f9db981ecbea9c01b57077190101ab7a..363a2aa67f000d349706f5dd3759f379
                  }
                  Ok(())
              }
-@@ -1564,7 +1564,12 @@ impl Display for IoRedirect {
+@@ -1564,7 +1564,11 @@ impl Display for IoRedirect {
                      write!(f, "{fd_num}")?;
                  }
  
 -                write!(f, "{kind} {target}")?;
-+                // Like bash, a duplicated descriptor follows its operator with no space.
 +                let space = match kind {
 +                    IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => "",
 +                    _ => " ",

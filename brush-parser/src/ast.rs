@@ -1564,7 +1564,6 @@ impl Display for IoRedirect {
                     write!(f, "{fd_num}")?;
                 }
 
-                // Like bash, a duplicated descriptor follows its operator with no space.
                 let space = match kind {
                     IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => "",
                     _ => " ",

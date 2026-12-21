@@ -126,10 +126,10 @@ index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..9bf2baabab53311c6a80d6bea2163718
              $(['a'..='z' | 'A'..='Z' | '_'](['a'..='z' | 'A'..='Z' | '_' | '0'..='9']*))
  
 diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
-index 363a2aa67f000d349706f5dd3759f379f886dc14..b21a5ed199c1711a4ec2c3dcd72bfcbddebf2fce 100644
+index e5d5acd67e866718d9b901fbce57c65d2188c35e..79faf14c69a66db8424e76b72d09fd4840f0eb82 100644
 --- a/brush-parser/src/ast.rs
 +++ b/brush-parser/src/ast.rs
-@@ -2360,8 +2360,8 @@ impl Display for UnaryAssignmentOperator {
+@@ -2359,8 +2359,8 @@ impl Display for UnaryAssignmentOperator {
  pub enum ArithmeticTarget {
      /// A named variable.
      Variable(String),
@@ -140,7 +140,7 @@ index 363a2aa67f000d349706f5dd3759f379f886dc14..b21a5ed199c1711a4ec2c3dcd72bfcbd
  }
  
  impl Node for ArithmeticTarget {}
-@@ -2377,7 +2377,7 @@ impl Display for ArithmeticTarget {
+@@ -2376,7 +2376,7 @@ impl Display for ArithmeticTarget {
      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
          match self {
              Self::Variable(name) => write!(f, "{name}"),
