@@ -1,8 +1,16 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 3e9c57f6b51dd3d51530b5d770036e11fd261ae6..064f15ab645442bdbb9d40d8b68224e883a269ba 100644
+index 3e9c57f6b51dd3d51530b5d770036e11fd261ae6..d91e020b20b431baa6395a80edddff744becba12 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1250,6 +1250,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -769,6 +769,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
+         expander.basic_expand(prefix, context).await?,
+         expander.basic_expand(value, value_context).await?,
+     ]);
++    expander.shell.sync_globignore();
+     expander.split_and_expand_pathnames(expansion)
+ }
+ 
+@@ -1250,6 +1251,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      ) -> Result<Vec<String>, error::Error> {
          // Perform basic expansion first.
          let basic_expansion = self.expand_word(word).await?;
@@ -10,7 +18,7 @@ index 3e9c57f6b51dd3d51530b5d770036e11fd261ae6..064f15ab645442bdbb9d40d8b68224e8
          self.split_and_expand_pathnames(basic_expansion)
      }
  
-@@ -1285,8 +1286,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1285,8 +1287,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              .env_str("GLOBIGNORE")
              .filter(|value| !value.is_empty());
          let options = patterns::FilenameExpansionOptions {
@@ -72,6 +80,30 @@ index b38be1827f636a2b8829392c9dacc66bdcf9ccde..3f1a7f6c4f10b4300bea1ca91b37c575
              parser_impl: crate::parser::ParserImpl::default(),
              key_bindings: None,
              history: None,
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index a7572bd24b8d0c05ecc4d2a2245506dac4621680..5106077440925f454c22641b5cb9f2d605994bd3 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -206,7 +206,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     }
+ 
+     /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
+-    /// empties the table of hashed programs, as each program may now be found elsewhere.
++    /// empties the table of hashed programs, as each program may now be found elsewhere, and
++    /// a change of `GLOBIGNORE` sets `dotglob` at the next check, also for the same value.
+     ///
+     /// # Arguments
+     ///
+@@ -215,6 +216,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         if name == "PATH" {
+             self.program_location_cache.reset();
+         }
++        if name == "GLOBIGNORE" {
++            self.globignore_seen = Some("\0".to_owned());
++        }
+     }
+ 
+     /// Resolves a command name by searching the shell's current PATH.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
 index 7feb1f9daec74ab3c8855cc1b96d5e8dc2ff49da..a90f1d8dd1e186d97f923f4a09df74eb3166596b 100644
 --- a/brush-core/src/shell/traps.rs

@@ -206,7 +206,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     }
 
     /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
-    /// empties the table of hashed programs, as each program may now be found elsewhere.
+    /// empties the table of hashed programs, as each program may now be found elsewhere, and
+    /// a change of `GLOBIGNORE` sets `dotglob` at the next check, also for the same value.
     ///
     /// # Arguments
     ///
@@ -214,6 +215,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     pub fn note_variable_assignment(&mut self, name: &str) {
         if name == "PATH" {
             self.program_location_cache.reset();
+        }
+        if name == "GLOBIGNORE" {
+            self.globignore_seen = Some("\0".to_owned());
         }
     }
 

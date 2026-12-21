@@ -769,6 +769,7 @@ pub(crate) async fn full_expand_and_split_assignment_word(
         expander.basic_expand(prefix, context).await?,
         expander.basic_expand(value, value_context).await?,
     ]);
+    expander.shell.sync_globignore();
     expander.split_and_expand_pathnames(expansion)
 }
 
