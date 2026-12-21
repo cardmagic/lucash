@@ -99,7 +99,7 @@ index 2176288a35455c34c666567a8dd0ce6354e0eb11..5dcece9531872677317fc27c1af6733a
          // Like bash, a fatal parameter error ends a `-c` command string with status 127, but
          // with status 1 under `set -e`.
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index b860a932b7fb2aef30fcbfd1beee41d84a0df005..d9e98df11bbfc8b688cee25aeea1113fa9ca072a 100644
+index 6f37786edb813cf8ad301a385aacccae417ebe99..b8d3fb9757c865db12a58f7a101f843f11dab43f 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2285,35 +2285,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {

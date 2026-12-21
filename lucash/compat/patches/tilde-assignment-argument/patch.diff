@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 17c12727510f763eb4f3bd7c7ef6ef06fd374f9b..2fd270d057d4d2cbe17bc1a453e2506b5a8799c0 100644
+index 28e287e57d291ef716f9aaec3f400ff5be946ab5..18afb5fcb3ed9172fc764ee7666b592181b91130 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -721,6 +721,43 @@ pub(crate) async fn full_expand_and_split_word(

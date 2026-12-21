@@ -2502,7 +2502,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             brush_parser::word::Parameter::Positional(_)
             | brush_parser::word::Parameter::Special(_) => (None, None),
             brush_parser::word::Parameter::Named(name) => {
-                // A name reference stands for the variable that it refers to.
                 let referenced = self
                     .shell
                     .env()

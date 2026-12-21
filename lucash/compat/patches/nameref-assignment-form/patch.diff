@@ -1,14 +1,13 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 0d4c90e01beffe62f0a0affd1ce83dabfd8c8e53..4b3adfb0b274a56527a9976362f7fefca1fc4850 100644
+index 0d4c90e01beffe62f0a0affd1ce83dabfd8c8e53..ee00cd2b0ad2d47b6b2252c958b0d3f3b0d08dff 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2082,7 +2082,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2082,7 +2082,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          let (name, index) = match parameter {
              brush_parser::word::Parameter::Positional(_)
              | brush_parser::word::Parameter::Special(_) => (None, None),
 -            brush_parser::word::Parameter::Named(name) => (Some(name.to_owned()), Some("0".into())),
 +            brush_parser::word::Parameter::Named(name) => {
-+                // A name reference stands for the variable that it refers to.
 +                let referenced = self
 +                    .shell
 +                    .env()
