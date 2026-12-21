@@ -171,6 +171,8 @@ echo "$greeting"
 
 `+` joins two strings or adds two numbers. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error. `${expression}` in a lucash string gives the text of the value. An array or a record gives its JSON text.
 
+`lsc` reports a method or a property that a value does not have, such as `host.toUpperCas()` or `ports.size`, with the error text of the runtime. It also reports a field that the object type of a value does not name, such as `config.prot` for `{ host: string; port: number }`. At runtime, a key that the record does not have gives `null` and no error. `lsc` checks declaration values, conditions and contract clauses when it can determine the receiver type, for example from a literal, a typed variable, a contract parameter or the result of a known member or operator.
+
 `${name@J}` gives the JSON text of a variable, as compact JSON on one line. Bash rejects the `J` operator, so the form is free. A `const` or `var` keeps numbers, booleans, `null`, and nested values. A bash variable gives a JSON string, an array of strings, or an object of strings. An unset name gives `null`.
 
 ```lucash

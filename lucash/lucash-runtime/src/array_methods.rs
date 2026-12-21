@@ -2,6 +2,8 @@
 //! `map`, `filter`, `reduce`, `find`, `some`, `every`, `includes`, `join`,
 //! and `each`.
 
+use lucash_syntax::members::Kind;
+
 use crate::{
     array_order,
     arrows::Arrow,
@@ -29,7 +31,7 @@ pub fn call(elements: Vec<Value>, call: &MethodCall<'_>) -> Result<Value, Evalua
         "slice" => array_order::slice(elements, call),
         "sort" => array_order::sort(elements, call),
         "each" => each(elements, call),
-        _ => Err(call.unknown("an array")),
+        _ => Err(call.unknown(Kind::Array)),
     }
 }
 

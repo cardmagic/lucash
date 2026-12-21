@@ -1,5 +1,7 @@
 //! The methods of strings and records.
 
+use lucash_syntax::members::Kind;
+
 use crate::{evaluate::EvaluationError, methods::MethodCall, value::Value};
 
 /// Calls a method on a string.
@@ -12,7 +14,7 @@ pub fn string_call(text: &str, call: &MethodCall<'_>) -> Result<Value, Evaluatio
         "trim" => changed(call, || text.trim().to_owned()),
         "toUpperCase" => changed(call, || text.to_uppercase()),
         "toLowerCase" => changed(call, || text.to_lowercase()),
-        _ => Err(call.unknown("a string")),
+        _ => Err(call.unknown(Kind::String)),
     }
 }
 
@@ -45,7 +47,7 @@ pub fn record_call(
         "keys" => |(key, _value)| Value::Text(key),
         "values" => |(_key, value)| value,
         "entries" => |(key, value)| Value::Array(vec![Value::Text(key), value]),
-        _ => return Err(call.unknown("a record")),
+        _ => return Err(call.unknown(Kind::Record)),
     };
     call.no_arguments()?;
     Ok(Value::Array(entries.into_iter().map(parts).collect()))

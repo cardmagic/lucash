@@ -180,3 +180,62 @@ cases:
     expected_stdout: ""
     expected_stderr: "main.lsh:6:1: error: `scale` takes 2 arguments, but the call gives 1\nmain.lsh:7:1: error: `scale` takes 2 arguments, but the call gives 3\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
     expected_exit_code: 2
+
+  - name: "A strong file that reads a member that a value does not have runs no line"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          const host: string = "db.example"
+          const ports: number[] = [80, 443]
+          const server = { name: "web", port: 8080 }
+          type Config = { host: string, port: number }
+          const config: Config = { host: "a", port: 1 }
+          const upper: string = host.toUpperCas()
+          const count: number = ports.size
+          const bad = server.hostname
+          if (config.prot > 1) { echo big }
+    expected_stdout: ""
+    expected_stderr: "main.lsh:8:28: error: a string has no method `toUpperCas`\nmain.lsh:9:29: error: an array has no property `size`\nmain.lsh:10:20: error: a record { name, port } has no field `hostname`\nmain.lsh:11:12: error: a record { host, port } has no field `prot`\nlucash: main.lsh is strong and has 4 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A basic file that reads a member that a value has runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          const host: string = "db.example"
+          const server = { name: "web", port: 8080 }
+          const upper: string = host.toUpperCase()
+          echo "$upper ${server[name]} ${#upper}"
+    expected_stdout: "DB.EXAMPLE web 10\n"
+
+  - name: "A strong file rejects unknown integer members before any line runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          const whole: integer = 3
+          const a = whole.size
+          const b = whole.trim()
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:17: error: a number has no property `size`\nmain.lsh:5:17: error: a number has no method `trim`\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
+  - name: "A strong file rejects unknown members of mapped and each results"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          const ports: number[] = [80, 443]
+          const a = ports.map(p => p).size
+          const b = ports.each(p => p).size
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:29: error: an array has no property `size`\nmain.lsh:5:30: error: an array has no property `size`\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2

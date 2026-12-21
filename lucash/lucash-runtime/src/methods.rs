@@ -1,8 +1,12 @@
 //! The built-in methods of lucash values. The methods have the names and
 //! the meaning of the TypeScript methods, but no method changes its value:
-//! each gives a new value.
+//! each gives a new value. The table of `lucash_syntax::members` decides
+//! which methods a value has, so lsc and the runtime agree.
 
-use lucash_syntax::expression::Expression;
+use lucash_syntax::{
+    expression::Expression,
+    members::{self, Kind},
+};
 
 use crate::{
     array_methods,
@@ -24,14 +28,19 @@ pub fn call(
         arguments,
         names,
     };
+    let Some(kind) = receiver.member_kind() else {
+        return Err(EvaluationError::new(format!(
+            "null has no method `{method}`: use `?.`"
+        )));
+    };
+    if let Some(message) = members::method_error(kind, method) {
+        return Err(EvaluationError::new(message));
+    }
     match receiver {
         Value::Array(elements) => array_methods::call(elements, &call),
         Value::Text(text) => text_methods::string_call(&text, &call),
         Value::Record(entries) => text_methods::record_call(entries, &call),
-        Value::Null => Err(EvaluationError::new(format!(
-            "null has no method `{method}`: use `?.`"
-        ))),
-        other @ (Value::Number(_) | Value::Boolean(_)) => Err(call.unknown(other.kind())),
+        Value::Null | Value::Number(_) | Value::Boolean(_) => Err(call.unknown(kind)),
     }
 }
 
@@ -49,13 +58,8 @@ pub struct MethodCall<'call> {
 impl MethodCall<'_> {
     /// Returns the error for a method that a value of the kind does not
     /// have.
-    pub fn unknown(&self, kind: &str) -> EvaluationError {
-        if self.method == "length" {
-            return EvaluationError::new(String::from(
-                "`length` is a property: use `.length` without parentheses",
-            ));
-        }
-        EvaluationError::new(format!("{kind} has no method `{}`", self.method))
+    pub fn unknown(&self, kind: Kind) -> EvaluationError {
+        EvaluationError::new(members::unknown_method(kind, self.method))
     }
 
     /// Returns the error for arguments that the method does not take.

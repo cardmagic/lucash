@@ -78,6 +78,8 @@ mod import_tests;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
+mod member_table_tests;
+#[cfg(test)]
 mod method_tests;
 #[cfg(test)]
 mod module_tests;
