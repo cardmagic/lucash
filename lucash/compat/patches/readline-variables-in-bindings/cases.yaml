@@ -1,0 +1,26 @@
+name: "Compat patch readline-variables-in-bindings"
+cases:
+  - name: "A typed command does not see READLINE_LINE or READLINE_POINT"
+    pty: true
+    removed_default_args: ["--input-backend=basic"] # Only the line editor has READLINE_LINE
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      echo "[${READLINE_LINE-unset}] [${READLINE_POINT-unset}]" > seen.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "A READLINE_LINE that a typed command sets stays an ordinary variable"
+    pty: true
+    removed_default_args: ["--input-backend=basic"] # Only the line editor has READLINE_LINE
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      READLINE_LINE=kept READLINE_POINT=2
+      #send:Enter
+      #expect-prompt
+      echo "[$READLINE_LINE] [$READLINE_POINT]" > kept.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
