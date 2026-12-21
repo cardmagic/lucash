@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 7d35c48ba86e225a4646241898ccecd18062f55c..72e5f2ab823a754cbda8659d749238c100c189c3 100644
+index 84cbf687d6daa53f96c09affa8e22dd3eea87876..80ab67e581e9d5d491e856f129cd1faa7c1fa634 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -487,7 +487,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -488,7 +488,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          builtin: builtins::Registration<SE>,
      ) -> Result<ExecutionSpawnResult, error::Error> {
          match self.shell {
@@ -12,7 +12,7 @@ index 7d35c48ba86e225a4646241898ccecd18062f55c..72e5f2ab823a754cbda8659d749238c1
                  Ok(Self::execute_via_builtin_in_owned_shell(
                      *target,
                      self.params,
-@@ -922,6 +923,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -930,6 +931,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  ) -> Result<String, error::Error> {
      // Instantiate a subshell to run the command in.
      let mut subshell = shell.clone();
@@ -21,10 +21,10 @@ index 7d35c48ba86e225a4646241898ccecd18062f55c..72e5f2ab823a754cbda8659d749238c1
      // Command substitutions don't inherit errexit by default. Only inherit it when
      // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 951b4be4f66f4526178e21c916fde20e7e0c3fc0..5886b3cb41ccf01720b6059a3a9d71584048836a 100644
+index 87c3bdd230a97104f2efbc990eff31ed2e57948d..44ed725ff289c8d8bb0877ef8a1ca1e84247181b 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -182,6 +182,22 @@ impl JobManager {
+@@ -217,6 +217,22 @@ impl JobManager {
          self.add_as_current(job)
      }
  
@@ -47,7 +47,7 @@ index 951b4be4f66f4526178e21c916fde20e7e0c3fc0..5886b3cb41ccf01720b6059a3a9d7158
      /// Returns the process ID of the last job started in the background: `$!`.
      pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
          self.last_background_pid
-@@ -535,6 +551,9 @@ impl Job {
+@@ -570,6 +586,9 @@ impl Job {
          let mut result: Option<Result<ExecutionResult, error::Error>> = None;
  
          tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);

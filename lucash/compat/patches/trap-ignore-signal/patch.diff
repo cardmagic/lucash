@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 48dad099d11ede5ab6eecbbd15a7d2ac51d71f93..d7dff6c8e6b81caa8514751bdfb7cb4930524576 100644
+index 55d070bc6d4aaa8da15a5fe951f53315c577691f..e9d4e4bfbe9425508900fc66936fe9cdb0071133 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -37,8 +37,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -88,10 +88,10 @@ index f1170d9a5a7c7974432cfe9a3025a1482b9a7231..83756c4384c618ec31dd6f0234df50a2
      }
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 40ba7eeda4f17300363190826f27100ead669316..c154990fc3fcb1b0201061fe75d4f6cb53cb4ece 100644
+index 7ba847475a61f72f711b52fa3a16ad89420f7e7f..06808296f73d9f2974eb349df36215d1317c12b8 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -145,7 +145,6 @@ cases:
+@@ -144,7 +144,6 @@ cases:
        cat log; rm log
  
    - name: "trap '' ignores SIGTERM"
@@ -99,7 +99,7 @@ index 40ba7eeda4f17300363190826f27100ead669316..c154990fc3fcb1b0201061fe75d4f6cb
      stdin: |
        trap '' TERM
        kill -TERM $$
-@@ -370,7 +369,6 @@ cases:
+@@ -369,7 +368,6 @@ cases:
        wait
  
    - name: "a subshell keeps the signals its parent ignores"
@@ -107,7 +107,7 @@ index 40ba7eeda4f17300363190826f27100ead669316..c154990fc3fcb1b0201061fe75d4f6cb
      stdin: |
        trap '' USR1
        ( kill -USR1 $BASHPID; echo sub-alive )
-@@ -438,7 +436,6 @@ cases:
+@@ -437,7 +435,6 @@ cases:
    # Dispositions programs inherit (read from /proc, so Linux only)
    #
    - name: "programs inherit the signals the shell ignores"

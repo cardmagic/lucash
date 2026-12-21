@@ -36,7 +36,7 @@ index 6816b3fd98373cc8cf871fc6ec6dd7571f518ec9..ac685f45af2277dea94c171922089803
      pub(crate) fn take_ended_children(&self) -> usize {
          self.ended_children
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 1df5de12619624d83d0f8e660b8d54d9107fe0a9..e49c2d2419ccac4250917b01f91da4f2f6c6e0c3 100644
+index d98b6740ea69fc510a57e7cee87a7fbfd541f052..8153fdf72ef6a540b9f3a76a78c7eee4529ee2d2 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -288,6 +288,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

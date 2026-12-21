@@ -102,10 +102,10 @@ index 3bc6770237ee2f351b6971473706824dfb488a0f..c1d6ab9bb409f77b60a418c067ebee84
      // Register shims for any bundled commands in the installed registry.
      // Done here (not inside the inner instantiators) so both paths are
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index c154990fc3fcb1b0201061fe75d4f6cb53cb4ece..b76b9260f27622a268a2a1460ea1b157febedd83 100644
+index 06808296f73d9f2974eb349df36215d1317c12b8..1836a079dfc94884ec7b361716edde4c9bef1e7a 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -152,7 +152,6 @@ cases:
+@@ -151,7 +151,6 @@ cases:
  
    # The inner shell starts with SIGUSR1 ignored, as programs of a shell that ignores it do.
    - name: "a signal ignored when a non-interactive shell started can't be trapped"

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 158a761b181df3a5c983cf838ecde37124e3db4c..50aa9172971d2359fc80e99fab9e6dca8eda6a41 100644
+index cd51d3d32b4e9c13b73f42aa7fbbf7de6cd4d13b..d22bdf2b639128085f5db5375ae9014514f7cd59 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1079,8 +1079,11 @@ impl Execute for ast::CoprocessCommand {
+@@ -1144,8 +1144,11 @@ impl Execute for ast::CoprocessCommand {
              .open_files
              .set_fd(OpenFiles::STDOUT_FD, stdout_writer.into());
  
@@ -15,7 +15,7 @@ index 158a761b181df3a5c983cf838ecde37124e3db4c..50aa9172971d2359fc80e99fab9e6dca
              let pipeline_context = PipelineExecutionContext {
                  shell: commands::ShellForCommand::ParentShell(&mut child_shell),
                  process_group_id: None,
-@@ -1092,13 +1095,21 @@ impl Execute for ast::CoprocessCommand {
+@@ -1157,13 +1160,21 @@ impl Execute for ast::CoprocessCommand {
                  ExecutionWaitResult::Completed(result) => Ok(result),
                  ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
              }
@@ -39,7 +39,7 @@ index 158a761b181df3a5c983cf838ecde37124e3db4c..50aa9172971d2359fc80e99fab9e6dca
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 7c723bec8c596a354b5a3e447856a058451e9092..09d5ceca692dbf2a804d1d2d01f3964e2ce0a002 100644
+index 7756f4fe2ce6dd9b35f91385f1e833ce13a8e7d0..2e9caefddc3c2859ab084948354ff64d87ab99e4 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -26,6 +26,9 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
@@ -52,7 +52,7 @@ index 7c723bec8c596a354b5a3e447856a058451e9092..09d5ceca692dbf2a804d1d2d01f3964e
      stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
  }
  
-@@ -717,11 +720,11 @@ impl Job {
+@@ -752,11 +755,11 @@ impl Job {
              return Ok(());
          }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
@@ -70,7 +70,7 @@ index 7c723bec8c596a354b5a3e447856a058451e9092..09d5ceca692dbf2a804d1d2d01f3964e
          for pid in &programs {
              let _ = sys::signal::kill_process(*pid, signal);
 diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
-index e3df989d584a0593d49ea7e6965a87190692b994..f7c3cadcff25068b7d2fe272d56bb4939193fa21 100644
+index e39c99deef3c81ed5cb032f586d2e974741279ec..f6599ea36affb80dab5b421c96d4a18fe04a3e5b 100644
 --- a/brush-core/src/processes.rs
 +++ b/brush-core/src/processes.rs
 @@ -67,11 +67,12 @@ impl ChildProcess {

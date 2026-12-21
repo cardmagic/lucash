@@ -24,7 +24,7 @@ index a1addda1396140b1cb3a63967b85106d4d8ebbb6..bebe799aefae619f9906f747b8fc2a1b
                          writeln!(context.stderr(), "{}: {e}", context.command_name)?;
                          result = ExecutionResult::general_error();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8093475acf670d7afe3c7f980e0bfd428fa497f4..38db2c9f974a1930454edcd6251383667bc3332b 100644
+index 2d2c1db38a7749159b79b365aad65ed0ab857919..2d04f0b46dad11b78a97856fead3f45f1593f11b 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -560,6 +560,12 @@ impl Execute for ast::Pipeline {
@@ -41,7 +41,7 @@ index 8093475acf670d7afe3c7f980e0bfd428fa497f4..38db2c9f974a1930454edcd625138366
          // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
          // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 5dcedccc0ebcd43fd5502f631ba20c25d564f310..a261a9b50cb47a45d5bd31fba7341a21602c8874 100644
+index 927cf95e0a4e9796b7cdc263fa496ec13af5e973..77f02cc1929a2655916c357606301e149e8ffbc8 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -331,7 +331,7 @@ index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301
        handler() {
          echo "handler called"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index f103fac855c19a4292f5557572b2f64364fcb5df..766c609ad923572a6cc94a11a84ae788b13f5d4d 100644
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..6fc633004b9aac41e31e78d1b8d10ec088b6ba48 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -8,14 +8,12 @@ cases:
@@ -365,7 +365,7 @@ index f103fac855c19a4292f5557572b2f64364fcb5df..766c609ad923572a6cc94a11a84ae788
      stdin: |
        trap 'echo got' USR1
        exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
-@@ -246,14 +242,12 @@ cases:
+@@ -245,14 +241,12 @@ cases:
  
    # Another program sends it, so it reaches the shell through the kernel.
    - name: "a signal sent to the shell's process isn't its command substitution's"
@@ -380,7 +380,7 @@ index f103fac855c19a4292f5557572b2f64364fcb5df..766c609ad923572a6cc94a11a84ae788
      stdin: |
        trap 'echo T' TERM
        ( kill -TERM $$; echo sub-after )
-@@ -370,7 +364,6 @@ cases:
+@@ -369,7 +363,6 @@ cases:
  
    # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
    - name: "a signal sent to the shell alone leaves its pipeline stages running"

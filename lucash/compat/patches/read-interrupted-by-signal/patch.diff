@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6eed29e261 100644
+index 9c5a978ea76b15bbdd3e5ce31499de939a4780d5..cc77912402261513685af2cd7bdcda6977533cb6 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -19,7 +19,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
  
  /// ASCII control character for Ctrl+C (ETX - End of Text).
  const CTRL_C: char = '\x03';
-@@ -132,7 +135,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -153,7 +156,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
  
          // Perform the read operation (potentially with timeout).
          let read_result = self
@@ -33,7 +33,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
              .await?;
  
          // Determine whether to skip IFS splitting (for -N option).
-@@ -153,6 +161,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -174,6 +182,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                  brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
              ),
              ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
@@ -45,7 +45,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
          };
  
          // Assign input to variables based on options.
-@@ -306,6 +319,8 @@ enum ReadResult {
+@@ -327,6 +340,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -54,7 +54,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -337,6 +352,8 @@ enum InputEvent {
+@@ -358,6 +373,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -63,7 +63,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -350,6 +367,7 @@ impl InputReader {
+@@ -371,6 +388,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -71,7 +71,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -359,6 +377,8 @@ impl InputReader {
+@@ -380,6 +398,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -80,7 +80,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
                  },
              ),
              pending: VecDeque::new(),
-@@ -399,6 +419,9 @@ impl InputReader {
+@@ -420,6 +440,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -90,7 +90,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -430,6 +453,10 @@ struct PolledInput {
+@@ -451,6 +474,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -101,7 +101,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
  }
  
  impl Read for PolledInput {
-@@ -437,6 +464,27 @@ impl Read for PolledInput {
+@@ -458,6 +485,27 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -129,7 +129,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -507,6 +555,8 @@ async fn read_line_with_reader(
+@@ -528,6 +576,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -138,7 +138,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -591,6 +641,7 @@ impl ReadCommand {
+@@ -612,6 +662,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -146,7 +146,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -623,7 +674,7 @@ impl ReadCommand {
+@@ -646,7 +697,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -155,7 +155,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -789,7 +840,8 @@ mod tests {
+@@ -818,7 +869,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -165,7 +165,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -818,7 +870,7 @@ mod tests {
+@@ -847,7 +899,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);
@@ -175,7 +175,7 @@ index 62e3eef21fa37cde4aa631ced0edc29728c6ce50..4e701433eaa6e393f1636d9950207b6e
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 7d25df70811a144a695c429dc0b3e4d8688c3343..942fdc46864fe333897a33c5850eddebcdb84e89 100644
+index 608efd8aaaa307ccc2b146a3e42f4ca449a130b8..223e29737dee08e976d8ee5a1ec788c69afba569 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -99,6 +99,16 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -264,8 +264,20 @@ index aff171f0561b3b6b126cfe188c0b391979aae480..5594a1aa04a6209746e60e85d0a77cb0
          }
          tokio::time::sleep(std::time::Duration::from_millis(10)).await;
      }
+diff --git a/brush-core/src/sys/windows.rs b/brush-core/src/sys/windows.rs
+index d4e985f375da018371831d211fded986fcccb767..a723b40f1cebf422476e80d244ac98db6e05727a 100644
+--- a/brush-core/src/sys/windows.rs
++++ b/brush-core/src/sys/windows.rs
+@@ -12,6 +12,7 @@ pub use crate::sys::stubs::resource;
+ /// Signal processing utilities
+ pub mod signal {
+     pub(crate) use crate::sys::stubs::signal::*;
++    pub use crate::sys::stubs::signal::caught_signal;
+     pub use tokio::signal::ctrl_c as await_ctrl_c;
+     pub(crate) use tokio::signal::ctrl_c as await_child_interrupt;
+ }
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 54688b5646a01f96fbf2647f557e4299c6ecc5db..acdc64ecdb6e80aeae6b2521a3a2411107ae34b1 100644
+index 15901b6662a8f897d347ea22f3aef9677fbf7f3c..d1b1b228e9707a15aad998e74d4608bc16920c1f 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -55,7 +55,6 @@ cases:
