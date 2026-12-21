@@ -13,7 +13,7 @@ const USAGE: &str = "usage: __lucash_run_body [--capture] FUNCTION [ARGUMENT]...
 pub struct Outcome {
     pub status: u8,
     pub flow: ExecutionControlFlow,
-    pub output: Option<String>,
+    pub output: Result<Option<String>, String>,
 }
 
 #[derive(Clone, Default)]
@@ -69,21 +69,22 @@ impl<SE: ShellExtensions> Builtin<SE> for RunBody {
     ) -> Result<ExecutionResult, Self::Error> {
         let function = crate::modules::resolve(context.shell, &self.function);
         let function = function.as_deref().unwrap_or(&self.function);
-        let (result, output) = if self.capture {
-            captured(&mut context, function, &self.arguments).await?
+        let body = if self.capture {
+            captured(&mut context, function, &self.arguments).await
         } else {
             let params = context.params.clone();
-            (
-                context
-                    .shell
-                    .invoke_function(function, self.arguments, params)
-                    .await?,
-                None,
-            )
+            context
+                .shell
+                .invoke_function(function, self.arguments, params)
+                .await
+                .map(|result| (result, Ok(None)))
         };
-        if !result.is_normal_flow() && !result.is_exit() {
-            return Ok(result);
-        }
+        let (result, output) = body.unwrap_or_else(|error| {
+            (
+                ExecutionResult::new(2),
+                Err(format!("cannot run body: {error}")),
+            )
+        });
         context.state_mut::<Pending>().record(
             self.function,
             Outcome {
@@ -100,7 +101,7 @@ async fn captured<SE: ShellExtensions>(
     context: &mut ExecutionContext<'_, SE>,
     function: &str,
     arguments: &[String],
-) -> Result<(ExecutionResult, Option<String>), brush_core::Error> {
+) -> Result<(ExecutionResult, Result<Option<String>, String>), brush_core::Error> {
     let path = crate::capture::output_path();
     let file = std::fs::File::options()
         .create_new(true)
@@ -113,8 +114,15 @@ async fn captured<SE: ShellExtensions>(
         .shell
         .invoke_function(function, arguments, params)
         .await;
-    let output = std::fs::read_to_string(&path).unwrap_or_default();
-    std::fs::remove_file(&path)?;
-    context.stdout().write_all(output.as_bytes())?;
-    Ok((result?, Some(output)))
+    let output = std::fs::read_to_string(&path);
+    let cleanup = std::fs::remove_file(&path);
+    let output = output.and_then(|text| {
+        cleanup?;
+        context.stdout().write_all(text.as_bytes())?;
+        Ok(Some(text))
+    });
+    Ok((
+        result?,
+        output.map_err(|error| format!("cannot capture result: {error}")),
+    ))
 }

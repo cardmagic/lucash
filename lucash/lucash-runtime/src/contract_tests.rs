@@ -145,7 +145,7 @@ fn pending_exits_belong_to_the_innermost_matching_body() {
     let exiting = |status| Outcome {
         status,
         flow: brush_core::ExecutionControlFlow::ExitShell,
-        output: None,
+        output: Ok(None),
     };
     pending.record("__lucash_body_outer".into(), exiting(7));
     pending.record("__lucash_body_inner".into(), exiting(0));
