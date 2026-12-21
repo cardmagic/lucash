@@ -45,7 +45,7 @@ index 4a60434e0bad21cc5d5e0150d99da96825002e06..821660b1d6f91a1bb91eaa23e485e38f
      // Handle control-flow.
      match result.next_control_flow {
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 1ea67d2900e4600e8c6d1fec5d96409ab2568546..a3ac3d4c56ccafa9ea0e62a0524aa09eb2a66084 100644
+index 1ea67d2900e4600e8c6d1fec5d96409ab2568546..0257ddeaf2caa6f0c202644729dc31a3ea767515 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -19,6 +19,9 @@ pub struct Error {
@@ -66,7 +66,7 @@ index 1ea67d2900e4600e8c6d1fec5d96409ab2568546..a3ac3d4c56ccafa9ea0e62a0524aa09e
          }
      }
  }
-@@ -469,6 +473,29 @@ impl Error {
+@@ -469,6 +473,30 @@ impl Error {
          self
      }
  
@@ -83,6 +83,7 @@ index 1ea67d2900e4600e8c6d1fec5d96409ab2568546..a3ac3d4c56ccafa9ea0e62a0524aa09e
 +    }
 +
 +    /// Marks this error as shown, for a builtin that wrote its own message.
++    #[must_use]
 +    pub const fn into_reported(mut self) -> Self {
 +        self.reported = true;
 +        self

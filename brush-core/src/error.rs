@@ -492,6 +492,7 @@ impl Error {
     }
 
     /// Marks this error as shown, for a builtin that wrote its own message.
+    #[must_use]
     pub const fn into_reported(mut self) -> Self {
         self.reported = true;
         self
