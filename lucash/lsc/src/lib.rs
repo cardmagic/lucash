@@ -19,6 +19,7 @@ mod annotations;
 mod basic;
 mod block_calls;
 mod calls;
+mod clause_comparison;
 mod commands;
 mod conditions;
 mod contract_calls;
@@ -35,6 +36,7 @@ mod imports;
 mod inference;
 mod level;
 mod literals;
+mod located_contract;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -62,6 +64,8 @@ mod condition_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod declaration_contract_tests;
+#[cfg(test)]
 mod declaration_tests;
 #[cfg(test)]
 mod dependency_tests;
@@ -73,6 +77,8 @@ mod expression_type_tests;
 mod fold_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod imported_contract_tests;
 #[cfg(test)]
 mod inference_tests;
 #[cfg(test)]

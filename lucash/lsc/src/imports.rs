@@ -50,7 +50,7 @@ fn declaration_problem(module: &Path, module_text: &str, specifier: &str) -> Opt
             "module \"{specifier}\" is not strict or strong; add `# typed: strict` to it"
         ));
     };
-    if declaration_file::problems(&declaration, module_text, specifier).is_empty() {
+    if declaration_file::problems(&declaration, module_text, specifier, module).is_empty() {
         return None;
     }
     Some(format!(

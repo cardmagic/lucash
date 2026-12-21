@@ -1,8 +1,12 @@
 //! The exports of a module, and the lines of a declaration file: the
 //! exports of a module and the external commands.
 
+use std::collections::BTreeMap;
+
 use crate::{
-    TypedFunction, declaration, module,
+    TypedFunction,
+    contract::{self, Clause},
+    declaration, module,
     signature::{self, identifier},
     type_alias, types,
 };
@@ -74,20 +78,55 @@ pub struct CommandDeclaration {
 }
 
 /// Returns the exports that a declaration file declares, each with its line
-/// number, or the number of each line that is not a declaration.
+/// number, or the number of each line that is not a declaration or a clause
+/// of one.
 ///
 /// Each line is blank, a comment, `export function name(parameters): type`
 /// without a body, `export const name: type`, `export var name: type`,
 /// `export type Name = type`, or `command name(parameters): type` without a
-/// body. A type can use the aliases that the file declares.
+/// body. A function declaration can have `requires` and `ensures` clauses
+/// on following lines, as in the module that it declares. A type can use
+/// the aliases that the file declares.
 pub fn declarations(source: &str) -> Result<Vec<(usize, Export)>, Vec<usize>> {
+    declaration_contracts(source).map(|declared| {
+        declared
+            .into_iter()
+            .map(|(line, export, _clauses)| (line, export))
+            .collect()
+    })
+}
+
+/// A declaration of a declaration file, with its line number and the
+/// `requires` and `ensures` clauses after it.
+pub type DeclaredExport = (usize, Export, Vec<Clause>);
+
+/// Returns each declaration of a declaration file with its clauses.
+///
+/// Each entry has the line number of the declaration, the export, and the
+/// `requires` and `ensures` clauses after a function declaration. The
+/// error is the number of each line that is not a declaration or a clause
+/// of one.
+///
+/// A clause line belongs to the function declaration before it. A
+/// declaration of a value, an alias, or a command has no clauses.
+pub fn declaration_contracts(source: &str) -> Result<Vec<DeclaredExport>, Vec<usize>> {
     let declared_aliases = declared_aliases(source);
+    let clauses_at: BTreeMap<usize, Vec<Clause>> = contract::contracts(source)
+        .into_iter()
+        .map(|contract| (contract.line, contract.clauses))
+        .collect();
     let mut declared = Vec::new();
     let mut errors = Vec::new();
+    let clause_lines: Vec<usize> = clauses_at
+        .values()
+        .flatten()
+        .map(|clause| clause.line)
+        .collect();
     for (text, line) in source.lines().zip(1..) {
         let text = text.trim();
         if text.is_empty()
             || text.starts_with('#')
+            || clause_lines.contains(&line)
             || command_line(text, &declared_aliases).is_some()
         {
             continue;
@@ -95,7 +134,10 @@ pub fn declarations(source: &str) -> Result<Vec<(usize, Export)>, Vec<usize>> {
         let export = declaration_line(text)
             .filter(|(_export, names)| names.iter().all(|name| declared_aliases.contains(name)));
         match export {
-            Some((export, _names)) => declared.push((line, export)),
+            Some((export, _names)) => {
+                let clauses = clauses_at.get(&line).cloned().unwrap_or_default();
+                declared.push((line, export, clauses));
+            }
             None => errors.push(line),
         }
     }

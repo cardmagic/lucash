@@ -1,6 +1,7 @@
 use crate::{
     TypedFunction,
-    exports::{CommandDeclaration, Export, commands, declarations, exports},
+    contract::ClauseKind,
+    exports::{CommandDeclaration, Export, commands, declaration_contracts, declarations, exports},
 };
 
 fn function(name: &str, parameter_types: &[&str]) -> Export {
@@ -195,4 +196,52 @@ fn a_command_with_an_alias_that_the_file_does_not_declare_is_not_a_declaration()
         [(2, "nproc")]
     );
     assert_eq!(declarations(source), Err(vec![3]));
+}
+
+#[test]
+fn a_declaration_file_keeps_the_clauses_of_a_function_declaration() {
+    let source = "export function deploy(host: string, replicas: number): boolean\n  requires replicas >= 1\n  ensures status == 0\nexport const port: number\n";
+
+    let declared = declaration_contracts(source).unwrap();
+
+    assert_eq!(
+        declarations(source),
+        Ok(vec![
+            (1, function("deploy", &["string", "number"])),
+            (4, value("port"))
+        ])
+    );
+    assert_eq!(declared.len(), 2);
+    assert_eq!(
+        declared
+            .iter()
+            .map(|(line, export, clauses)| (*line, export.name.as_str(), clauses.len()))
+            .collect::<Vec<_>>(),
+        [(1, "deploy", 2), (4, "port", 0)]
+    );
+    let clauses = &declared[0].2;
+    assert_eq!(
+        clauses
+            .iter()
+            .map(|clause| (clause.kind, clause.line, clause.expression.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (ClauseKind::Requires, 2, "replicas >= 1"),
+            (ClauseKind::Ensures, 3, "status == 0"),
+        ]
+    );
+}
+
+#[test]
+fn a_clause_that_does_not_follow_a_function_declaration_is_not_a_declaration() {
+    let source = "export const port: number\n  requires port > 0\n";
+
+    assert_eq!(declarations(source), Err(vec![2]));
+}
+
+#[test]
+fn a_clause_after_a_function_declaration_with_a_missing_alias_is_not_a_declaration() {
+    let source = "export function deploy(host: string, replicas: Missing): boolean\n  requires replicas >= 1\n";
+
+    assert_eq!(declaration_contracts(source), Err(vec![1]));
 }

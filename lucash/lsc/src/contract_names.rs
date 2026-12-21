@@ -20,19 +20,39 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// Returns the errors at the clauses of a declaration file, as a line,
+/// column, and message. A declaration has no body, so only its clauses and
+/// its outcome parameters are checked.
+pub fn declaration_errors(source: &str) -> Vec<(usize, usize, String)> {
+    let lines: Vec<&str> = source.lines().collect();
+    contracts(source)
+        .iter()
+        .flat_map(|contract| clause_errors(contract, &lines))
+        .collect()
+}
+
 fn contract_errors(file: &str, contract: &Contract, lines: &[&str]) -> Vec<Diagnostic> {
     if let Opening::Missing(line) = contract.opening {
         return missing_brace(file, contract, line, lines)
             .into_iter()
             .collect();
     }
-    let mut errors = outcome_parameters(file, contract, lines);
+    clause_errors(contract, lines)
+        .into_iter()
+        .map(|(line, column, message)| Diagnostic::at(file, line, column, message))
+        .collect()
+}
+
+/// Returns the errors at the clauses of a contract and at its outcome
+/// parameters, each as a line, column, and message.
+fn clause_errors(contract: &Contract, lines: &[&str]) -> Vec<(usize, usize, String)> {
+    let mut errors = outcome_parameters(contract, lines);
     errors.extend(
         contract
             .clauses
             .iter()
             .filter_map(|clause| clause_error(contract, clause))
-            .map(|message| message.at(file)),
+            .map(ClauseError::parts),
     );
     errors
 }
@@ -64,7 +84,7 @@ fn missing_brace(
 /// Returns an error for each parameter named `status` or `result` in a
 /// function with an `ensures` clause. In the clause, those names mean the
 /// outcome of the call.
-fn outcome_parameters(file: &str, contract: &Contract, lines: &[&str]) -> Vec<Diagnostic> {
+fn outcome_parameters(contract: &Contract, lines: &[&str]) -> Vec<(usize, usize, String)> {
     if !contract.has_ensures() {
         return Vec::new();
     }
@@ -81,12 +101,7 @@ fn outcome_parameters(file: &str, contract: &Contract, lines: &[&str]) -> Vec<Di
                 "a function with an `ensures` clause cannot have a parameter named `{}`",
                 parameter.name
             );
-            Diagnostic::at(
-                file,
-                contract.line,
-                column_of(head, &parameter.name),
-                message,
-            )
+            (contract.line, column_of(head, &parameter.name), message)
         })
         .collect()
 }
@@ -98,8 +113,8 @@ struct ClauseError<'clause> {
 }
 
 impl ClauseError<'_> {
-    fn at(self, file: &str) -> Diagnostic {
-        Diagnostic::at(file, self.clause.line, self.clause.column, self.message)
+    fn parts(self) -> (usize, usize, String) {
+        (self.clause.line, self.clause.column, self.message)
     }
 }
 

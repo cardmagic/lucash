@@ -1,7 +1,10 @@
 //! The type aliases that a script sees: its own `type` lines, and the
 //! exported aliases of the modules that it imports.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 
 use brush_parser::ast::SimpleCommand;
 use lucash_syntax::{
@@ -9,17 +12,29 @@ use lucash_syntax::{
     types::{self, BUILT_IN_NAMES, Type},
 };
 
-use crate::{Diagnostic, Script, calls::Found, modules::imports};
+use crate::{
+    Diagnostic, Level, Script,
+    calls::Found,
+    modules::{Import, imports, module_path},
+};
 
 /// The commands that run a file in the current scope, so its aliases are
 /// unknown to lsc.
 const SOURCE_COMMANDS: [&str; 2] = ["source", "."];
 
 /// The aliases of a script.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Aliases {
     table: BTreeMap<String, Type>,
     open: bool,
+}
+
+/// The resolved aliases of the modules that lsc has finished resolving,
+/// and the paths of the modules that it is resolving now.
+#[derive(Default)]
+struct Modules {
+    resolved: HashMap<PathBuf, (Aliases, Vec<String>)>,
+    active: HashSet<PathBuf>,
 }
 
 /// Why the text of a type does not give a type.
@@ -92,7 +107,7 @@ impl Aliases {
 /// does not resolve. The aliases of the imports come first.
 pub fn collect(script: &Script<'_>, found: &Found<'_>) -> (Aliases, Vec<Diagnostic>) {
     let mut collected = Aliases {
-        table: imported(script, found),
+        table: imported_at(script, found),
         open: found.commands.iter().any(|command| runs_source(command)),
     };
     let errors = aliases(script.source)
@@ -114,15 +129,25 @@ fn runs_source(command: &SimpleCommand) -> bool {
 
 /// Returns the exported aliases that the imports of a script bind, by the
 /// names that the script uses for them.
-fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
+fn imported_at(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
+    imported_at_with(script, found, &mut Modules::default())
+}
+
+/// Returns the exported aliases that the imports of a script bind, using
+/// `modules` to resolve and remember the modules that it imports.
+fn imported_at_with(
+    script: &Script<'_>,
+    found: &Found<'_>,
+    modules: &mut Modules,
+) -> BTreeMap<String, Type> {
     let mut table = BTreeMap::new();
     for import in imports(found) {
         let module = import.module_text(script);
-        let (own, exported) = own_aliases(&module);
+        let (resolved, exported) = resolved_import(script, &import, &module, modules);
         for (name, local) in import.names(&exported) {
             let aliased = exported
                 .contains(&name)
-                .then(|| own.table.get(&name))
+                .then(|| resolved.table.get(&name))
                 .flatten();
             if let Some(aliased) = aliased {
                 table.insert(local, aliased.clone());
@@ -130,6 +155,89 @@ fn imported(script: &Script<'_>, found: &Found<'_>) -> BTreeMap<String, Type> {
         }
     }
     table
+}
+
+/// Returns the aliases of a module at `path` with `source` as its text,
+/// including the aliases that it imports.
+pub fn module_aliases_at(path: &Path, source: &str, packages: crate::Mode) -> Aliases {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("module");
+    let script = Script {
+        name,
+        path,
+        source,
+        floor: Level::Off,
+        packages,
+    };
+    let mut modules = Modules::default();
+    modules.active.insert(canonical(path));
+    resolved_aliases(&script, &mut modules).0
+}
+
+/// Returns the aliases of a module, including the aliases it imports.
+pub fn module_aliases(script: &Script<'_>, import: &Import<'_>) -> Aliases {
+    let module = import.module_text(script);
+    let mut modules = Modules::default();
+    resolved_import(script, import, &module, &mut modules).0
+}
+
+/// Returns the key of a path in `Modules`.
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_error| path.to_path_buf())
+}
+
+/// Returns the aliases of an imported module and the names it exports.
+fn resolved_import(
+    script: &Script<'_>,
+    import: &Import<'_>,
+    module: &str,
+    modules: &mut Modules,
+) -> (Aliases, Vec<String>) {
+    let Ok(path) = module_path(script, &import.specifier) else {
+        return own_aliases(module);
+    };
+    let key = canonical(&path);
+    if let Some(resolved) = modules.resolved.get(&key) {
+        return resolved.clone();
+    }
+    if !modules.active.insert(key.clone()) {
+        return own_aliases(module);
+    }
+    let module_script = Script {
+        name: &import.specifier,
+        path: &path,
+        source: module,
+        floor: Level::Off,
+        packages: script.packages,
+    };
+    let resolved = resolved_aliases(&module_script, modules);
+    modules.active.remove(&key);
+    modules.resolved.insert(key, resolved.clone());
+    resolved
+}
+
+/// Returns the aliases of a module and the names it exports, after its
+/// imported aliases and then its own aliases.
+fn resolved_aliases(script: &Script<'_>, modules: &mut Modules) -> (Aliases, Vec<String>) {
+    let lines = aliases(script.source);
+    let exported = lines
+        .iter()
+        .filter(|alias| alias.exported)
+        .map(|alias| alias.name.clone())
+        .collect();
+    let table = crate::parse(&lucash_syntax::translate(script.source))
+        .map(|program| {
+            let found = crate::calls::walk(&program);
+            imported_at_with(script, &found, modules)
+        })
+        .unwrap_or_default();
+    let mut resolved = Aliases { table, open: false };
+    for alias in &lines {
+        let _ignored = resolved.add(alias);
+    }
+    (resolved, exported)
 }
 
 /// Returns the aliases of a source without its imports, and the names of

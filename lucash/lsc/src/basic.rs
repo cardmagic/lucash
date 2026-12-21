@@ -2,7 +2,7 @@
 //! `requires` clauses, and values of typed names.
 
 use brush_parser::ast::{SimpleCommand, Word};
-use lucash_syntax::{TypedFunction, contract::Contract, types::Type};
+use lucash_syntax::{TypedFunction, types::Type};
 
 use crate::{
     Diagnostic, Script,
@@ -11,14 +11,17 @@ use crate::{
     commands::Commands,
     contract_calls, expression_types,
     inference::{TypeContext, may_convert},
-    literals, modules, name_types, narrowing, typed_names,
+    literals,
+    located_contract::LocatedContract,
+    modules, name_types, narrowing, typed_names,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
 /// not fit its parameter, each literal call that breaks a `requires`
-/// clause, each value of the wrong type for a typed name, and each type
-/// that does not resolve. A typed function of the file comes before a
-/// declared command with its name.
+/// clause of a function of the file or of a module that the file imports,
+/// each value of the wrong type for a typed name, and each type that does
+/// not resolve. A typed function of the file comes before a declared
+/// command with its name.
 pub fn basic_errors(
     script: &Script<'_>,
     found: &calls::Found<'_>,
@@ -30,13 +33,14 @@ pub fn basic_errors(
     let mut return_types = lucash_syntax::return_types(script.source);
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
-    let mut callable = functions.to_vec();
-    callable.extend(modules::imported_functions(script, found));
+    let mut callable = modules::imported_functions(script, found);
+    let contracts = source_contracts(script, found, &callable);
+    callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
     let calls = Calls {
         file: script.name,
         functions: &callable,
-        contracts: &lucash_syntax::contract::contracts(script.source),
+        contracts: &contracts,
         context: &context,
     };
     diagnostics.extend(
@@ -54,6 +58,34 @@ pub fn basic_errors(
     ));
     diagnostics.extend(typed_names::value_errors(script.name, found));
     diagnostics
+}
+
+/// Returns the contracts of the calls of a script: each contract of a
+/// module that the script imports comes before the contracts of the file.
+fn source_contracts(
+    script: &Script<'_>,
+    found: &calls::Found<'_>,
+    imported: &[TypedFunction],
+) -> Vec<LocatedContract> {
+    let local = lucash_syntax::contract::contracts(script.source)
+        .into_iter()
+        .filter(|contract| {
+            !imported
+                .iter()
+                .any(|function| function.name == contract.name)
+        })
+        .map(|contract| LocatedContract {
+            contract,
+            file: None,
+        });
+    modules::imported_contracts(script, found)
+        .into_iter()
+        .map(|(contract, file)| LocatedContract {
+            contract,
+            file: Some(file),
+        })
+        .chain(local)
+        .collect()
 }
 
 /// Returns what lsc knows about the types of a script.
@@ -82,7 +114,7 @@ fn type_context(
 struct Calls<'context> {
     file: &'context str,
     functions: &'context [TypedFunction],
-    contracts: &'context [Contract],
+    contracts: &'context [LocatedContract],
     context: &'context TypeContext,
 }
 
@@ -110,7 +142,7 @@ impl Calls<'_> {
         let Some(function) = self
             .functions
             .iter()
-            .find(|function| function.name == name.value)
+            .find(|function| function.name == name.value.trim_end_matches('\r'))
         else {
             return Vec::new();
         };
@@ -134,7 +166,7 @@ fn takes_empty_text(function: &TypedFunction, position: usize, word: &Word) -> b
         .and_then(|index| function.takes_empty.get(index))
         .copied()
         .unwrap_or_default();
-    takes_empty && brush_parser::unquote_str(&word.value).is_empty()
+    takes_empty && brush_parser::unquote_str(word.value.trim_end_matches('\r')).is_empty()
 }
 
 struct Call<'function> {
@@ -148,7 +180,7 @@ impl Call<'_> {
             return None;
         }
         let expected = calls.context.aliases.type_of(type_name)?;
-        let reason = word_mismatch(calls.context, &expected, &word.value)?;
+        let reason = word_mismatch(calls.context, &expected, word.value.trim_end_matches('\r'))?;
         let start = &word.loc.as_ref()?.start;
         let message = format!(
             "argument {} of `{}` must be {}, but {reason}",
