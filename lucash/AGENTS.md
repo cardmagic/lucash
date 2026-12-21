@@ -82,7 +82,7 @@ Lucash merges upstream brush often. Its history contains each upstream commit, s
 
 A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Homebrew tap [cardmagic/homebrew-tap](https://github.com/cardmagic/homebrew-tap) with `brew install cardmagic/tap/lucash`. The tap formula installs the release binaries, so a user needs no Rust.
 
-1. Set the same `version` in the `Cargo.toml` of the five lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, `lucash-runtime`, and `lucash-lv`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
+1. Set the same `version` in the `Cargo.toml` of the six lucash crates: `lucash-shell`, `lsc`, `lucash-syntax`, `lucash-runtime`, `lucash-lv`, and `lucash-wasm`. Build once, so that `Cargo.lock` changes too. Commit `chore: release lucash X.Y.Z`, and push it to `main`.
 2. Wait until the `lucash` and `CI` workflows pass on that commit. Do not push to `main` while you wait: a newer push cancels the `CI` run in progress.
 3. Publish the release on that commit: `gh release create vX.Y.Z --target <commit> -R lucash-org/lucash --notes-file <file>`. The `lucash release` workflow (`.github/workflows/lucash-release.yml`) then builds `lucash` and `lsc` for macOS and Linux, on arm64 and x86-64. For each target, it uploads `lucash-<target>.tar.gz` and `lucash-<target>.sha256` to the release.
    - The workflow also builds `lucash.wasm` and `lsc.wasm` for WASI (`wasm32-wasip2`), and uploads `lucash-wasm32-wasip2.tar.gz` and `lucash-wasm32-wasip2.sha256`. The playground at play.lucash.org uses this archive. The Homebrew formula does not.
