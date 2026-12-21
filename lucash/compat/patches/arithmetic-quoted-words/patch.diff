@@ -37,7 +37,7 @@ index e1306471e48e253f6befc26bada1d257b843faf0..e5b213a710094555aedc9d391a3a2c2e
      };
      let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index c8d5fcc88a4aacf44a1c635be2a05e4bb1e2183c..45c907b1fdb30a40ed66c0d104462da8b0d416a6 100644
+index 7ca78e903437ca5835e8f76138f04be5b5c170f1..4b95d821afba9c085f3984ba903184b34a8700c3 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
@@ -80,7 +80,7 @@ index c8d5fcc88a4aacf44a1c635be2a05e4bb1e2183c..45c907b1fdb30a40ed66c0d104462da8
          WordContext {
              unquoted_backslashes: self.kind.unquoted_backslashes(),
              tilde_after_colon: matches!(self.kind, WordKind::AssignmentValue),
-@@ -2700,7 +2708,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2703,7 +2711,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          let index_to_use = if for_set_associative_array {
              self.expand_own_word_to_str(index, context).await?
          } else {

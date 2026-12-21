@@ -19,3 +19,7 @@ cases:
       f "${u:-${y/a/"$@"}}" "${u:-${y/a/$*}}"
       IFS=:; f "${u:-${y/a/$@}}"
       IFS=; f "${u:-${y/a/$@}}"
+
+  - name: "An empty pattern still expands the replacement"
+    ignore_stderr: true
+    args: ["-c", "v=abc; p=; unset s; echo \"${v/$p/${s:?oops}}\"; echo after"]

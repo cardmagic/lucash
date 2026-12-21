@@ -28,10 +28,10 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f2
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 45c907b1fdb30a40ed66c0d104462da8b0d416a6..d429b352635d851b6dabb8a590fcb8e93b02e672 100644
+index 4b95d821afba9c085f3984ba903184b34a8700c3..6163129893788e070a8b13baecb1e82a7cb07302 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -2761,7 +2761,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2764,7 +2764,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          &mut self,
          expr: brush_parser::ast::UnexpandedArithmeticExpr,
      ) -> Result<String, error::Error> {

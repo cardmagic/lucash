@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 1e12afc32c55935e3f466b788cdf78e3e31c283b..d8e5cc8bb23f6d4032ac4e73acf28b67cb92e769 100644
+index 1e12afc32c55935e3f466b788cdf78e3e31c283b..6d4758bcc9460f217a9ce05a4464233f4f8d04c9 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -135,6 +135,12 @@ struct WordContext {
@@ -51,7 +51,14 @@ index 1e12afc32c55935e3f466b788cdf78e3e31c283b..d8e5cc8bb23f6d4032ac4e73acf28b67
          if !context.within_expansion_word
              || context.quoting != Quoting::Unquoted
              || expansion.concatenate
-@@ -2088,7 +2109,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2082,13 +2103,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     brush_parser::word::SubstringMatchKind::FirstOccurrence
+                         | brush_parser::word::SubstringMatchKind::Anywhere
+                 );
+-                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
++                if expanded_parameter.undefined {
+                     return Ok(expanded_parameter);
+                 }
  
                  // If no replacement was provided, then we replace with an empty string.
                  let replacement = replacement.unwrap_or(String::new());
@@ -63,6 +70,9 @@ index 1e12afc32c55935e3f466b788cdf78e3e31c283b..d8e5cc8bb23f6d4032ac4e73acf28b67
 +                };
 +                let expanded_replacement =
 +                    self.basic_expand(&replacement, replacement_context).await?;
++                if unanchored && expanded_pattern.is_empty() {
++                    return Ok(expanded_parameter);
++                }
                  let expanded_replacement = self.replacement_parts(expanded_replacement);
  
                  let regex = expanded_pattern.to_regex(

@@ -2190,7 +2190,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     brush_parser::word::SubstringMatchKind::FirstOccurrence
                         | brush_parser::word::SubstringMatchKind::Anywhere
                 );
-                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
+                if expanded_parameter.undefined {
                     return Ok(expanded_parameter);
                 }
 
@@ -2203,6 +2203,9 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 };
                 let expanded_replacement =
                     self.basic_expand(&replacement, replacement_context).await?;
+                if unanchored && expanded_pattern.is_empty() {
+                    return Ok(expanded_parameter);
+                }
                 let expanded_replacement = self.replacement_parts(expanded_replacement);
 
                 let regex = expanded_pattern.to_regex(
