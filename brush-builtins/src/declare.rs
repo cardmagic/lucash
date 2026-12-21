@@ -462,6 +462,9 @@ impl DeclareCommand {
             && integer
             && !existing.is_some_and(ShellVariable::is_readonly)
         {
+            if create_var_local {
+                self.bind_local(context, &name)?;
+            }
             context.shell.evaluate_integer_values(value)?;
         }
 
@@ -505,6 +508,7 @@ impl DeclareCommand {
         }
 
         // Look up the variable.
+        let export_assigned = context.shell.options().export_variables_on_modification;
         if let Some(var) = context
             .shell
             .env_mut()
@@ -524,6 +528,9 @@ impl DeclareCommand {
 
             if let Some(initial_value) = initial_value {
                 assign(var, assigned_index.as_deref(), initial_value, append)?;
+                if export_assigned && !var.value().is_array() {
+                    var.export();
+                }
             }
 
             self.apply_attributes_after_update(var, verb)?;
@@ -562,6 +569,35 @@ impl DeclareCommand {
         }
 
         Ok(true)
+    }
+
+    /// Binds `name` in the local scope before its value is evaluated, as bash does: empty, or
+    /// with the value and attributes of the variable it inherits with `-I`.
+    fn bind_local(
+        &self,
+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+    ) -> Result<(), brush_core::Error> {
+        let env = context.shell.env();
+        if env
+            .get_using_policy(
+                name,
+                EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local),
+            )
+            .is_some()
+        {
+            return Ok(());
+        }
+        let inherited = env
+            .get_using_policy(name, EnvironmentLookup::Anywhere)
+            .filter(|_| self.locals_inherit_from_prev_scope)
+            .cloned();
+        let var = inherited
+            .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
+        context
+            .shell
+            .env_mut()
+            .add(name, var, EnvironmentScope::Local)
     }
 
     /// Checks the name of a declaration, and returns the name of the variable that the

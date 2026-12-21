@@ -152,3 +152,16 @@ cases:
       n=x=5 f
       echo "x=$x"
       n=1+2 sh -c 'echo "sh:$n"'
+
+  - name: "A new integer local is bound before its value is evaluated"
+    stdin: |
+      x=5
+      f() { local -i x='x+1'; echo "$x"; }; f; echo "$x"
+      g() { declare -i x='++x'; echo "$x"; }; g; echo "$x"
+      h() { local -I -i x='++x'; echo "$x"; }; h; echo "$x"
+      k() { local x=3; local -i x='x+1'; echo "$x"; }; k; echo "$x"
+
+  - name: "Under set -a, declare and local export each variable that they assign"
+    stdin: |
+      x=1; set -a; declare x=2; env | grep '^x='
+      f() { local y; local y=3; env | grep '^y='; local -i z=2+3; env | grep '^z='; }; f

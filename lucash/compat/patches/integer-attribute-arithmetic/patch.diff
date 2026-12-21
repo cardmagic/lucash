@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..fe6f2abb90031e63f5917e4e818ff6e953a4078f 100644
+index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..87f6a4937331d66dae354426df156bd51e4f5279 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -410,6 +410,18 @@ impl DeclareCommand {
+@@ -410,6 +410,21 @@ impl DeclareCommand {
                  .await?;
          }
  
@@ -15,12 +15,69 @@ index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..fe6f2abb90031e63f5917e4e818ff6e9
 +            && integer
 +            && !existing.is_some_and(ShellVariable::is_readonly)
 +        {
++            if create_var_local {
++                self.bind_local(context, &name)?;
++            }
 +            context.shell.evaluate_integer_values(value)?;
 +        }
 +
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
+@@ -450,6 +465,7 @@ impl DeclareCommand {
+         }
+ 
+         // Look up the variable.
++        let export_assigned = context.shell.options().export_variables_on_modification;
+         if let Some(var) = context
+             .shell
+             .env_mut()
+@@ -469,6 +485,9 @@ impl DeclareCommand {
+ 
+             if let Some(initial_value) = initial_value {
+                 assign(var, assigned_index.as_deref(), initial_value, append)?;
++                if export_assigned && !var.value().is_array() {
++                    var.export();
++                }
+             }
+ 
+             self.apply_attributes_after_update(var, verb)?;
+@@ -509,6 +528,35 @@ impl DeclareCommand {
+         Ok(true)
+     }
+ 
++    /// Binds `name` in the local scope before its value is evaluated, as bash does: empty, or
++    /// with the value and attributes of the variable it inherits with `-I`.
++    fn bind_local(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++    ) -> Result<(), brush_core::Error> {
++        let env = context.shell.env();
++        if env
++            .get_using_policy(
++                name,
++                EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local),
++            )
++            .is_some()
++        {
++            return Ok(());
++        }
++        let inherited = env
++            .get_using_policy(name, EnvironmentLookup::Anywhere)
++            .filter(|_| self.locals_inherit_from_prev_scope)
++            .cloned();
++        let var = inherited
++            .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
++        context
++            .shell
++            .env_mut()
++            .add(name, var, EnvironmentScope::Local)
++    }
++
+     /// Checks the name of a declaration, and returns the name of the variable that the
+     /// declaration acts on: the variable that a name reference refers to, unless the
+     /// declaration changes the name reference attribute itself. Returns `None` after it
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
 index eb167e32512a66525d77e61f5eaf80f948a6b009..ef7f58a9f6882edfa6fa0c4eb4e6a6cc07ccbcc1 100644
 --- a/brush-builtins/src/export.rs

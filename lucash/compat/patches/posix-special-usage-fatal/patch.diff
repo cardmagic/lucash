@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f92382fcb2aa3cd99dd30a36f7d568efa33c4953..8c845464f4ed7f88b2c3e897d248f9ada9f62c9d 100644
+index 22c7076b2b103a5be98a1fb6254de05a53279677..947d604cf4192ae250071eebb29a749d5c1f87ed 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -565,6 +565,12 @@ impl DeclareCommand {
+@@ -601,6 +601,12 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> Result<Option<String>, brush_core::Error> {
          if !env::valid_variable_name(name.as_str()) {
