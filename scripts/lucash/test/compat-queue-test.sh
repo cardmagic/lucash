@@ -158,6 +158,12 @@ test_check_passes_for_a_queue_that_matches_the_tree() {
   assert_contains "${output}" "1 patch"
 }
 
+test_check_passes_with_empty_patch_and_retired_folders() {
+  mkdir -p lucash/compat/patches lucash/compat/retired
+  run queue check
+  assert_status 0
+}
+
 test_check_fails_when_the_tree_lacks_a_patch() {
   add_patch beta 10
   replace_line brush-core/src/lib.rs "line 10 fixed" "line 10"
@@ -270,6 +276,26 @@ test_record_writes_a_patch_from_the_working_tree() {
   assert_not_contains "$(cat lucash/compat/patches/beta/patch.diff)" "lucash/compat"
   run queue check
   assert_status 0
+}
+
+test_record_stops_when_pristine_brush_does_not_build() {
+  run queue new beta
+  replace_line brush-core/src/lib.rs "line 10" "line 10 fixed"
+  write_cases beta 10
+  git config -f lucash/compat/patches/beta/patch.ini patch.behavior "line 10 is fixed"
+  git config -f lucash/compat/patches/beta/patch.ini patch.reason "a test"
+  cat >"${work}/bin/build-not-pristine" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == */worktrees/* ]]; then exit 1; fi
+exec "$(dirname "$0")/build" "$@"
+EOF
+  chmod +x "${work}/bin/build-not-pristine"
+  local build=${COMPAT_BUILD}
+  export COMPAT_BUILD="${work}/bin/build-not-pristine"
+  run queue record beta
+  export COMPAT_BUILD=${build}
+  assert_status 1
+  assert_contains "${output}" "the build of pristine brush"
 }
 
 test_record_amends_the_last_patch_of_the_series() {

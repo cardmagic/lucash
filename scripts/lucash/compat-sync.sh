@@ -98,6 +98,7 @@ sort_patches_by_behavior() {
   : >"${sync_state}/retained"
   : >"${sync_state}/adapted"
   pristine=$(compat_pristine "${new}")
+  compat_check_runner
   while IFS= read -r id; do
     if compat_run_cases "${patches_dir}/${id}" "${pristine}" >"${sync_state}/retire-${id}.log" 2>&1; then
       state_add retired "${id}"

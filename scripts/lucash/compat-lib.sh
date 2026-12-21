@@ -144,7 +144,8 @@ compat_build() {
     "${COMPAT_BUILD}" "${source}" "${out}"
     return
   fi
-  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p brush-shell >&2)
+  (cd "${source}" && env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${out}" cargo build -q -p brush-shell >&2) ||
+    return 1
   echo "${out}/debug/brush"
 }
 
@@ -169,7 +170,8 @@ compat_pristine() {
   git worktree remove --force "${source}" >/dev/null 2>&1 || true
   git worktree add -q --detach "${source}" "${commit}" >&2
   local built
-  built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build")
+  built=$(compat_build "${source}" "${PWD}/${compat_work}/pristine-build") ||
+    die "the build of pristine brush at ${commit} failed"
   mkdir -p "${cache}"
   cp "${built}" "${cache}/brush"
   git worktree remove --force "${source}"
@@ -211,6 +213,16 @@ absolute() {
     return
   fi
   echo "${PWD}/$1"
+}
+
+# Checks that the cases can run: the oracle is the pinned bash, and the harness builds. A fake
+# runner of the tests needs neither.
+compat_check_runner() {
+  if [[ -n "${COMPAT_RUN_CASES:-}" ]]; then
+    return
+  fi
+  compat_oracle >/dev/null
+  compat_harness >/dev/null
 }
 
 compat_run_cases() {

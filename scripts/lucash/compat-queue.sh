@@ -93,6 +93,7 @@ check_series() {
     return
   fi
   for folder in "${patches_dir}"/*/; do
+    [[ -d "${folder}" ]] || continue
     id=$(basename "${folder}")
     if [[ "${seen}" != *" ${id} "* ]]; then
       report_error "the folder ${patches_dir}/${id} is not in the series ${series_file}"
@@ -185,6 +186,7 @@ check_retired() {
     return
   fi
   for folder in "${retired_dir}"/*/; do
+    [[ -d "${folder}" ]] || continue
     if [[ -z "$(git config -f "${folder}patch.ini" --get patch.retiredBy || true)" ]]; then
       report_error "the retired patch ${folder} has no retiredBy in its patch.ini"
     fi
@@ -261,7 +263,10 @@ verify_new_cases() {
     cat "${scratch}/tree-run.log" >&2
     die "the cases of ${id} fail on the shell of this tree. Fix the behavior first."
   fi
-  if compat_run_cases "${folder}" "$(compat_pristine "$(pin_commit)")" >/dev/null 2>&1; then
+  local pristine
+  pristine=$(compat_pristine "$(pin_commit)")
+  compat_check_runner
+  if compat_run_cases "${folder}" "${pristine}" >/dev/null 2>&1; then
     die "the cases of ${id} pass on pristine brush at the pin. A compat patch needs a case that pristine brush fails."
   fi
 }
