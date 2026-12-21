@@ -43,7 +43,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
             writeln!(stderr, "{name}: {text}: numeric argument required")?;
             return Ok(ExecutionExitCode::InvalidUsage.into());
         };
-        // Like bash, too many operands drop the rest of the line.
         if !self.extra.is_empty() {
             let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
             return Err(error.into_line_abandoning());
