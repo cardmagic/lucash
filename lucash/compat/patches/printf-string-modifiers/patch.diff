@@ -1,8 +1,22 @@
 diff --git a/brush-builtins/src/printf.rs b/brush-builtins/src/printf.rs
-index 244dc8d48a3a1e480771a58134b1fe170a372175..761afd93a7142b6801d2f2ff6bd931831cd07c53 100644
+index 244dc8d48a3a1e480771a58134b1fe170a372175..bed3deb46ef23464fa332ccd8cf510cbbd9abd44 100644
 --- a/brush-builtins/src/printf.rs
 +++ b/brush-builtins/src/printf.rs
-@@ -111,7 +111,7 @@ fn format_via_uucore(
+@@ -50,10 +50,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
+             let mut result: Vec<u8> = vec![];
+             format(self.format_and_args.as_slice(), &mut result)?;
+ 
+-            // Convert to a string.
+-            let result_str = String::from_utf8(result).map_err(|_| {
+-                brush_core::ErrorKind::PrintfInvalidUsage("invalid UTF-8 output".into())
+-            })?;
++            // Convert to a string. A shell variable holds UTF-8 text, so a byte that is not
++            // UTF-8 becomes U+FFFD.
++            let result_str = String::from_utf8_lossy(&result).into_owned();
+ 
+             // Assign to the selected variable.
+             expansion::assign_to_named_parameter(
+@@ -111,7 +110,7 @@ fn format_via_uucore(
          .collect();
  
      // Parse format string once.
@@ -11,7 +25,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..761afd93a7142b6801d2f2ff6bd93183
  
      // Wrap the format arguments.
      let mut format_args_wrapper = format::FormatArguments::new(&format_args);
-@@ -120,23 +120,30 @@ fn format_via_uucore(
+@@ -120,23 +119,30 @@ fn format_via_uucore(
      // doesn't, then we must only run through it once -- even when extra arguments are provided --
      // since otherwise we'd loop forever waiting for arguments that will never be consumed. This
      // matches the behavior of other shells, which print such a format string exactly once.
@@ -54,7 +68,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..761afd93a7142b6801d2f2ff6bd93183
  
              let control_flow = item
                  .write(&mut writer, &mut format_args_wrapper)
-@@ -183,37 +190,139 @@ fn quote_printf_q(s: &str) -> String {
+@@ -183,37 +189,135 @@ fn quote_printf_q(s: &str) -> String {
      escape::quote(s, &options).into_owned()
  }
  
@@ -171,11 +185,7 @@ index 244dc8d48a3a1e480771a58134b1fe170a372175..761afd93a7142b6801d2f2ff6bd93183
 +    let (text, flow) = match spec.conversion {
 +        b'b' => {
 +            let (bytes, flow) = expand_escapes(&arg)?;
-+            let text = match String::from_utf8(bytes) {
-+                Ok(text) => truncate(&text).into_bytes(),
-+                Err(error) => error.into_bytes().into_iter().take(limit).collect(),
-+            };
-+            (text, flow)
++            (bytes.into_iter().take(limit).collect(), flow)
 +        }
 +        b'Q' => (
 +            quote(&truncate(&arg)).into_bytes(),

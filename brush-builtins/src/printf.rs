@@ -50,10 +50,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
             let mut result: Vec<u8> = vec![];
             format(self.format_and_args.as_slice(), &mut result)?;
 
-            // Convert to a string.
-            let result_str = String::from_utf8(result).map_err(|_| {
-                brush_core::ErrorKind::PrintfInvalidUsage("invalid UTF-8 output".into())
-            })?;
+            // Convert to a string. A shell variable holds UTF-8 text, so a byte that is not
+            // UTF-8 becomes U+FFFD.
+            let result_str = String::from_utf8_lossy(&result).into_owned();
 
             // Assign to the selected variable.
             expansion::assign_to_named_parameter(
@@ -275,11 +274,7 @@ fn write_text(
     let (text, flow) = match spec.conversion {
         b'b' => {
             let (bytes, flow) = expand_escapes(&arg)?;
-            let text = match String::from_utf8(bytes) {
-                Ok(text) => truncate(&text).into_bytes(),
-                Err(error) => error.into_bytes().into_iter().take(limit).collect(),
-            };
-            (text, flow)
+            (bytes.into_iter().take(limit).collect(), flow)
         }
         b'Q' => (
             quote(&truncate(&arg)).into_bytes(),

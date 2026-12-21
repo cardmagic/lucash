@@ -52,3 +52,12 @@ cases:
       printf '[%5b]' '\x80' | od -An -tx1
       printf '[%.1b]' '\x80\x81' | od -An -tx1
       printf '[%-3b]' 'é' | od -An -tx1
+
+  - name: "printf %b counts its precision in bytes"
+    stdin: |
+      printf '[%.1b]' 'é' | od -An -tx1
+
+  - name: "printf -v takes %b of a byte that is not UTF-8"
+    stdin: |
+      printf -v x '%b' '\x80z'; echo "s=$?"
+      [[ $x == *z ]] && echo "ends with z"
