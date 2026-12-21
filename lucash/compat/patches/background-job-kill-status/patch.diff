@@ -1,3 +1,29 @@
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index 667a1b0e11fcea369c7770674c0495284fd231b5..4d9b2b135ba2784d35609e0297120f8012a8ca1f 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -44,7 +44,9 @@ impl Operand {
+     /// Resolves an operand to the job that it names, if any.
+     fn resolve(jobs: &mut JobManager, operand: &str) -> Self {
+         if operand.starts_with('%') {
+-            let job = jobs.resolve_job_spec(operand);
++            let job = jobs
++                .resolve_job_spec(operand)
++                .filter(|job| !job.is_listing_copy());
+             return job.map_or(Self::NoSuchJob, |job| Self::Job(job.id));
+         }
+         if operand.is_empty() || !operand.bytes().all(|byte| byte.is_ascii_digit()) {
+@@ -53,7 +55,9 @@ impl Operand {
+         let Ok(pid) = operand.parse() else {
+             return Self::NotAChild;
+         };
+-        if let Some(job) = jobs.jobs.iter().find(|job| job.pid() == Some(pid)) {
++        if let Some(job) =
++            (jobs.jobs.iter()).find(|job| job.pid() == Some(pid) && !job.is_listing_copy())
++        {
+             return Self::Job(job.id);
+         }
+         jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
 index 96b85a46481be6b51bc99005b71082911092e104..955075d59da60cbfa48228c069928634314aca3a 100644
 --- a/brush-core/src/interp.rs
@@ -33,10 +59,18 @@ index 96b85a46481be6b51bc99005b71082911092e104..955075d59da60cbfa48228c069928634
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4f81a0129 100644
+index 030d668fe5d513acdbdb8967b505402f8dca18f2..c3f89a6d191eaf9f794d35ac80464ba47f47d34a 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -417,7 +417,11 @@ impl JobManager {
+@@ -231,6 +231,7 @@ impl JobManager {
+             id: job.id,
+             annotation: job.annotation.clone(),
+             own_pid: job.pid(),
++            listing_copy: true,
+             ..Job::new([], job.command_line.clone(), job.state.clone())
+         };
+         let jobs = self.jobs.iter().map(copy).collect();
+@@ -417,7 +418,11 @@ impl JobManager {
              } else if matches!(self.jobs[i].state, JobState::Done) {
                  // TODO(jobs): This is a workaround to remove jobs that are done but for which we
                  // don't know what happened.
@@ -49,25 +83,29 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4
              } else {
                  i += 1;
              }
-@@ -524,6 +528,9 @@ pub struct Job {
+@@ -524,6 +529,12 @@ pub struct Job {
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
  
 +    /// Whether the job started under job control, where SIGINT and SIGQUIT end its programs.
 +    under_job_control: bool,
 +
++    /// Whether the job is a copy for listing, in a shell that is not its parent.
++    listing_copy: bool,
++
      /// The name and file descriptors of the coprocess that the job runs.
      pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
  }
-@@ -562,6 +569,7 @@ impl Job {
+@@ -562,6 +573,8 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,
 +            under_job_control: false,
++            listing_copy: false,
              coprocess: None,
          }
      }
-@@ -571,9 +579,11 @@ impl Job {
+@@ -571,9 +584,11 @@ impl Job {
          mut self,
          abort: futures::future::AbortHandle,
          processes: Option<JobProcesses>,
@@ -79,7 +117,7 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4
          self
      }
  
-@@ -641,7 +651,8 @@ impl Job {
+@@ -641,7 +656,8 @@ impl Job {
  
          self.state = JobState::Done;
  
@@ -89,7 +127,7 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4
      }
  
      /// Marks a job whose explicit wait must be able to observe its result again.
-@@ -678,9 +689,9 @@ impl Job {
+@@ -678,9 +694,9 @@ impl Job {
          }
  
          self.state = JobState::Done;
@@ -101,7 +139,7 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4
      }
  
      /// Moves the job to execute in the background.
-@@ -772,10 +783,20 @@ impl Job {
+@@ -772,10 +788,20 @@ impl Job {
      /// programs; another job, or one with no running program yet, ends. Another signal changes
      /// nothing.
      fn kill_shell_code(&mut self, signal: traps::TrapSignal) -> Result<(), error::Error> {
@@ -124,3 +162,15 @@ index 030d668fe5d513acdbdb8967b505402f8dca18f2..fc0f9acad46828702cb3cf7c33a544d4
              return Ok(());
          }
          let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
+@@ -796,6 +822,11 @@ impl Job {
+         Ok(())
+     }
+ 
++    /// Returns whether the job is a copy for listing, which this shell can't wait for.
++    pub const fn is_listing_copy(&self) -> bool {
++        self.listing_copy
++    }
++
+     /// Returns the process ID of the job for `$!`, `wait`, and `kill`: that of its first process,
+     /// or else its ID of the shell's own.
+     pub fn pid(&self) -> Option<sys::process::ProcessId> {

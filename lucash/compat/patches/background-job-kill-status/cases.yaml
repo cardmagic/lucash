@@ -26,3 +26,10 @@ cases:
       sleep 0.1
       kill -INT "$p"
       wait "$p"; echo "wait=$?"
+
+  - name: "A command substitution cannot wait for a job of its parent"
+    ignore_stderr: true
+    stdin: |
+      sleep 0.1 & p=$!
+      echo "$(wait "$p"; echo "pid=$?")"
+      wait

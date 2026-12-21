@@ -231,6 +231,7 @@ impl JobManager {
             id: job.id,
             annotation: job.annotation.clone(),
             own_pid: job.pid(),
+            listing_copy: true,
             ..Job::new([], job.command_line.clone(), job.state.clone())
         };
         let jobs = self.jobs.iter().map(copy).collect();
@@ -531,6 +532,9 @@ pub struct Job {
     /// Whether the job started under job control, where SIGINT and SIGQUIT end its programs.
     under_job_control: bool,
 
+    /// Whether the job is a copy for listing, in a shell that is not its parent.
+    listing_copy: bool,
+
     /// The name and file descriptors of the coprocess that the job runs.
     pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
 }
@@ -570,6 +574,7 @@ impl Job {
             processes: None,
             killed: None,
             under_job_control: false,
+            listing_copy: false,
             coprocess: None,
         }
     }
@@ -815,6 +820,11 @@ impl Job {
             self.killed = u8::try_from(128 + number).ok();
         }
         Ok(())
+    }
+
+    /// Returns whether the job is a copy for listing, which this shell can't wait for.
+    pub const fn is_listing_copy(&self) -> bool {
+        self.listing_copy
     }
 
     /// Returns the process ID of the job for `$!`, `wait`, and `kill`: that of its first process,

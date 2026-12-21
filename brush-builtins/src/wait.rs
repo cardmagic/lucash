@@ -44,7 +44,9 @@ impl Operand {
     /// Resolves an operand to the job that it names, if any.
     fn resolve(jobs: &mut JobManager, operand: &str) -> Self {
         if operand.starts_with('%') {
-            let job = jobs.resolve_job_spec(operand);
+            let job = jobs
+                .resolve_job_spec(operand)
+                .filter(|job| !job.is_listing_copy());
             return job.map_or(Self::NoSuchJob, |job| Self::Job(job.id));
         }
         if operand.is_empty() || !operand.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -53,7 +55,9 @@ impl Operand {
         let Ok(pid) = operand.parse() else {
             return Self::NotAChild;
         };
-        if let Some(job) = jobs.jobs.iter().find(|job| job.pid() == Some(pid)) {
+        if let Some(job) =
+            (jobs.jobs.iter()).find(|job| job.pid() == Some(pid) && !job.is_listing_copy())
+        {
             return Self::Job(job.id);
         }
         jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
