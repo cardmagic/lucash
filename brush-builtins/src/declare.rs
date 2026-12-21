@@ -474,13 +474,7 @@ impl DeclareCommand {
         // inherited value. With no same-name variable anywhere, fall through
         // to ordinary creation.
         if self.locals_inherit_from_prev_scope && create_var_local {
-            let inherited = context
-                .shell
-                .env()
-                .get_using_policy(name.as_str(), EnvironmentLookup::Anywhere)
-                .cloned();
-
-            if let Some(mut var) = inherited {
+            if let Some(mut var) = inherited(context.shell.env(), &name) {
                 self.apply_attributes_before_update(&mut var)?;
 
                 if let Some(initial_value) = initial_value {
@@ -588,10 +582,7 @@ impl DeclareCommand {
         {
             return Ok(());
         }
-        let inherited = env
-            .get_using_policy(name, EnvironmentLookup::Anywhere)
-            .filter(|_| self.locals_inherit_from_prev_scope)
-            .cloned();
+        let inherited = inherited(env, name).filter(|_| self.locals_inherit_from_prev_scope);
         let var = inherited
             .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
         context
@@ -765,7 +756,7 @@ impl DeclareCommand {
         name: &str,
         lookup: EnvironmentLookup,
     ) -> Option<&'a ShellVariable> {
-        if change(&self.make_nameref).is_some() {
+        if change(&self.make_nameref).is_some() || self.locals_inherit_from_prev_scope {
             environment.get_unresolved_using_policy(name, lookup)
         } else {
             environment.get_using_policy(name, lookup)
@@ -1241,4 +1232,14 @@ fn report_operand_error(
         writeln!(context.stderr(), "{name}: {message}")?;
     }
     Ok(false)
+}
+
+/// Returns the variable that `local -I` inherits for `name`: the nearest one itself, and not a
+/// variable that it refers to, without the name reference attribute, as in bash.
+fn inherited(environment: &env::ShellEnvironment, name: &str) -> Option<ShellVariable> {
+    let mut var = environment
+        .get_unresolved_using_policy(name, EnvironmentLookup::Anywhere)?
+        .clone();
+    var.unset_treat_as_nameref();
+    Some(var)
 }

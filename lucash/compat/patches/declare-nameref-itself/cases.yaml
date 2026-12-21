@@ -33,3 +33,8 @@ cases:
     stdin: |
       readonly x=1; declare -n r=x
       f() { local r=2; echo "$r"; }; f; echo "$x"
+
+  - name: "local -I inherits a name reference itself, without its attribute"
+    stdin: |
+      declare -i t=5; declare -n r=t
+      f() { local -I r; declare -p r; local -I r=2+3; declare -p r t; }; f
