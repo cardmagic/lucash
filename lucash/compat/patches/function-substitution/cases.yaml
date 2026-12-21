@@ -39,3 +39,8 @@ cases:
       echo "[${ if true; then echo c; fi }]"
       echo "[${ echo d
       }]"
+
+  - name: "time before a case command in a command substitution"
+    ignore_stderr: true # Brush still prints the times for an empty TIMEFORMAT
+    stdin: |
+      echo "$(time case a in a) echo ok;; esac)"

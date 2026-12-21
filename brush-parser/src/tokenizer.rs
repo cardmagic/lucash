@@ -406,6 +406,7 @@ impl ExpansionFrame {
                         | "fi"
                         | "done"
                         | "esac"
+                        | "time"
                 ));
         if self.expansion != Some(NestedExpansion::CommandSubstitution) {
             return;
