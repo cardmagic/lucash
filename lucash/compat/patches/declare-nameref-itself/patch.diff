@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d406074a70a 100644
+index 6103653334cbf768420acb57681c2847e733b87f..7022e85442fa727f2bf6360953c47c3fda45a42f 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -370,8 +370,18 @@ impl DeclareCommand {
+@@ -368,8 +368,18 @@ impl DeclareCommand {
              return Ok(true);
          }
  
@@ -22,7 +22,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
              return Ok(false);
          };
  
-@@ -380,7 +390,7 @@ impl DeclareCommand {
+@@ -378,7 +388,7 @@ impl DeclareCommand {
              && context
                  .shell
                  .env()
@@ -31,7 +31,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
                  .is_some_and(ShellVariable::is_readonly)
          {
              let command = &context.command_name;
-@@ -391,16 +401,18 @@ impl DeclareCommand {
+@@ -389,16 +399,18 @@ impl DeclareCommand {
              crate::export::trace_assignment(context, &name, value, append).await;
          }
  
@@ -55,7 +55,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
              None => None,
          };
  
-@@ -411,7 +423,7 @@ impl DeclareCommand {
+@@ -409,7 +421,7 @@ impl DeclareCommand {
              && (assigned_index.is_none() || arrays)
              && text.starts_with('(')
              && text.ends_with(')')
@@ -64,7 +64,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
          {
              let Some(literal) = context
                  .shell
-@@ -429,9 +441,12 @@ impl DeclareCommand {
+@@ -427,9 +439,12 @@ impl DeclareCommand {
              assigned_index = None;
          }
  
@@ -79,7 +79,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
          {
              context
                  .shell
-@@ -441,7 +456,7 @@ impl DeclareCommand {
+@@ -439,7 +454,7 @@ impl DeclareCommand {
  
          // A variable with the integer attribute takes the arithmetic value of each value. A
          // readonly one refuses the value without an evaluation.
@@ -88,7 +88,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
          let integer = change(&self.make_integer)
              .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
          if let Some(value) = &mut initial_value
-@@ -460,13 +475,7 @@ impl DeclareCommand {
+@@ -458,13 +473,7 @@ impl DeclareCommand {
          // inherited value. With no same-name variable anywhere, fall through
          // to ordinary creation.
          if self.locals_inherit_from_prev_scope && create_var_local {
@@ -103,7 +103,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
                  self.apply_attributes_before_update(&mut var)?;
  
                  if let Some(initial_value) = initial_value {
-@@ -574,10 +583,7 @@ impl DeclareCommand {
+@@ -572,10 +581,7 @@ impl DeclareCommand {
          {
              return Ok(());
          }
@@ -115,7 +115,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
          let var = inherited
              .unwrap_or_else(|| ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)));
          context
-@@ -739,6 +745,22 @@ impl DeclareCommand {
+@@ -737,6 +743,22 @@ impl DeclareCommand {
          Ok(context.shell.eval_arithmetic(&expression)?.to_string())
      }
  
@@ -138,7 +138,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
      /// Whether the variable that a declaration of `name` assigns is or becomes an
      /// associative array.
      fn associative_target(
-@@ -748,10 +770,8 @@ impl DeclareCommand {
+@@ -746,10 +768,8 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> bool {
          change(&self.make_associative_array) == Some(true)
@@ -151,7 +151,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
                  .is_some_and(|var| var.value().is_associative_array())
      }
  
-@@ -770,10 +790,8 @@ impl DeclareCommand {
+@@ -768,10 +788,8 @@ impl DeclareCommand {
              return true;
          }
          !matches!(verb, DeclareVerb::Readonly)
@@ -164,7 +164,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
                  .is_some_and(|var| var.value().is_array())
      }
  
-@@ -785,7 +803,7 @@ impl DeclareCommand {
+@@ -783,7 +801,7 @@ impl DeclareCommand {
          name: &str,
          lookup: EnvironmentLookup,
      ) -> Result<bool, brush_core::Error> {
@@ -173,7 +173,7 @@ index b3f38c0f44ffa36b7db087dab6c546d0a088df80..10e0813ffa12037294e8642e88aa2d40
              return Ok(false);
          };
          let indexed = matches!(
-@@ -1213,3 +1231,13 @@ fn report_operand_error(
+@@ -1211,3 +1229,13 @@ fn report_operand_error(
      }
      Ok(false)
  }

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea2d46d52d 100644
+index a25a7d1e1ab1f3614d34ace297a92a8153db49de..0ed7b77d120b3aac1aa37a8d27593ed577a98501 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -147,7 +147,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
@@ -23,7 +23,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          declaration: &brush_core::CommandArg,
-@@ -325,6 +328,11 @@ impl DeclareCommand {
+@@ -323,6 +326,11 @@ impl DeclareCommand {
              return Ok(false);
          };
  
@@ -35,7 +35,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
          // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
          // value and attributes from the nearest same-name variable in an
          // enclosing scope instead of starting unset; `+=` appends to the
-@@ -341,7 +349,7 @@ impl DeclareCommand {
+@@ -339,7 +347,7 @@ impl DeclareCommand {
                  self.apply_attributes_before_update(&mut var)?;
  
                  if let Some(initial_value) = initial_value {
@@ -44,7 +44,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
                  }
  
                  if context.shell.options().export_variables_on_modification
-@@ -383,9 +391,7 @@ impl DeclareCommand {
+@@ -381,9 +389,7 @@ impl DeclareCommand {
              self.apply_attributes_before_update(var)?;
  
              if let Some(initial_value) = initial_value {
@@ -55,7 +55,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
              }
  
              self.apply_attributes_after_update(var, verb)?;
-@@ -405,7 +411,7 @@ impl DeclareCommand {
+@@ -403,7 +409,7 @@ impl DeclareCommand {
              self.apply_attributes_before_update(&mut var)?;
  
              if let Some(initial_value) = initial_value {
@@ -64,7 +64,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
              }
  
              if context.shell.options().export_variables_on_modification && !var.value().is_array() {
-@@ -552,6 +558,39 @@ impl DeclareCommand {
+@@ -550,6 +556,39 @@ impl DeclareCommand {
              && change(&self.make_associative_array) != Some(true)
      }
  
@@ -104,7 +104,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
      /// `+a` and `+A` can't take away the array type that they name: reports that, and
      /// returns whether the operand is refused.
      fn refuses_array_removal(
-@@ -659,15 +698,8 @@ impl DeclareCommand {
+@@ -657,15 +696,8 @@ impl DeclareCommand {
  
                  match &assignment.value {
                      ast::AssignmentValue::Scalar(s) => {
@@ -122,7 +122,7 @@ index b24a162ff98c2ea1b99792490af7be47a45f4000..14092fd1b45cc3871e8d35e160d8d3ea
                      }
                      ast::AssignmentValue::Array(a) => {
                          initial_value = Some(ShellValueLiteral::Array(ArrayLiteral::new(
-@@ -905,3 +937,18 @@ impl DeclareCommand {
+@@ -903,3 +935,18 @@ impl DeclareCommand {
          Ok(())
      }
  }

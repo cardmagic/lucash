@@ -342,8 +342,6 @@ impl DeclareCommand {
         let element = self.element_declaration(context, declaration, lookup, verb)?;
         let declaration = element.as_ref().unwrap_or(declaration);
 
-        // A word that has the form of an assignment (e.g. `'x=1'`) is one; its value
-        // is used as it is, with no second expansion.
         let parser_options = context.shell.parser_options();
         let declaration = match declaration {
             brush_core::CommandArg::String(word) => {

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index c0c5ab9b2512f900c57e9603a1e00a79d7ec4fef..b58162b1e46698ae9617ae0f9e7a53e08c376742 100644
+index a2f5104494511423239f218416745fb91901eabe..c83189ea3554896fa7f041fae27bde94ba0ed758 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -140,7 +140,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
@@ -29,7 +29,7 @@ index c0c5ab9b2512f900c57e9603a1e00a79d7ec4fef..b58162b1e46698ae9617ae0f9e7a53e0
                          result = ExecutionResult::general_error();
                      }
                  }
-@@ -1087,3 +1091,44 @@ fn assign(
+@@ -1085,3 +1089,44 @@ fn assign(
          (_, value) => var.assign(value, append),
      }
  }

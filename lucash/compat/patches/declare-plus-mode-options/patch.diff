@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f072c5e489a5eb04f1e117f0e7880c663e4e8d33..ca1154c69a93ad32a83eaa803bf622a0068b404a 100644
+index 20a188e7e8187aa4f311698c9a59d8c5a865e428..2d198dae929b521859677d92ffa9f343f8265555 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -22,16 +22,16 @@ use brush_core::{
@@ -143,7 +143,7 @@ index f072c5e489a5eb04f1e117f0e7880c663e4e8d33..ca1154c69a93ad32a83eaa803bf622a0
              return self.try_display_declaration(context, declaration, verb);
          }
  
-@@ -335,7 +359,8 @@ impl DeclareCommand {
+@@ -333,7 +357,8 @@ impl DeclareCommand {
          };
  
          // `-g` names the global, but an element operand still finds a local of the same name.
@@ -153,7 +153,7 @@ index f072c5e489a5eb04f1e117f0e7880c663e4e8d33..ca1154c69a93ad32a83eaa803bf622a0
              EnvironmentLookup::OnlyInGlobal
          } else {
              lookup
-@@ -872,7 +897,7 @@ impl DeclareCommand {
+@@ -870,7 +895,7 @@ impl DeclareCommand {
              .filter(|pair| filters.iter().all(|f| f(*pair)))
              .sorted_by_key(|v| v.0)
          {
@@ -162,7 +162,7 @@ index f072c5e489a5eb04f1e117f0e7880c663e4e8d33..ca1154c69a93ad32a83eaa803bf622a0
                  let mut cs = variable.attribute_flags(context.shell);
                  if cs.is_empty() {
                      cs.push('-');
-@@ -910,7 +935,7 @@ impl DeclareCommand {
+@@ -908,7 +933,7 @@ impl DeclareCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
      ) -> Result<(), brush_core::Error> {
          for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {

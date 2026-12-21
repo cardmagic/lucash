@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 2a8bcb9c5003868123ccfc49ad6c6044ef869d87..b24a162ff98c2ea1b99792490af7be47a45f4000 100644
+index 2a8bcb9c5003868123ccfc49ad6c6044ef869d87..a25a7d1e1ab1f3614d34ace297a92a8153db49de 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -1,5 +1,5 @@
@@ -9,12 +9,10 @@ index 2a8bcb9c5003868123ccfc49ad6c6044ef869d87..b24a162ff98c2ea1b99792490af7be47
  
  use brush_core::{
      ErrorKind, ExecutionResult, builtins,
-@@ -295,9 +295,22 @@ impl DeclareCommand {
+@@ -295,9 +295,20 @@ impl DeclareCommand {
          let element = self.element_declaration(context, declaration, lookup, verb)?;
          let declaration = element.as_ref().unwrap_or(declaration);
  
-+        // A word that has the form of an assignment (e.g. `'x=1'`) is one; its value
-+        // is used as it is, with no second expansion.
 +        let parser_options = context.shell.parser_options();
 +        let declaration = match declaration {
 +            brush_core::CommandArg::String(word) => {
