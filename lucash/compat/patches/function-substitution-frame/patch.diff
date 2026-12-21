@@ -62,7 +62,7 @@ index fe63fa5a6a592a27f2ef42b50ca87e246074622b..7d18e4f78d1474b52f1c01f6c6473941
  
      /// Returns the current depth of the call stack.
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 2176288a35455c34c666567a8dd0ce6354e0eb11..5dcece9531872677317fc27c1af6733af6f6f827 100644
+index cf058979a94a4306b500eb1524a244b7468a5b7a..af69f799211394af739c274ff1b2ecde5b5daa42 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -28,6 +28,11 @@ pub struct Error {
@@ -96,8 +96,8 @@ index 2176288a35455c34c666567a8dd0ce6354e0eb11..5dcece9531872677317fc27c1af6733a
 +            };
 +        }
          let next_control_flow = self.to_control_flow(shell);
-         // Like bash, a fatal parameter error ends a `-c` command string with status 127, but
-         // with status 1 under `set -e`.
+         let exit_code = if self.fatal
+             && self.is_parameter_error()
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
 index 4af66edbbc34b8dfe48e9ecabb5b451fb4561762..d33f5453aa5545105d637d2da5aba5a7a44e3065 100644
 --- a/brush-core/src/expansion.rs

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 28cf9416e4469af2ed127ae0fdca87da6977fdf6..9a60661b4337298af569747aa9182f66564aa63f 100644
+index bdb84fca73ddb50397c5402dba78f292d6465fd5..bd79fa3427ed2165f820834a3f3ce9203daadaf2 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -283,6 +283,10 @@ pub enum ErrorKind {

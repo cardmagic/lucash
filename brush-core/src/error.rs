@@ -589,8 +589,6 @@ impl Error {
             };
         }
         let next_control_flow = self.to_control_flow(shell);
-        // Like bash, a fatal parameter error ends a `-c` command string with status 127, but
-        // with status 1 under `set -e`.
         let exit_code = if self.fatal
             && self.is_parameter_error()
             && !shell.options().interactive

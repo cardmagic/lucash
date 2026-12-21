@@ -45,7 +45,7 @@ index 53869cd8e17576c241c68210711d867d801b05c3..f28a89899a4a8cd3a33c1f61a9fd0bdd
      // Handle control-flow.
      match result.next_control_flow {
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 9a60661b4337298af569747aa9182f66564aa63f..2ba10f3f0b6ba5e8ffddc5d88b8eadd7dc704c55 100644
+index bd79fa3427ed2165f820834a3f3ce9203daadaf2..e3f15585a6040a5b6444048110712235b5eea41c 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -19,6 +19,9 @@ pub struct Error {

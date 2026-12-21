@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index b0f764006ccab9bdcddd7a5e55615efda7877e76..28cf9416e4469af2ed127ae0fdca87da6977fdf6 100644
+index b0f764006ccab9bdcddd7a5e55615efda7877e76..bdb84fca73ddb50397c5402dba78f292d6465fd5 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -500,6 +500,23 @@ impl Error {
@@ -26,13 +26,11 @@ index b0f764006ccab9bdcddd7a5e55615efda7877e76..28cf9416e4469af2ed127ae0fdca87da
      /// Converts this error into an execution result for the shell.
      ///
      /// # Arguments
-@@ -510,7 +527,22 @@ impl Error {
+@@ -510,7 +527,20 @@ impl Error {
          shell: &Shell<impl extensions::ShellExtensions>,
      ) -> results::ExecutionResult {
          let next_control_flow = self.to_control_flow(shell);
 -        let exit_code = results::ExecutionExitCode::from(&self);
-+        // Like bash, a fatal parameter error ends a `-c` command string with status 127, but
-+        // with status 1 under `set -e`.
 +        let exit_code = if self.fatal
 +            && self.is_parameter_error()
 +            && !shell.options().interactive
