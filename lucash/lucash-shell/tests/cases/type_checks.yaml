@@ -331,8 +331,8 @@ cases:
       - path: "set-port"
         contents: |
           var port: number = 80
-          { port="web"; } 2>errors.txt
-          echo "not reached"
-    expected_stdout: ""
+          ( { port="web"; } 2>errors.txt )
+          echo "status: $?"
+          cat errors.txt
+    expected_stdout: "status: 2\nset-port:2: error: `port` must be a number, but \"web\" is not a number\n"
     expected_stderr: ""
-    expected_exit_code: 2
