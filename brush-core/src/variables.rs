@@ -972,7 +972,6 @@ impl ShellValue {
         match self {
             Self::Unset(_) => Ok("".into()),
             Self::String(s) => match style {
-                // Like bash, an empty value is listed with no quotes (`name=`).
                 FormatStyle::Basic if s.is_empty() => Ok("".into()),
                 FormatStyle::Basic => Ok(escape::quote_if_needed(
                     s.as_str(),

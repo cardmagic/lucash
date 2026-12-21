@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index 737d3d5c72c98181798d12a8ee67d0b85286ca56..52aa8d145df1f7267a94e3cfc3d81d15b25c32c0 100644
+index 04daaf7d2992dd86c323c4186ed0369c06ae874f..0ad3aef97bb2d09cef50b54e77ea9cd32b9040b8 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
-@@ -940,8 +940,11 @@ impl ShellValue {
+@@ -939,8 +939,11 @@ impl ShellValue {
                  result.push('(');
  
                  for (key, value) in values {

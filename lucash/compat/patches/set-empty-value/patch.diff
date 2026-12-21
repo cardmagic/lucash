@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index a7589dd004d166b110c7bb45d896e22cb6a74626..737d3d5c72c98181798d12a8ee67d0b85286ca56 100644
+index a7589dd004d166b110c7bb45d896e22cb6a74626..04daaf7d2992dd86c323c4186ed0369c06ae874f 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
-@@ -925,6 +925,8 @@ impl ShellValue {
+@@ -925,6 +925,7 @@ impl ShellValue {
          match self {
              Self::Unset(_) => Ok("".into()),
              Self::String(s) => match style {
-+                // Like bash, an empty value is listed with no quotes (`name=`).
 +                FormatStyle::Basic if s.is_empty() => Ok("".into()),
                  FormatStyle::Basic => Ok(escape::quote_if_needed(
                      s.as_str(),
