@@ -263,12 +263,13 @@ impl ExportCommand {
                 .evaluate_indexed_keys(&context.params, literal)
                 .await?;
         }
-        if context
-            .shell
-            .env()
-            .get(name)
-            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
-        {
+        let integer = (context.shell.env().get(name))
+            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
+        if let Some(associative) = integer {
+            if associative {
+                value.pair_associative_words();
+            }
             context.shell.evaluate_integer_values(&mut value)?;
         }
         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(

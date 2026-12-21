@@ -1,0 +1,96 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 65061ec074a256900a72c8e4b3798e9f1ab3ef3e..750cc473073545113f506a74f3e70be18249acb6 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -468,6 +468,9 @@ impl DeclareCommand {
+             if create_var_local {
+                 self.bind_local(context, &name)?;
+             }
++            if self.associative_target(context, &name, attribute_lookup) {
++                value.pair_associative_words();
++            }
+             context.shell.evaluate_integer_values(value)?;
+         }
+ 
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index c116616254b91c5ae33205ad0e01eeb7c9c4a80d..b3a160bdfa31884487fd5c6466c6fddc843c2a7a 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -263,12 +263,13 @@ impl ExportCommand {
+                 .evaluate_indexed_keys(&context.params, literal)
+                 .await?;
+         }
+-        if context
+-            .shell
+-            .env()
+-            .get(name)
+-            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+-        {
++        let integer = (context.shell.env().get(name))
++            .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++            .map(|(_, var)| self.make_associative_array || var.value().is_associative_array());
++        if let Some(associative) = integer {
++            if associative {
++                value.pair_associative_words();
++            }
+             context.shell.evaluate_integer_values(&mut value)?;
+         }
+         let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index a84319e573b41056c718f0d81783f31997687b47..0fda471025e957b87b3228291cbddb9a5eaaf8e1 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -2175,12 +2175,13 @@ async fn apply_assignment(
+     // A variable with the integer attribute takes the arithmetic value of each value. A
+     // readonly one refuses the value without an evaluation, and one for a single command keeps
+     // its text.
+-    if required_scope.is_none()
+-        && shell
+-            .env()
+-            .get(variable_name)
+-            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+-    {
++    let integer = (shell.env().get(variable_name))
++        .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++        .map(|(_, var)| var.value().is_associative_array());
++    if let (None, Some(associative)) = (required_scope, integer) {
++        if associative {
++            new_value.pair_associative_words();
++        }
+         shell.evaluate_integer_values(&mut new_value)?;
+     }
+ 
+diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
+index 52aa8d145df1f7267a94e3cfc3d81d15b25c32c0..6ef7e9df7b3a811e043fcbeac98c30b150893a23 100644
+--- a/brush-core/src/variables.rs
++++ b/brush-core/src/variables.rs
+@@ -696,6 +696,29 @@ pub enum ShellValueLiteral {
+ }
+ 
+ impl ShellValueLiteral {
++    /// Pairs the words of an associative array value that alternate keys and values, as in
++    /// `(k1 v1 k2 v2)`, into values with keys, so that only the values are values.
++    pub fn pair_associative_words(&mut self) {
++        let Self::Array(ArrayLiteral(items)) = self else {
++            return;
++        };
++        if items.iter().any(|(key, _)| key.is_some()) {
++            return;
++        }
++        let words: Vec<String> = std::mem::take(items)
++            .into_iter()
++            .map(|(_, word)| word)
++            .collect();
++        *items = (words.chunks(2))
++            .map(|pair| {
++                (
++                    pair.first().cloned(),
++                    pair.get(1).cloned().unwrap_or_default(),
++                )
++            })
++            .collect();
++    }
++
+     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
+             // Like bash, an empty value is traced with no quotes (`x=`).

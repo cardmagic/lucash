@@ -720,6 +720,29 @@ pub enum ShellValueLiteral {
 }
 
 impl ShellValueLiteral {
+    /// Pairs the words of an associative array value that alternate keys and values, as in
+    /// `(k1 v1 k2 v2)`, into values with keys, so that only the values are values.
+    pub fn pair_associative_words(&mut self) {
+        let Self::Array(ArrayLiteral(items)) = self else {
+            return;
+        };
+        if items.iter().any(|(key, _)| key.is_some()) {
+            return;
+        }
+        let words: Vec<String> = std::mem::take(items)
+            .into_iter()
+            .map(|(_, word)| word)
+            .collect();
+        *items = (words.chunks(2))
+            .map(|pair| {
+                (
+                    pair.first().cloned(),
+                    pair.get(1).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+    }
+
     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             // Like bash, an empty value is traced with no quotes (`x=`).

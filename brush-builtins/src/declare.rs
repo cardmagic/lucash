@@ -468,6 +468,9 @@ impl DeclareCommand {
             if create_var_local {
                 self.bind_local(context, &name)?;
             }
+            if self.associative_target(context, &name, attribute_lookup) {
+                value.pair_associative_words();
+            }
             context.shell.evaluate_integer_values(value)?;
         }
 

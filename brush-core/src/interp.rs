@@ -2176,12 +2176,13 @@ async fn apply_assignment(
     // A variable with the integer attribute takes the arithmetic value of each value. A
     // readonly one refuses the value without an evaluation, and one for a single command keeps
     // its text.
-    if required_scope.is_none()
-        && shell
-            .env()
-            .get(variable_name)
-            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
-    {
+    let integer = (shell.env().get(variable_name))
+        .filter(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+        .map(|(_, var)| var.value().is_associative_array());
+    if let (None, Some(associative)) = (required_scope, integer) {
+        if associative {
+            new_value.pair_associative_words();
+        }
         shell.evaluate_integer_values(&mut new_value)?;
     }
 
