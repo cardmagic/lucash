@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 4c2b3097971e5ac100d66a380d861c2634e61a67..ecefed998161e399682bf539dd5843376b39d15e 100644
+index 4c2b3097971e5ac100d66a380d861c2634e61a67..6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1528,16 +1528,28 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1528,16 +1528,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  let expanded_parameter = self
                      .expand_parameter_allowing_unset(&parameter, indirect, context)
                      .await?;
@@ -17,8 +17,6 @@ index 4c2b3097971e5ac100d66a380d861c2634e61a67..ecefed998161e399682bf539dd584337
                      ) => Ok(expanded_parameter),
                      _ => {
 -                        let result = self.expand_own_word_to_str(error_message, context).await?;
-+                        // As in bash, the message splits into words that join with a space,
-+                        // and an absent message has a default.
 +                        let error_message = error_message.filter(|m| !m.is_empty());
 +                        let result = if let Some(error_message) = error_message {
 +                            let expansion = self.expand_own_word(&error_message, context).await?;

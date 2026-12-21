@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 49163fff2da8aa8a0cf0c6c1f9b07da24241bbdc..9c53534b57d773aae068f2f3c69f9bb91f302129 100644
+index b08f9ee450c728fdf92ddda5de46b0bc092f4a5e..71dec6014cb04c3cfa23aa5a393c371c380bee97 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -135,6 +135,12 @@ struct WordContext {
@@ -51,7 +51,7 @@ index 49163fff2da8aa8a0cf0c6c1f9b07da24241bbdc..9c53534b57d773aae068f2f3c69f9bb9
          if !context.within_expansion_word
              || context.quoting != Quoting::Unquoted
              || expansion.concatenate
-@@ -2080,13 +2101,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2078,13 +2099,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      brush_parser::word::SubstringMatchKind::FirstOccurrence
                          | brush_parser::word::SubstringMatchKind::Anywhere
                  );

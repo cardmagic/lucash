@@ -1698,8 +1698,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        // As in bash, the message splits into words that join with a space,
-                        // and an absent message has a default.
                         let error_message = error_message.filter(|m| !m.is_empty());
                         let result = if let Some(error_message) = error_message {
                             let expansion = self.expand_own_word(&error_message, context).await?;
