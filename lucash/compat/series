@@ -237,3 +237,4 @@ verbose-prints-input
 startup-editing-options
 stop-status-signal
 background-job-stops
+command-stopped-job

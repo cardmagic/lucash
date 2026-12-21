@@ -490,7 +490,7 @@ impl Job {
     /// * `children` - The job's known child processes.
     /// * `command_line` - The command line of the job.
     /// * `state` - The current operational state of the job.
-    pub(crate) fn new<I>(tasks: I, command_line: String, state: JobState) -> Self
+    pub fn new<I>(tasks: I, command_line: String, state: JobState) -> Self
     where
         I: IntoIterator<Item = JobTask>,
     {

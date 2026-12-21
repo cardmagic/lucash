@@ -449,7 +449,6 @@ cases:
       { command export -Z; } 2>&1 | head -n 1 | strip
 
   - name: "command's program that stops becomes a job"
-    known_failure: true # TODO(signals): a program that stops isn't noticed, nor made a job
     ignore_stderr: true
     stdin: |
       set -m

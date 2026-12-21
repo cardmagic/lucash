@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use brush_core::{ExecutionResult, builtins, commands, sys};
+use brush_core::{ExecutionResult, builtins, commands, jobs, results::ExecutionWaitResult, sys};
 
 use crate::lookup::{self, Resolved};
 use crate::write_alias_definition;
@@ -119,18 +119,30 @@ impl CommandCommand {
             .map(brush_core::CommandArg::from);
 
         let mut cmd = commands::SimpleCommand::new(
-            commands::ShellForCommand::ParentShell(context.shell),
-            context.params,
-            context.command_name,
+            commands::ShellForCommand::ParentShell(&mut *context.shell),
+            context.params.clone(),
+            context.command_name.clone(),
             command_and_args,
         );
         cmd.use_functions = false;
         cmd.path_dirs = self.path_dirs();
 
         let spawn_result = cmd.execute().await?;
-        let wait_result = context.shell.wait_for_started(spawn_result).await?;
+        let child = match context.shell.wait_for_started(spawn_result).await? {
+            ExecutionWaitResult::Stopped(child) => child,
+            ExecutionWaitResult::Completed(result) => return Ok(result),
+        };
 
-        Ok(wait_result.into())
+        let result = child.stopped_result();
+        let text = context.shell.env_str("BASH_COMMAND").unwrap_or_default();
+        let job = jobs::Job::new(
+            [jobs::JobTask::External(child)],
+            text.into(),
+            jobs::JobState::Stopped,
+        );
+        let job = context.shell.jobs_mut().add_as_current(job).to_string();
+        writeln!(context.stderr(), "\r{job}")?;
+        Ok(result)
     }
 }
 
