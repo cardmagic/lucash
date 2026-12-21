@@ -355,7 +355,6 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
                 .as_ref()
                 .is_ok_and(|program| program.complete_commands.is_empty())
             {
-                // A syntax error ends the input, also when it doesn't end the shell.
                 let failed = parsed.is_err();
                 result = self.run_parsed_result(parsed, source_info, params).await?;
                 if failed || !result.is_normal_flow() {

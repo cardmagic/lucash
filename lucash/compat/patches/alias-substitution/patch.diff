@@ -160,7 +160,7 @@ index 13d9ac663806720c1994b16b392dfff606a80374..7a0f5194855695a83d48d23a5940ebbc
  async fn expand_words(
      shell: &mut Shell<impl extensions::ShellExtensions>,
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 87f184cb5744562c97e82e76480a678fdb1bb0d2..788c5ec8410dab828a02a734c55ae3f99e67bef7 100644
+index b12840da3d93f9cdcf504879799600763681cd56..6cc6ef81fba4b4254818799ff9e95b7e04da3e9d 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,5 +1,6 @@

@@ -34,7 +34,7 @@ index 0c318152baf9e73aef406868e7e4449e4feda9a1..8b730fe78e4bab44c1386fb9af6b987c
  }
  
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index a74091a8203ba0cfb93f408c169ee07d06be71ce..87f184cb5744562c97e82e76480a678fdb1bb0d2 100644
+index a74091a8203ba0cfb93f408c169ee07d06be71ce..b12840da3d93f9cdcf504879799600763681cd56 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,8 +1,10 @@
@@ -131,7 +131,7 @@ index a74091a8203ba0cfb93f408c169ee07d06be71ce..87f184cb5744562c97e82e76480a678f
          if matches!(
              result.next_control_flow,
              ExecutionControlFlow::ReturnFromFunctionOrScript
-@@ -198,22 +176,202 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -198,22 +176,201 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
          let command = command.into();
@@ -308,7 +308,6 @@ index a74091a8203ba0cfb93f408c169ee07d06be71ce..87f184cb5744562c97e82e76480a678f
 +                .as_ref()
 +                .is_ok_and(|program| program.complete_commands.is_empty())
 +            {
-+                // A syntax error ends the input, also when it doesn't end the shell.
 +                let failed = parsed.is_err();
 +                result = self.run_parsed_result(parsed, source_info, params).await?;
 +                if failed || !result.is_normal_flow() {
@@ -348,7 +347,7 @@ index a74091a8203ba0cfb93f408c169ee07d06be71ce..87f184cb5744562c97e82e76480a678f
      }
  
      /// Executes the given command, provided to a shell executable on the command
-@@ -363,3 +521,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -363,3 +520,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok(expr.eval(self)?)
      }
  }
