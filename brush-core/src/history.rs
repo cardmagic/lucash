@@ -701,6 +701,18 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_replaced_line_flag_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("replaced_line");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert!(!loaded.replaced_line);
+        Ok(())
+    }
+
     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
     /// no item's ID changes: an ID names its item for good.
     #[test]

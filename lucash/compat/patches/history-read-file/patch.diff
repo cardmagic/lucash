@@ -103,7 +103,7 @@ index e0763b929a51633187451c4af2168cb66003f3ed..f0088bb25d016b5d959b7d4571b356bc
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..2cdaebc1fc08cc8a3788b8144938b57bf8bdeac7 100644
+index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..b3fd22135da25becdf291ebe6c336015bcd507a2 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
 @@ -24,6 +24,14 @@ pub struct History {
@@ -178,7 +178,7 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..2cdaebc1fc08cc8a3788b8144938b57b
  
          Ok(())
      }
-@@ -662,6 +682,18 @@ mod tests {
+@@ -662,6 +682,30 @@ mod tests {
          Ok(())
      }
  
@@ -194,6 +194,30 @@ index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..2cdaebc1fc08cc8a3788b8144938b57b
 +        Ok(())
 +    }
 +
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_history_saved_before_the_replaced_line_flag_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("replaced_line");
++        }
++        let loaded: History = serde_json::from_value(saved)?;
++        assert!(!loaded.replaced_line);
++        Ok(())
++    }
++
      /// Removing an item shifts the positions of those after it (as `history -d` shows), but
      /// no item's ID changes: an ID names its item for good.
      #[test]
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index e69003159b8c32c6c99ac928b8de10931e1a508f..36046365ffe2ffac339cba24866de1688b018836 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -99,6 +99,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(());
+         };
+         history.has_current_line = false;
++        history.replaced_line = false;
+         if !self.options.enable_command_history {
+             return Ok(());
+         }

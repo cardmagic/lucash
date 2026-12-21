@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06e72caf3d 100644
+index 36046365ffe2ffac339cba24866de1688b018836..7c27db86d0ad59ab6966c241b51c071e48deed9a 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
 @@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -14,7 +14,7 @@ index e69003159b8c32c6c99ac928b8de10931e1a508f..97798c09646687335bfc2f03a2e7cc06
          let controls = if self.options.interactive {
              self.env_str("HISTCONTROL")
                  .map(|value| HistoryControl::parse_list(&value))
-@@ -139,6 +144,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -140,6 +145,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  }
  

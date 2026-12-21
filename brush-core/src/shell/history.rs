@@ -104,6 +104,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(());
         };
         history.has_current_line = false;
+        history.replaced_line = false;
         if !self.options.enable_command_history {
             return Ok(());
         }
