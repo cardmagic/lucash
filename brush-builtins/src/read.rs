@@ -137,7 +137,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
         }
 
-        // A zero timeout only tests the input, and assigns nothing.
         if let Some(name) = self.variable_names.first()
             && timeout != Some(Duration::ZERO)
         {
@@ -540,7 +539,6 @@ impl Read for PolledInput {
             }
             self.signal = brush_core::sys::signal::caught_signal(&self.interrupting);
             if self.signal.is_some() {
-                // Not `Interrupted`, which a reader retries.
                 return Err(std::io::Error::other("a signal ended the read"));
             }
             if self
