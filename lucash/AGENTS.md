@@ -142,6 +142,11 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 5. Never use `--no-verify`.
 6. Do not add `Assisted-by:` or any other AI attribution to a commit. This rule replaces section 7 of the root `AGENTS.md`. Use the Conventional Commits format.
 7. Add a runtime dependency only after the user agrees.
+8. Do not make again what Unix already has. A standard module, a builtin, or a language feature must add a capability that Unix commands and bash do not have.
+   - Do not add a wrapper for a command that exists, such as a `temp-dir` function for `mktemp -d`.
+   - If a command does part of the job, add only the missing part. For example, `at-exit` handlers that stack are missing, because a second `trap … EXIT` replaces the first.
+   - In a proposal and in the spec, name the command that does the rest of the job.
+   - The WASI builtins in `lucash-runtime/src/file_commands.rs` are the one exception: WASI cannot start a program, so the playground has no other `mkdir`, `rm`, or `sleep`.
 
 ## Known local issue
 
