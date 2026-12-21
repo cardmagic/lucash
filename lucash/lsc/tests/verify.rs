@@ -138,4 +138,80 @@ function select_mode(mode: "fast" | "safe", count: 1 | 2, flag: true | false): b
             assert!(output.contains("verification skipped"), "{source} {output}");
         }
     }
+
+    #[test]
+    fn proves_a_riemann_sum_bound_and_refutes_a_shorter_one() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = include_str!("riemann.lsh");
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert!(output.contains("proven"), "{output}");
+        let (broken, error) =
+            check(&source.replace("area - left <= gap", "area - left <= h * (y1 - y0)"));
+        assert_eq!(broken, Some(1), "{error}");
+        for part in [
+            "check.lsh:5:",
+            "ensures result",
+            "counterexample:",
+            "h=",
+            "y2=",
+            "area=",
+            "result=false",
+            "status=1",
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+    }
+
+    #[test]
+    fn checks_string_predicates_and_unicode_trim() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r#"# typed: strong
+function test_text(name: string): boolean
+  requires name.startsWith("é") && name.endsWith("!")
+  ensures result == (name.length >= 2 && name.includes("é"))
+{
+  return 0
+}
+function trimmed(name: string): boolean
+  requires name == "　 hello  "
+  ensures name.trim() == "hello"
+{
+  return 0
+}
+"#;
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert_eq!(output.matches("proven").count(), 2, "{output}");
+        let (broken, error) = check(&source.replace(">= 2", "> 2"));
+        assert_eq!(broken, Some(1), "{error}");
+        assert!(error.contains("name="), "{error}");
+    }
+
+    #[test]
+    fn checks_top_level_calls_and_typed_initializers() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let definition = "# typed: strong\nfunction positive(x: number): boolean\n  requires x > 0\n{\n  return 0\n}\n";
+        for statement in [
+            "const n: number = 1\npositive \"$n\"",
+            "function test(n: number): boolean\n  requires n >= 0\n{\n  const ok: boolean = positive(n + 1)\n  return 0\n}",
+        ] {
+            let source = format!("{definition}{statement}\n");
+            let (status, output) = check(&source);
+            assert_eq!(status, Some(0), "{output}");
+            assert!(
+                output.contains("proven `requires x > 0`"),
+                "{source} {output}"
+            );
+            let (failed, error) = check(&source.replace(" 1", " 0"));
+            assert_eq!(failed, Some(1), "{source} {error}");
+            assert!(error.contains("counterexample: n=0"), "{error}");
+        }
+    }
 }

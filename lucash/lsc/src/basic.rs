@@ -62,7 +62,7 @@ pub fn basic_errors(
 
 /// Returns the contracts of the calls of a script: each contract of a
 /// module that the script imports comes before the contracts of the file.
-fn source_contracts(script: &Script<'_>, found: &calls::Found<'_>) -> Vec<LocatedContract> {
+pub fn source_contracts(script: &Script<'_>, found: &calls::Found<'_>) -> Vec<LocatedContract> {
     let local = lucash_syntax::contract::contracts(script.source)
         .into_iter()
         .map(|contract| LocatedContract {

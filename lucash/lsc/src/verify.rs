@@ -1,14 +1,16 @@
 //! Opt-in proof obligations for strong files.
 
 use crate::{
-    Diagnostic, Level, Script,
+    Diagnostic, Level, Script, basic,
     calls::Found,
-    verify_encode::{Checked, Sort, encode, parse},
+    located_contract::LocatedContract,
+    verify_calls,
+    verify_encode::{Checked, Names, Sort, encode, parse},
     verify_paths::{self, Path},
     verify_solver::{Answer, Solver},
     verify_subset,
 };
-use lucash_syntax::contract::{Clause, ClauseKind, Contract, contracts};
+use lucash_syntax::contract::{Clause, ClauseKind, Contract};
 
 pub fn below_strong(file: &str, solver: Option<&mut Solver>) -> Vec<Diagnostic> {
     solver
@@ -32,7 +34,7 @@ fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
 
 pub fn check(
     script: &Script<'_>,
-    found: &Found<'_>,
+    (found, program): (&Found<'_>, &brush_parser::ast::Program),
     level: Level,
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
@@ -48,68 +50,106 @@ pub fn check(
             .into_note(),
         ];
     }
+    if solver.unavailable {
+        return Vec::new();
+    }
+    let contracts = basic::source_contracts(script, found);
+    let mut diagnostics = functions(script, found, &contracts, solver);
+    if !solver.unavailable {
+        diagnostics.extend(verify_calls::top_level(
+            script.name,
+            program,
+            &contracts,
+            solver,
+        ));
+    }
+    if solver.unavailable {
+        diagnostics.push(
+            Diagnostic::in_file(
+                script.name,
+                "verification skipped: z3 not found or unavailable".into(),
+            )
+            .into_note(),
+        );
+    } else {
+        verify_calls::skips(script.name, found, &contracts, &mut diagnostics);
+    }
+    diagnostics
+}
+
+fn functions(
+    script: &Script<'_>,
+    found: &Found<'_>,
+    contracts: &[LocatedContract],
+    solver: &mut Solver,
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for contract in contracts(script.source)
-        .iter()
-        .filter(|contract| contract.has_ensures())
-    {
+    for contract in verify_calls::callers(script.source) {
         if solver.unavailable {
             break;
         }
-        match function(contract, found, solver, script.name) {
-            Ok(reports) => diagnostics.extend(reports),
-            Err(reason) => diagnostics.push(
-                Diagnostic::at(
-                    script.name,
-                    contract.line,
-                    1,
-                    format!("verification skipped for `{}`: {reason}", contract.name),
-                )
-                .into_note(),
-            ),
+        let extracted = verify_subset::body(&contract, found)
+            .and_then(|body| verify_paths::extract(&contract, &body));
+        match extracted {
+            Ok(paths) => {
+                diagnostics.extend(proofs((script.name, &contract), &paths, contracts, solver));
+            }
+            Err(reason) if contract.has_ensures() => {
+                diagnostics.push(skipped(script.name, &contract, reason));
+            }
+            Err(_) => {}
         }
     }
     diagnostics
 }
 
-fn function(
-    contract: &Contract,
-    found: &Found<'_>,
+fn skipped(file: &str, contract: &Contract, reason: &str) -> Diagnostic {
+    Diagnostic::at(
+        file,
+        contract.line,
+        1,
+        format!("verification skipped for `{}`: {reason}", contract.name),
+    )
+    .into_note()
+}
+
+fn proofs(
+    (file, contract): (&str, &Contract),
+    paths: &[Path],
+    contracts: &[LocatedContract],
     solver: &mut Solver,
-    file: &str,
-) -> Checked<Vec<Diagnostic>> {
-    let body = verify_subset::body(contract, found)?;
-    let paths = verify_paths::extract(contract, &body)?;
-    let mut reports = Vec::new();
+) -> Vec<Diagnostic> {
+    let mut reports = verify_calls::check(file, paths, contracts, solver);
+    if paths.iter().any(|path| path.call.is_some()) {
+        if contract.has_ensures() {
+            reports.push(skipped(
+                file,
+                contract,
+                "body contains a call or external command",
+            ));
+        }
+        return reports;
+    }
     for clause in contract
         .clauses
         .iter()
         .filter(|clause| clause.kind == ClauseKind::Ensures)
     {
-        let answer = prove(&paths, clause, solver);
+        let answer = prove(paths, clause, solver);
         if solver.unavailable {
-            reports.push(
-                Diagnostic::in_file(
-                    file,
-                    "verification skipped: z3 not found or unavailable".into(),
-                )
-                .into_note(),
-            );
             break;
         }
-        reports.push(report(file, contract, clause, &answer));
+        let target = format!("`ensures {}` of `{}`", clause.expression, contract.name);
+        reports.push(report(file, (clause.line, clause.column), &target, &answer));
     }
-    Ok(reports)
+    reports
 }
 
 fn prove(paths: &[Path], clause: &Clause, solver: &mut Solver) -> Checked<Answer> {
-    let expression = parse(&clause.expression)?;
     let mut answer = Answer::Proven;
     for path in paths {
-        let predicate = encode(&expression, &path.names)?.require(Sort::Bool)?;
-        let query = format!("{}(assert (not {predicate}))", path.assertions);
-        match solver.check(&query) {
-            Answer::Refuted => return Ok(Answer::Refuted),
+        match query(path, &path.names, clause, solver)? {
+            failure @ Answer::Refuted(_) => return Ok(failure),
             Answer::Unknown => answer = Answer::Unknown,
             Answer::Proven => {}
         }
@@ -117,20 +157,27 @@ fn prove(paths: &[Path], clause: &Clause, solver: &mut Solver) -> Checked<Answer
     Ok(answer)
 }
 
-fn report(
+pub fn query(path: &Path, names: &Names, clause: &Clause, solver: &mut Solver) -> Checked<Answer> {
+    let mut query = path.assertions.clone();
+    let predicate = encode(&parse(&clause.expression)?, names, &mut query)?.require(Sort::Bool)?;
+    Ok(solver.check(&format!("{query}(assert (not {predicate}))"), &path.names))
+}
+
+pub fn report(
     file: &str,
-    contract: &Contract,
-    clause: &Clause,
+    (line, column): (usize, usize),
+    target: &str,
     answer: &Checked<Answer>,
 ) -> Diagnostic {
-    let at = |message| Diagnostic::at(file, clause.line, clause.column, message);
-    let target = format!("`ensures {}` of `{}`", clause.expression, contract.name);
+    let at = |message| Diagnostic::at(file, line, column, message);
     match answer {
         Ok(Answer::Proven) => at(format!(
             "proven {target} (exact reals, excluding runtime rounding and overflow)"
         ))
         .into_note(),
-        Ok(Answer::Refuted) => at(format!("cannot prove {target}")),
+        Ok(Answer::Refuted(model)) => at(format!(
+            "cannot prove {target} (exact reals); counterexample: {model}"
+        )),
         Ok(Answer::Unknown) => at(format!(
             "verification skipped for {target}: inconclusive solver response"
         ))

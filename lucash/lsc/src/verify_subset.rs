@@ -2,6 +2,7 @@
 
 use crate::{
     calls::Found,
+    verify_calls::Argument,
     verify_encode::{Checked, parse},
 };
 use brush_parser::ast::{
@@ -24,22 +25,28 @@ pub enum Statement {
     Assign(String, String),
     Branch(Expression, Vec<Self>, Vec<Self>),
     Return(u8),
+    Call(crate::verify_calls::Call),
 }
 
 pub fn body(contract: &Contract, found: &Found<'_>) -> Checked<Vec<Statement>> {
     let Opening::Line(opening) = contract.opening else {
         return Err("no body");
     };
+    let (prefix, line) = if contract.has_ensures() {
+        (BODY_PREFIX, opening)
+    } else {
+        ("", contract.line)
+    };
     let definition = found
         .functions
         .iter()
         .find(|definition| {
-            definition.fname.value.strip_prefix(BODY_PREFIX) == Some(&contract.name)
+            definition.fname.value.strip_prefix(prefix) == Some(&contract.name)
                 && definition
                     .fname
                     .loc
                     .as_ref()
-                    .is_some_and(|span| span.start.line == opening)
+                    .is_some_and(|span| span.start.line == line)
         })
         .ok_or("no matching body")?;
     let CompoundCommand::BraceGroup(group) = &definition.body.0 else {
@@ -52,10 +59,7 @@ pub fn body(contract: &Contract, found: &Found<'_>) -> Checked<Vec<Statement>> {
         .list
         .0
         .iter()
-        .filter(|item| {
-            item.location()
-                .is_none_or(|span| span.start.line != opening)
-        })
+        .filter(|item| item.location().is_none_or(|span| span.start.line > opening))
         .map(statement)
         .collect()
 }
@@ -72,6 +76,29 @@ const fn command(item: &CompoundListItem) -> Checked<&Command> {
         return Err("shell control flow");
     }
     Ok(single)
+}
+
+pub fn top_level(program: &brush_parser::ast::Program) -> Vec<Statement> {
+    let mut body = Vec::new();
+    for item in program.complete_commands.iter().flat_map(|list| &list.0) {
+        match command(item) {
+            Ok(Command::Function(_)) => continue,
+            Ok(Command::Simple(simple))
+                if words(simple).is_ok_and(|(name, _)| {
+                    matches!(name, "__lucash_signature_define" | "__lucash_export")
+                        || (body.is_empty() && name == "__lucash_import")
+                }) =>
+            {
+                continue;
+            }
+            _ => {}
+        }
+        let Ok(next) = statement(item) else {
+            break;
+        };
+        body.push(next);
+    }
+    body
 }
 
 fn statement(item: &CompoundListItem) -> Checked<Statement> {
@@ -150,19 +177,51 @@ fn simple_statement(simple: &SimpleCommand) -> Checked<Statement> {
     if simple.word_or_name.is_none() {
         return assignment(simple);
     }
-    let (name, arguments) = words(simple)?;
-    match (name, arguments.as_slice()) {
+    let (command_name, words) = words(simple)?;
+    match (command_name, words.as_slice()) {
         ("return", [code]) if code.bytes().all(|byte| byte.is_ascii_digit()) => Ok(
             Statement::Return(code.parse().map_err(|_| "invalid return status")?),
         ),
-        ("__lucash_declare", [kind, target, annotation, value, _, _]) => Ok(Statement::Declare {
-            name: (*target).to_owned(),
-            kind: (*kind).to_owned(),
-            annotation: brush_parser::unquote_str(annotation),
-            value: parse(&brush_parser::unquote_str(value))?,
-        }),
-        _ => Err("unsupported command or call"),
+        ("__lucash_declare", [kind, target, annotation, value, _, _]) => {
+            let value = parse(&brush_parser::unquote_str(value))?;
+            if let Expression::FunctionCall { name, arguments } = value {
+                return call(
+                    simple,
+                    name,
+                    arguments.into_iter().map(Argument::Expression).collect(),
+                );
+            }
+            Ok(Statement::Declare {
+                name: (*target).to_owned(),
+                kind: (*kind).to_owned(),
+                annotation: brush_parser::unquote_str(annotation),
+                value,
+            })
+        }
+        _ => call(
+            simple,
+            command_name.to_owned(),
+            words
+                .into_iter()
+                .map(|word| Argument::Word(word.to_owned()))
+                .collect(),
+        ),
     }
+}
+
+fn call(simple: &SimpleCommand, name: String, arguments: Vec<Argument>) -> Checked<Statement> {
+    let start = &simple
+        .word_or_name
+        .as_ref()
+        .and_then(|word| word.loc.as_ref())
+        .ok_or("missing location")?
+        .start;
+    Ok(Statement::Call(crate::verify_calls::Call {
+        name,
+        line: start.line,
+        column: start.column,
+        arguments,
+    }))
 }
 
 fn assignment(simple: &SimpleCommand) -> Checked<Statement> {

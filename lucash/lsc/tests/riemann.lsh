@@ -1,0 +1,14 @@
+# typed: strong
+function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, area: number): boolean
+  requires h > 0 && y0 <= y1 && y1 <= y2
+  requires h * (y0 + y1) <= area && area <= h * (y1 + y2)
+  ensures result
+{
+  const left: number = h * y0 + h * y1
+  const right: number = h * y1 + h * y2
+  const gap: number = h * (y2 - y0)
+  if (left <= area && area <= right && right - left == gap && area - left <= gap) {
+    return 0
+  }
+  return 1
+}

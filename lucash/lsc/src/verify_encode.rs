@@ -129,8 +129,8 @@ pub fn parse(text: &str) -> Checked<Expression> {
     expression::parse(text).map_err(|_| "invalid expression")
 }
 
-pub fn encode(value: &Expression, names: &Names) -> Checked<Term> {
-    let child = |inner| encode(inner, names);
+pub fn encode(value: &Expression, names: &Names, assertions: &mut String) -> Checked<Term> {
+    let mut child = |inner| encode(inner, names, assertions);
     match value {
         Expression::Boolean(flag) => Ok(Term::new(Sort::Bool, flag.to_string())),
         Expression::Null => Ok(Term::new(Sort::Null, "false")),
@@ -164,8 +164,28 @@ pub fn encode(value: &Expression, names: &Names) -> Checked<Term> {
         | Expression::Call { .. }
         | Expression::FunctionCall { .. }
         | Expression::Arrow { .. }
-        | Expression::TypeOf(_) => Err("unsupported expression or call"),
+        | Expression::TypeOf(_) => access(value, names, assertions),
     }
+}
+
+fn access(value: &Expression, names: &Names, assertions: &mut String) -> Checked<Term> {
+    if let Expression::Member { object, key } = value {
+        return crate::verify_strings::length(encode(object, names, assertions)?, key);
+    }
+    let Expression::Call {
+        receiver,
+        method,
+        arguments,
+    } = value
+    else {
+        return Err("unsupported expression or call");
+    };
+    let text = encode(receiver, names, assertions)?;
+    let terms = arguments
+        .iter()
+        .map(|argument| encode(argument, names, assertions))
+        .collect::<Checked<Vec<_>>>()?;
+    crate::verify_strings::method(text, method, &terms, assertions)
 }
 
 fn conditional(condition: Term, yes: &Term, otherwise: Term) -> Checked<Term> {

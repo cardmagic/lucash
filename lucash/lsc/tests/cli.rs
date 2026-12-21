@@ -210,3 +210,71 @@ mod cli {
             .stdout("");
     }
 }
+
+#[cfg(test)]
+mod proof {
+    use std::{fs, process::Command};
+
+    fn check(source: &str) -> (Option<i32>, String) {
+        let directory = tempfile::tempdir().unwrap();
+        let module = "export function positive(value: number): boolean\n  requires value > 0\n";
+        fs::write(directory.path().join("lib.d.lsh"), module).unwrap();
+        fs::write(
+            directory.path().join("lib.lsh"),
+            format!("# typed: strong\n{module}{{\n return 0\n}}\n"),
+        )
+        .unwrap();
+        fs::write(directory.path().join("main.lsh"), source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
+            .current_dir(directory.path())
+            .args(["--verify", "main.lsh"])
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
+    }
+
+    #[test]
+    fn verifies_symbolic_arguments_across_module_boundaries() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        for (binding, call) in [
+            ("{ positive as safe }", "safe"),
+            ("* as math", "math.positive"),
+        ] {
+            let source = format!(
+                "# typed: strong\nimport {binding} from \"./lib.lsh\"\nfunction caller(n: number): boolean\n  requires n >= 0\n{{\n  if (n != 0) {{\n    {call} \"$n\"\n  }}\n  return 0\n}}\n"
+            );
+            let (status, output) = check(&source);
+            assert_eq!(status, Some(0), "{output}");
+            assert!(output.contains("proven `requires value > 0`"), "{output}");
+            let (broken, error) = check(&source.replace("n != 0", "n == 0"));
+            assert_eq!(broken, Some(1), "{error}");
+            for part in [
+                "main.lsh:7:",
+                "lib.lsh:3",
+                "counterexample: n=0",
+                "requires value > 0",
+            ] {
+                assert!(error.contains(part), "{error}");
+            }
+        }
+    }
+
+    #[test]
+    fn checks_local_calls_without_a_caller_contract() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = "# typed: strong\nfunction need(x: number): boolean\n  requires x >= 1\n{\n  return 0\n}\nfunction caller(n: number): boolean {\n  const next: number = n + 1\n  need \"$next\"\n}\n";
+        let (status, output) = check(source);
+        assert_eq!(status, Some(1), "{output}");
+        assert!(
+            output.contains("main.lsh:9:") && output.contains("counterexample: n="),
+            "{output}"
+        );
+    }
+}

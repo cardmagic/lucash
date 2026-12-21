@@ -34,6 +34,10 @@ impl Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) const fn position(&self) -> Option<(usize, usize)> {
+        self.location
+    }
+
     pub(crate) const fn into_note(mut self) -> Self {
         self.note = true;
         self
