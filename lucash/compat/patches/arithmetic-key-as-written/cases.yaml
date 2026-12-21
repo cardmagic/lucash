@@ -1,0 +1,9 @@
+name: "Compat patch arithmetic-key-as-written"
+cases:
+  - name: "An associative key in arithmetic is the subscript as written"
+    stdin: |
+      declare -A m=([a-b]=5 ["a - b"]=7 [x]=1)
+      k=x
+      echo $(( m[a-b] )) $(( m[a - b] )) $(( m[$k] )) $(( m[ x ] ))
+      (( m[c-d] = 9 ))
+      echo "${m[c-d]-unset} ${m[c - d]-unset}"

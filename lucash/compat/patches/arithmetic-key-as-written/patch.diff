@@ -1,0 +1,94 @@
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index e5b213a710094555aedc9d391a3a2c2eaeeb68b3..7553fc247d0e2b4e75c11d323d8b70452c96f7b9 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -215,12 +215,12 @@ fn get_var_value<'a>(
+ }
+ 
+ /// Returns the subscript of an element of the array `name`: for an associative array, also
+-/// one that is declared and empty, the expression as the parser shows it, which is the text
+-/// of a name; otherwise its value.
++/// one that is declared and empty, the subscript `text` as written; otherwise the value of
++/// `index_expr`.
+ fn subscript(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     name: &str,
+-    index_expr: &ast::ArithmeticExpr,
++    (index_expr, text): (&ast::ArithmeticExpr, &str),
+     depth: u32,
+ ) -> Result<String, EvalError> {
+     if shell
+@@ -228,7 +228,7 @@ fn subscript(
+         .get(name)
+         .is_some_and(|(_, var)| var.value().is_associative_array())
+     {
+-        return Ok(index_expr.to_string());
++        return Ok(text.to_owned());
+     }
+     Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
+ }
+@@ -240,8 +240,8 @@ fn deref_lvalue(
+ ) -> Result<i64, EvalError> {
+     let value_str: Cow<'_, str> = match lvalue {
+         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
+-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+-            let index_str = subscript(shell, name, index_expr, depth)?;
++        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
++            let index_str = subscript(shell, name, (index_expr, text), depth)?;
+ 
+             shell
+                 .env()
+@@ -432,8 +432,8 @@ fn assign(
+                 )
+                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
+         }
+-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
+-            let index_str = subscript(shell, name, index_expr, depth)?;
++        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
++            let index_str = subscript(shell, name, (index_expr, text), depth)?;
+ 
+             shell
+                 .env_mut()
+diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
+index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..1d80429cfd5e231f3e52d1303ef39b66075ebb70 100644
+--- a/brush-parser/src/arithmetic.rs
++++ b/brush-parser/src/arithmetic.rs
+@@ -110,8 +110,12 @@ peg::parser! {
+         }
+ 
+         rule lvalue() -> ast::ArithmeticTarget =
+-            name:variable_name() "[" _ index:expression() _ "]" {
+-                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
++            name:variable_name() "[" text:$(_ expression() _) "]" {?
++                full_expression(text)
++                    .map(|index| {
++                        ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())
++                    })
++                    .or(Err("array subscript"))
+             } /
+             name:variable_name() {
+                 ast::ArithmeticTarget::Variable(name.to_owned())
+diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
+index 363a2aa67f000d349706f5dd3759f379f886dc14..b21a5ed199c1711a4ec2c3dcd72bfcbddebf2fce 100644
+--- a/brush-parser/src/ast.rs
++++ b/brush-parser/src/ast.rs
+@@ -2360,8 +2360,8 @@ impl Display for UnaryAssignmentOperator {
+ pub enum ArithmeticTarget {
+     /// A named variable.
+     Variable(String),
+-    /// An element in an array.
+-    ArrayElement(String, Box<ArithmeticExpr>),
++    /// An element in an array, with its subscript as an expression and as written.
++    ArrayElement(String, Box<ArithmeticExpr>, String),
+ }
+ 
+ impl Node for ArithmeticTarget {}
+@@ -2377,7 +2377,7 @@ impl Display for ArithmeticTarget {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
+             Self::Variable(name) => write!(f, "{name}"),
+-            Self::ArrayElement(name, index) => write!(f, "{name}[{index}]"),
++            Self::ArrayElement(name, index, _) => write!(f, "{name}[{index}]"),
+         }
+     }
+ }

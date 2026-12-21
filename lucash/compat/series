@@ -249,3 +249,4 @@ globignore-sets-dotglob
 declare-nameref-itself
 unset-nameref-element
 function-substitution-frame
+arithmetic-key-as-written

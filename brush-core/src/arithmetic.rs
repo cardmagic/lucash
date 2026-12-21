@@ -215,12 +215,12 @@ fn get_var_value<'a>(
 }
 
 /// Returns the subscript of an element of the array `name`: for an associative array, also
-/// one that is declared and empty, the expression as the parser shows it, which is the text
-/// of a name; otherwise its value.
+/// one that is declared and empty, the subscript `text` as written; otherwise the value of
+/// `index_expr`.
 fn subscript(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     name: &str,
-    index_expr: &ast::ArithmeticExpr,
+    (index_expr, text): (&ast::ArithmeticExpr, &str),
     depth: u32,
 ) -> Result<String, EvalError> {
     if shell
@@ -228,7 +228,7 @@ fn subscript(
         .get(name)
         .is_some_and(|(_, var)| var.value().is_associative_array())
     {
-        return Ok(index_expr.to_string());
+        return Ok(text.to_owned());
     }
     Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
 }
@@ -240,8 +240,8 @@ fn deref_lvalue(
 ) -> Result<i64, EvalError> {
     let value_str: Cow<'_, str> = match lvalue {
         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = subscript(shell, name, index_expr, depth)?;
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+            let index_str = subscript(shell, name, (index_expr, text), depth)?;
 
             shell
                 .env()
@@ -432,8 +432,8 @@ fn assign(
                 )
                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
         }
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = subscript(shell, name, index_expr, depth)?;
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+            let index_str = subscript(shell, name, (index_expr, text), depth)?;
 
             shell
                 .env_mut()

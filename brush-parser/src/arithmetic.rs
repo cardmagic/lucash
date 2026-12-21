@@ -110,8 +110,12 @@ peg::parser! {
         }
 
         rule lvalue() -> ast::ArithmeticTarget =
-            name:variable_name() "[" _ index:expression() _ "]" {
-                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
+            name:variable_name() "[" text:$(_ expression() _) "]" {?
+                full_expression(text)
+                    .map(|index| {
+                        ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())
+                    })
+                    .or(Err("array subscript"))
             } /
             name:variable_name() {
                 ast::ArithmeticTarget::Variable(name.to_owned())
