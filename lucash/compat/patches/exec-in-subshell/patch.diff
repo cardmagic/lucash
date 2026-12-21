@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
-index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..266d5af43a9d9b07c342cb42d458a9f9325bf45b 100644
+index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..dc335dcdb82f915c5f1284ca33dbe533976d3c4a 100644
 --- a/brush-builtins/src/exec.rs
 +++ b/brush-builtins/src/exec.rs
 @@ -2,7 +2,7 @@ use std::borrow::Cow;
@@ -42,13 +42,16 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..266d5af43a9d9b07c342cb42d458a9f9
          let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
  
          if self.exec_as_login {
-@@ -94,17 +70,37 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+@@ -94,14 +70,45 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
              },
          );
  
--        let exec_error = context.shell.process_launcher().exec(request);
 +        if context.shell.is_subshell() {
 +            // Like bash, exec in a subshell ends the subshell, also when the program can't start.
++            context
++                .shell
++                .traps_mut()
++                .remove_handlers(brush_core::traps::TrapSignal::Exit);
 +            let mut child = match context.shell.process_launcher().spawn(request) {
 +                Ok(child) => child,
 +                Err(error) => {
@@ -62,30 +65,35 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..266d5af43a9d9b07c342cb42d458a9f9
 +            result.next_control_flow = ExecutionControlFlow::ExitShell;
 +            return Ok(result);
 +        }
++
+         let exec_error = context.shell.process_launcher().exec(request);
++        let error = launch_error(program, &self.args[0], exec_error);
++        let error = fatal_unless_kept(context.shell.options(), error.into());
++        if error.is_fatal() {
++            context
++                .shell
++                .traps_mut()
++                .remove_handlers(brush_core::traps::TrapSignal::Exit);
++        }
++        Err(error)
++    }
++}
  
 -        let error = if exec_error.kind() == std::io::ErrorKind::NotFound {
 -            ErrorKind::ProgramNotFound(program)
 -        } else {
 -            ErrorKind::FailedToExecuteCommand(self.args[0].clone(), exec_error)
 -        };
-+        let exec_error = context.shell.process_launcher().exec(request);
-+        let error = launch_error(program, &self.args[0], exec_error);
-         Err(fatal_unless_kept(context.shell.options(), error.into()))
-     }
- }
- 
+-        Err(fatal_unless_kept(context.shell.options(), error.into()))
 +/// Returns the error for a program that `exec` can't start.
 +fn launch_error(program: std::path::PathBuf, name: &str, error: std::io::Error) -> ErrorKind {
 +    if error.kind() == std::io::ErrorKind::NotFound {
 +        ErrorKind::ProgramNotFound(program)
 +    } else {
 +        ErrorKind::FailedToExecuteCommand(name.to_owned(), error)
-+    }
-+}
-+
- /// Like bash, an error of a failed exec ends a shell that isn't interactive, unless `execfail`
- /// is set.
- const fn fatal_unless_kept(
+     }
+ }
+ 
 diff --git a/brush-shell/tests/cases/compat/builtins/exec.yaml b/brush-shell/tests/cases/compat/builtins/exec.yaml
 index d43c9f71780a78338e152570de9f2162ceee5f1e..0ea4e9a31acda03486881b53f1212cc43c1ce0fe 100644
 --- a/brush-shell/tests/cases/compat/builtins/exec.yaml

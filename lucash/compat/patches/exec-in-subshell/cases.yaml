@@ -33,3 +33,27 @@ cases:
       # bash does not set _ in the child's env for exec; the child inherits
       # the parent's _ value.
       (exec $(which env)) | grep '^_='
+
+  - name: "exec of a program in a subshell runs no EXIT trap of the subshell"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo trap' EXIT; exec sh -c 'echo child'); echo "s=$?"
+      (trap 'echo trap' EXIT; exec false); echo "s=$?"
+      (trap 'echo trap' EXIT; exec ./missing-program); echo "s=$?"
+      (shopt -s execfail; trap 'echo trap' EXIT; exec ./missing-program; echo "kept=$?"); echo "s=$?"
+      (trap 'echo trap' EXIT; exec no_such_command_xyz); echo "s=$?"
+
+  - name: "A failed exec of a program that ends the shell runs no EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo after
+
+  - name: "A failed exec that execfail keeps leaves the EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      shopt -s execfail
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo "kept=$?"
