@@ -991,7 +991,7 @@ async fn run_substitution_command(
 ) -> Result<ExecutionResult, error::Error> {
     // Parse the string into a whole shell program. As in bash, a command that fails to
     // parse fails the expansion, unless only a here doc in it is left open.
-    let parse_result = match shell.parse_string(command) {
+    let parse_result = match shell.parse_string(command.clone()) {
         Err(err)
             if !matches!(
                 err,
@@ -1027,10 +1027,16 @@ async fn run_substitution_command(
     // TODO(source-info): review this
     let source_info = crate::SourceInfo::from("main");
 
-    // Handle the parse result using default shell behavior.
-    let result = shell
-        .run_parsed_result(parse_result, &source_info, &params)
-        .await;
+    // A command that parses runs one complete command at a time, as a script does, so that a
+    // command can change how the next ones parse.
+    let result = match parse_result {
+        Ok(_) => shell.run_bash_string(command, &source_info, &params).await,
+        Err(_) => {
+            shell
+                .run_parsed_result(parse_result, &source_info, &params)
+                .await
+        }
+    };
     shell.run_subshell_exit_trap(result, &params).await
 }
 

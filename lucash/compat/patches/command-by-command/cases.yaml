@@ -71,3 +71,9 @@ cases:
       eval $'alias say=echo\nsay hi'
       eval $'echo a\n)'
       echo "status $?"
+
+  - name: "An alias that a command substitution defines applies to its next command"
+    stdin: |
+      shopt -s expand_aliases
+      echo "$(alias greet='echo hi'
+      greet)"
