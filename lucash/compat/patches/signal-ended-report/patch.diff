@@ -11,7 +11,7 @@ index a616259b79916fad71a9dd71b0018528974e4ec3..ba36f6dd0883c5f85f37332bcb617283
      // Command substitutions don't inherit errexit by default. Only inherit it when
      // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 571d16c7faad4626329b71a4dd0fbe525e92e3c5..2e6d1e9d9bf4678941adda23d247d65ff1b1d1e5 100644
+index 50cfeeb3bce8eb3cdc63bc60c692ec008c22d099..d7b93a347d6bba2acf75d91b45c934e89202f975 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -913,6 +913,7 @@ async fn wait_for_pipeline_processes_and_update_status(

@@ -66,7 +66,7 @@ index 667a1b0e11fcea369c7770674c0495284fd231b5..4d9b2b135ba2784d35609e0297120f80
          }
          jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1a9b6b7e5ee2687f497e07d5bd0611ac88c633c6..956230f1b323ec5cf6cfb4465ddc7a563616ba66 100644
+index 66ac9394aec32a6757470696e118cbb19184c21f..929c224fd1888e9e94401912bec23f0a329d7c19 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -412,14 +412,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(

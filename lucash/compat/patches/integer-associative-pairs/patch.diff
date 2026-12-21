@@ -37,7 +37,7 @@ index 318a3d6a4e1055abd13226590aee94043c2c68f7..0a3be6ad86f06470392b8a08771c284b
          }
          let mut fresh = variables::ShellVariable::new(variables::ShellValue::Unset(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 34a8cbe7ad1fb0481743ac6f8ea4b5a4cf2af8b1..94c197294233c5fe8dfdafb14ba73ce7a3df7b28 100644
+index a9d1da13e20c46b805a549a2cd152af2f2059148..4cdd2abad44be8865a65c2c2fe7769190744d10c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -2195,12 +2195,13 @@ async fn apply_assignment(

@@ -60,3 +60,8 @@ cases:
       trap '((++n))' CHLD
       echo x | read y; echo "$y:$n"
       echo x | cat >/dev/null; echo "$n"
+
+  - name: "A failed stage of a pipeline is a child for the CHLD trap"
+    stdin: |
+      n=0; trap '((++n))' CHLD
+      echo x | nosuchcmd 2>/dev/null; echo "n=$n"
