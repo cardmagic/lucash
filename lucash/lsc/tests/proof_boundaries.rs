@@ -167,4 +167,16 @@ mod tests {
             assert!(text.contains("proven"), "{text}");
         }
     }
+
+    #[test]
+    fn skips_lossy_arguments_at_call_sites() {
+        let (status, text) = run(
+            "function positive(x: number): boolean\n  requires x > 0\n{\n  return 0\n}\npositive 9007199254740993\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("skipped for `requires x > 0`") && text.contains("rounding"),
+            "{text}"
+        );
+    }
 }
