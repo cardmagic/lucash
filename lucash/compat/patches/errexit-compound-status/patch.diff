@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 1a298969dc0013022afe22d4fbe5a068ebc3d05e..fc29dea44f5f1d69eb5962b61bdb625d42985c56 100644
+index c42608c237e97b39d6200e5bad7cd8c80976f123..fe85d1275ecbd72a17794e4f0a3c99183c8402c8 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -424,6 +424,20 @@ impl Execute for ast::Pipeline {
@@ -33,7 +33,7 @@ index 1a298969dc0013022afe22d4fbe5a068ebc3d05e..fc29dea44f5f1d69eb5962b61bdb625d
              let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
              let errexit = shell.options().exit_on_nonzero_command_exit;
              let runs = if errexit { runs.min(1) } else { runs };
-@@ -460,7 +473,7 @@ impl Execute for ast::Pipeline {
+@@ -459,7 +472,7 @@ impl Execute for ast::Pipeline {
          }
  
          // Apply errexit if not suppressed (and not negated)

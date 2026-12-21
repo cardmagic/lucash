@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd853d2fb13 100644
+index 2fdbd797ffcfa07b0ec22e6507b5cd450e605d2b..ecc0027edc126af8fc8b30d286a9516f3dd9507f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -779,10 +779,19 @@ async fn spawn_pipeline_processes(
+@@ -778,10 +778,19 @@ async fn spawn_pipeline_processes(
                  && shell.options().run_last_pipeline_cmd_in_current_shell
                  && !shell.options().enable_job_control);
  
@@ -26,7 +26,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
          }
  
          // Set up parameters appropriate for this command.
-@@ -1123,9 +1132,10 @@ impl Execute for ast::CompoundCommand {
+@@ -1122,9 +1131,10 @@ impl Execute for ast::CompoundCommand {
              Self::ArithmeticForClause(a) => a.execute(shell, params).await,
              Self::Coprocess(c) => c.execute(shell, params).await,
              Self::ExtendedTest(e) => {
@@ -40,7 +40,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
                  let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                  Ok(ExecutionResult::new(result))
              }
-@@ -1255,7 +1265,9 @@ impl Execute for ast::ForClauseCommand {
+@@ -1254,7 +1264,9 @@ impl Execute for ast::ForClauseCommand {
          let mut shell = shell.enter_loop();
          let text = commands::for_text(self);
          for value in expanded_values {
@@ -51,7 +51,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
  
              if shell.options().print_commands_and_arguments {
                  if let Some(unexpanded_values) = &self.values {
-@@ -1319,9 +1331,12 @@ impl Execute for ast::CaseClauseCommand {
+@@ -1318,9 +1330,12 @@ impl Execute for ast::CaseClauseCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -67,7 +67,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
  
          // N.B. One would think it makes sense to trace the expanded value being switched
          // on, but that's not it.
-@@ -1504,9 +1519,12 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1503,9 +1518,12 @@ impl Execute for ast::ArithmeticCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -83,7 +83,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
          let value = match self.expr.eval(shell, params, true).await {
              Ok(value) => value,
              Err(err) => return arithmetic_command_failure(shell, params, err),
-@@ -1523,6 +1541,16 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1522,6 +1540,16 @@ impl Execute for ast::ArithmeticCommand {
      }
  }
  
@@ -100,7 +100,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
  /// command alone. An expression that fails to expand, or that names an unset variable under
  /// `set -u`, is a fatal error of the shell.
-@@ -1556,9 +1584,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1555,9 +1583,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
      ) -> Result<ExecutionResult, error::Error> {
          let mut result = ExecutionResult::success();
          let part_text = commands::arithmetic_for_part_text;
@@ -115,7 +115,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
          if let Some(initializer) = &self.initializer
              && let Err(err) = initializer.eval(shell, params, true).await
          {
-@@ -1567,9 +1597,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1566,9 +1596,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
  
          let mut shell = shell.enter_loop();
          loop {
@@ -129,7 +129,7 @@ index 9c3c1cc245ca8218ff3904fe73fdb0c273a15021..bbd3be9ce37a2cd678c1b81e0a769dd8
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                  if !condition.value.is_empty() {
-@@ -1594,9 +1625,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1593,9 +1624,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  break;
              }
  

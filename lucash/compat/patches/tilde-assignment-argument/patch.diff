@@ -64,10 +64,10 @@ index 28e287e57d291ef716f9aaec3f400ff5be946ab5..18afb5fcb3ed9172fc764ee7666b5921
  
          // Now expand pathnames if necessary. This also unquotes as a side effect.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b54cd2510325d36422df3c3b43c212bd71729864..85cc236f4af874dc1e193d366f4c5c00988a1c45 100644
+index 642466f2ebc29af03e3e390c8f003dea74e984db..b78ebd76440c7c75b8bbe549e753d80905580e0e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1371,10 +1371,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1370,10 +1370,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                              // This *looks* like an assignment, but it's really a string we should
                              // fully treat as a regular looking
                              // argument.

@@ -620,7 +620,6 @@ impl Execute for ast::Pipeline {
                     break;
                 }
 
-                // A `break` or `continue` takes effect too, and keeps the pipeline's status.
                 if trap_result.is_break() || trap_result.is_continue() {
                     result.next_control_flow = trap_result.next_control_flow;
                     break;

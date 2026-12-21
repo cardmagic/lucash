@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 9356364d744ac42b4532e1d7b59a486f04d7a521..afa044505e66bf4796814347f17b577e516375a6 100644
+index 9356364d744ac42b4532e1d7b59a486f04d7a521..ee32ba4c207dce0f7b535c8efbce93ff3251edbd 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -441,16 +441,17 @@ impl Execute for ast::Pipeline {
+@@ -441,16 +441,16 @@ impl Execute for ast::Pipeline {
                      .await?;
  
                  // An `exit` or `return` in the handler takes effect here, with its own status.
@@ -17,7 +17,6 @@ index 9356364d744ac42b4532e1d7b59a486f04d7a521..afa044505e66bf4796814347f17b577e
                      break;
                  }
 +
-+                // A `break` or `continue` takes effect too, and keeps the pipeline's status.
 +                if trap_result.is_break() || trap_result.is_continue() {
 +                    result.next_control_flow = trap_result.next_control_flow;
 +                    break;

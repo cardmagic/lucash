@@ -65,7 +65,7 @@ index 667a1b0e11fcea369c7770674c0495284fd231b5..4d9b2b135ba2784d35609e0297120f80
          }
          jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 984327f2a1a63e34558d42c0e349e819788c9266..9c3c1cc245ca8218ff3904fe73fdb0c273a15021 100644
+index d39c88bd0f7420f10f73e5669e344a24075b9fbe..2fdbd797ffcfa07b0ec22e6507b5cd450e605d2b 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -412,14 +412,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
@@ -89,7 +89,7 @@ index 984327f2a1a63e34558d42c0e349e819788c9266..9c3c1cc245ca8218ff3904fe73fdb0c2
  }
  
  #[async_trait::async_trait]
-@@ -1214,7 +1213,7 @@ impl Execute for ast::CoprocessCommand {
+@@ -1213,7 +1212,7 @@ impl Execute for ast::CoprocessCommand {
              format!("coproc {name}"),
              jobs::JobState::Running,
          )

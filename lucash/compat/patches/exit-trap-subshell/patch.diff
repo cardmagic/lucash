@@ -16,7 +16,7 @@ index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98
  
  // Detects a subshell command that consists solely of a single input redirection
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index afa044505e66bf4796814347f17b577e516375a6..b1fc31c24a0306ac6e2f9bb8976dd17cd53d2c5c 100644
+index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf73738897271495 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
@@ -37,7 +37,7 @@ index afa044505e66bf4796814347f17b577e516375a6..b1fc31c24a0306ac6e2f9bb8976dd17c
          Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
      });
  
-@@ -772,6 +776,7 @@ impl Execute for ast::CompoundCommand {
+@@ -771,6 +775,7 @@ impl Execute for ast::CompoundCommand {
                  // Handle errors within the subshell context to prevent fatal errors
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
@@ -45,7 +45,7 @@ index afa044505e66bf4796814347f17b577e516375a6..b1fc31c24a0306ac6e2f9bb8976dd17c
                  Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
              }
              Self::ForClause(f) => f.execute(shell, params).await,
-@@ -2234,10 +2239,11 @@ fn setup_process_substitution(
+@@ -2233,10 +2238,11 @@ fn setup_process_substitution(
      let subshell_cmd = subshell_cmd.to_owned();
      shell.task_spawner().spawn(async move {
          // Intentionally ignore the result of the subshell command.

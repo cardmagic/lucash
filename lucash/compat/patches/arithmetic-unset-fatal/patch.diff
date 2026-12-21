@@ -49,10 +49,10 @@ index 9854c8c84f823fa5a10d2c8ef1d0f350d404bad6..de5d5365de96363a8a4f9b7676480ec5
      }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d3ca59c281d1412b9a2817e631b912c1e1b43bf9..4cd1f11ffd33ac2eeb069246614d78a8c9c528df 100644
+index e92889b7d8c776bf81265572375ba5f2bd262647..7544ccfa90fdd53d01c61c07bfe6e42720d49883 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1388,14 +1388,19 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1387,14 +1387,19 @@ impl Execute for ast::ArithmeticCommand {
  }
  
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the

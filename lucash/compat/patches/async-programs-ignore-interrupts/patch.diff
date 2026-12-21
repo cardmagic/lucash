@@ -11,7 +11,7 @@ index 1bd7828ef05092d34cdc36c60ae2c97550f4b3e7..11a312c80df18166ff533be1471dcd52
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 63ad4a8a2d0681b00df42ea09058d11ac9549259..d0417689598376dd0285f613a7dcd59b33c9a233 100644
+index ab3399b787a6375ae2d76f535d40fc97a59bf353..73024cd4b76b385a5d842a7daa5d67a92f875963 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,9 +44,24 @@ pub struct ExecutionParameters {
@@ -50,7 +50,7 @@ index 63ad4a8a2d0681b00df42ea09058d11ac9549259..d0417689598376dd0285f613a7dcd59b
      // Redirect stdin to null, per spec.
      if let Ok(null) = openfiles::null() {
          cloned_params.set_fd(openfiles::OpenFiles::STDIN_FD, null);
-@@ -1096,6 +1115,9 @@ impl Execute for ast::CoprocessCommand {
+@@ -1095,6 +1114,9 @@ impl Execute for ast::CoprocessCommand {
  
          // Setup redirection for the coprocess's shell's stdin/stdout.
          let mut child_params = params.clone();
@@ -60,7 +60,7 @@ index 63ad4a8a2d0681b00df42ea09058d11ac9549259..d0417689598376dd0285f613a7dcd59b
          child_params
              .open_files
              .set_fd(OpenFiles::STDIN_FD, stdin_reader.into());
-@@ -2476,6 +2498,9 @@ fn setup_process_substitution(
+@@ -2475,6 +2497,9 @@ fn setup_process_substitution(
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
      child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
