@@ -118,7 +118,13 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
                             Ok(true)
                         }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                            unset_element(context.shell, &context.params, &name, &index).await
+                            match refuse_readonly(context.shell, &name) {
+                                Ok(()) => {
+                                    unset_element(context.shell, &context.params, &name, &index)
+                                        .await
+                                }
+                                Err(e) => Err(e),
+                            }
                         }
                         brush_parser::word::Parameter::NamedWithAllIndices {
                             name: _,
@@ -159,7 +165,12 @@ async fn unset_variable(
     name: &str,
 ) -> Result<bool, brush_core::Error> {
     shell.note_variable_assignment(name);
+    let scalar =
+        |array: &str| (shell.env().get(array)).is_some_and(|(_, var)| !var.value().is_array());
     match referred_element(shell, name) {
+        // Like bash, an element of a scalar other than 0 names nothing to unset.
+        Some((array, index)) if scalar(&array) && index != "0" => Ok(true),
+        Some((array, _)) if scalar(&array) => shell.env_mut().unset(&array).map(|v| v.is_some()),
         Some((array, index)) => unset_element(shell, params, &array, &index).await,
         None => shell.env_mut().unset(name).map(|v| v.is_some()),
     }
@@ -207,20 +218,25 @@ fn unset_nameref(
     Ok(true)
 }
 
+/// Fails for a readonly variable `name`. `unset_index` refuses a readonly array too, but only
+/// after the subscript is expanded and evaluated; bash refuses it first, so that
+/// `unset 'a[i++]'` leaves `i` alone.
+fn refuse_readonly(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Result<(), brush_core::Error> {
+    if (shell.env().get(name)).is_some_and(|(_, var)| var.is_readonly()) {
+        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
+    }
+    Ok(())
+}
+
 fn unset_array_index(
     shell: &mut Shell<impl brush_core::ShellExtensions>,
     name: &str,
     index: &str,
 ) -> Result<bool, brush_core::Error> {
-    // `unset_index` refuses a readonly array too, but only after the subscript is evaluated;
-    // bash refuses it first, so `unset 'a[i++]'` leaves `i` alone.
-    if shell
-        .env()
-        .get(name)
-        .is_some_and(|(_, var)| var.is_readonly())
-    {
-        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
-    }
+    refuse_readonly(shell, name)?;
 
     // First check to see if it's an associative array.
     let is_assoc_array = shell

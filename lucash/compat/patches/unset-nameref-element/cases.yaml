@@ -43,3 +43,16 @@ cases:
       a[$k]=one; unset -v a[$k]; echo "${a['$x']-gone} ${a[other]-gone}"
       a[$k]=one; unset "a[$k]"; echo "${a['$x']-gone} ${a[other]-gone}"
       a[other]=two; w='a[$k]'; unset $w; echo "${a['$x']-gone} ${a[other]-gone}"
+
+  - name: "unset through a name reference to an element of a scalar"
+    stdin: |
+      x=1; declare -n r='x[@]'; unset r; echo "$? ${x-unset}"
+      declare -n q='x[1]'; unset q; echo "$? ${x-unset}"
+      declare -n p='x[0]'; unset p; echo "$? ${x-unset}"
+
+  - name: "unset of an element of a readonly variable refuses it before the subscript expands"
+    ignore_stderr: true
+    stdin: |
+      declare -r s=1; declare -ar ra=(1 2); i=0
+      unset 's[$((i++))]'; echo "$? $i"
+      unset 'ra[$((i++))]'; echo "$? $i ${ra[*]}"
