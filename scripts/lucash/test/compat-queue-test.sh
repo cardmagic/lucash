@@ -332,6 +332,22 @@ test_absorb_adds_a_change_to_a_patch_that_is_not_the_last() {
   assert_status 0
 }
 
+test_absorb_puts_back_each_patch_after_a_conflict() {
+  add_patch alpha 20
+  add_patch beta 24
+  add_patch gamma 40
+  sed -i.bak -e 's/^-line 40$/-line 40 nowhere/' -e 's/^index .*/index 0000000..0000000 100644/' \
+    lucash/compat/patches/gamma/patch.diff
+  rm lucash/compat/patches/gamma/patch.diff.bak
+  git commit -qam "break gamma"
+  replace_line brush-core/src/lib.rs "line 22" "line 22 more"
+  run queue absorb alpha
+  assert_status 1
+  if ! git diff --quiet HEAD -- lucash/compat; then
+    fail "a failed absorb left changed patch files: $(git diff --stat HEAD -- lucash/compat)"
+  fi
+}
+
 test_absorb_refuses_a_change_of_a_lucash_path() {
   add_patch alpha 20
   echo "more" >>README.md

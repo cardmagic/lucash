@@ -327,10 +327,12 @@ command_absorb() {
   working=$(working_tree)
   git diff --full-index --binary HEAD "${working}" -- "${brush_pathspec[@]}" >"${scratch}/absorb.diff"
   [[ -s "${scratch}/absorb.diff" ]] || die "no brush file changed since HEAD"
-  cp "${patch}" "${scratch}/absorb.backup"
+  rm -rf "${scratch}/absorb.backup"
+  cp -R "${patches_dir}" "${scratch}/absorb.backup"
   cat "${scratch}/absorb.diff" >>"${patch}"
   if ! (command_refresh >/dev/null); then
-    cp "${scratch}/absorb.backup" "${patch}"
+    rm -rf "${patches_dir}"
+    cp -R "${scratch}/absorb.backup" "${patches_dir}"
     die "the change conflicts with a patch after ${id}. Absorb it into a later patch, or record it as a new patch."
   fi
   echo "absorbed the brush changes since HEAD into ${id}, and refreshed the series."
