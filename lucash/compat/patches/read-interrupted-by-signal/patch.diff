@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db3c340e3d 100644
+index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d746905ec36a3 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -45,7 +45,16 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
              .await?;
  
          // Determine whether to skip IFS splitting (for -N option).
-@@ -171,17 +182,26 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+@@ -164,25 +175,33 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 Some(line.clone()),
+                 brush_core::ExecutionResult::general_error(),
+             ),
+-            ReadResult::Eof(None) | ReadResult::Interrupted | ReadResult::InputNotReady => {
++            ReadResult::Eof(None) | ReadResult::Interrupted => {
+                 (None, brush_core::ExecutionResult::general_error())
+             }
++            ReadResult::InputNotReady => return Ok(brush_core::ExecutionResult::general_error()),
+             ReadResult::TimedOut(partial) => (
                  partial.clone(),
                  brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
              ),
@@ -58,35 +67,70 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
 +            }
          };
  
--        // Assign input to variables based on options.
-+        // Assign input to variables based on options, each element after its subscript expands.
-+        let mut names = Vec::with_capacity(self.variable_names.len());
-+        for name in &self.variable_names {
-+            names.push(assigned_name(context.shell, &context.params, name).await);
-+        }
+         // Assign input to variables based on options.
          assign_input_to_variables(
              context.shell,
++            &context.params,
              input_line.as_deref(),
              &ifs,
              skip_ifs_splitting,
              self.array_variable.as_deref(),
--            &self.variable_names,
-+            &names,
-         )?;
+             &self.variable_names,
+-        )?;
++        )
++        .await?;
  
          Ok(result)
-@@ -254,9 +274,8 @@ fn assign_to_named_variables(
+     }
+@@ -194,8 +213,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+ /// - Array mode (`-a`): Split input by IFS and assign to array elements
+ /// - Named variables: Split input by IFS and assign to each variable, with remainder to last
+ /// - Default (`REPLY`): Assign entire input line to the `REPLY` variable
+-fn assign_input_to_variables(
++async fn assign_input_to_variables(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     input_line: Option<&str>,
+     ifs: &str,
+     skip_ifs_splitting: bool,
+@@ -213,7 +233,15 @@ fn assign_input_to_variables(
+             env::EnvironmentScope::Global,
+         )?;
+     } else if !variable_names.is_empty() {
+-        assign_to_named_variables(shell, input_line, ifs, skip_ifs_splitting, variable_names)?;
++        assign_to_named_variables(
++            shell,
++            params,
++            input_line,
++            ifs,
++            skip_ifs_splitting,
++            variable_names,
++        )
++        .await?;
+     } else {
+         shell.env_mut().update_or_add(
+             "REPLY",
+@@ -231,8 +259,9 @@ fn assign_input_to_variables(
+ /// Fields are assigned one per variable, with any remaining fields joined by space
+ /// and assigned to the last variable. If there are more variables than fields,
+ /// the extra variables are set to empty strings.
+-fn assign_to_named_variables(
++async fn assign_to_named_variables(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     input_line: Option<&str>,
+     ifs: &str,
+     skip_ifs_splitting: bool,
+@@ -254,7 +283,7 @@ fn assign_to_named_variables(
              fields.pop_front().unwrap_or_default()
          };
  
 -        let name = assigned_name(shell, name);
++        let name = assigned_name(shell, params, name).await?;
          shell.env_mut().update_or_add(
--            &name,
-+            name,
+             &name,
              variables::ShellValueLiteral::Scalar(value),
-             |_| Ok(()),
-             env::EnvironmentLookup::Anywhere,
-@@ -270,11 +289,12 @@ fn assign_to_named_variables(
+@@ -270,29 +299,38 @@ fn assign_to_named_variables(
      Ok(())
  }
  
@@ -96,30 +140,48 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
 -fn assigned_name(
 +/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
 +/// a name reference, that element with its subscript expanded, and evaluated for an indexed
-+/// array, as an assignment does.
++/// array, as an assignment does, in the order of the assignments. A subscript that fails to
++/// evaluate abandons the line, as in bash.
 +async fn assigned_name(
      shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
 +    params: &brush_core::ExecutionParameters,
      name: &str,
- ) -> String {
+-) -> String {
++) -> Result<String, brush_core::Error> {
      let lookup = env::EnvironmentLookup::Anywhere;
-@@ -285,10 +305,13 @@ fn assigned_name(
-     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
-         return target;
+     let target = match shell.env().resolve_nameref(name, lookup) {
+         Ok(Some(target)) => target,
+         _ => name.to_owned(),
      };
--    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
-+    let Ok(index) = shell.basic_expand_string(params, index).await else {
-         return target;
-+    };
-+    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
-+        return format!("{array}[{index}]");
-     }
+     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+-        return target;
++        return Ok(target);
+     };
++    let index = shell.basic_expand_string(params, index).await?;
+     if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+-        return target;
+-    }
 -    let value = brush_parser::arithmetic::parse(index).ok();
-+    let value = brush_parser::arithmetic::parse(&index).ok();
-     match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
-         Some(value) => format!("{array}[{value}]"),
-         None => target,
-@@ -351,6 +374,8 @@ enum ReadResult {
+-    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
+-        Some(value) => format!("{array}[{value}]"),
+-        None => target,
++        return Ok(format!("{array}[{index}]"));
+     }
++    let value = brush_parser::arithmetic::parse(&index)
++        .map_err(brush_core::Error::from)
++        .and_then(|expr| {
++            shell
++                .eval_arithmetic(&expr)
++                .map_err(brush_core::Error::from)
++        });
++    Ok(format!(
++        "{array}[{}]",
++        value.map_err(brush_core::Error::into_line_abandoning)?
++    ))
+ }
+ 
+ /// Fails unless `name` is a variable name, or one with a subscript.
+@@ -351,6 +389,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -128,7 +190,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -382,6 +407,8 @@ enum InputEvent {
+@@ -382,6 +422,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -137,7 +199,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -395,6 +422,7 @@ impl InputReader {
+@@ -395,6 +437,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -145,7 +207,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -404,6 +432,8 @@ impl InputReader {
+@@ -404,6 +447,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -154,7 +216,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
                  },
              ),
              pending: VecDeque::new(),
-@@ -444,6 +474,9 @@ impl InputReader {
+@@ -444,6 +489,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -164,7 +226,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -475,6 +508,10 @@ struct PolledInput {
+@@ -475,6 +523,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -175,7 +237,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
  }
  
  impl Read for PolledInput {
-@@ -482,6 +519,27 @@ impl Read for PolledInput {
+@@ -482,6 +534,27 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -203,7 +265,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -552,6 +610,8 @@ async fn read_line_with_reader(
+@@ -552,6 +625,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -212,7 +274,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -636,6 +696,7 @@ impl ReadCommand {
+@@ -636,6 +711,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -220,7 +282,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -670,7 +731,7 @@ impl ReadCommand {
+@@ -670,7 +746,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -229,7 +291,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -842,7 +903,8 @@ mod tests {
+@@ -842,7 +918,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -239,7 +301,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..f9f3a06f28d91c2ff4f542a78142a3db
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -871,7 +933,7 @@ mod tests {
+@@ -871,7 +948,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);

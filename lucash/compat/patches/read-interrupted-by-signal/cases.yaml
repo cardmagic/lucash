@@ -51,3 +51,12 @@ cases:
     stdin: |
       a=(one two); i=1; read 'a[$i]' <<< new; echo "${a[*]}"
       declare -A m; k=x; read 'm[$k]' <<< C; declare -p m
+
+  - name: "read resolves each element in the order that it assigns them"
+    ignore_stderr: true
+    stdin: |
+      i=0; read i 'a[i]' <<< '2 value'; echo "${a[0]}:${a[2]}"
+      i=0; read -a a 'v[i++]' <<< 'a b'; echo "$i"
+      b=(keep); read 'b[1/0]' <<< x; echo "not here"
+      echo "${b[0]}"
+      coproc X { read; }; i=0; read -t 0 -u "${X[0]}" 'c[i++]'; echo "$?:$i"; echo go >&"${X[1]}"; wait
