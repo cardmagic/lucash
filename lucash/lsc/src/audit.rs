@@ -23,7 +23,7 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         errors.extend(command_errors(file, command));
     }
     for word in all_words(&found) {
-        errors.extend(word_errors(file, word));
+        errors.extend(word_errors(file, word, &word.value));
     }
     errors.sort();
     errors.dedup();
@@ -68,18 +68,21 @@ fn split_errors(file: &str, tool: &str, word: &Word) -> Vec<Diagnostic> {
         .collect()
 }
 
-fn word_errors(file: &str, word: &Word) -> Vec<Diagnostic> {
+fn word_errors(file: &str, word: &Word, source: &str) -> Vec<Diagnostic> {
     let Some(start) = word.loc.as_ref().map(|span| &span.start) else {
         return Vec::new();
     };
-    let indirect = expansions::indirect(&word.value)
+    let indirect = expansions::indirect(source)
         .into_iter()
         .filter_map(|text| dynamic(file, word, &format!("`{text}` reads a variable by name")));
-    let nested = expansions::substitutions(&word.value)
+    let nested = expansions::substitutions(source)
         .into_iter()
         .flat_map(|text| check(file, &text))
         .map(|error| error.moved_to(start.line, start.column));
-    indirect.chain(nested).collect()
+    let conditional = expansions::conditional_words(source)
+        .into_iter()
+        .flat_map(|value| word_errors(file, word, &value));
+    indirect.chain(nested).chain(conditional).collect()
 }
 
 fn dynamic(file: &str, word: &Word, message: &str) -> Option<Diagnostic> {

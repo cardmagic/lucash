@@ -17,17 +17,22 @@ pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item 
         .flat_map(|suffix| suffix.0.iter())
         .filter_map(item_word);
     let mut name = command.word_or_name.as_ref()?;
-    while name.value == "builtin" || name.value == "command" {
-        let wrapper = name;
+    loop {
+        let wrapper = brush_parser::unquote_str(&name.value);
+        if !matches!(wrapper.as_str(), "builtin" | "command") {
+            return Some((name, words));
+        }
         name = words.next()?;
-        while name.value.starts_with('-') {
-            if wrapper.value == "command" && name.value.contains(['v', 'V']) {
+        while let Some(flags) = brush_parser::unquote_str(&name.value).strip_prefix('-') {
+            if wrapper == "command" && flags.contains(['v', 'V']) {
                 return None;
             }
             name = words.next()?;
+            if flags == "-" {
+                break;
+            }
         }
     }
-    Some((name, words))
 }
 
 /// Returns each word of the commands, the loops, the tests, the `case`

@@ -22,8 +22,31 @@ pub fn has_unquoted_substitution(word: &str) -> bool {
         matches!(
             piece.piece,
             WordPiece::CommandSubstitution(_) | WordPiece::BackquotedCommandSubstitution(_)
-        )
+        ) || conditional_word(&piece.piece).is_some_and(has_unquoted_substitution)
     })
+}
+
+pub fn conditional_words(word: &str) -> Vec<String> {
+    all_pieces(&pieces(word))
+        .into_iter()
+        .filter_map(|piece| conditional_word(&piece.piece).map(str::to_owned))
+        .collect()
+}
+
+fn conditional_word(piece: &WordPiece) -> Option<&str> {
+    let WordPiece::ParameterExpansion(expression) = piece else {
+        return None;
+    };
+    let (ParameterExpr::UseDefaultValues { default_value, .. }
+    | ParameterExpr::AssignDefaultValues { default_value, .. }
+    | ParameterExpr::UseAlternativeValue {
+        alternative_value: default_value,
+        ..
+    }) = expression
+    else {
+        return None;
+    };
+    default_value.as_deref()
 }
 
 /// Returns `true` if a word has a parameter expansion, a command

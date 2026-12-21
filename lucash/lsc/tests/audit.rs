@@ -60,7 +60,7 @@ clean() {
   builtin local wrapped=1
   x=1 y=3 count=4 wrapped=2 paths[0]=ok
   global=updated later=1 items+=(ok) exported=y
-  IFS=:
+  local IFS=:
   transient=1 command echo $list
   for part in $list; do echo $part; done
   rm -- "$file" "${paths[@]}" "$(choose)" $((n + 1)) ${#x} $?
@@ -208,5 +208,67 @@ END
                 .code(2)
                 .stderr("lsc: --audit cannot be combined with --level or --verify\n");
         }
+    }
+
+    #[test]
+    fn shell_settings_and_nonlocal_declarations_can_still_overwrite_the_caller() {
+        let output = findings(
+            r#"export global
+readonly fixed
+declare -g shared
+f() {
+  IFS=:
+  export exposed
+  exposed=1
+  readonly locked
+  locked=2
+  declare "-gx" visible
+  visible=3
+  typeset -g public
+  public=4
+  global=5 shared=6
+  local PATH
+  PATH=bin
+}
+"#,
+        );
+        assert_eq!(output.lines().count(), 5, "{output}");
+        for name in ["IFS", "exposed", "locked", "visible", "public"] {
+            assert!(
+                output.contains(&format!("[missing-local] `{name}`")),
+                "{output}"
+            );
+        }
+    }
+
+    #[test]
+    fn follows_quoted_wrappers_and_options_without_running_lookups() {
+        let output = findings(
+            r#"\command "-p" rm $file
+"builtin" 'eval' "$hook"
+'command' "-v" eval
+command '-V' rm $file
+"#,
+        );
+        assert_eq!(output.lines().count(), 2, "{output}");
+        assert!(output.contains("[unsafe-split] `$file`"), "{output}");
+        assert!(output.contains("[dynamic-exec] `eval`"), "{output}");
+    }
+
+    #[test]
+    fn checks_substitutions_in_parameter_words_and_respects_quotes() {
+        let output = findings(
+            r#"${tool:-$(choose)} arg
+${tool:+`choose`} arg
+${tool:=${other:-$(choose)}} arg
+"${tool:-$(choose)}" arg
+${tool:-"$(choose)"} arg
+echo "${tool:-$(eval "$hook")}"
+echo "${tool:+${!key}}"
+"#,
+        );
+        assert_eq!(output.matches("chooses the command").count(), 3, "{output}");
+        assert!(output.contains("[dynamic-exec] `eval`"), "{output}");
+        assert!(output.contains("[dynamic-exec] `${!key}`"), "{output}");
     }
 }

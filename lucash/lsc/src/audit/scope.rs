@@ -2,13 +2,13 @@ use std::collections::BTreeSet;
 
 use brush_parser::ast::{Program, SimpleCommand};
 
-use crate::{Diagnostic, calls, shell_variables::SHELL_VARIABLES, strict, words::invocation};
+use crate::{Diagnostic, calls, strict, words::invocation};
 
 pub(super) fn check(file: &str, program: &Program) -> Vec<Diagnostic> {
     let script = calls::script_scope(program);
-    let mut globals = BTreeSet::from(SHELL_VARIABLES);
+    let mut globals = BTreeSet::new();
     for command in script.commands {
-        globals.extend(declarations(command));
+        globals.extend(declarations(command, Scope::Script));
         if command.word_or_name.is_none() {
             globals.extend(strict::assignments(command).map(strict::assigned_name));
         }
@@ -38,7 +38,7 @@ fn function_errors(
     let mut errors = Vec::new();
     for command in commands {
         if command.word_or_name.is_some() {
-            known.extend(declarations(command));
+            known.extend(declarations(command, Scope::Function));
             continue;
         }
         for assignment in strict::assignments(command) {
@@ -56,21 +56,30 @@ fn function_errors(
     errors
 }
 
-fn declarations(command: &SimpleCommand) -> Vec<&str> {
+#[derive(Clone, Copy)]
+enum Scope {
+    Script,
+    Function,
+}
+
+fn declarations(command: &SimpleCommand, scope: Scope) -> Vec<&str> {
     let Some((keyword, arguments)) = invocation(command) else {
         return Vec::new();
     };
-    if !matches!(
-        brush_parser::unquote_str(&keyword.value).as_str(),
-        "local" | "declare" | "typeset" | "export" | "readonly"
-    ) {
-        return Vec::new();
+    let keyword = brush_parser::unquote_str(&keyword.value);
+    match keyword.as_str() {
+        "local" | "declare" | "typeset" => {}
+        "export" | "readonly" if matches!(scope, Scope::Script) => {}
+        _ => return Vec::new(),
     }
     let mut names = Vec::new();
     for argument in arguments {
         let text = argument.value.as_str();
-        if text.starts_with('-') {
-            if text.contains(['p', 'f', 'F']) {
+        let option = brush_parser::unquote_str(text);
+        if option.starts_with('-') {
+            if option.contains(['p', 'f', 'F'])
+                || (matches!(scope, Scope::Function) && option.contains('g'))
+            {
                 return Vec::new();
             }
             continue;
