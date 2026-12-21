@@ -1,0 +1,3 @@
+lest: --reporter must be default, dot, tap, or json, not "nope"
+usage: lest [-t TEST-NAME-PATTERN] [--reporter default|dot|tap|json] [--timeout TIMEOUT] [--list] [--keep-tmp] [PATH...]
+exit 2

@@ -1221,7 +1221,7 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 
 - `run-cli FUNCTION ARGUMENTS...` calls FUNCTION with one argument for each parameter:
   - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
-  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
+  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1). An empty value, such as `--name ""` or `--name=`, is a mistake: `PROGRAM: --name needs a value`.
   - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
   - `--` ends the options. A negative number, such as `-3` or `-2.5`, is a positional argument, so it needs no `--`. A lone `-` is also a positional argument. Another word that starts with `-`, such as `-x` or `--name`, is an option.
   - A function with a `block` parameter cannot run from a command line. `run-cli` prints `PROGRAM: NAME takes a block, so run-cli cannot call it` and stops with status 2.

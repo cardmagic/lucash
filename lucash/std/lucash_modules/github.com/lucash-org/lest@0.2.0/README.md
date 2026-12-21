@@ -1,16 +1,16 @@
 # lest
 
-lest is a test framework for [lucash](https://github.com/cardmagic/lucash), in the style of vitest. lucash is a regular old bash shell with modern gradual typing. lest is a lucash package: you get it from GitHub with `import`, and lucash runs it.
+lest is a test framework for [lucash](https://github.com/lucash-org/lucash), in the style of vitest. lucash is a regular old bash shell with modern gradual typing. lest is a lucash package: you get it from GitHub with `import`, and lucash runs it.
 
 Each file of lest is `# typed: strong`, and lest has no `# lsc-expect-error` line. Thus a strong test file can import lest, and `lsc` checks each call to lest.
 
-> **Status: early.** lest needs lucash 0.4 or later. The API can change before version 1.
+> **Status: early.** lest needs lucash 0.5.1 or later. The API can change before version 1.
 
 ## A test file
 
 ```bash
 # typed: strong
-import { describe, it, expect, run } from "gh:cardmagic/lest@^0"
+import { describe, it, expect, run } from "gh:lucash-org/lest@^0"
 import { add } from "./math.lsh"
 
 describe "add" do
@@ -29,7 +29,7 @@ done
 ```
 
 ```console
-$ lvx gh:cardmagic/lest@^0
+$ lvx gh:lucash-org/lest@^0
  ✓ math.test.lsh (3 tests) 41ms
 
  Test Files  1 passed (1)
@@ -46,8 +46,8 @@ $ lvx gh:cardmagic/lest@^0
 
 | Command | What it does |
 |---|---|
-| `lvx gh:cardmagic/lest@^0 [OPTIONS] [PATH...]` | Runs lest without an install. |
-| `lv tool install gh:cardmagic/lest` | Installs the `lest` command. |
+| `lvx gh:lucash-org/lest@^0 [OPTIONS] [PATH...]` | Runs lest without an install. |
+| `lv tool install gh:lucash-org/lest` | Installs the `lest` command. |
 | `lest` | Runs each `*.test.lsh` file in the current folder and in its subfolders. |
 | `lest test/math.test.lsh:12` | Runs the test or the `describe` on line 12. |
 | `lucash test/math.test.lsh` | Runs one test file without the runner, with a short report. |
@@ -135,8 +135,8 @@ lest finds gaps in lucash and in its bash engine. A gap in a strong rule gets a 
 
 ```console
 $ lucash test/golden/check.lsh     # the event streams of the fixtures
-$ lucash bin/lest.lsh test         # the tests of lest, with lest
-$ git ls-files -z '*.lsh' | xargs -0 lsc --level strong
+$ lucash bin/lest test             # the tests of lest, with lest
+$ git ls-files -z '*.lsh' bin/lest | xargs -0 lsc --level strong
 ```
 
 `test/golden/fixtures` holds test files that fail on purpose. Their names do not end with `.test.lsh`, so `lest` does not find them. `test/golden/check.lsh` does not import lest. It runs the fixtures with the runner and compares the output with the files in `test/golden/expected`. `lucash test/golden/check.lsh --update NAME` writes an expected file again. Read the diff before you keep it.

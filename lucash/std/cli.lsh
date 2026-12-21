@@ -66,8 +66,8 @@ function cli-option(word: string, next: string, more: number): boolean {
     return
   fi
   if [[ "$word" == *=* ]]; then
-    __cli_options[index]="${word#*=}"
-    return 0
+    cli-option-value "$option" "$index" "${word#*=}"
+    return
   fi
   if [[ "${__cli_types[index]}" == boolean ]]; then
     __cli_options[index]=true
@@ -77,8 +77,16 @@ function cli-option(word: string, next: string, more: number): boolean {
     cli-fail "$option needs a value"
     return
   fi
-  __cli_options[index]="$next"
+  cli-option-value "$option" "$index" "$next" || return
   return 4
+}
+
+function cli-option-value(option: string, index: number, value: string): boolean {
+  if [[ -z "$value" ]]; then
+    cli-fail "$option needs a value"
+    return
+  fi
+  __cli_options[index]="$value"
 }
 
 function cli-negated-option(word: string): boolean {

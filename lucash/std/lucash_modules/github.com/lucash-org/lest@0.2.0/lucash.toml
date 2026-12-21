@@ -2,7 +2,7 @@
 main = "mod.lsh"
 
 [bin]
-lest = "bin/lest.lsh"
+lest = "bin/lest"
 
 [types]
 level = "strong"

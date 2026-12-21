@@ -41,7 +41,7 @@ std:
     cargo build -q -p lucash-shell -p lsc
     target/debug/lsc --level strong $(find lucash/std -name '*.lsh' -not -path '*/lucash_modules/*')
     if grep -rn --include='*.lsh' --exclude-dir=lucash_modules 'lsc-expect-error' lucash/std; then echo "std: the standard library has no escape hatch; remove each lsc-expect-error line" >&2; exit 1; fi
-    cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/lucash-org/lest@*/bin/lest.lsh test
+    cd lucash/std && PATH="{{ justfile_directory() }}/target/debug:$PATH" LUCASH_OFFLINE=1 lucash lucash_modules/github.com/lucash-org/lest@*/bin/lest test
 
 # Measure line coverage of the lucash crates. The minimum is 90%.
 coverage:
