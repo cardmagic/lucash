@@ -89,12 +89,12 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
 /// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
 /// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
 /// takes the default rules of the C library, `M3.2.0,M11.1.0`. A `TZ` that can't be resolved
-/// means UTC; that includes the `posix/` and `right/` prefixed names.
+/// takes the fallback of the platform's C library (see `sys::env::unknown_time_zone`).
 pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
     let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
     let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
         .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
-        .unwrap_or(jiff::tz::TimeZone::UTC);
+        .unwrap_or_else(|_| crate::sys::env::unknown_time_zone(tz.unwrap_or_default()));
     timestamp.to_zoned_datetime(zone)
 }
 

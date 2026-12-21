@@ -205,3 +205,8 @@ mod tests {
         assert_eq!(vars.get("PATH").map(String::as_str), Some("second"));
     }
 }
+
+/// Returns the zone for a `TZ` that names no known zone: UTC.
+pub(crate) const fn unknown_time_zone(_tz: &str) -> jiff::tz::TimeZone {
+    jiff::tz::TimeZone::UTC
+}

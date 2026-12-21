@@ -43,3 +43,13 @@ cases:
       echo "empty: ${prompt@P}"
       unset TZ
       [[ ${prompt@P} == "$(date +%Z)" ]] && echo "unset: system zone"
+
+  - name: "Date format: a TZ that names no known zone takes the fallback of the C library"
+    env:
+      TZ: "UTC"
+    stdin: |
+      prompt='\D{%Z}'
+      TZ=Nowhere/City
+      echo "unknown: ${prompt@P}"
+      export TZ=:Faraway/Town
+      echo "unknown with colon: ${prompt@P}"
