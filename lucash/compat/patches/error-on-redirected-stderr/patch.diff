@@ -112,10 +112,10 @@ index db008ddd969c23c52bbbc2394c4de1078fa0a48c..eeb2c56ed8ad20850ecc9c62e846a743
      }
  }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fdcf956d9b197f3b49a7758826319f54e1f84097..e92889b7d8c776bf81265572375ba5f2bd262647 100644
+index 31f9f360fe032e7f095a8373edda62dcd605e399..9b8e38ae20e394580cada8db55b204368a338be1 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -948,7 +948,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+@@ -946,7 +946,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                          Ok(ExecutionSpawnResult::StartedTask(task.await))
                      }
                      commands::ShellForCommand::ParentShell(shell) => {

@@ -12,7 +12,7 @@ index 429d7e15f3f07e3260c7c48f604917986838b386..fe6a9ca60e12ff8c4267fbd618228ba4
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8e8f8182263efc8356f7507db877ad5818b357b2..70d4c5383f3ff7862d1fcda1366376742096df2a 100644
+index 31b23472480a71e27d48de3852a6381563db67c9..b26027ec60a1f21179a071cc36189b39557a52f8 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,22 +44,27 @@ pub struct ExecutionParameters {
@@ -66,7 +66,7 @@ index 8e8f8182263efc8356f7507db877ad5818b357b2..70d4c5383f3ff7862d1fcda136637674
  
          // Negation tests a completed pipeline's status. It cannot change the
          // status of an exit or a return, but it negates that of break or continue.
-@@ -552,13 +557,13 @@ impl Execute for ast::Pipeline {
+@@ -550,13 +555,13 @@ impl Execute for ast::Pipeline {
          if result.is_normal_flow()
              && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
          {
@@ -82,7 +82,7 @@ index 8e8f8182263efc8356f7507db877ad5818b357b2..70d4c5383f3ff7862d1fcda136637674
              .await?;
              if !trap.is_normal_flow() {
                  return Ok(trap);
-@@ -588,7 +593,7 @@ impl Execute for ast::Pipeline {
+@@ -586,7 +591,7 @@ impl Execute for ast::Pipeline {
          }
  
          if result.is_normal_flow()
@@ -91,7 +91,7 @@ index 8e8f8182263efc8356f7507db877ad5818b357b2..70d4c5383f3ff7862d1fcda136637674
          {
              return Ok(trap);
          }
-@@ -1782,7 +1787,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+@@ -1780,7 +1785,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
                  process_group_id: context.process_group_id,
              };
  

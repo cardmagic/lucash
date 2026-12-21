@@ -1,13 +1,11 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index c42608c237e97b39d6200e5bad7cd8c80976f123..fe85d1275ecbd72a17794e4f0a3c99183c8402c8 100644
+index c42608c237e97b39d6200e5bad7cd8c80976f123..09e63a66add7fe58dde9b566f7acd0f77edd49ce 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -424,6 +424,20 @@ impl Execute for ast::Pipeline {
+@@ -424,6 +424,18 @@ impl Execute for ast::Pipeline {
              result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
          }
  
-+        // Like bash, a compound command other than a subshell or a test fails only through a
-+        // command whose own failure was checked or ignored, so it's not checked again.
 +        let checked = !self.bang
 +            && !matches!(
 +                self.seq.as_slice(),
@@ -23,7 +21,7 @@ index c42608c237e97b39d6200e5bad7cd8c80976f123..fe85d1275ecbd72a17794e4f0a3c9918
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
-@@ -434,8 +448,7 @@ impl Execute for ast::Pipeline {
+@@ -434,8 +446,7 @@ impl Execute for ast::Pipeline {
          // hasn't failed; its status is the one it leaves with. Only a stage run in this
          // shell can leave it: a stage in a shell of its own ended as a subshell, so
          // `: | exit 3` comes back here as a plain failed status.
@@ -33,7 +31,7 @@ index c42608c237e97b39d6200e5bad7cd8c80976f123..fe85d1275ecbd72a17794e4f0a3c9918
              let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
              let errexit = shell.options().exit_on_nonzero_command_exit;
              let runs = if errexit { runs.min(1) } else { runs };
-@@ -459,7 +472,7 @@ impl Execute for ast::Pipeline {
+@@ -459,7 +470,7 @@ impl Execute for ast::Pipeline {
          }
  
          // Apply errexit if not suppressed (and not negated)

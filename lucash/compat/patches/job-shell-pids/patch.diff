@@ -173,7 +173,7 @@ index 21f6a435add828671a0cb412b9a46c949d48b921..2f447017af4e1cff7ba4a45bb9408b64
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 0cfcd555a7db687b825035231cdf06448cf7b156..46620c89bd3d3ad9a72624a1e129a9e0326bb5a5 100644
+index 6e5c90374a7b32c48337087f34275fb6b7ed1676..eb6ba1069afad0f9056d5c0ca21c20d899474e65 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -372,7 +372,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
@@ -185,7 +185,7 @@ index 0cfcd555a7db687b825035231cdf06448cf7b156..46620c89bd3d3ad9a72624a1e129a9e0
          [jobs::JobTask::Internal(join_handle)],
          ao_list.to_string(),
          jobs::JobState::Running,
-@@ -1053,12 +1053,12 @@ impl Execute for ast::CoprocessCommand {
+@@ -1051,12 +1051,12 @@ impl Execute for ast::CoprocessCommand {
              }
          });
  

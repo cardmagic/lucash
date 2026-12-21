@@ -536,8 +536,6 @@ impl Execute for ast::Pipeline {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 
-        // Like bash, a compound command other than a subshell or a test fails only through a
-        // command whose own failure was checked or ignored, so it's not checked again.
         let checked = !self.bang
             && !matches!(
                 self.seq.as_slice(),

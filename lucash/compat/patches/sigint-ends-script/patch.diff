@@ -12,10 +12,10 @@ index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a13
          Ok(wait_result.into())
      }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4e687764c017af0544c128dd3a9c10905c7326c0..ab3399b787a6375ae2d76f535d40fc97a59bf353 100644
+index fabe80839abfb7da58009c8efa5e94e33b42b81e..db9329d4c32a64ab2d34a10e72395daba0439f8f 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -882,9 +882,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -880,9 +880,9 @@ async fn wait_for_pipeline_processes_and_update_status(
      while let Some(child) = process_spawn_results.pop_front() {
          let separate_group = matches!(&child,
              ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
@@ -27,7 +27,7 @@ index 4e687764c017af0544c128dd3a9c10905c7326c0..ab3399b787a6375ae2d76f535d40fc97
          let (wait_result, signal) = if stopped_children.is_empty() {
              child.wait_with_signal().await?
          } else {
-@@ -902,6 +902,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+@@ -900,6 +900,9 @@ async fn wait_for_pipeline_processes_and_update_status(
                  if child_process {
                      shell.jobs().child_ended();
                  }

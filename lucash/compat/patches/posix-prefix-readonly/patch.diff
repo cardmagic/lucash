@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fe85d1275ecbd72a17794e4f0a3c99183c8402c8..98541a600732676ece358367c600a5f67a4211ee 100644
+index 09e63a66add7fe58dde9b566f7acd0f77edd49ce..6552c4d11cdb64ce835b0bf82372d95ff3936c5e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1867,6 +1867,10 @@ async fn apply_assignment(
+@@ -1865,6 +1865,10 @@ async fn apply_assignment(
              .is_some_and(|(_, var)| var.is_readonly())
      {
          let err = error::Error::from(error::ErrorKind::ReadonlyVariable);

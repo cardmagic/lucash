@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b83dee049c8be567582c947801545a93132f4d0c..ac2a2722269f8a4af418a09c0bdd112ade67a954 100644
+index 62c96e77ff40c6aa028bd30dc3e29d5663ba14f2..0fe6b942a9911c6f1796476a1195309a96f109ef 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -405,6 +405,11 @@ impl Execute for ast::Pipeline {
@@ -14,7 +14,7 @@ index b83dee049c8be567582c947801545a93132f4d0c..ac2a2722269f8a4af418a09c0bdd112a
          let mut params = params.clone();
  
          let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
-@@ -445,6 +450,21 @@ impl Execute for ast::Pipeline {
+@@ -443,6 +448,21 @@ impl Execute for ast::Pipeline {
          // Update exit status.
          shell.set_last_exit_status(result.exit_code.into());
  
