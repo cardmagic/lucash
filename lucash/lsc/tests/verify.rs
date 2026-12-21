@@ -228,6 +228,7 @@ function trimmed(name: string): boolean
         let header = "# typed: strong\nfunction need(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\n";
         for caller in [
             "function use(x: number): boolean { need \"$x\"; }",
+            "function use(x: number): { ok: boolean } { need \"$x\"; }",
             "function use(x: number): boolean {\n  need \"$x\"\n  echo after | cat\n}",
             "function use(x: number): boolean {\n  if (x > 0) {\n    need \"$x\"\n  }\n  need \"$x\"\n}",
             "function use(x: number): boolean {\n  if (x > 0) {\n    const value: string = \"a\"\n  } else {\n    const value: number = x\n  }\n  need \"$value\"\n}",

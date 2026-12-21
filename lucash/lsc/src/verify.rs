@@ -168,7 +168,11 @@ pub fn combine(answers: impl Iterator<Item = Checked<Answer>>) -> Checked<Answer
         match answer {
             Ok(Answer::Refuted(_)) => return answer,
             Ok(Answer::Proven) => {}
-            Ok(Answer::Unknown) | Err(_) => outcome = answer,
+            Ok(Answer::Unknown) | Err(_) => {
+                if outcome.is_ok() {
+                    outcome = answer;
+                }
+            }
         }
     }
     outcome
@@ -203,5 +207,26 @@ pub fn report(
         ))
         .into_note(),
         Err(reason) => at(format!("verification skipped for {target}: {reason}")).into_note(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Answer, combine};
+
+    #[test]
+    fn keep_the_first_error_until_a_counterexample_is_found() {
+        let skipped = [
+            Ok(Answer::Unknown),
+            Err("first"),
+            Err("second"),
+            Ok(Answer::Unknown),
+        ];
+        assert_eq!(combine(skipped.into_iter()), Err("first"));
+        let failure = [Err("first"), Ok(Answer::Refuted("x=1".to_owned()))];
+        assert_eq!(
+            combine(failure.into_iter()),
+            Ok(Answer::Refuted("x=1".to_owned()))
+        );
     }
 }

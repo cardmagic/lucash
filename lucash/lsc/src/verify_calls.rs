@@ -31,13 +31,14 @@ pub fn callers(source: &str) -> Vec<(Contract, usize)> {
         .map(|contract| (contract, usize::MAX))
         .collect::<Vec<_>>();
     for (line, text) in source.lines().enumerate() {
-        let Some((head, _)) = text.split_once('{') else {
-            continue;
-        };
-        if !head.contains("function ") {
+        if !text.contains("function ") {
             continue;
         }
-        let Some(mut signature) = contracts(head.trim_end()).into_iter().next() else {
+        let Some((head, mut signature)) = text.match_indices('{').find_map(|(index, _)| {
+            let prefix = text.get(..index)?;
+            let signature = contracts(prefix.trim_end()).into_iter().next()?;
+            Some((prefix, signature))
+        }) else {
             continue;
         };
         signature.line = line + 1;
