@@ -167,7 +167,7 @@ index 5d30a0a9692a77cfc5eb002e3fc3b0abad08c866..8072c10c8dad2cc7a8106b84062ae9fe
  
  fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 649223d6697e520890dcd01ad52d5db97090e903..ce19c0b1f4a6067592f9af6cd8527e1b290d32fb 100644
+index 9f89b46d52ad3e54cfc2d165a154720b47ca0e70..e7340f7b09c57a0e1c31001a9d0b71c24f1bb46e 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -427,7 +427,6 @@ cases:

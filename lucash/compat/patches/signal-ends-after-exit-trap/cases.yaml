@@ -22,7 +22,7 @@ cases:
   - name: "SIGTERM ends a shell waiting for a program at once"
     stdin: |
       trap '[ -e late ] && echo late || echo early' EXIT
-      sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
+      sh -c 'sleep 0.2; kill -TERM $PPID; sleep 0.5; : > late'
       echo after
 
   - name: "SIGTERM ends the shell again after its trap is reset"

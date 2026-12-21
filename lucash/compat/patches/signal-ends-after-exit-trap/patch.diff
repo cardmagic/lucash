@@ -308,7 +308,7 @@ index c1d6ab9bb409f77b60a418c067ebee84184fae8c..a72af3a15aac53eb0df4c5f17e4d2055
  
      // Register shims for any bundled commands in the installed registry.
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 80d2ef83d0283027f163f164db22033821f072de..230c3bee09c20febe37855c64c33f21b26c112e1 100644
+index 80d2ef83d0283027f163f164db22033821f072de..b18b09dbf907bb262e6b305b5143028b7e18a020 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -67,7 +67,6 @@ cases:
@@ -334,14 +334,18 @@ index 80d2ef83d0283027f163f164db22033821f072de..230c3bee09c20febe37855c64c33f21b
      stdin: |
        trap 'echo exit-trap' EXIT
        kill -USR1 $$
-@@ -96,7 +93,6 @@ cases:
+@@ -96,10 +93,9 @@ cases:
  
    # Sent from outside, through the kernel; it doesn't wait for the program to end.
    - name: "SIGTERM ends a shell waiting for a program at once"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
      stdin: |
        trap '[ -e late ] && echo late || echo early' EXIT
-       sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
+-      sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
++      sh -c 'sleep 0.2; kill -TERM $PPID; sleep 0.5; : > late'
+       echo after
+ 
+   - name: "SIGTERM ends a shell blocked in read"
 @@ -156,7 +152,6 @@ cases:
        "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'
  
