@@ -1,0 +1,26 @@
+# typed: strong
+import { cli-short, run-cli } from "std:cli"
+import "./options.lsh"
+import { lest-set-options } from "./options.lsh"
+import { lest-discover } from "./discover.lsh"
+import { lest-use-color } from "./style.lsh"
+import { lest-run-files } from "./execute.lsh"
+import { lest-report-start, lest-report-finish } from "./report.lsh"
+import { lest-summary-ok } from "./summary.lsh"
+
+function lest(test_name_pattern?: string, reporter: "default" | "dot" | "tap" | "json" = "default", timeout?: string, list?: boolean, keep_tmp?: boolean, ...path: string[]): boolean {
+  lest-set-options "$test_name_pattern" "$reporter" "$timeout" "$list" "$keep_tmp" || return
+  lest-discover "${path[@]}" || return
+  lest-use-color
+  lest-report-start
+  local start: number = "${EPOCHREALTIME/./}"
+  lest-run-files
+  local finish: number = "${EPOCHREALTIME/./}"
+  lest-report-finish "$(((finish - start) / 1000))"
+  lest-summary-ok || return 1
+}
+
+export function lest-main(...arguments: string[]): boolean {
+  cli-short -t --test-name-pattern
+  run-cli lest "${arguments[@]}"
+}

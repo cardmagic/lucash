@@ -13,7 +13,7 @@ function check-case(name: string, update: string): boolean {
   if [[ -f "test/golden/expected/$name.txt" ]]; then
     expected="test/golden/expected/$name.txt"
   fi
-  local actual: string = "$({ lucash bin/lest.lsh "${arguments[@]}" 2>&1; echo "exit $?"; } | normalize)"
+  local actual: string = "$({ lucash bin/lest "${arguments[@]}" 2>&1; echo "exit $?"; } | normalize)"
   if [[ -n "$update" ]]; then
     printf '%s\n' "$actual" > "$expected"
   fi
