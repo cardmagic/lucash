@@ -135,8 +135,11 @@ fn typed_functions_cannot_read_positional_parameters_inside_const_expressions() 
   const script: string = "$0"
 }
 "#;
-    let errors = strict(source);
-    assert_eq!(errors.len(), 2, "{errors:?}");
-    assert!(errors[0].contains("parameter names"));
-    assert!(errors[1].contains("parameter names"));
+    assert_eq!(
+        strict(source),
+        [
+            "deploy.lsh:3:3: error: a typed function uses its parameter names, not `${1}`",
+            "deploy.lsh:4:3: error: a typed function uses its parameter names, not `${010}`",
+        ]
+    );
 }

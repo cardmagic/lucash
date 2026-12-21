@@ -156,12 +156,23 @@ cases:
           shift
           const shifted: number = "$1"
           echo "$shifted"
+          source ./sourced.lsh 81 82
+          source ./sourced.lsh
+          echo "caller $1"
+      - path: sourced.lsh
+        contents: |
+          var sourced_first: number = "$1"
+          var sourced_second: number = "${2}"
+          echo "source $sourced_first $sourced_second"
     expected_stdout: |
       script name matches
       7 42 42 99 70 [] $2 $2
       2 and 3
       67
       42
+      source 81 82
+      source 42 3
+      caller 42
     expected_stderr: ""
 
   - name: "Non-numeric positional argument fails the runtime type boundary"
