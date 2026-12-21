@@ -49,24 +49,29 @@ impl Term {
     }
 }
 
+fn decimal_parts(value: &str) -> (&str, &str) {
+    let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let (whole, fraction) = magnitude.split_once('.').unwrap_or((magnitude, ""));
+    let digits = whole.trim_start_matches('0');
+    let integer = if digits.is_empty() { "0" } else { digits };
+    let significant = fraction.trim_end_matches('0');
+    (
+        integer,
+        if significant.is_empty() {
+            "0"
+        } else {
+            significant
+        },
+    )
+}
+
 fn exact_literal(value: &str) -> bool {
     const MAX_BINARY64_DECIMAL_PLACES: usize = 1074;
-    if value.parse::<i128>().is_ok() {
-        return true;
-    }
     let Ok(parsed) = value.parse::<f64>() else {
         return false;
     };
-    let magnitude = value.trim_start_matches(['+', '-']).trim_start_matches('0');
-    let decimal = magnitude.split_once('.').map_or(magnitude, |_| {
-        magnitude.trim_end_matches('0').trim_end_matches('.')
-    });
     let expanded = format!("{:.MAX_BINARY64_DECIMAL_PLACES$}", parsed.abs());
-    decimal
-        == expanded
-            .trim_start_matches('0')
-            .trim_end_matches('0')
-            .trim_end_matches('.')
+    parsed.is_finite() && decimal_parts(value) == decimal_parts(&expanded)
 }
 
 pub fn number(value: &str) -> Checked<Term> {
@@ -76,10 +81,7 @@ pub fn number(value: &str) -> Checked<Term> {
     if !exact_literal(value) {
         return Err("numeric literal requires runtime rounding");
     }
-    let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
-    let (whole, fraction) = magnitude.split_once('.').unwrap_or((magnitude, "0"));
-    let digits = whole.trim_start_matches('0');
-    let integer = if digits.is_empty() { "0" } else { digits };
+    let (integer, fraction) = decimal_parts(value);
     let decimal = format!("{integer}.{fraction}");
     let text = if value.starts_with('-') {
         format!("(- {decimal})")
@@ -245,6 +247,16 @@ fn text_order(operator: Operator, left: String, right: String) -> Term {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exact_binary64_literals() {
+        for value in ["0", "10", "00.50", "0.25", "-0.0", "9007199254740992"] {
+            assert!(super::exact_literal(value), "{value}");
+        }
+        for value in ["0.1", "9007199254740993", "-9007199254740993"] {
+            assert!(!super::exact_literal(value), "{value}");
+        }
+    }
+
     #[test]
     fn canonical_numbers() {
         assert_eq!(super::number("-000.5").unwrap().text, "(- 0.5)");

@@ -114,6 +114,18 @@ mod tests {
     }
 
     #[test]
+    fn skips_a_whole_number_that_rounds_in_a_mixed_comparison() {
+        let (status, text) = run(
+            "function f(): boolean\n  ensures 9007199254740993 > 9007199254740992.0\n{\n  return 0\n}\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("rounding") && text.contains("skipped") && !text.contains("proven"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn distinguishes_the_real_model_and_orders_strings() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
