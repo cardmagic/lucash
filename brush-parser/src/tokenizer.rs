@@ -354,6 +354,8 @@ struct ExpansionFrame {
     after_word: bool,
     /// Whether the tokens are in a `[[ ... ]]` command, whose words start no command.
     in_conditional: bool,
+    /// How many `{ ... }` groups are open in a function substitution's contents.
+    groups: usize,
 }
 
 /// Where a `case` command in a command substitution is, as far as its parens go.
@@ -392,10 +394,17 @@ impl ExpansionFrame {
         }
         if self.in_conditional {
             self.in_conditional = !(is_word && text == "]]");
-            self.after_word = true;
+            self.after_word = self.in_conditional;
             return;
         }
         let command_start = !self.after_word;
+        if command_start && is_word && !self.in_case_pattern() {
+            match text {
+                "{" => self.groups += 1,
+                "}" => self.groups = self.groups.saturating_sub(1),
+                _ => {}
+            }
+        }
         if command_start && is_word && text == "[[" {
             self.in_conditional = true;
             return;
@@ -419,9 +428,6 @@ impl ExpansionFrame {
                         | "esac"
                         | "time"
                 ));
-        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
-            return;
-        }
         let next = match (self.cases.last(), is_word, text) {
             (Some(CaseState::Subject), true, _) => Some(CaseState::In),
             (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
@@ -435,7 +441,9 @@ impl ExpansionFrame {
             }
             (Some(CaseState::Pattern), false, "(") => Some(CaseState::InPattern),
             (Some(CaseState::Pattern), _, text) if text != "\n" => {
-                self.closers_needed += 1;
+                if self.expansion == Some(NestedExpansion::CommandSubstitution) {
+                    self.closers_needed += 1;
+                }
                 Some(CaseState::InPattern)
             }
             (Some(CaseState::InPattern), false, ")") => Some(CaseState::Body),
@@ -452,17 +460,29 @@ impl ExpansionFrame {
     }
 
     /// Whether a closing char ends the expansion here: in a function substitution, as in
-    /// bash, only a `}` that starts a word in command position does.
+    /// bash, only a `}` that starts a word in command position, outside a group and a `case`
+    /// pattern, does.
     fn may_close(&self, in_word: bool) -> bool {
         self.expansion != Some(NestedExpansion::FunctionSubstitution)
-            || (!in_word && !self.after_word)
+            || (!in_word && !self.after_word && self.groups == 0 && !self.in_case_pattern())
+    }
+
+    /// Whether the tokens are in a pattern of a `case` command.
+    fn in_case_pattern(&self) -> bool {
+        matches!(
+            self.cases.last(),
+            Some(CaseState::Pattern | CaseState::InPattern)
+        )
     }
 
     /// Notes that `c` was read unquoted from the frame's own contents (not from anything
     /// nested in them), keeping count of the closing chars the expansion needs: an opener
     /// needs one more, and a closing char that doesn't end the expansion closes an opener.
     fn note_unquoted_char(&mut self, c: char) {
-        let Some(expansion) = self.expansion else {
+        let Some(expansion) = self
+            .expansion
+            .filter(|expansion| *expansion != NestedExpansion::FunctionSubstitution)
+        else {
             return;
         };
         if expansion.opening_char() == Some(c) {
@@ -470,11 +490,8 @@ impl ExpansionFrame {
         } else if expansion.closing_char() == c {
             // A closing char that ends the expansion is taken as such before it's read as
             // contents, so it never gets here.
-            debug_assert!(
-                self.closers_needed > 1 || expansion == NestedExpansion::FunctionSubstitution,
-                "read the expansion's closing char"
-            );
-            self.closers_needed = self.closers_needed.saturating_sub(1).max(1);
+            debug_assert!(self.closers_needed > 1, "read the expansion's closing char");
+            self.closers_needed -= 1;
         }
     }
 }

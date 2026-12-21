@@ -71,7 +71,7 @@ index 72acbbb706fa7bf983602a8835cf1f18aa34d44c..8fed451d175108cc1be864dae7bcab90
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c7eb39a9b 100644
+index e56af3bc03ef436dba01a14724d85d6dac26aba7..1f13afdfaa8b2385f6488e0bff05ddbaa99ab45b 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -100,7 +100,16 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c
          }
      }
  
-@@ -363,7 +366,10 @@ impl ExpansionFrame {
+@@ -341,6 +344,8 @@ struct ExpansionFrame {
+     after_word: bool,
+     /// Whether the tokens are in a `[[ ... ]]` command, whose words start no command.
+     in_conditional: bool,
++    /// How many `{ ... }` groups are open in a function substitution's contents.
++    groups: usize,
+ }
+ 
+ /// Where a `case` command in a command substitution is, as far as its parens go.
+@@ -363,7 +368,10 @@ impl ExpansionFrame {
      /// bash, the `)` that ends a pattern does not end the substitution, so a pattern with no
      /// `(` before it needs one more closing char.
      fn note_case_token(&mut self, token: &Token) {
@@ -112,7 +121,26 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c
              return;
          }
          let (text, is_word) = match token {
-@@ -388,8 +394,24 @@ impl ExpansionFrame {
+@@ -376,10 +384,17 @@ impl ExpansionFrame {
+         }
+         if self.in_conditional {
+             self.in_conditional = !(is_word && text == "]]");
+-            self.after_word = true;
++            self.after_word = self.in_conditional;
+             return;
+         }
+         let command_start = !self.after_word;
++        if command_start && is_word && !self.in_case_pattern() {
++            match text {
++                "{" => self.groups += 1,
++                "}" => self.groups = self.groups.saturating_sub(1),
++                _ => {}
++            }
++        }
+         if command_start && is_word && text == "[[" {
+             self.in_conditional = true;
+             return;
+@@ -388,7 +403,20 @@ impl ExpansionFrame {
              && !(command_start
                  && matches!(
                      text,
@@ -132,41 +160,52 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c
 +                        | "esac"
 +                        | "time"
                  ));
-+        if self.expansion != Some(NestedExpansion::CommandSubstitution) {
-+            return;
-+        }
          let next = match (self.cases.last(), is_word, text) {
              (Some(CaseState::Subject), true, _) => Some(CaseState::In),
-             (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
-@@ -419,6 +441,13 @@ impl ExpansionFrame {
+@@ -403,7 +431,9 @@ impl ExpansionFrame {
+             }
+             (Some(CaseState::Pattern), false, "(") => Some(CaseState::InPattern),
+             (Some(CaseState::Pattern), _, text) if text != "\n" => {
+-                self.closers_needed += 1;
++                if self.expansion == Some(NestedExpansion::CommandSubstitution) {
++                    self.closers_needed += 1;
++                }
+                 Some(CaseState::InPattern)
+             }
+             (Some(CaseState::InPattern), false, ")") => Some(CaseState::Body),
+@@ -419,11 +449,30 @@ impl ExpansionFrame {
          }
      }
  
 +    /// Whether a closing char ends the expansion here: in a function substitution, as in
-+    /// bash, only a `}` that starts a word in command position does.
++    /// bash, only a `}` that starts a word in command position, outside a group and a `case`
++    /// pattern, does.
 +    fn may_close(&self, in_word: bool) -> bool {
 +        self.expansion != Some(NestedExpansion::FunctionSubstitution)
-+            || (!in_word && !self.after_word)
++            || (!in_word && !self.after_word && self.groups == 0 && !self.in_case_pattern())
++    }
++
++    /// Whether the tokens are in a pattern of a `case` command.
++    fn in_case_pattern(&self) -> bool {
++        matches!(
++            self.cases.last(),
++            Some(CaseState::Pattern | CaseState::InPattern)
++        )
 +    }
 +
      /// Notes that `c` was read unquoted from the frame's own contents (not from anything
      /// nested in them), keeping count of the closing chars the expansion needs: an opener
      /// needs one more, and a closing char that doesn't end the expansion closes an opener.
-@@ -431,8 +460,11 @@ impl ExpansionFrame {
-         } else if expansion.closing_char() == c {
-             // A closing char that ends the expansion is taken as such before it's read as
-             // contents, so it never gets here.
--            debug_assert!(self.closers_needed > 1, "read the expansion's closing char");
--            self.closers_needed -= 1;
-+            debug_assert!(
-+                self.closers_needed > 1 || expansion == NestedExpansion::FunctionSubstitution,
-+                "read the expansion's closing char"
-+            );
-+            self.closers_needed = self.closers_needed.saturating_sub(1).max(1);
-         }
-     }
- }
-@@ -822,6 +854,15 @@ pub(crate) fn command_substitution_body<'a>(
+     fn note_unquoted_char(&mut self, c: char) {
+-        let Some(expansion) = self.expansion else {
++        let Some(expansion) = self
++            .expansion
++            .filter(|expansion| *expansion != NestedExpansion::FunctionSubstitution)
++        else {
+             return;
+         };
+         if expansion.opening_char() == Some(c) {
+@@ -822,6 +871,15 @@ pub(crate) fn command_substitution_body<'a>(
      expansion_body(input, options, NestedExpansion::CommandSubstitution)
  }
  
@@ -182,7 +221,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c
  /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
  /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
  /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
-@@ -1173,7 +1214,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1173,7 +1231,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                      // Consume the '{' and add it to the token.
                      state.append_char(self.next_char()?.unwrap());
  
@@ -198,7 +237,7 @@ index e56af3bc03ef436dba01a14724d85d6dac26aba7..4ebe4f4e91ffe50cbf5a79153d22862c
                  }
                  // `$$` is a parameter of its own; whatever follows it starts nothing.
                  Some('$') => {
-@@ -1418,6 +1466,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1418,6 +1483,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                  && !state.in_operator()
                  && closing_char == Some(c)
                  && self.cross_state.frame.closers_needed == 1

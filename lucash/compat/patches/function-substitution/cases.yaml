@@ -49,3 +49,11 @@ cases:
     stdin: |
       compgen -f '${ echo EXECUTED >&2; }/x'; echo "s=$?"
       compgen -f '${| echo EXECUTED >&2; }/x'; echo "s=$?"
+
+  - name: "A brace argument, a brace group, a case pattern, and ]] in a function substitution"
+    stdin: |
+      echo ${ echo {; }
+      echo ${ { echo }; }; }
+      echo ${ case "}" in (}) echo ok;; esac; }
+      echo "[${ [[ -n x ]] }]"
+      echo "${ echo a; echo {b,c}; }"
