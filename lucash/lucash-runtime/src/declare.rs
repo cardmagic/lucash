@@ -104,11 +104,7 @@ impl Declare {
         let Ok(expected) = lucash_syntax::types::parse(&self.type_text) else {
             return Ok(value);
         };
-        let noun = if expected == lucash_syntax::types::Type::Integer {
-            expected.noun()
-        } else {
-            format!("a {}", self.type_text)
-        };
+        let noun = expected.noun();
         if let (Expression::Template(_), Value::Text(text)) = (expression, &value) {
             return from_text(&expected, text).ok_or_else(|| {
                 let reason = describe(&expected, &value);

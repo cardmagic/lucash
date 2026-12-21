@@ -188,3 +188,17 @@ fn a_type_prints_as_its_canonical_text() {
         assert_eq!(parse(source).unwrap().to_string(), printed, "{source}");
     }
 }
+
+#[test]
+fn numeric_type_nouns_have_the_right_article() {
+    for (kind, noun) in [
+        ("integer", "an integer"),
+        ("integer[]", "an integer[]"),
+        ("integer[][]", "an integer[][]"),
+        ("number[]", "a number[]"),
+        ("(integer | string)[]", "a (integer | string)[]"),
+        ("Record<string, integer>", "a Record<string, integer>"),
+    ] {
+        assert_eq!(parse(kind).unwrap().noun(), noun);
+    }
+}

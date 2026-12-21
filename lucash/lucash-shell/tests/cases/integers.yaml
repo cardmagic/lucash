@@ -84,3 +84,14 @@ cases:
       }
       show $days
     expected_stdout: "2\n"
+
+  - name: "Composite integer declarations name their type correctly"
+    args: ["array.lsh", "[2.5]"]
+    test_files:
+      - path: "array.lsh"
+        contents: |
+          const days: integer[] = "$1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "array.lsh:1: error: `days` must be an integer[], but an element is a number\n"
+    expected_exit_code: 2
