@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
-index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb5416c48010e 100644
+index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..b7daf6637a259f0cbe264a70d969f10f17e9acce 100644
 --- a/brush-builtins/src/unset.rs
 +++ b/brush-builtins/src/unset.rs
 @@ -110,15 +110,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
@@ -31,7 +31,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb541
                          }
                          brush_parser::word::Parameter::NamedWithAllIndices {
                              name: _,
-@@ -152,6 +158,50 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+@@ -152,6 +158,49 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
      }
  }
  
@@ -45,7 +45,6 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb541
 +    let scalar =
 +        |array: &str| (shell.env().get(array)).is_some_and(|(_, var)| !var.value().is_array());
 +    match referred_element(shell, name) {
-+        // Like bash, an element of a scalar other than 0 names nothing to unset.
 +        Some((array, index)) if scalar(&array) && index != "0" => Ok(true),
 +        Some((array, _)) if scalar(&array) => shell.env_mut().unset(&array).map(|v| v.is_some()),
 +        Some((array, index)) => unset_element(shell, params, &array, &index).await,
@@ -82,7 +81,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb541
  /// Unsets a name reference itself, and not the variable it refers to. A variable that is
  /// not a name reference stays.
  fn unset_nameref(
-@@ -168,20 +218,25 @@ fn unset_nameref(
+@@ -168,20 +217,25 @@ fn unset_nameref(
      Ok(true)
  }
  
@@ -117,7 +116,7 @@ index 8f1889ccc3683f777e9f7034e3837de7f7823b4c..c20a0c8d818b9c88bb3a8686f5bfb541
  
      // First check to see if it's an associative array.
      let is_assoc_array = shell
-@@ -193,6 +248,14 @@ fn unset_array_index(
+@@ -193,6 +247,14 @@ fn unset_array_index(
      // the index string as an arithmetic expression first.
      let index_to_use: Cow<'_, str> = if is_assoc_array {
          index.into()

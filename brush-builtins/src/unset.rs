@@ -168,7 +168,6 @@ async fn unset_variable(
     let scalar =
         |array: &str| (shell.env().get(array)).is_some_and(|(_, var)| !var.value().is_array());
     match referred_element(shell, name) {
-        // Like bash, an element of a scalar other than 0 names nothing to unset.
         Some((array, index)) if scalar(&array) && index != "0" => Ok(true),
         Some((array, _)) if scalar(&array) => shell.env_mut().unset(&array).map(|v| v.is_some()),
         Some((array, index)) => unset_element(shell, params, &array, &index).await,
