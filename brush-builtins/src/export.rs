@@ -54,7 +54,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
             if self.names_are_functions && !arrays {
                 return display_exported_functions(&context);
             }
-            // With `-f`, `-a` or `-A` selects functions that are arrays: none.
             if !self.names_are_functions {
                 display_all_exported_vars(&context, |value| {
                     (!self.make_indexed_array || value.is_indexed_array())

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index d9c53affd639ee44afd93ce44c55f294328b592b..ce6c16698dfc12bdfdcbc40f723e83df9ba92560 100644
+index d9c53affd639ee44afd93ce44c55f294328b592b..a84a29cb199617637ba7f9ff5a2e4dc8b2701424 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -46,9 +46,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
+@@ -46,9 +46,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
          mut context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
          if self.declarations.is_empty() {
@@ -13,7 +13,6 @@ index d9c53affd639ee44afd93ce44c55f294328b592b..ce6c16698dfc12bdfdcbc40f723e83df
 +            if self.names_are_functions && !arrays {
 +                return display_exported_functions(&context);
 +            }
-+            // With `-f`, `-a` or `-A` selects functions that are arrays: none.
 +            if !self.names_are_functions {
 +                display_all_exported_vars(&context, |value| {
 +                    (!self.make_indexed_array || value.is_indexed_array())
@@ -22,7 +21,7 @@ index d9c53affd639ee44afd93ce44c55f294328b592b..ce6c16698dfc12bdfdcbc40f723e83df
              }
              return Ok(ExecutionResult::success());
          }
-@@ -340,9 +347,21 @@ impl ExportCommand {
+@@ -340,9 +346,21 @@ impl ExportCommand {
      }
  }
  
@@ -45,7 +44,7 @@ index d9c53affd639ee44afd93ce44c55f294328b592b..ce6c16698dfc12bdfdcbc40f723e83df
  ) -> Result<(), brush_core::Error> {
      // Enumerate variables, sorted by key, in `declare -p` form.
      for (name, variable) in context.shell.env().iter().sorted_by_key(|v| v.0) {
-@@ -351,7 +370,7 @@ fn display_all_exported_vars(
+@@ -351,7 +369,7 @@ fn display_all_exported_vars(
          }
          // Resolve once: a dynamic value can change between reads.
          let value = variable.resolve_value(context.shell);

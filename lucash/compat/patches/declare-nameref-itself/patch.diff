@@ -188,10 +188,10 @@ index 26d9e54d036698b4f8e18265ef943872c4c39bd1..a03e2d0ad475ee275af4dd0e5c8b28e4
 +    Some(var)
 +}
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index b0fd0cacf416d87bef3365e7a0072cc44a366dd2..ce63fed03bf611a5cd4ef7d556a01dc76c1ca157 100644
+index 881df1526f802d8233456cbcb9e8a793f70d3a44..603819918faa89827cedecb72bd300d380307062 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -294,7 +294,7 @@ impl ExportCommand {
+@@ -293,7 +293,7 @@ impl ExportCommand {
                  .shell
                  .env()
                  .get(name)
