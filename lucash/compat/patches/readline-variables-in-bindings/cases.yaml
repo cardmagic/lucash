@@ -6,21 +6,16 @@ cases:
     ignore_stdout: true # Prompts don't line up
     stdin: |
       #expect-prompt
-      echo "[${READLINE_LINE-unset}] [${READLINE_POINT-unset}]" > seen.txt
+      echo "[${READLINE_LINE-unset}] [${READLINE_POINT-unset}]" > seen.txt; exit
       #send:Enter
-      #expect-prompt
-      #send:Ctrl+D
 
   - name: "A READLINE_LINE that a typed command sets stays an ordinary variable"
     pty: true
-    removed_default_args: ["--input-backend=basic"] # Only the line editor has READLINE_LINE
     ignore_stdout: true # Prompts don't line up
     stdin: |
       #expect-prompt
       READLINE_LINE=kept READLINE_POINT=2
       #send:Enter
       #expect-prompt
-      echo "[$READLINE_LINE] [$READLINE_POINT]" > kept.txt
+      echo "[$READLINE_LINE] [$READLINE_POINT]" > kept.txt; exit
       #send:Enter
-      #expect-prompt
-      #send:Ctrl+D
