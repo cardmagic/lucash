@@ -23,6 +23,12 @@ pub enum ResolvedModule {
         module: PathBuf,
         /// The paired declaration file used by the type checker.
         declaration: PathBuf,
+        /// Path used for dependency invalidation.
+        manifest: PathBuf,
+        /// Authenticated module contents.
+        module_bytes: Vec<u8>,
+        /// Authenticated declaration contents.
+        declaration_bytes: Vec<u8>,
     },
 }
 
@@ -69,17 +75,19 @@ impl Resolver<'_> {
             if specifier.file().is_some() {
                 return Err("WebAssembly extensions must be imported by their package root".into());
             }
-            let (module, declaration) = manifest::extension_files(&package.folder)?;
+            let snapshot = package
+                .snapshot
+                .ok_or("missing authenticated extension snapshot")?;
+            let folder = package.folder;
             return Ok(ResolvedModule::Wasm {
-                module,
-                declaration,
+                module: folder.join(manifest::WASM_MODULE),
+                declaration: folder.join(manifest::WASM_DECLARATION),
+                manifest: folder.join(manifest::MANIFEST),
+                module_bytes: snapshot.module_bytes,
+                declaration_bytes: snapshot.declaration_bytes,
             });
         }
-        let manifest = Manifest::read(&package.folder)?;
-        if manifest.extension {
-            return Err("extension manifest disagrees with the cache/lock kind; remove the stale package entry and run lv sync".into());
-        }
-        resolve_script(&specifier, &package, manifest)
+        resolve_script(&specifier, &package, package.manifest().clone())
     }
 }
 

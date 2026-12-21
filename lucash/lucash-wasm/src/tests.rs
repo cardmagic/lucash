@@ -3,21 +3,36 @@ use crate::{MAX_MODULE_BYTES, MAX_PARAMETERS, ValidatedModule};
 const I64: u8 = 0x7e;
 const I32: u8 = 0x7f;
 
+fn leb128(bytes: &mut Vec<u8>, mut value: usize) {
+    loop {
+        let low = u8::try_from(value & 0x7f).unwrap();
+        value >>= 7;
+        bytes.push(if value == 0 { low } else { low | 0x80 });
+        if value == 0 {
+            break;
+        }
+    }
+}
+
 fn section(bytes: &mut Vec<u8>, id: u8, data: &[u8]) {
-    bytes.extend([id, u8::try_from(data.len()).unwrap_or(0)]);
+    bytes.push(id);
+    leb128(bytes, data.len());
     bytes.extend(data);
 }
 
 fn module(params: &[u8], result: u8, body: &[u8], extra: &[u8]) -> Vec<u8> {
     let mut bytes = b"\0asm\x01\0\0\0".to_vec();
-    let mut signature = vec![1, 0x60, u8::try_from(params.len()).unwrap_or(0)];
+    let mut signature = vec![1, 0x60];
+    leb128(&mut signature, params.len());
     signature.extend(params);
     signature.extend([1, result]);
     section(&mut bytes, 1, &signature);
     section(&mut bytes, 3, &[1, 0]);
     bytes.extend(extra);
     section(&mut bytes, 7, &[1, 1, b'f', 0, 0]);
-    let mut code = vec![1, u8::try_from(body.len() + 2).unwrap_or(0), 0];
+    let mut code = vec![1];
+    leb128(&mut code, body.len() + 2);
+    code.push(0);
     code.extend(body);
     code.push(0x0b);
     section(&mut bytes, 10, &code);
@@ -45,16 +60,42 @@ fn rejects_incorrect_signatures_and_declarations() {
     );
     assert!(ValidatedModule::new(&bytes, &[("f", 0)]).is_err());
     assert!(ValidatedModule::new(&bytes, &[("missing", 1)]).is_err());
-    assert!(ValidatedModule::new(&bytes, &[("f", MAX_PARAMETERS + 1)]).is_err());
     assert!(ValidatedModule::new(&bytes, &[("f", 1), ("f", 1)]).is_err());
     let wrong = module(&[I32], I32, &[0x20, 0], &[]);
     assert!(ValidatedModule::new(&wrong, &[("f", 1)]).is_err());
 }
 
 #[test]
+fn rejects_matching_signatures_above_the_arity_limit() {
+    let accepted = module(&[I64; MAX_PARAMETERS], I64, &[0x20, 0], &[]);
+    assert!(ValidatedModule::new(&accepted, &[("f", MAX_PARAMETERS)]).is_ok());
+    let excessive = MAX_PARAMETERS + 1;
+    let rejected = module(&[I64; MAX_PARAMETERS + 1], I64, &[0x20, 0], &[]);
+    assert_eq!(
+        ValidatedModule::new(&rejected, &[("f", excessive)]).unwrap_err(),
+        format!(
+            "invalid Wasm signature for f: expected {excessive} i64 parameters and one i64 result"
+        )
+    );
+}
+
+#[test]
+fn encodes_multibyte_lengths_for_sections_and_function_bodies() {
+    let mut body = vec![0x01; 128];
+    body.extend([0x42, 1]);
+    let bytes = module(&[], I64, &body, &[]);
+    let result =
+        ValidatedModule::new(&bytes, &[("f", 0)]).and_then(|prepared| prepared.call("f", &[]));
+    assert_eq!(result, Ok(1));
+}
+
+#[test]
 fn rejects_malformed_oversized_and_imported_modules() {
     assert!(ValidatedModule::new(b"not wasm", &[("f", 1)]).is_err());
-    assert!(ValidatedModule::new(&vec![0; MAX_MODULE_BYTES + 1], &[("f", 1)]).is_err());
+    assert_eq!(
+        ValidatedModule::new(&vec![0; MAX_MODULE_BYTES + 1], &[("f", 1)]).unwrap_err(),
+        "Wasm module exceeds the 1 MiB limit"
+    );
     let mut imported = b"\0asm\x01\0\0\0".to_vec();
     section(&mut imported, 1, &[1, 0x60, 0, 0]);
     section(&mut imported, 2, &[1, 1, b'x', 1, b'y', 0, 0]);
@@ -154,17 +195,23 @@ fn compiled_modules_can_be_shared_without_mutable_store_state() {
 
 #[test]
 fn compilation_limits_reject_oversized_global_sections_even_without_execution() {
-    let mut allowed = vec![6, 0x8a, 0x27, 0xe8, 7];
-    let mut excessive = vec![6, 0x8f, 0x27, 0xe9, 7];
-    for _ in 0..1000 {
-        allowed.extend([I64, 0, 0x42, 0, 0x0b]);
-        excessive.extend([I64, 0, 0x42, 0, 0x0b]);
-    }
-    excessive.extend([I64, 0, 0x42, 0, 0x0b]);
+    let allowed = globals(1000);
+    let excessive = globals(1001);
     let accepted = module(&[], I64, &[0x42, 1], &allowed);
     let rejected = module(&[], I64, &[0x42, 1], &excessive);
     assert!(ValidatedModule::new(&accepted, &[("f", 0)]).is_ok());
     let error = ValidatedModule::new(&rejected, &[("f", 0)]).unwrap_err();
     assert!(error.contains("global"), "{error}");
     assert!(error.contains("limit"), "{error}");
+}
+
+fn globals(count: usize) -> Vec<u8> {
+    let mut entries = Vec::new();
+    leb128(&mut entries, count);
+    for _ in 0..count {
+        entries.extend([I64, 0, 0x42, 0, 0x0b]);
+    }
+    let mut bytes = Vec::new();
+    section(&mut bytes, 6, &entries);
+    bytes
 }

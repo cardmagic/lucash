@@ -127,4 +127,20 @@ mod tests {
         assert_eq!(output.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&output.stdout).contains("cannot import"));
     }
+    #[test]
+    fn wasm_calls_have_identical_crlf_diagnostics() {
+        let import = "import { add } from \"gh:acme/numeric@^1\"\n";
+        for (call, reason) in [
+            ("add", "arguments"),
+            ("add 1 2.5", "i64"),
+            ("const answer: number = $(add 2)", "arguments"),
+        ] {
+            let source = format!("{import}{call}\n");
+            let unix = check(&source, DECLARATION);
+            let windows = check(&source.replace('\n', "\r\n"), DECLARATION);
+            assert_eq!(windows.status.code(), Some(1));
+            assert_eq!(windows.stdout, unix.stdout);
+            assert!(String::from_utf8_lossy(&windows.stdout).contains(reason));
+        }
+    }
 }

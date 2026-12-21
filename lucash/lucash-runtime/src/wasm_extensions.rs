@@ -1,10 +1,10 @@
 //! Loads verified bytecode as module-scoped wrappers without sourcing package text.
 
-use std::{collections::HashMap, io::Read, path::Path};
+use std::collections::HashMap;
 
 use brush_core::{ExecutionContext, ExecutionResult, ShellExtensions, SourceInfo};
 use lucash_syntax::wasm_declaration::{self, WasmFunction};
-use lucash_wasm::{MAX_MODULE_BYTES, ValidatedModule};
+use lucash_wasm::ValidatedModule;
 
 use crate::{
     modules::Modules,
@@ -22,28 +22,17 @@ impl WasmModules {
     }
 }
 
-fn read_module(path: &Path) -> Result<Vec<u8>, String> {
-    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(u64::try_from(MAX_MODULE_BYTES).map_err(|error| error.to_string())? + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
-    if bytes.len() > MAX_MODULE_BYTES {
-        return Err(String::from("Wasm module exceeds the 1 MiB limit"));
-    }
-    Ok(bytes)
-}
-
 fn prepare(
-    path: &Path,
-    declaration: &Path,
+    module_bytes: &[u8],
+    declaration_bytes: &[u8],
 ) -> Result<(ValidatedModule, Vec<WasmFunction>), String> {
-    let functions = wasm_declaration::read(declaration)?;
+    let text = std::str::from_utf8(declaration_bytes).map_err(|error| error.to_string())?;
+    let functions = wasm_declaration::parse(text)?;
     let exports: Vec<_> = functions
         .iter()
         .map(|function| (function.name.as_str(), function.parameters.len()))
         .collect();
-    let compiled = ValidatedModule::new(&read_module(path)?, &exports)?;
+    let compiled = ValidatedModule::new(module_bytes, &exports)?;
     Ok((compiled, functions))
 }
 
@@ -64,8 +53,8 @@ fn wrapper(function: &WasmFunction) -> String {
 pub async fn load<SE: ShellExtensions>(
     context: &mut ExecutionContext<'_, SE>,
     module: &str,
-    path: &Path,
-    declaration: &Path,
+    module_bytes: &[u8],
+    declaration_bytes: &[u8],
 ) -> Result<ExecutionResult, brush_core::Error> {
     if context
         .shell
@@ -78,7 +67,7 @@ pub async fn load<SE: ShellExtensions>(
         file: module,
         line: "1",
     };
-    let (compiled, functions) = match prepare(path, declaration) {
+    let (compiled, functions) = match prepare(module_bytes, declaration_bytes) {
         Ok(prepared) => prepared,
         Err(message) => return fail(context, &place, &message),
     };

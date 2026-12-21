@@ -422,20 +422,28 @@ cases:
       - path: "collision.lsh"
         contents: |
           add=host-only
-          import { add as sum } from "gh:acme/fast-math@^1"
-          sum 2 3
+          import { add, add as sum } from "gh:acme/fast-math@^1"
+          add 2 3
+          sum 3 4
+          [[ "$add" == host-only ]] && echo "host variable unchanged"
           const captured = sum
-          echo "$captured"
+          echo "captured $captured"
       - path: "main.lsh"
         contents: |
           source ./publish.sh
           source ./prepare-wasm.sh
           "$BASH" collision.lsh >result 2>&1
           echo "status $?"
-          grep -q '^5$' result && echo "function works"
-          grep -q 'host-only' result && echo "unexpected host value"
+          grep -q '^5$' result && echo "same-name function works"
+          grep -q '^7$' result && echo "aliased function works"
+          grep -q '^host variable unchanged$' result && echo "host variable unchanged"
+          grep -q '`sum` is not declared' result && echo "no host value exported"
+          grep -q '^captured host-only$' result && echo "unexpected host value"
           :
     expected_stdout: |
       status 2
-      function works
+      same-name function works
+      aliased function works
+      host variable unchanged
+      no host value exported
     expected_stderr: ""

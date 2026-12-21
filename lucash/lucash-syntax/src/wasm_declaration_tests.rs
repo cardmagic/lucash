@@ -61,3 +61,13 @@ fn oversized_or_deeply_nested_signatures_never_reach_the_general_parser() {
     let huge = format!("export function {}(): number", "a".repeat(4097));
     assert!(parse(&huge).is_err());
 }
+
+#[test]
+fn a_declaration_file_cannot_exceed_the_export_limit() {
+    let functions = (0..128)
+        .map(|index| format!("export function f{index}(): number\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    assert_eq!(parse(&functions).unwrap().len(), 128);
+    assert!(parse(&format!("{functions}export function next(): number\n")).is_err());
+}

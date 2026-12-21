@@ -2,6 +2,11 @@
 
 use std::{fs, io::Read, path::Path};
 
+use crate::extension_manifest::{
+    MAX_EXTENSION_BINARY, MAX_EXTENSION_DECLARATION, MAX_EXTENSION_MANIFEST, WASM_DECLARATION,
+    WASM_MODULE,
+};
+use crate::manifest::MANIFEST;
 use crate::sha256::{self, Sha256};
 
 /// Returns the regular files under `root`, as paths with `/` from `root`,
@@ -51,27 +56,91 @@ pub fn hash(root: &Path) -> Result<String, String> {
 /// Maximum regular file bytes covered by a permissionless extension package.
 pub const MAX_EXTENSION_TREE: u64 = 64 * 1024 * 1024;
 
-/// Hash a tree exactly like [hash], refusing an oversized package rather than
-/// allocating unbounded file contents when resolving a binary extension.
-pub fn hash_extension(root: &Path) -> Result<String, String> {
+/// Files authenticated together with the extension tree digest.
+#[derive(Debug)]
+pub(crate) struct ExtensionTree {
+    pub hash: String,
+    pub manifest: Vec<u8>,
+    pub module: Vec<u8>,
+    pub declaration: Vec<u8>,
+}
+
+/// Hash exactly the bytes retained for extension execution and declaration checking.
+pub(crate) fn snapshot_extension(root: &Path) -> Result<ExtensionTree, String> {
+    let metadata = fs::symlink_metadata(root).map_err(|error| cannot("read", root, &error))?;
+    if !metadata.is_dir() {
+        return Err("extension root must be a regular directory".into());
+    }
     let mut list = Sha256::new();
     let mut remaining = MAX_EXTENSION_TREE;
+    let (mut manifest, mut module, mut declaration) = (None, None, None);
     for path in files(root)? {
         let file = root.join(&path);
-        let mut bytes = Vec::new();
-        fs::File::open(&file)
-            .map_err(|error| cannot("read", &file, &error))?
-            .take(remaining + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| cannot("read", &file, &error))?;
-        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        if size > remaining {
-            return Err("extension package exceeds 64 MiB of regular file data".into());
-        }
-        remaining -= size;
+        let max = match path.as_str() {
+            MANIFEST => MAX_EXTENSION_MANIFEST,
+            WASM_MODULE => MAX_EXTENSION_BINARY,
+            WASM_DECLARATION => MAX_EXTENSION_DECLARATION,
+            _ => remaining,
+        };
+        let bytes = read_regular(&file, max.min(remaining))?;
+        remaining -= u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         list.update(format!("{}  {path}\n", sha256::hex(&bytes)).as_bytes());
+        match path.as_str() {
+            MANIFEST => manifest = Some(bytes),
+            WASM_MODULE => module = Some(bytes),
+            WASM_DECLARATION => declaration = Some(bytes),
+            _ => {}
+        }
     }
-    Ok(format!("sha256:{}", list.finish_hex()))
+    Ok(ExtensionTree {
+        hash: format!("sha256:{}", list.finish_hex()),
+        manifest: manifest.ok_or("extension manifest must be a regular file")?,
+        module: module.ok_or("extension mod.wasm must be a regular file")?,
+        declaration: declaration.ok_or("extension mod.d.lsh must be a regular file")?,
+    })
+}
+
+/// Check metadata on the opened handle, not just on the pathname, and
+/// reject replaced files. The retained bytes must still match the locked digest.
+fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let err = |error| cannot("read", path, &error);
+    let before = fs::symlink_metadata(path).map_err(err)?;
+    let invalid = || {
+        format!(
+            "extension file {} must be regular and at most {max} bytes",
+            path.display()
+        )
+    };
+    if !before.is_file() || before.len() > max {
+        return Err(invalid());
+    }
+    let file = fs::File::open(path).map_err(err)?;
+    let opened = file.metadata().map_err(err)?;
+    let after = fs::symlink_metadata(path).map_err(err)?;
+    if !opened.is_file()
+        || !after.is_file()
+        || !same_file(&before, &opened)
+        || !same_file(&opened, &after)
+    {
+        return Err(invalid());
+    }
+    let mut bytes = Vec::new();
+    file.take(max + 1).read_to_end(&mut bytes).map_err(err)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
+        return Err(invalid());
+    }
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    first.dev() == second.dev() && first.ino() == second.ino()
+}
+
+#[cfg(not(unix))]
+fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+    first.len() == second.len() && first.modified().ok() == second.modified().ok()
 }
 
 /// Copies the files of a tree into a new folder.

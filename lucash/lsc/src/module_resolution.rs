@@ -2,7 +2,7 @@
 
 use crate::Script;
 use lucash_lv::{
-    resolve::{ResolvedModule, Resolver, lock_folder},
+    resolve::{ResolvedModule, Resolver, lock_folder, require_script},
     settings::Settings,
     specifier::is_package,
     std_library,
@@ -34,7 +34,11 @@ pub fn resolved_module(script: &Script<'_>, specifier: &str) -> Result<ResolvedM
         if is_raw_wasm(specifier) {
             return Err("WebAssembly imports require an extension package".to_owned());
         }
-        return Ok(ResolvedModule::Script(directory.join(specifier)));
+        let path = directory.join(specifier);
+        if path.is_file() {
+            require_script(&path)?;
+        }
+        return Ok(ResolvedModule::Script(path));
     }
     let settings = Settings {
         mode: script.packages,

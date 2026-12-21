@@ -1,15 +1,11 @@
 //! Permissionless WebAssembly manifest validation and bounded file checks.
 
-use std::{
-    collections::BTreeMap,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::Path};
 
 use crate::{
-    manifest::{MANIFEST, Manifest, parse},
+    manifest::{Manifest, parse},
     resolved::Resolved,
-    tree::{self, cannot},
+    tree,
 };
 
 /// The only supported extension module filename.
@@ -23,52 +19,62 @@ pub const MAX_EXTENSION_BINARY: u64 = 1024 * 1024;
 /// Extension declaration size limit.
 pub const MAX_EXTENSION_DECLARATION: u64 = 64 * 1024;
 
-impl Manifest {
-    /// Reads a binary extension manifest through a bounded, regular-file path.
-    pub fn read_extension(folder: &Path) -> Result<Self, String> {
-        let path = folder.join(MANIFEST);
-        checked_file(&path, MAX_EXTENSION_MANIFEST)?;
-        let mut bytes = Vec::new();
-        std::fs::File::open(&path)
-            .map_err(|error| cannot("read", &path, &error))?
-            .take(MAX_EXTENSION_MANIFEST + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| cannot("read", &path, &error))?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_EXTENSION_MANIFEST {
-            return Err("extension manifest exceeds 1 MiB".into());
+/// Parse only the authenticated manifest bytes.
+fn snapshot_manifest(bytes: &[u8]) -> Result<Manifest, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "extension manifest is not UTF-8")?;
+    let manifest = parse(text)?;
+    if !manifest.extension {
+        return Err(kind_error());
+    }
+    Ok(manifest)
+}
+
+/// A package whose kind or tree changed cannot be reinterpreted as shell.
+fn kind_error() -> String {
+    "extension manifest disagrees with the cache/lock kind; remove the stale package entry and run lv sync".into()
+}
+
+/// Bytes and metadata retained from exactly one bounded checksum pass.
+#[derive(Clone, Debug)]
+pub struct ExtensionSnapshot {
+    pub module_bytes: Vec<u8>,
+    pub declaration_bytes: Vec<u8>,
+}
+
+/// Hash staged extension bytes and validate their manifest.
+pub fn intake_hash(folder: &Path) -> Result<String, String> {
+    let snapshot = tree::snapshot_extension(folder)?;
+    snapshot_manifest(&snapshot.manifest)?;
+    Ok(snapshot.hash)
+}
+
+/// The authenticated snapshot, or an ordinary shell manifest with matching kind.
+pub fn read_package(
+    folder: &Path,
+    resolved: &Resolved,
+) -> Result<(Manifest, Option<ExtensionSnapshot>), String> {
+    if !resolved.extension {
+        let manifest = Manifest::read(folder)?;
+        if manifest.extension {
+            return Err(kind_error());
         }
-        let text = std::str::from_utf8(&bytes).map_err(|_| "extension manifest is not UTF-8")?;
-        parse(text).map_err(|message| format!("{}: {message}", path.display()))
+        return Ok((manifest, None));
     }
-}
-
-/// Validate the exact regular extension files without following symlinks.
-pub fn extension_files(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
-    let root = std::fs::symlink_metadata(folder).map_err(|error| cannot("read", folder, &error))?;
-    if !root.is_dir() {
+    let snapshot = tree::snapshot_extension(folder)?;
+    let manifest = snapshot_manifest(&snapshot.manifest)?;
+    if snapshot.hash != resolved.hash {
         return Err(format!(
-            "extension folder {} must be a regular directory",
-            folder.display()
+            "extension hash {} differs from locked hash {}",
+            snapshot.hash, resolved.hash
         ));
     }
-    checked_file(&folder.join(MANIFEST), MAX_EXTENSION_MANIFEST)?;
-    let module = folder.join(WASM_MODULE);
-    let declaration = folder.join(WASM_DECLARATION);
-    checked_file(&module, MAX_EXTENSION_BINARY)?;
-    checked_file(&declaration, MAX_EXTENSION_DECLARATION)?;
-    Ok((module, declaration))
-}
-
-/// Require a regular file with a bounded size.
-fn checked_file(path: &Path, max: u64) -> Result<(), String> {
-    let metadata = std::fs::symlink_metadata(path).map_err(|error| cannot("read", path, &error))?;
-    if !metadata.is_file() || metadata.len() > max {
-        return Err(format!(
-            "extension file {} must be regular and at most {max} bytes",
-            path.display()
-        ));
-    }
-    Ok(())
+    Ok((
+        manifest,
+        Some(ExtensionSnapshot {
+            module_bytes: snapshot.module,
+            declaration_bytes: snapshot.declaration,
+        }),
+    ))
 }
 
 /// Accept only the exact permissionless extension manifest contract.
@@ -110,23 +116,4 @@ pub fn parse_extension(
         return Err("extension requires main = 'mod.wasm' and no [bin] commands".into());
     }
     Ok(true)
-}
-
-/// A marked cache or vendor package must retain its original kind and complete hashed tree.
-pub fn verify_extension(folder: &Path, resolved: &Resolved) -> Result<(), String> {
-    if !resolved.extension {
-        return Ok(());
-    }
-    extension_files(folder)?;
-    if !Manifest::read_extension(folder)?.extension {
-        return Err("extension manifest disagrees with the cache/lock kind; remove the stale package entry and run lv sync".into());
-    }
-    let actual = tree::hash_extension(folder)?;
-    if actual != resolved.hash {
-        return Err(format!(
-            "extension hash {actual} differs from locked hash {}",
-            resolved.hash
-        ));
-    }
-    Ok(())
 }

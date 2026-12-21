@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     cache::Cache,
-    extension_manifest::verify_extension,
+    extension_manifest::{ExtensionSnapshot, read_package},
     git::Git,
     lockfile::Lockfile,
     manifest,
@@ -37,6 +37,30 @@ pub struct Package {
     pub resolved: Resolved,
     /// The folder with its files.
     pub folder: PathBuf,
+    pub(crate) manifest: manifest::Manifest,
+    pub(crate) snapshot: Option<ExtensionSnapshot>,
+}
+
+impl Package {
+    /// A manifest checked for consistency with the package kind.
+    pub const fn manifest(&self) -> &manifest::Manifest {
+        &self.manifest
+    }
+
+    pub(crate) fn checked(resolved: Resolved, folder: PathBuf) -> Result<Self, String> {
+        let folder = if resolved.extension {
+            std::path::absolute(&folder).map_err(|error| error.to_string())?
+        } else {
+            folder
+        };
+        let (manifest, snapshot) = read_package(&folder, &resolved)?;
+        Ok(Self {
+            resolved,
+            folder,
+            manifest,
+            snapshot,
+        })
+    }
 }
 
 pub use crate::module_resolution::{ResolvedModule, require_script};
@@ -75,10 +99,10 @@ impl Resolver<'_> {
 
     fn in_cache(&self, resolved: Resolved, retractions: &Retractions) -> Result<Package, String> {
         let folder = self.cache().package(&resolved.hash);
-        if !retractions.verified(&resolved) {
-            verify_extension(&folder, &resolved)?;
+        if let Some(package) = retractions.verified(&resolved) {
+            return Ok(package.clone());
         }
-        Ok(Package { resolved, folder })
+        Package::checked(resolved, folder)
     }
 
     fn choose(&self, specifier: &Specifier, choice: Choice) -> Result<Package, String> {
@@ -136,25 +160,25 @@ impl Resolver<'_> {
         let vendored = vendor_folder(project, specifier, resolved.version);
         if vendored.is_dir() {
             self.check_cache_kind(specifier, &resolved)?;
-            verify_extension(&vendored, &resolved)?;
-            return Ok(Package {
-                resolved,
-                folder: vendored,
-            });
+            return Package::checked(resolved, vendored);
         }
-        let folder = self.cached(specifier, &resolved)?;
-        Ok(Package { resolved, folder })
+        self.cached_package(specifier, &resolved)
     }
 
-    /// Returns the cache folder of a locked version. A version that the
-    /// cache lost comes again from its tag, and its hash must not change.
+    /// Returns the authenticated cache folder of a locked version.
     pub fn cached(&self, specifier: &Specifier, resolved: &Resolved) -> Result<PathBuf, String> {
+        Ok(self.cached_package(specifier, resolved)?.folder)
+    }
+
+    fn cached_package(
+        &self,
+        specifier: &Specifier,
+        resolved: &Resolved,
+    ) -> Result<Package, String> {
         self.check_cache_kind(specifier, resolved)?;
         let cache = self.cache();
         if cache.has(&resolved.hash) {
-            let folder = cache.package(&resolved.hash);
-            verify_extension(&folder, resolved)?;
-            return Ok(folder);
+            return Package::checked(resolved.clone(), cache.package(&resolved.hash));
         }
         if self.settings.mode != Mode::Online {
             return Err(self.missing());
@@ -172,9 +196,7 @@ impl Resolver<'_> {
         if fetched.extension != resolved.extension {
             return Err("extension kind differs between fetched package and lock".into());
         }
-        let folder = cache.package(&resolved.hash);
-        verify_extension(&folder, resolved)?;
-        Ok(folder)
+        Package::checked(resolved.clone(), cache.package(&resolved.hash))
     }
 
     fn check_cache_kind(&self, specifier: &Specifier, resolved: &Resolved) -> Result<(), String> {

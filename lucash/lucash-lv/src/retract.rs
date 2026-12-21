@@ -3,9 +3,7 @@
 //! version, but a locked version stays.
 
 use crate::{
-    extension_manifest::verify_extension,
-    manifest::Manifest,
-    resolve::Resolver,
+    resolve::{Package, Resolver},
     resolved::Resolved,
     settings::Mode,
     specifier::Specifier,
@@ -16,13 +14,15 @@ use crate::{
 #[derive(Default)]
 pub struct Retractions {
     ranges: Vec<Range>,
-    verified_extension: Option<Resolved>,
+    verified_extension: Option<Package>,
 }
 
 impl Retractions {
     /// An exact marked cache version already verified during this selection.
-    pub fn verified(&self, resolved: &Resolved) -> bool {
-        self.verified_extension.as_ref() == Some(resolved)
+    pub(crate) fn verified(&self, resolved: &Resolved) -> Option<&Package> {
+        self.verified_extension
+            .as_ref()
+            .filter(|package| &package.resolved == resolved)
     }
 
     /// Returns `true` if a range of the retractions matches the version.
@@ -66,15 +66,10 @@ impl Resolver<'_> {
 
     fn retractions_in(&self, resolved: &Resolved) -> Result<Retractions, String> {
         let folder = self.cache().package(&resolved.hash);
-        verify_extension(&folder, resolved)?;
-        let manifest = if resolved.extension {
-            Manifest::read_extension(&folder)?
-        } else {
-            Manifest::read(&folder)?
-        };
+        let package = Package::checked(resolved.clone(), folder)?;
         Ok(Retractions {
-            ranges: manifest.retract,
-            verified_extension: resolved.extension.then(|| resolved.clone()),
+            ranges: package.manifest().retract.clone(),
+            verified_extension: resolved.extension.then_some(package),
         })
     }
 

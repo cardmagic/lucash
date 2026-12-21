@@ -92,3 +92,19 @@ fn a_standalone_bare_command_substitution_uses_the_existing_template_effect() {
     assert!(parse("$(add 2 3").is_err());
     assert!(parse("$((1 + 2))").is_err());
 }
+
+#[test]
+fn a_parenthesis_inside_parameter_expansion_does_not_close_a_command() {
+    for command in [
+        "printf %s ${value:-)}",
+        "printf %s ${value:-${other:-)}}",
+        "printf %s ${value:-$(echo ')')}",
+    ] {
+        assert_eq!(
+            parse(&format!("$({command})")),
+            Ok(Expression::Template(vec![
+                crate::expression::TemplatePart::Command(command.to_owned())
+            ]))
+        );
+    }
+}

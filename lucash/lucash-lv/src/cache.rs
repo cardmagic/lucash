@@ -79,6 +79,11 @@ impl Cache {
     /// folder of the cache always holds the files of its hash.
     pub fn store(&self, files: &Path) -> Result<String, String> {
         let hash = tree::hash(files)?;
+        self.store_hashed(files, hash)
+    }
+
+    /// Moves a private staged tree under its already checked digest.
+    pub(crate) fn store_hashed(&self, files: &Path, hash: String) -> Result<String, String> {
         let target = self.package(&hash);
         if target.is_dir() {
             return Ok(hash);

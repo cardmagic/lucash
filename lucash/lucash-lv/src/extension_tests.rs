@@ -36,6 +36,7 @@ pub fn extension_pair(world: &World) -> (std::path::PathBuf, std::path::PathBuf)
         ResolvedModule::Wasm {
             module,
             declaration,
+            ..
         } => Some((module, declaration)),
         ResolvedModule::Script(_) => None,
     };

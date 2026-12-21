@@ -45,29 +45,20 @@ impl Intake<'_> {
         let commit = self.origin.fetch(specifier, tag, &download)?;
         let files = staging.path().join("files");
         tree::copy(&download, &files)?;
-        let extension = if files.join(crate::manifest::WASM_MODULE).is_file()
-            && files.join(crate::manifest::MANIFEST).is_file()
-        {
-            crate::manifest::Manifest::read_extension(&files)?.extension
+        let extension = crate::manifest::Manifest::read(&files)?.extension;
+        let hash = if extension {
+            crate::extension_manifest::intake_hash(&files)?
         } else {
-            crate::manifest::Manifest::read(&files)?.extension
+            tree::hash(&files)?
         };
-        if extension {
-            crate::manifest::extension_files(&files)?;
-            tree::hash_extension(&files)?;
-        }
         if let Some(log) = self.log {
-            log.check(
-                &module(specifier),
-                &format!("v{version}"),
-                &tree::hash(&files)?,
-            )?;
+            log.check(&module(specifier), &format!("v{version}"), &hash)?;
         }
         let resolved = Resolved {
             version,
             tag: tag.to_owned(),
             commit,
-            hash: self.cache.store(&files)?,
+            hash: self.cache.store_hashed(&files, hash)?,
             extension,
         };
         self.cache.record(&specifier.source(), &resolved)?;

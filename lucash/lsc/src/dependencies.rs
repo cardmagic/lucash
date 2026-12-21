@@ -38,9 +38,12 @@ pub fn dependencies(script: &Script<'_>) -> Vec<PathBuf> {
             Ok(ResolvedModule::Wasm {
                 module,
                 declaration,
+                manifest,
+                ..
             }) => {
                 files.insert(module);
                 files.insert(declaration);
+                files.insert(manifest);
             }
             Err(_) => {}
         }

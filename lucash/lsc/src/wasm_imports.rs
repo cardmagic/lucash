@@ -1,7 +1,5 @@
 //! Reads and validates numeric WebAssembly imports, without executing code.
 
-use std::{io::Read, path::Path};
-
 use brush_parser::ast::{
     Command, CommandPrefixOrSuffixItem, CompoundListItem, Program, SeparatorOperator, SimpleCommand,
 };
@@ -12,7 +10,7 @@ use lucash_syntax::{
     types::Type,
     wasm_declaration::{self, WasmFunction},
 };
-use lucash_wasm::{MAX_MODULE_BYTES, ValidatedModule};
+use lucash_wasm::ValidatedModule;
 
 use crate::{
     Diagnostic, Script,
@@ -28,20 +26,15 @@ pub struct Imports {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Reads a bounded binary and validates all declared signatures.
-pub fn validated_functions(module: &Path, declaration: &Path) -> Result<Vec<WasmFunction>, String> {
-    let functions = wasm_declaration::read(declaration)?;
-    let file = std::fs::File::open(module).map_err(|error| error.to_string())?;
-    let mut bytes = Vec::new();
-    let limit = u64::try_from(MAX_MODULE_BYTES).map_err(|error| error.to_string())? + 1;
-    file.take(limit)
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+/// Validates the authenticated bytes, never re-reading the package paths.
+pub fn validated_functions(module: &[u8], declaration: &[u8]) -> Result<Vec<WasmFunction>, String> {
+    let text = std::str::from_utf8(declaration).map_err(|error| error.to_string())?;
+    let functions = wasm_declaration::parse(text)?;
     let signatures: Vec<_> = functions
         .iter()
         .map(|function| (function.name.as_str(), function.parameters.len()))
         .collect();
-    ValidatedModule::new(&bytes, &signatures)?;
+    ValidatedModule::new(module, &signatures)?;
     Ok(functions)
 }
 
@@ -50,13 +43,14 @@ pub fn collect(script: &Script<'_>, found: &Found<'_>) -> Imports {
     let mut result = Imports::default();
     for import in modules::imports(found) {
         let Ok(ResolvedModule::Wasm {
-            module,
-            declaration,
+            module_bytes,
+            declaration_bytes,
+            ..
         }) = modules::resolved_module(script, &import.specifier)
         else {
             continue;
         };
-        match validated_functions(&module, &declaration) {
+        match validated_functions(&module_bytes, &declaration_bytes) {
             Ok(functions) => bind(script, &import, &functions, &mut result),
             Err(reason) => {
                 let message = format!("cannot import \"{}\": {reason}", import.specifier);
@@ -127,12 +121,17 @@ impl Imports {
         if !self
             .functions
             .iter()
-            .any(|function| function.name == name.value)
+            .any(|function| function.name == name.value.trim_end_matches('\r'))
         {
             return Vec::new();
         }
         let mut errors = self.call_errors(file, call);
-        errors.extend(output_error(file, &name.value, &expected, aliases));
+        errors.extend(output_error(
+            file,
+            name.value.trim_end_matches('\r'),
+            &expected,
+            aliases,
+        ));
         let Some(location) = declaration
             .word_or_name
             .as_ref()
@@ -154,7 +153,7 @@ impl Imports {
         let Some(function) = self
             .functions
             .iter()
-            .find(|function| function.name == name.value)
+            .find(|function| function.name == name.value.trim_end_matches('\r'))
         else {
             return Vec::new();
         };
@@ -187,7 +186,7 @@ impl Imports {
 }
 
 fn integer_error(file: &str, word: &brush_parser::ast::Word) -> Option<Diagnostic> {
-    let text = brush_parser::unquote_str(&word.value);
+    let text = brush_parser::unquote_str(word.value.trim_end_matches('\r'));
     if text.parse::<i64>().is_ok() {
         return None;
     }

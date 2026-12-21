@@ -98,9 +98,18 @@ impl<SE: ShellExtensions> Builtin<SE> for Import {
         install_hooks(context.shell);
         let result = match resolved {
             ResolvedModule::Wasm {
-                module: path,
-                declaration,
-            } => crate::wasm_extensions::load(&mut context, &module, &path, &declaration).await?,
+                module_bytes,
+                declaration_bytes,
+                ..
+            } => {
+                crate::wasm_extensions::load(
+                    &mut context,
+                    &module,
+                    &module_bytes,
+                    &declaration_bytes,
+                )
+                .await?
+            }
             ResolvedModule::Script(path) => source_module(&mut context, &module, &path).await?,
         };
         if !result.is_success() {
@@ -156,13 +165,7 @@ impl Import {
                 .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;
             let module = match located.module {
                 ResolvedModule::Script(path) => ResolvedModule::Script(self.real(&path)?),
-                ResolvedModule::Wasm {
-                    module,
-                    declaration,
-                } => ResolvedModule::Wasm {
-                    module: self.real(&module)?,
-                    declaration: self.real(&declaration)?,
-                },
+                extension @ ResolvedModule::Wasm { .. } => extension,
             };
             return Ok((module, Some(located.lock)));
         }

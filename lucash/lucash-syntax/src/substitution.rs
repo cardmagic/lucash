@@ -18,6 +18,10 @@ pub fn command(characters: &mut Peekable<Chars<'_>>) -> Result<String, ParseErro
         }
         text.push(character);
         match character {
+            '$' if characters.next_if_eq(&'{').is_some() => {
+                text.push('{');
+                parameter(characters, &mut text)?;
+            }
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
             '\\' => text.push(next(characters)?),
@@ -40,6 +44,32 @@ fn single_quoted(
             return Ok(());
         }
     }
+}
+
+/// Copies a parameter expansion as a unit, including nested expansions.
+fn parameter(characters: &mut Peekable<Chars<'_>>, text: &mut String) -> Result<(), ParseError> {
+    let mut depth = 1_usize;
+    while depth > 0 {
+        let character = next(characters)?;
+        text.push(character);
+        match character {
+            '}' => depth -= 1,
+            '\\' => text.push(next(characters)?),
+            '\'' => single_quoted(characters, text)?,
+            '"' => double_quoted(characters, text)?,
+            '$' if characters.next_if_eq(&'{').is_some() => {
+                depth += 1;
+                text.push('{');
+            }
+            '$' if characters.next_if_eq(&'(').is_some() => {
+                text.push('(');
+                text.push_str(&command(characters)?);
+                text.push(')');
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Copies the rest of a double-quoted part, with its closing quote. A

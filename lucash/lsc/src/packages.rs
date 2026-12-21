@@ -2,7 +2,7 @@
 //! from the lockfile and the cache is an error at the import, and so is a
 //! `std:` import of a module that lucash does not have.
 
-use lucash_lv::{specifier::is_package, std_library};
+use lucash_lv::std_library;
 
 use crate::{
     Diagnostic, Script,
@@ -15,11 +15,6 @@ use crate::{
 pub fn check(script: &Script<'_>, found: &Found<'_>) -> Vec<Diagnostic> {
     imports(found)
         .iter()
-        .filter(|import| {
-            is_package(&import.specifier)
-                || std_library::is_std(&import.specifier)
-                || crate::module_resolution::is_raw_wasm(&import.specifier)
-        })
         .filter_map(|import| {
             let reason = problem(script, &import.specifier)?;
             let message = format!("cannot import \"{}\": {reason}", import.specifier);

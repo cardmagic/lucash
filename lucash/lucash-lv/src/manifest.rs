@@ -13,7 +13,7 @@ pub const MANIFEST: &str = "lucash.toml";
 use crate::extension_manifest::parse_extension;
 pub use crate::extension_manifest::{
     MAX_EXTENSION_BINARY, MAX_EXTENSION_DECLARATION, MAX_EXTENSION_MANIFEST, WASM_DECLARATION,
-    WASM_MODULE, extension_files,
+    WASM_MODULE,
 };
 
 const TABLE: &str = "[dependencies]";

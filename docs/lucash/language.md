@@ -1157,7 +1157,7 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 
 #### 10.7.2 WebAssembly extension packages
 
-A versioned extension is a normal package with three files:
+A versioned extension is a normal package with three required files:
 
 ```toml
 # lucash.toml
@@ -1213,7 +1213,8 @@ libraries are supported in this ABI.
 
 The package marker `extension = "lucash-v1"` is recorded with the version
 and hash in the lock/cache metadata. Both `mod.wasm` and `mod.d.lsh` are
-covered by the package tree hash; an extension is rechecked even when
+covered by the package tree hash; the runtime and lsc consume the exact byte
+snapshot verified by that hash, not a later pathname read. An extension is rechecked even when
 resolved offline or from a vendored package. The pair must be regular
 non-symlink files at the root. A root package import is required; raw local
 Wasm imports, extension subpaths and direct execution via `lvx` or tool
