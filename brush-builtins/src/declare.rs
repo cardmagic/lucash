@@ -404,9 +404,17 @@ impl DeclareCommand {
         }
 
         let lookup = global_lookup;
+        let attribute_lookup = if self.locals_inherit_from_prev_scope && create_var_local {
+            EnvironmentLookup::Anywhere
+        } else {
+            lookup
+        };
 
         let mut assigned_index = match assigned_index {
-            Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
+            Some(index) => Some(
+                self.subscript(context, &name, &index, attribute_lookup)
+                    .await?,
+            ),
             None => None,
         };
 
@@ -417,7 +425,7 @@ impl DeclareCommand {
             && (assigned_index.is_none() || arrays)
             && text.starts_with('(')
             && text.ends_with(')')
-            && self.takes_compound_value(context, &name, lookup, verb)
+            && self.takes_compound_value(context, &name, attribute_lookup, verb)
         {
             let Some(literal) = context
                 .shell
@@ -437,7 +445,7 @@ impl DeclareCommand {
 
         // The keys of a compound value for an indexed array are arithmetic.
         if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
-            && !self.associative_target(context, &name, lookup)
+            && !self.associative_target(context, &name, attribute_lookup)
         {
             context
                 .shell
@@ -447,7 +455,7 @@ impl DeclareCommand {
 
         // A variable with the integer attribute takes the arithmetic value of each value. A
         // readonly one refuses the value without an evaluation.
-        let existing = self.existing(context.shell.env(), &name, lookup);
+        let existing = self.existing(context.shell.env(), &name, attribute_lookup);
         let integer = change(&self.make_integer)
             .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
         if let Some(value) = &mut initial_value

@@ -17,3 +17,14 @@ cases:
       f() { local -n x=y; declare -g x=after; }
       f
       echo "$x $y"
+
+  - name: "local -I takes the attributes of the variable it inherits"
+    stdin: |
+      declare -i x=10; declare -A a=([k]=old); declare -a arr=(x y)
+      f() {
+        local -I x=1+2
+        local -I a[k]=new
+        local -I arr='(p q)'
+        echo "x=$x ak=${a[k]} a0=${a[0]-unset} arr=${#arr[@]}:${arr[0]}:${arr[1]}"
+      }
+      f
