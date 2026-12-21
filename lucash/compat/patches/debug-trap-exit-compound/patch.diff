@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 929c224fd1888e9e94401912bec23f0a329d7c19..da4649f6cc6f0a8721fcc30e20ecb98c08187f4f 100644
+index 891db9aee904ba4c79db90df523a864e9742678e..fb2170f57c0acdb73880277b3cfc89de21a24f83 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -780,10 +780,19 @@ async fn spawn_pipeline_processes(
@@ -100,7 +100,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..da4649f6cc6f0a8721fcc30e20ecb98c
  /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
  /// command alone. An expression that fails to expand, or that names an unset variable under
  /// `set -u`, is a fatal error of the shell.
-@@ -1558,9 +1586,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1557,9 +1585,11 @@ impl Execute for ast::ArithmeticForClauseCommand {
      ) -> Result<ExecutionResult, error::Error> {
          let mut result = ExecutionResult::success();
          let part_text = commands::arithmetic_for_part_text;
@@ -115,7 +115,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..da4649f6cc6f0a8721fcc30e20ecb98c
          if let Some(initializer) = &self.initializer
              && let Err(err) = initializer.eval(shell, params, true).await
          {
-@@ -1569,9 +1599,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1568,9 +1598,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
  
          let mut shell = shell.enter_loop();
          loop {
@@ -129,7 +129,7 @@ index 929c224fd1888e9e94401912bec23f0a329d7c19..da4649f6cc6f0a8721fcc30e20ecb98c
              if let Some(condition) = &self.condition {
                  // An empty condition (e.g., `for (( ; ; ))`) means "always true".
                  if !condition.value.is_empty() {
-@@ -1596,9 +1627,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
+@@ -1595,9 +1626,10 @@ impl Execute for ast::ArithmeticForClauseCommand {
                  break;
              }
  
