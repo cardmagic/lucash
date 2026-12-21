@@ -125,10 +125,10 @@ index 40e0772eb5bbf81e815b34d2a3f24e72a8b6f930..02140b9e50da436acc5b7c706a638e35
        echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 56e3eeb5d1b92b1db120c1583c3caecf2bbbbb0e..8267f66bc58ac59bd2dbf72ffd191f171a103453 100644
+index f47148096cbefbb8d69a84c1f4fa71c743dd5e62..1cdbf0da216b70698d1611b1c3b687e3d54a908e 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -547,7 +547,6 @@ cases:
+@@ -545,7 +545,6 @@ cases:
        #send:Ctrl+D
  
    - name: "an interactive shell ignores SIGTERM and SIGQUIT"

@@ -87,10 +87,10 @@ index c313b482324bf93d61e315b2fe6a518c25aa3855..a84fe41bed722f51cfd05cb85d7619ee
      ignore_stdout: true # Prompts don't line up
      stdin: |
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 23e78f737f88f8fd112c0fc81bbd613378890edf..3b056ae50cc0df405397cb3e500672ffc18c2ed0 100644
+index e929cc285b92f309f481afe1e3166ae910b71433..9371517e6d6795345afe4d34aec766e2ddbc5530 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -468,7 +468,6 @@ cases:
+@@ -466,7 +466,6 @@ cases:
    # Default actions, interactive
    #
    - name: "SIGINT breaks out of a loop to the prompt"
@@ -98,7 +98,7 @@ index 23e78f737f88f8fd112c0fc81bbd613378890edf..3b056ae50cc0df405397cb3e500672ff
      pty: true
      ignore_stdout: true # pty transcripts differ in echo and escape-sequence details
      ignore_whitespace: true
-@@ -551,7 +550,6 @@ cases:
+@@ -549,7 +548,6 @@ cases:
    # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
    # loop fails at once rather than when the harness gives up waiting.
    - name: "Ctrl+C ends a loop running a program"

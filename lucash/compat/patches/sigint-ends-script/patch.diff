@@ -190,7 +190,7 @@ index a72af3a15aac53eb0df4c5f17e4d2055482da1f0..48287c95f86a6f7479adf478909e176e
  
      // Register shims for any bundled commands in the installed registry.
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 1e49dee00407246e3ef238141f4f55774a7eccb1..56e3eeb5d1b92b1db120c1583c3caecf2bbbbb0e 100644
+index 8386e154ec0073d8b3efdc101612f783de998bad..f47148096cbefbb8d69a84c1f4fa71c743dd5e62 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -72,7 +72,6 @@ cases:

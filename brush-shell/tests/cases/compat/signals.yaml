@@ -364,11 +364,10 @@ cases:
   # SIGCHLD traps
   #
   - name: "CHLD trap runs for each program that ends"
-    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
     stdin: |
       trap 'echo chld' CHLD
-      /bin/true
-      /bin/true
+      env true
+      env true
       echo done
 
   - name: "CHLD trap runs for each background job that ends"
@@ -398,12 +397,11 @@ cases:
       echo "wait=$?"
 
   - name: "CHLD trap runs for each subshell and command substitution"
-    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
     stdin: |
       trap 'echo chld' CHLD
       (true)
       echo $(echo a) $(echo b)
-      ( /bin/true; /bin/true )
+      ( env true; env true )
       true
       echo done
 

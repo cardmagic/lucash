@@ -167,10 +167,10 @@ index 5d30a0a9692a77cfc5eb002e3fc3b0abad08c866..8072c10c8dad2cc7a8106b84062ae9fe
  
  fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 3b056ae50cc0df405397cb3e500672ffc18c2ed0..64dfeab65bbb21802e0df9a2099f4b35264deeea 100644
+index 9371517e6d6795345afe4d34aec766e2ddbc5530..2142957b6115f6bd2044fd69a997bb0f25c80596 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -429,7 +429,6 @@ cases:
+@@ -427,7 +427,6 @@ cases:
        grep SigIgn /proc/self/status > tr.txt; show "$(<tr.txt)" "trap '' USR1"
  
    - name: "programs of async lists ignore SIGINT and SIGQUIT"

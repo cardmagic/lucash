@@ -125,7 +125,7 @@ index 98e2b34f8c7c8a81545d4818624014a1092f32df..5a2a9625fd5dba67ccc1e20072b623e1
      pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
          let interrupt = TrapSignal::try_from("SIGINT").ok()?;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 8267f66bc58ac59bd2dbf72ffd191f171a103453..ecf7d09c1ecb6d0024e54fb550570085cab9aa5f 100644
+index 1cdbf0da216b70698d1611b1c3b687e3d54a908e..20295b31a2a6b6dc67e5851cf6b07a6e97554f7e 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -112,7 +112,6 @@ cases:
