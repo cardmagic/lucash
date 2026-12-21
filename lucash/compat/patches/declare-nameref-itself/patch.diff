@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177ca90263d9 100644
+index c9ab80676f647caa5f7ee8f8fe151d3acb9da2fc..832886363cf53c5fe2bf6ea12b82380ee4fbed4f 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -374,8 +374,18 @@ impl DeclareCommand {
+@@ -372,8 +372,18 @@ impl DeclareCommand {
              return Ok(true);
          }
  
@@ -22,7 +22,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
              return Ok(false);
          };
  
-@@ -384,7 +394,7 @@ impl DeclareCommand {
+@@ -382,7 +392,7 @@ impl DeclareCommand {
              && context
                  .shell
                  .env()
@@ -31,7 +31,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
                  .is_some_and(ShellVariable::is_readonly)
          {
              let command = &context.command_name;
-@@ -395,16 +405,18 @@ impl DeclareCommand {
+@@ -393,16 +403,18 @@ impl DeclareCommand {
              crate::export::trace_assignment(context, &name, value, append).await;
          }
  
@@ -55,7 +55,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
              None => None,
          };
  
-@@ -415,7 +427,7 @@ impl DeclareCommand {
+@@ -413,7 +425,7 @@ impl DeclareCommand {
              && (assigned_index.is_none() || arrays)
              && text.starts_with('(')
              && text.ends_with(')')
@@ -64,7 +64,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
          {
              let Some(literal) = context
                  .shell
-@@ -435,7 +447,7 @@ impl DeclareCommand {
+@@ -433,7 +445,7 @@ impl DeclareCommand {
  
          // The keys of a compound value for an indexed array are arithmetic.
          if let Some(ShellValueLiteral::Array(literal)) = &mut initial_value
@@ -73,7 +73,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
          {
              context
                  .shell
-@@ -445,7 +457,7 @@ impl DeclareCommand {
+@@ -443,7 +455,7 @@ impl DeclareCommand {
  
          // A variable with the integer attribute takes the arithmetic value of each value. A
          // readonly one refuses the value without an evaluation.
@@ -82,7 +82,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
          let integer = change(&self.make_integer)
              .unwrap_or_else(|| existing.is_some_and(ShellVariable::is_treated_as_integer));
          if let Some(value) = &mut initial_value
-@@ -746,6 +758,22 @@ impl DeclareCommand {
+@@ -744,6 +756,22 @@ impl DeclareCommand {
          Ok(context.shell.eval_arithmetic(&expression)?.to_string())
      }
  
@@ -105,7 +105,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
      /// Whether the variable that a declaration of `name` assigns is or becomes an
      /// associative array.
      fn associative_target(
-@@ -755,10 +783,8 @@ impl DeclareCommand {
+@@ -753,10 +781,8 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> bool {
          change(&self.make_associative_array) == Some(true)
@@ -118,7 +118,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
                  .is_some_and(|var| var.value().is_associative_array())
      }
  
-@@ -777,10 +803,8 @@ impl DeclareCommand {
+@@ -775,10 +801,8 @@ impl DeclareCommand {
              return true;
          }
          !matches!(verb, DeclareVerb::Readonly)
@@ -131,7 +131,7 @@ index 563b72781830220ad88307de5a5e827b177f7567..cada7339f1c12bec8d1bddbadbb8177c
                  .is_some_and(|var| var.value().is_array())
      }
  
-@@ -792,7 +816,7 @@ impl DeclareCommand {
+@@ -790,7 +814,7 @@ impl DeclareCommand {
          name: &str,
          lookup: EnvironmentLookup,
      ) -> Result<bool, brush_core::Error> {

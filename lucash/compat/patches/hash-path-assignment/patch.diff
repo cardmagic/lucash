@@ -1,19 +1,17 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 87f6a4937331d66dae354426df156bd51e4f5279..c28180880f6f5a4adb798008e0b71a75132bd677 100644
+index 87f6a4937331d66dae354426df156bd51e4f5279..ecefa1498e3e8505ec7e1edb4d08807b3defac99 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -156,6 +156,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
-                         result = ExecutionResult::general_error();
-                     }
-                 } else {
-+                    if let brush_core::CommandArg::Assignment(assignment) = declaration {
-+                        context
-+                            .shell
-+                            .note_variable_assignment(assignment.name.base_name());
-+                    }
-                     let outcome = self
-                         .process_declaration(&mut context, declaration, verb)
-                         .await;
+@@ -350,6 +350,9 @@ impl DeclareCommand {
+         // Extract the variable name and the initial value being assigned (if any).
+         let (name, assigned_index, mut initial_value, name_is_array, append) =
+             Self::declaration_to_name_and_value(&declaration)?;
++        if initial_value.is_some() {
++            context.shell.note_variable_assignment(&name);
++        }
+ 
+         // Special-case: `local -`
+         if name == "-" && matches!(verb, DeclareVerb::Local) {
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
 index ef7f58a9f6882edfa6fa0c4eb4e6a6cc07ccbcc1..de9948a32764c83ab0918ad1e0c6a1136c8db277 100644
 --- a/brush-builtins/src/export.rs

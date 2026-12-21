@@ -156,11 +156,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
                         result = ExecutionResult::general_error();
                     }
                 } else {
-                    if let brush_core::CommandArg::Assignment(assignment) = declaration {
-                        context
-                            .shell
-                            .note_variable_assignment(assignment.name.base_name());
-                    }
                     let outcome = self
                         .process_declaration(&mut context, declaration, verb)
                         .await;
@@ -365,6 +360,9 @@ impl DeclareCommand {
         // Extract the variable name and the initial value being assigned (if any).
         let (name, assigned_index, mut initial_value, name_is_array, append) =
             Self::declaration_to_name_and_value(&declaration)?;
+        if initial_value.is_some() {
+            context.shell.note_variable_assignment(&name);
+        }
 
         // Special-case: `local -`
         if name == "-" && matches!(verb, DeclareVerb::Local) {

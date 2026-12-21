@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index c28180880f6f5a4adb798008e0b71a75132bd677..a2e68efa093f70c9494cc4df1e0b178f66bc8141 100644
+index ecefa1498e3e8505ec7e1edb4d08807b3defac99..465b6c8c9d20ef9fd79b0c09a991bcafb8b32c6d 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -228,6 +228,17 @@ impl DeclareCommand {
+@@ -223,6 +223,17 @@ impl DeclareCommand {
              if let Some(func_registration) = context.shell.funcs().get(name) {
                  if self.print() {
                      self.display_function(context, name, func_registration)?;

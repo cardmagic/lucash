@@ -27,3 +27,12 @@ cases:
       hash -p /x foo; PATH=/usr/bin:/bin true; hash -t foo; echo "prefix assignment: $?"
       hash -p /x foo; OTHER=/x; hash -t foo; echo "other variable: $?"
       hash -p /x foo; unset PATH; hash -t foo; echo "unset: $?"
+
+  - name: "declare of PATH in a quoted word or by a name reference empties the table of programs"
+    stdin: |
+      mkdir d1 d2 d3
+      printf '#!/bin/sh\necho one\n' > d1/p; printf '#!/bin/sh\necho two\n' > d2/p
+      printf '#!/bin/sh\necho three\n' > d3/p; chmod +x d1/p d2/p d3/p
+      PATH="$PWD/d1:$PATH"; p
+      declare "PATH=$PWD/d2:$PATH"; p
+      declare -n r=PATH; declare r="$PWD/d3:$PATH"; p
