@@ -366,7 +366,6 @@ impl DeclareCommand {
             return Ok(true);
         }
 
-        // `-g` names the global, but an element operand still finds a local of the same name.
         let global_lookup =
             if !create_var_local && given(&self.create_global) && assigned_index.is_none() {
                 EnvironmentLookup::OnlyInGlobal

@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index a03e2d0ad475ee275af4dd0e5c8b28e4493c600a..c7783e5a45890d223603188082ae6cf6576266b9 100644
+index abba36d62a951a3dc685886abbb9064b2a7f9997..10d54c1db48ce3dc8be46b7cbb1ac793218d9e89 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -461,6 +461,9 @@ impl DeclareCommand {
+@@ -460,6 +460,9 @@ impl DeclareCommand {
              if create_var_local {
                  self.bind_local(context, &name)?;
              }
