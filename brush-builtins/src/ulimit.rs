@@ -578,6 +578,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
             options = (self.letters.iter())
                 .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())
                 .collect();
+            if let Some((_, value @ LimitValue::Unset)) = options.last_mut()
+                && let Some(limit) = self.limit.clone()
+            {
+                *value = limit;
+            }
         }
         if options.is_empty() {
             let fsize = self.limit.unwrap_or(LimitValue::Unset);
