@@ -29,3 +29,11 @@ cases:
       trap '[[ $BASH_COMMAND == *"y = 1"* ]] && exit 5' DEBUG
       (( y = 1 ))
       echo "y=$y"
+
+  - name: "Under extdebug, a DEBUG status other than 0 skips a later pipeline stage"
+    stdin: |
+      shopt -s extdebug
+      trap '[[ $BASH_COMMAND != cat ]]' DEBUG
+      echo x | cat
+      echo x | cat | wc -l | tr -d ' '
+      echo after
