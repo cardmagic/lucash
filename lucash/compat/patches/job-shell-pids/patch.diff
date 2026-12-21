@@ -154,7 +154,7 @@ index b07de5e6e900d3979659f863f124137f08555794..64ab9883ba5d9acba370fe72f3a5ad8c
                  }
              };
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 22acbfd6c7fde8f23d1c7a93407f0d3810ef454d..82137a0494af1ace7abf96cb686d707d802f482c 100644
+index 0af1a70190b55243c26b8a0c44b4f4c0a98e9f9a..6581df2c2f44585aee9e8cdab7e1752ad5bece1e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2710,12 +2710,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {

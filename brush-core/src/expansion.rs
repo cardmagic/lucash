@@ -2918,8 +2918,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         replacement: &[ReplacementPart],
         match_kind: &SubstringMatchKind,
     ) -> String {
-        // The replacement is already fully expanded; it must be inserted verbatim, never
-        // read for references to the regex's capture groups.
         let replacement = |captures: &fancy_regex::Captures<'_, str>| -> String {
             replacement
                 .iter()
