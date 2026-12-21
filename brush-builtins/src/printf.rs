@@ -50,8 +50,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
             let mut result: Vec<u8> = vec![];
             format(self.format_and_args.as_slice(), &mut result)?;
 
-            // Convert to a string. A shell variable holds UTF-8 text, so a byte that is not
-            // UTF-8 becomes U+FFFD.
             let result_str = String::from_utf8_lossy(&result).into_owned();
 
             // Assign to the selected variable.
