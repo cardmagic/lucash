@@ -14,6 +14,9 @@ use lucash_syntax::{
 use crate::expression_types::{Names, type_of};
 
 #[cfg(test)]
+mod column_tests;
+mod columns;
+#[cfg(test)]
 mod quiet_tests;
 mod sites;
 #[cfg(test)]
@@ -25,49 +28,85 @@ pub use sites::errors;
 struct Missing {
     /// The name of the method, the property, or the field.
     key: String,
+    /// The number of accesses and calls with a `.` before it in the
+    /// expression, in source order.
+    index: usize,
     /// The error message.
     message: String,
 }
 
 /// Returns the first member in the expression that its value does not
-/// have, in source order. The parameters of an arrow function hide the
-/// names with the same names.
+/// have, in source order.
 fn first_missing(expression: &Expression, names: &Names) -> Option<Missing> {
-    if let Expression::Arrow { parameters, body } = expression {
-        let mut inner = names.clone();
-        for parameter in parameters {
-            inner.remove(parameter);
-        }
-        return first_missing(body, &inner);
-    }
-    expression
-        .children()
-        .into_iter()
-        .find_map(|child| first_missing(child, names))
-        .or_else(|| own_missing(expression, names))
+    Walk { members: 0 }.visit(expression, names)
 }
 
-/// Returns the member that the access or the call itself reads, if its
-/// value does not have it.
-fn own_missing(expression: &Expression, names: &Names) -> Option<Missing> {
-    if let Expression::Member { object, key } = expression {
-        let message = property_message(&receiver_type(object, names)?, key)?;
-        return Some(Missing {
-            key: key.clone(),
-            message,
-        });
+/// A walk of an expression in source order. It counts each access and
+/// each call after a `.`, so that an error can find its member in the
+/// text.
+struct Walk {
+    members: usize,
+}
+
+impl Walk {
+    /// Returns the first member in the expression that its value does not
+    /// have. The parameters of an arrow function hide the names with the
+    /// same names. A call checks its method after its receiver and before
+    /// its arguments.
+    fn visit(&mut self, expression: &Expression, names: &Names) -> Option<Missing> {
+        if let Expression::Arrow { parameters, body } = expression {
+            let mut inner = names.clone();
+            for parameter in parameters {
+                inner.remove(parameter);
+            }
+            return self.visit(body, &inner);
+        }
+        if let Expression::Call {
+            receiver,
+            method,
+            arguments,
+        } = expression
+        {
+            return self
+                .visit(receiver, names)
+                .or_else(|| self.member(method, method_message(receiver, method, names)))
+                .or_else(|| {
+                    arguments
+                        .iter()
+                        .find_map(|argument| self.visit(argument, names))
+                });
+        }
+        let found = expression
+            .children()
+            .into_iter()
+            .find_map(|child| self.visit(child, names));
+        let Expression::Member { object, key } = expression else {
+            return found;
+        };
+        found.or_else(|| self.member(key, field_message(object, key, names)))
     }
-    let Expression::Call {
-        receiver, method, ..
-    } = expression
-    else {
-        return None;
-    };
-    let message = members::method_error(kind_of(&receiver_type(receiver, names)?)?, method)?;
-    Some(Missing {
-        key: method.clone(),
-        message,
-    })
+
+    /// Counts a member, and returns it as missing if it has an error.
+    fn member(&mut self, key: &str, message: Option<String>) -> Option<Missing> {
+        let index = self.members;
+        self.members += 1;
+        message.map(|message| Missing {
+            key: key.to_owned(),
+            index,
+            message,
+        })
+    }
+}
+
+/// Returns the error for `object.key`, if the value does not have the key.
+fn field_message(object: &Expression, key: &str, names: &Names) -> Option<String> {
+    property_message(&receiver_type(object, names)?, key)
+}
+
+/// Returns the error for `receiver.method(…)`, if the value does not have
+/// the method.
+fn method_message(receiver: &Expression, method: &str, names: &Names) -> Option<String> {
+    members::method_error(kind_of(&receiver_type(receiver, names)?)?, method)
 }
 
 /// Returns the type of the value before `.`. After `?.`, the value is not

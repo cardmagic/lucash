@@ -42,13 +42,36 @@ fn a_number_and_a_boolean_have_no_method() {
 }
 
 #[test]
-fn a_call_of_length_tells_that_length_is_a_property() {
+fn a_call_of_length_on_a_string_or_an_array_tells_that_length_is_a_property() {
+    for kind in [Kind::String, Kind::Array] {
+        assert_eq!(
+            method_error(kind, "length"),
+            Some(String::from(
+                "`length` is a property: use `.length` without parentheses"
+            ))
+        );
+    }
+}
+
+#[test]
+fn a_call_of_length_on_a_value_without_length_gets_no_hint() {
     assert_eq!(
-        method_error(Kind::Array, "length"),
-        Some(String::from(
-            "`length` is a property: use `.length` without parentheses"
-        ))
+        method_error(Kind::Number, "length"),
+        Some(String::from("a number has no method `length`"))
     );
+    assert_eq!(
+        method_error(Kind::Record, "length"),
+        Some(String::from("a record has no method `length`"))
+    );
+}
+
+#[test]
+fn only_a_string_and_an_array_have_properties() {
+    assert_eq!(Kind::String.properties(), ["length"]);
+    assert_eq!(Kind::Array.properties(), ["length"]);
+    for kind in [Kind::Number, Kind::Boolean, Kind::Record] {
+        assert_eq!(kind.properties(), Vec::<&str>::new());
+    }
 }
 
 #[test]

@@ -3,7 +3,10 @@
 //! each gives a new value. The table of `lucash_syntax::members` decides
 //! which methods a value has, so lsc and the runtime agree.
 
-use lucash_syntax::{expression::Expression, members};
+use lucash_syntax::{
+    expression::Expression,
+    members::{self, Kind},
+};
 
 use crate::{
     array_methods,
@@ -37,9 +40,7 @@ pub fn call(
         Value::Array(elements) => array_methods::call(elements, &call),
         Value::Text(text) => text_methods::string_call(&text, &call),
         Value::Record(entries) => text_methods::record_call(entries, &call),
-        other @ (Value::Null | Value::Number(_) | Value::Boolean(_)) => {
-            Err(call.unknown(other.kind()))
-        }
+        Value::Null | Value::Number(_) | Value::Boolean(_) => Err(call.unknown(kind)),
     }
 }
 
@@ -57,7 +58,7 @@ pub struct MethodCall<'call> {
 impl MethodCall<'_> {
     /// Returns the error for a method that a value of the kind does not
     /// have.
-    pub fn unknown(&self, kind: &str) -> EvaluationError {
+    pub fn unknown(&self, kind: Kind) -> EvaluationError {
         EvaluationError::new(members::unknown_method(kind, self.method))
     }
 

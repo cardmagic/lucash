@@ -9,7 +9,9 @@ use lucash_syntax::{
     types::Type,
 };
 
-use super::first_missing;
+use brush_parser::ast::SourceLocation;
+
+use super::{Missing, columns::member_offsets, first_missing};
 use crate::{
     Diagnostic, Script,
     aliases::Aliases,
@@ -31,6 +33,7 @@ pub fn errors(
     let lines: Vec<&str> = script.source.lines().collect();
     let mut known = Known {
         steps: Vec::new(),
+        functions: function_lines(found),
         context,
         regions,
     };
@@ -64,27 +67,41 @@ pub fn errors(
 }
 
 /// A change to the names that lsc knows: the type of a name from its
-/// declaration, or `None` if lsc does not know it for certain.
+/// declaration, or `None` if lsc does not know it for certain. A
+/// declaration in a function body makes a local variable, so it counts
+/// only in the lines of the innermost function that holds it.
 struct Step {
     line: usize,
     name: String,
     found: Option<Type>,
+    scope: Option<Lines>,
 }
+
+/// The first and the last line of a function.
+type Lines = (usize, usize);
 
 /// The names that lsc knows for certain, in the order of their
 /// declarations.
 struct Known<'context> {
     steps: Vec<Step>,
+    functions: Vec<Lines>,
     context: &'context TypeContext,
     regions: &'context [Region],
 }
 
 impl Known<'_> {
     /// Returns the names that the declarations before the line give, with
-    /// the narrowing of the branch that holds the line.
+    /// the narrowing of the branch that holds the line. A declaration in a
+    /// function counts only in the lines of that function.
     fn names_at(&self, line: usize) -> Names {
         let mut names = Names::new();
-        for step in self.steps.iter().filter(|step| step.line < line) {
+        let visible = |step: &&Step| {
+            step.line < line
+                && step
+                    .scope
+                    .is_none_or(|(first, last)| first <= line && line <= last)
+        };
+        for step in self.steps.iter().filter(visible) {
             match &step.found {
                 Some(found) => names.insert(step.name.clone(), found.clone()),
                 None => names.remove(&step.name),
@@ -95,10 +112,18 @@ impl Known<'_> {
 
     fn add(&mut self, declaration: &Declaration<'_>, parsed: Option<&Expression>, names: &Names) {
         let found = self.certain_type(declaration, parsed, names);
+        let line = declaration.line;
+        let scope = self
+            .functions
+            .iter()
+            .filter(|(first, last)| *first <= line && line <= *last)
+            .min_by_key(|(first, last)| last - first)
+            .copied();
         self.steps.push(Step {
-            line: declaration.line,
+            line,
             name: declaration.name.to_owned(),
             found,
+            scope,
         });
     }
 
@@ -138,7 +163,7 @@ impl Site<'_> {
     /// have, at the name of the member.
     fn error(&self, file: &str, parsed: &Expression, names: &Names) -> Option<Diagnostic> {
         let missing = first_missing(parsed, names)?;
-        let column = self.column + key_offset(self.text, &missing.key).unwrap_or_default();
+        let column = self.column + member_offset(self.text, &missing).unwrap_or_default();
         Some(Diagnostic::at(file, self.line, column, missing.message).in_source())
     }
 }
@@ -197,8 +222,22 @@ fn contract_errors(file: &str, contract: &Contract, aliases: &Aliases) -> Vec<Di
         .collect()
 }
 
-/// Returns the column of the value of a declaration in its source line,
-/// or 1 if the line does not hold it.
+/// Returns the first and the last line of each function of the program.
+fn function_lines(found: &Found<'_>) -> Vec<Lines> {
+    found
+        .functions
+        .iter()
+        .filter_map(|definition| {
+            let span = definition.location()?;
+            Some((span.start.line, span.end.line))
+        })
+        .collect()
+}
+
+/// Returns the column of the value of a declaration in its source line:
+/// the text after the first `=`, or else the first place of the value, as
+/// for the receiver of `xs.filter(…).each {`. The column is 1 if the line
+/// does not hold the value.
 fn expression_column(lines: &[&str], declaration: &Declaration<'_>) -> usize {
     let line = declaration
         .line
@@ -206,20 +245,32 @@ fn expression_column(lines: &[&str], declaration: &Declaration<'_>) -> usize {
         .and_then(|index| lines.get(index))
         .copied()
         .unwrap_or_default();
-    line.rfind(declaration.expression.as_str())
+    let expression = declaration.expression.as_str();
+    line.split_once('=')
+        .map(|(head, rest)| head.len() + 1 + rest.len() - rest.trim_start().len())
+        .filter(|start| {
+            line.get(*start..)
+                .is_some_and(|rest| rest.starts_with(expression))
+        })
+        .or_else(|| line.find(expression))
         .and_then(|offset| line.get(..offset))
         .map_or(1, |before| before.chars().count() + 1)
 }
 
-/// Returns the offset in characters of the first `.key` in the text, after
-/// its `.`. The key must end where a name ends.
-fn key_offset(text: &str, key: &str) -> Option<usize> {
-    let needle = format!(".{key}");
-    let (index, _found) = text.match_indices(&needle).find(|(index, _found)| {
-        let after = text
-            .get(index + needle.len()..)
-            .and_then(|rest| rest.chars().next());
-        !after.is_some_and(|character| character.is_alphanumeric() || character == '_')
-    })?;
-    text.get(..=index).map(|before| before.chars().count())
+/// Returns the offset in characters of the name of a missing member in the
+/// text of its expression: the member with the same place in source order,
+/// or else the first member with its name.
+fn member_offset(text: &str, missing: &Missing) -> Option<usize> {
+    let offsets = member_offsets(text);
+    let holds_key = |offset: &usize| {
+        text.chars()
+            .skip(*offset)
+            .take(missing.key.chars().count())
+            .eq(missing.key.chars())
+    };
+    offsets
+        .get(missing.index)
+        .copied()
+        .filter(holds_key)
+        .or_else(|| offsets.into_iter().find(holds_key))
 }

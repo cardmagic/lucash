@@ -78,3 +78,43 @@ fn a_union_of_kinds_gives_no_error() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn a_const_in_a_function_body_is_not_seen_outside_the_function() {
+    let lines = "function show() {
+  const port: number = 80
+  echo \"$port\"
+}
+show
+port=\"8080\"
+const n = port.length
+function other() {
+  if (port.length > 2) { echo long }
+}
+";
+
+    assert_eq!(
+        messages(&format!("{}{lines}", HEAD.replace("# typed: strong\n", ""))),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_const_in_a_block_on_a_call_is_not_seen_after_the_block() {
+    let lines = "function twice(body: block) {
+  \"$body\"
+  \"$body\"
+}
+twice do
+  const port: number = 80
+  echo \"$port\"
+done
+port=\"8080\"
+const n = port.length
+";
+
+    assert_eq!(
+        messages(&format!("{}{lines}", HEAD.replace("# typed: strong\n", ""))),
+        Vec::<String>::new()
+    );
+}

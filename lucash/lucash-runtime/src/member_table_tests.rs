@@ -42,6 +42,19 @@ fn the_runtime_has_each_method_of_the_shared_table() {
 }
 
 #[test]
+fn the_runtime_has_each_property_of_the_table() {
+    for (kind, receiver) in RECEIVERS {
+        for key in kind.properties() {
+            let found = error_of(&format!("{receiver}.{key}")).unwrap_or_default();
+            assert!(
+                !found.contains("has no property"),
+                "{receiver}.{key}: {found}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_method_that_the_table_does_not_have_gets_the_error_of_the_table() {
     for (kind, receiver) in RECEIVERS {
         for method in ["first", "length", "toUpperCas", "map", "keys"] {

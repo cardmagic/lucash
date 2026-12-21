@@ -565,7 +565,7 @@ Expressions occur:
 - `record.keys` without parentheses reads the key `keys` of the record. A method needs its parentheses.
 - The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
 - `lsc` reports a member that a value does not have, before a run, at each level except `off`. The error is at the name of the member.
-  - A method that the kind of the value does not have. A number and a boolean have no methods.
+  - A method that the kind of the value does not have. A number and a boolean have no methods. For `length()` on a string or an array, the error tells you to leave out the parentheses.
   - A property of a string or an array other than `length`, and each property of a number or a boolean.
   - A field that an object type does not name. An optional field, such as `port?: number`, is a field of the type.
 
@@ -593,9 +593,11 @@ Expressions occur:
     - In a contract clause, a parameter of the function, and `status` and `result` in an `ensures` clause.
     - A literal, such as `"web1".trim()`, and the result of a method or an operator whose type `lsc` knows.
     - In an `if` branch, a name has its narrowed type (section 6.2).
+    - A `const` or a `var` in a function body is local to the function, also in the block of a call (section 3.2.1). Thus `lsc` uses its type only in the lines of that function.
   - `lsc` does not report a member in these cases:
     - `lsc` does not know the type of the value, for example the result of a call.
-    - The type is `any`, `unknown`, `Record<K, V>`, or a union of more than one kind, such as `string | null`. A union of objects is a union of one kind, but `lsc` does not check its fields.
+    - The type is `any`, `unknown`, or a union of more than one kind, such as `string | null`.
+    - The member is a key of a `Record<K, V>`, or a field of a union of objects. A key of a `Record<K, V>` is data. `lsc` still checks the methods of these values, so `settings.first()` is an error for a `Record<string, string>`.
     - The value is a `var` without a type. Bash can give it a value of another kind (section 5.1).
     - The file declares the name more than once, for example as a `const` and as a parameter, or with `local` in a function. Bash can then read another variable with that name.
     - An arrow function binds the name.

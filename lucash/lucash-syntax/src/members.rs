@@ -66,36 +66,40 @@ impl Kind {
     pub fn has_method(self, method: &str) -> bool {
         self.methods().contains(&method)
     }
+
+    /// Returns the built-in properties of a value of the kind. A record
+    /// has none: its keys are its data.
+    pub const fn properties(self) -> &'static [&'static str] {
+        match self {
+            Self::String | Self::Array => &[LENGTH],
+            Self::Number | Self::Boolean | Self::Record => &[],
+        }
+    }
 }
 
 /// Returns the error for a call of a method that a value of the kind does
 /// not have, or `None` if the value has the method.
 pub fn method_error(kind: Kind, method: &str) -> Option<String> {
-    (!kind.has_method(method)).then(|| unknown_method(kind.noun(), method))
+    (!kind.has_method(method)).then(|| unknown_method(kind, method))
 }
 
 /// Returns the error for a read of a property that a value of the kind
 /// does not have, or `None` if the value has it.
 ///
-/// A string and an array have only `length`. A record gives no error: a
-/// key that it does not have gives `null`.
+/// A record gives no error: a key that it does not have gives `null`.
 pub fn property_error(kind: Kind, key: &str) -> Option<String> {
-    let has_property = match kind {
-        Kind::String | Kind::Array => key == LENGTH,
-        Kind::Record => true,
-        Kind::Number | Kind::Boolean => false,
-    };
+    let has_property = kind == Kind::Record || kind.properties().contains(&key);
     (!has_property).then(|| unknown_property(kind.noun(), key))
 }
 
-/// Returns the error for a method that a value does not have. `noun` names
-/// the value. A call of `length` gets a hint, because `length` is a
-/// property.
-pub fn unknown_method(noun: &str, method: &str) -> String {
-    if method == LENGTH {
-        return String::from("`length` is a property: use `.length` without parentheses");
+/// Returns the error for a method that a value of the kind does not have.
+/// A call of a property of the kind, such as `length()` on a string, gets
+/// a hint to leave out the parentheses.
+pub fn unknown_method(kind: Kind, method: &str) -> String {
+    if kind.properties().contains(&method) {
+        return format!("`{method}` is a property: use `.{method}` without parentheses");
     }
-    format!("{noun} has no method `{method}`")
+    format!("{} has no method `{method}`", kind.noun())
 }
 
 /// Returns the error for a property that a value does not have. `noun`

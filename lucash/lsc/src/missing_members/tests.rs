@@ -228,3 +228,46 @@ fn a_missing_method_gives_no_type_to_its_result() {
         [error(7, 25, "an array has no method `trim`")]
     );
 }
+
+#[test]
+fn a_const_in_a_function_body_is_seen_in_that_body() {
+    let lines = "function show(label: string) {
+  const port: number = 80
+  const n = port.size
+  echo \"$n\"
+}
+";
+
+    assert_eq!(
+        with_head(lines),
+        [error(9, 18, "a number has no property `size`")]
+    );
+}
+
+#[test]
+fn the_error_is_at_the_member_that_the_value_does_not_have() {
+    assert_eq!(
+        with_head("if (server.name == \"a\" && ports.name == \"b\") { echo x }\n"),
+        [error(7, 33, "an array has no property `name`")]
+    );
+    assert_eq!(
+        with_head("const pair = [\".size\", \"${ports.length}.size\", ports.size]\n"),
+        [error(7, 54, "an array has no property `size`")]
+    );
+}
+
+#[test]
+fn a_method_comes_before_its_arguments() {
+    assert_eq!(
+        with_head("const x = host.toUpperCas(ports.size)\n"),
+        [error(7, 16, "a string has no method `toUpperCas`")]
+    );
+}
+
+#[test]
+fn a_call_of_length_on_a_number_gets_no_hint() {
+    assert_eq!(
+        with_head("const count: number = 3\nconst c = count.length()\n"),
+        [error(8, 17, "a number has no method `length`")]
+    );
+}

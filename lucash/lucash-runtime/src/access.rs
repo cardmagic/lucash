@@ -102,8 +102,17 @@ fn undeclared<'expression>(
 }
 
 /// Returns `value.key`: a value of a record, or `null` for a key that the
-/// record does not have, or the `length` of an array or a string.
+/// record does not have, or the `length` of an array or a string. The table
+/// of `lucash_syntax::members` decides which properties a value has.
 fn property(value: Value, key: &str) -> Result<Value, EvaluationError> {
+    let Some(kind) = value.member_kind() else {
+        return Err(EvaluationError::new(format!(
+            "null has no property `{key}`: use `?.`"
+        )));
+    };
+    if let Some(message) = members::property_error(kind, key) {
+        return Err(EvaluationError::new(message));
+    }
     match (value, key) {
         (Value::Record(entries), _) => Ok(entries
             .into_iter()
@@ -111,15 +120,17 @@ fn property(value: Value, key: &str) -> Result<Value, EvaluationError> {
             .map_or(Value::Null, |(_key, entry)| entry)),
         (Value::Array(elements), LENGTH) => Ok(count(elements.len())),
         (Value::Text(text), LENGTH) => Ok(count(text.chars().count())),
-        (Value::Null, _) => Err(EvaluationError::new(format!(
-            "null has no property `{key}`: use `?.`"
+        (
+            other @ (Value::Null
+            | Value::Text(_)
+            | Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Array(_)),
+            _,
+        ) => Err(EvaluationError::new(members::unknown_property(
+            other.kind(),
+            key,
         ))),
-        (other @ (Value::Text(_) | Value::Number(_) | Value::Boolean(_) | Value::Array(_)), _) => {
-            Err(EvaluationError::new(members::unknown_property(
-                other.kind(),
-                key,
-            )))
-        }
     }
 }
 
