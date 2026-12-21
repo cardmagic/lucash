@@ -15,7 +15,7 @@ index 472d9732fa21e9c93b25d957d82995131bb2d897..c950f7ccd9e71d44951fa60706c55294
                  pathname_expand: false,
                  ..Default::default()
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index 36ff78644d37b86585348cc3ea832d288546da66..fe20575685176294d5a5a9011337680601220670 100644
+index 974fe573feb91507c4062a5a204d49412414a541..c10d306fa02f5601747dbde3c2e363dbffa10b68 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
 @@ -513,7 +513,6 @@ cases:

@@ -198,9 +198,18 @@ index 713f12987b984c5323b99db6caed84a8b7f50894..f2e49ea9c0a47c0a2bd4117716748fff
              completions.push(".".into());
              completions.push("..".into());
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..ef470843c4372ba67dc2a05ba1ec3917622bf01d 100644
+index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3f30b7312 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -194,7 +194,7 @@ cases:
+       done
+ 
+   - name: "compgen -f with quoted tilde"
+-    known_failure: true
++    known_failure_platforms: ["macos"] # Homebrew bash on macOS expands ~ with the HOME that it started with
+     stdin: |
+       touch item1
+       HOME=$(pwd)
 @@ -205,7 +205,6 @@ cases:
        done
  

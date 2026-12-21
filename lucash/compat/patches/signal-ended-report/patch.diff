@@ -122,7 +122,7 @@ index 02140b9e50da436acc5b7c706a638e35aef2d954..a0658926aa6f836bc0a8b69e8749de75
        sh -c 'kill -TERM $$'
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index faa5dce313fa364bd6ff8f7d788d1887878d7028..5a56f5c6039fb3bbd2ce1b25d86d27d4e0b3d048 100644
+index b58b827111cbbe6a560dc4e7a16e3c1ebdf7294a..a20f71d9a72f73112e40dc0cb4ce1c84999324c7 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -310,7 +310,6 @@ cases:

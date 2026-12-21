@@ -194,7 +194,7 @@ cases:
       done
 
   - name: "compgen -f with quoted tilde"
-    known_failure: true
+    known_failure_platforms: ["macos"] # Homebrew bash on macOS expands ~ with the HOME that it started with
     stdin: |
       touch item1
       HOME=$(pwd)

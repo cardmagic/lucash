@@ -181,10 +181,10 @@ index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c81441
      /// the command would: a name with a path separator is a path, relative to the
      /// working directory; any other is looked up in `PATH`, as
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 4b69052a2782eadc38848445989beead823673be..cc5e96bb5589c83d90581650bc5a38e1b11a2adc 100644
+index 51d6218149d87bda4433539b3dea70e1de7a579f..15424d270984d8c4a843a9963033c9cc4d885c72 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -248,7 +248,6 @@ cases:
+@@ -247,7 +247,6 @@ cases:
        prog
  
    - name: "relative PATH entry is hashed as bash hashes it"

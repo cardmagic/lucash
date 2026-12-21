@@ -81,10 +81,10 @@ index c84bc7e4a42f816cf58af040a6f37233c842a5c5..98be1748c91641880898f18d14ef0831
 +    }
 +}
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index f9a56283053d40354b57bc2f3f10585acbc2fabb..4b69052a2782eadc38848445989beead823673be 100644
+index 22cb21a5cd4ccd2c066e04d0a17cdb29151d38ad..51d6218149d87bda4433539b3dea70e1de7a579f 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -66,7 +66,6 @@ cases:
+@@ -65,7 +65,6 @@ cases:
        env | grep '^_='
  
    - name: "relative PATH entry is relative to the working directory"
@@ -92,7 +92,7 @@ index f9a56283053d40354b57bc2f3f10585acbc2fabb..4b69052a2782eadc38848445989beead
      test_files:
        - path: "sub/bin/prog"
          executable: true
-@@ -85,7 +84,6 @@ cases:
+@@ -84,7 +83,6 @@ cases:
        exec prog
  
    - name: "script run by a relative path sees that path as its $0"
@@ -100,7 +100,7 @@ index f9a56283053d40354b57bc2f3f10585acbc2fabb..4b69052a2782eadc38848445989beead
      test_files:
        - path: "sub/prog"
          executable: true
-@@ -104,7 +102,6 @@ cases:
+@@ -103,7 +101,6 @@ cases:
        prog
  
    - name: "empty PATH entry runs the program in the working directory"
