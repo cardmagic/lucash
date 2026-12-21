@@ -2,9 +2,11 @@
 
 Lucash is bash with types, contracts, and Z3 proofs: a guardrail against AI hallucinations in the scripts that agents run.
 
-Agents already write bash. Lucash makes sure it's safe and correct before it runs.
+Agents already write bash. Lucash catches type errors and broken contracts before a script runs.
 
 TypeScript stops AI hallucinations before code runs. Lucash does the same for bash.
+
+Those checks cover the script: types, contracts, and Z3 proofs. Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid, so run agents in a sandbox too.
 
 Lucash is a regular old bash shell with modern gradual typing. Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
 
@@ -12,7 +14,7 @@ Lucash is a regular old bash shell with modern gradual typing. Start from a bash
 
 ## Three checks
 
-1. **Before it runs.** `lsc` finds type errors and broken contracts. In a `# typed: strong` file, it also refuses `eval` and unquoted variables.
+1. **Before it runs.** `lsc` finds type errors and broken contracts. In a `# typed: strong` file, it also refuses `eval` and unquoted expansions that can split into words.
 2. **With proofs.** `lsc --verify` asks Z3 to prove contracts, or to show a concrete counterexample.
 3. **While it runs.** The runtime checks types and contracts on values that come from outside.
 
@@ -339,10 +341,8 @@ synced 2 packages
 $ lucash check-quot.lsh
 Assumption: Quot.sound (type 101)
 Checked 1 theorem(s), 1 axiom assumption(s)
-$ lvx lanoda --verbose audit-quotientSound.ndjson
+$ lvx lanoda audit-quotientSound.ndjson
 Assumption: Quot.sound (type 101)
-Checked axiom Quot.sound
-Checked thm quotientSound
 Checked 1 theorem(s), 1 axiom assumption(s)
 ```
 
