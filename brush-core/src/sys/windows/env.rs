@@ -96,9 +96,13 @@ fn normalize_env_name(name: &str) -> String {
     name.to_string()
 }
 
-/// Returns the zone for a `TZ` that names no known zone: UTC.
-pub(crate) const fn unknown_time_zone(_tz: &str) -> jiff::tz::TimeZone {
-    jiff::tz::TimeZone::UTC
+/// The value that an empty `TZ` stands for: none, so the zone is UTC.
+pub(crate) const EMPTY_TIME_ZONE: &str = "";
+
+/// Returns the name of the zone at offset 0 for a `TZ` that names no known zone: `None`, for
+/// UTC.
+pub(crate) const fn unknown_time_zone_name(_tz: &str) -> Option<String> {
+    None
 }
 
 #[cfg(test)]

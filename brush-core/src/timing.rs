@@ -88,14 +88,37 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
 /// Converts an instant to local time: the one place that decides what "local" means. That's
 /// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
 /// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
-/// takes the default rules of the C library, `M3.2.0,M11.1.0`. A `TZ` that can't be resolved
-/// takes the fallback of the platform's C library (see `sys::env::unknown_time_zone`).
+/// takes the default rules of the C library, `M3.2.0,M11.1.0`. An empty `TZ`, and a `TZ` that
+/// can't be resolved, take what the platform's C library takes (see `sys::env`).
 pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
+    let tz = tz.map(|tz| match tz {
+        "" => crate::sys::env::EMPTY_TIME_ZONE,
+        tz => tz,
+    });
     let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
     let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
         .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
-        .unwrap_or_else(|_| crate::sys::env::unknown_time_zone(tz.unwrap_or_default()));
+        .unwrap_or_else(|_| {
+            crate::sys::env::unknown_time_zone_name(tz.unwrap_or_default())
+                .map_or(jiff::tz::TimeZone::UTC, |name| named_zone(&name))
+        });
     timestamp.to_zoned_datetime(zone)
+}
+
+/// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
+/// has a version 1 part and a version 2 part, each with one local time type, and no rule after
+/// them.
+fn named_zone(name: &str) -> jiff::tz::TimeZone {
+    let mut part = b"TZif2".to_vec();
+    part.extend_from_slice(&[0; 15]);
+    for count in [0, 0, 0, 0, 1, name.len() + 1] {
+        part.extend_from_slice(&u32::try_from(count).unwrap_or_default().to_be_bytes());
+    }
+    part.extend_from_slice(&[0; 6]);
+    part.extend_from_slice(name.as_bytes());
+    part.push(0);
+    let data = [part.as_slice(), part.as_slice(), b"\n\n"].concat();
+    jiff::tz::TimeZone::tzif(name, &data).unwrap_or(jiff::tz::TimeZone::UTC)
 }
 
 /// Formats a date/time with a `strftime`-style format string, as the C library does in
@@ -156,6 +179,13 @@ fn with_zone_abbreviation<'a>(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_named_zone_has_offset_0_and_its_name() {
+        let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
+        assert_eq!(strftime(&at(""), "[%Z] %z"), "[] +0000");
+        assert_eq!(strftime(&at("Asia"), "[%Z] %z"), "[Asia] +0000");
+    }
 
     #[test]
     fn strftime_writes_the_zone_abbreviation_as_it_is() {

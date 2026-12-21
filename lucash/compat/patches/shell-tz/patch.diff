@@ -107,63 +107,80 @@ index b36190831180a3c75c947e043d0e2b4209b5c6ff..0c419973266b827b5a168132d6f6c9be
      shell: &Shell<impl extensions::ShellExtensions>,
      tilde_replaced: bool,
 diff --git a/brush-core/src/sys/unix/env.rs b/brush-core/src/sys/unix/env.rs
-index 33c85242f08a22111c528e98dc95766da886db7c..3a340f37c3a414cbf5ff69dddbf2b2814ebb12b0 100644
+index 33c85242f08a22111c528e98dc95766da886db7c..06bb9e326dbc69fe7323fc8fa494cf5edd93282f 100644
 --- a/brush-core/src/sys/unix/env.rs
 +++ b/brush-core/src/sys/unix/env.rs
-@@ -6,3 +6,19 @@
+@@ -6,3 +6,28 @@
  pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
      std::env::vars()
  }
 +
-+/// Returns the zone that the C library takes for a `TZ` that names no zone that it knows. As
-+/// glibc does, a value that starts with at least three letters (after an optional `:`) is a
-+/// zone with those letters as its name and an offset of 0; macOS uses UTC.
-+pub(crate) fn unknown_time_zone(tz: &str) -> jiff::tz::TimeZone {
++/// The value that the C library reads for an empty `TZ`: glibc reads `Universal`, and macOS
++/// reads none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = if cfg!(target_os = "macos") {
++    ""
++} else {
++    "Universal"
++};
++
++/// Returns the name of the zone at offset 0 that the C library takes for a `TZ` that names no
++/// zone that it knows, or `None` for UTC. glibc takes the letters at the start of the value,
++/// after one optional `:`, when there are at least three of them, and else no name; macOS
++/// takes UTC.
++pub(crate) fn unknown_time_zone_name(tz: &str) -> Option<String> {
++    if cfg!(target_os = "macos") {
++        return None;
++    }
 +    let name: String = tz
 +        .strip_prefix(':')
 +        .unwrap_or(tz)
 +        .chars()
 +        .take_while(char::is_ascii_alphabetic)
 +        .collect();
-+    if cfg!(target_os = "macos") || name.len() < 3 {
-+        return jiff::tz::TimeZone::UTC;
-+    }
-+    jiff::tz::TimeZone::posix(&format!("{name}0")).unwrap_or(jiff::tz::TimeZone::UTC)
++    Some(if name.len() < 3 { String::new() } else { name })
 +}
 diff --git a/brush-core/src/sys/wasm/env.rs b/brush-core/src/sys/wasm/env.rs
-index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..8eaf2a669cd309793ee08db5ef103005b22d1242 100644
+index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..4e1ba9357be76faf87e682732de1a765e9e50bb4 100644
 --- a/brush-core/src/sys/wasm/env.rs
 +++ b/brush-core/src/sys/wasm/env.rs
-@@ -8,3 +8,8 @@
+@@ -8,3 +8,12 @@
  pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
      std::env::vars()
  }
 +
-+/// Returns the zone for a `TZ` that names no known zone: UTC.
-+pub(crate) const fn unknown_time_zone(_tz: &str) -> jiff::tz::TimeZone {
-+    jiff::tz::TimeZone::UTC
++/// The value that an empty `TZ` stands for: none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = "";
++
++/// Returns the name of the zone at offset 0 for a `TZ` that names no known zone: `None`, for
++/// UTC.
++pub(crate) const fn unknown_time_zone_name(_tz: &str) -> Option<String> {
++    None
 +}
 diff --git a/brush-core/src/sys/windows/env.rs b/brush-core/src/sys/windows/env.rs
-index 900da98d7bd532a02c0d2cc2e914df536bd0315d..e9f105247f2c0816dc70c083d3c53b5c348757fa 100644
+index 900da98d7bd532a02c0d2cc2e914df536bd0315d..060b375a052bae0dcb58ff23751e7297504a9bb7 100644
 --- a/brush-core/src/sys/windows/env.rs
 +++ b/brush-core/src/sys/windows/env.rs
-@@ -96,6 +96,11 @@ fn normalize_env_name(name: &str) -> String {
+@@ -96,6 +96,15 @@ fn normalize_env_name(name: &str) -> String {
      name.to_string()
  }
  
-+/// Returns the zone for a `TZ` that names no known zone: UTC.
-+pub(crate) const fn unknown_time_zone(_tz: &str) -> jiff::tz::TimeZone {
-+    jiff::tz::TimeZone::UTC
++/// The value that an empty `TZ` stands for: none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = "";
++
++/// Returns the name of the zone at offset 0 for a `TZ` that names no known zone: `None`, for
++/// UTC.
++pub(crate) const fn unknown_time_zone_name(_tz: &str) -> Option<String> {
++    None
 +}
 +
  #[cfg(test)]
  mod tests {
      use super::*;
 diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
-index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..f3f753fa640aeb86c0acfe6fefdfc3fe8ae79755 100644
+index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..d3e9192d3e2f03cc9f3bcaa214769b4bfeb93ea3 100644
 --- a/brush-core/src/timing.rs
 +++ b/brush-core/src/timing.rs
-@@ -86,12 +86,16 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
+@@ -86,12 +86,39 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
  }
  
  /// Converts an instant to local time: the one place that decides what "local" means. That's
@@ -175,18 +192,41 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..f3f753fa640aeb86c0acfe6fefdfc3fe
 -    timestamp.to_zoned_datetime(jiff::tz::TimeZone::system())
 +/// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
 +/// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
-+/// takes the default rules of the C library, `M3.2.0,M11.1.0`. A `TZ` that can't be resolved
-+/// takes the fallback of the platform's C library (see `sys::env::unknown_time_zone`).
++/// takes the default rules of the C library, `M3.2.0,M11.1.0`. An empty `TZ`, and a `TZ` that
++/// can't be resolved, take what the platform's C library takes (see `sys::env`).
 +pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
++    let tz = tz.map(|tz| match tz {
++        "" => crate::sys::env::EMPTY_TIME_ZONE,
++        tz => tz,
++    });
 +    let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
 +    let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
 +        .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
-+        .unwrap_or_else(|_| crate::sys::env::unknown_time_zone(tz.unwrap_or_default()));
++        .unwrap_or_else(|_| {
++            crate::sys::env::unknown_time_zone_name(tz.unwrap_or_default())
++                .map_or(jiff::tz::TimeZone::UTC, |name| named_zone(&name))
++        });
 +    timestamp.to_zoned_datetime(zone)
++}
++
++/// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
++/// has a version 1 part and a version 2 part, each with one local time type, and no rule after
++/// them.
++fn named_zone(name: &str) -> jiff::tz::TimeZone {
++    let mut part = b"TZif2".to_vec();
++    part.extend_from_slice(&[0; 15]);
++    for count in [0, 0, 0, 0, 1, name.len() + 1] {
++        part.extend_from_slice(&u32::try_from(count).unwrap_or_default().to_be_bytes());
++    }
++    part.extend_from_slice(&[0; 6]);
++    part.extend_from_slice(name.as_bytes());
++    part.push(0);
++    let data = [part.as_slice(), part.as_slice(), b"\n\n"].concat();
++    jiff::tz::TimeZone::tzif(name, &data).unwrap_or(jiff::tz::TimeZone::UTC)
  }
  
  /// Formats a date/time with a `strftime`-style format string, as the C library does in
-@@ -105,15 +109,62 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
+@@ -105,15 +132,69 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
  
      // In lenient mode, formatting only fails if writing to the string does, which it can't.
      jiff::fmt::strtime::BrokenDownTime::from(datetime)
@@ -239,6 +279,13 @@ index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..f3f753fa640aeb86c0acfe6fefdfc3fe
      use super::*;
      use std::time::Duration;
  
++    #[test]
++    fn a_named_zone_has_offset_0_and_its_name() {
++        let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
++        assert_eq!(strftime(&at(""), "[%Z] %z"), "[] +0000");
++        assert_eq!(strftime(&at("Asia"), "[%Z] %z"), "[Asia] +0000");
++    }
++
 +    #[test]
 +    fn strftime_writes_the_zone_abbreviation_as_it_is() {
 +        let zone = jiff::tz::TimeZone::posix("Asia0").unwrap();

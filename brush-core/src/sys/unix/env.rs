@@ -7,18 +7,27 @@ pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
     std::env::vars()
 }
 
-/// Returns the zone that the C library takes for a `TZ` that names no zone that it knows. As
-/// glibc does, a value that starts with at least three letters (after an optional `:`) is a
-/// zone with those letters as its name and an offset of 0; macOS uses UTC.
-pub(crate) fn unknown_time_zone(tz: &str) -> jiff::tz::TimeZone {
+/// The value that the C library reads for an empty `TZ`: glibc reads `Universal`, and macOS
+/// reads none, so the zone is UTC.
+pub(crate) const EMPTY_TIME_ZONE: &str = if cfg!(target_os = "macos") {
+    ""
+} else {
+    "Universal"
+};
+
+/// Returns the name of the zone at offset 0 that the C library takes for a `TZ` that names no
+/// zone that it knows, or `None` for UTC. glibc takes the letters at the start of the value,
+/// after one optional `:`, when there are at least three of them, and else no name; macOS
+/// takes UTC.
+pub(crate) fn unknown_time_zone_name(tz: &str) -> Option<String> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     let name: String = tz
         .strip_prefix(':')
         .unwrap_or(tz)
         .chars()
         .take_while(char::is_ascii_alphabetic)
         .collect();
-    if cfg!(target_os = "macos") || name.len() < 3 {
-        return jiff::tz::TimeZone::UTC;
-    }
-    jiff::tz::TimeZone::posix(&format!("{name}0")).unwrap_or(jiff::tz::TimeZone::UTC)
+    Some(if name.len() < 3 { String::new() } else { name })
 }
