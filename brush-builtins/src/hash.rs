@@ -117,14 +117,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
             }
         } else {
             for name in &self.names {
-                // Remove from the cache if already hashed.
-                let _ = context.shell.program_location_cache_mut().unset(name);
-
-                // Names with slashes are accepted silently
-                if name.contains('/') {
-                    continue;
-                }
-
                 if context.shell.funcs().get(name).is_some()
                     || context
                         .shell
@@ -132,6 +124,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
                         .get(name)
                         .is_some_and(|builtin| builtin.is_enabled())
                 {
+                    continue;
+                }
+
+                // Remove from the cache if already hashed.
+                let _ = context.shell.program_location_cache_mut().unset(name);
+
+                // Names with slashes are accepted silently
+                if name.contains('/') {
                     continue;
                 }
 

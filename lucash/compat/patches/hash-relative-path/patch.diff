@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
-index c04cc8403bdcfcc534cc54defd1b7cde87354ec4..8b7ac70c20b9ad3d0d14637a7419974b93e38d51 100644
+index af48b16790edfeedda023d1649f89ae58f3e0b1b..65d9a345ceb97c50426c960f2e780af645530225 100644
 --- a/brush-builtins/src/hash.rs
 +++ b/brush-builtins/src/hash.rs
 @@ -68,7 +68,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
