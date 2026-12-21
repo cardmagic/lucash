@@ -1,0 +1,123 @@
+name: "contract exits"
+cases:
+  - name: "An explicit exit after output checks result and keeps its status"
+    stdin: |
+      function port(host: string): number
+        ensures result == 443 && status == 7
+      {
+        echo 443
+        exit 7
+      }
+      port web
+      echo unreachable
+    expected_stdout: "443\n"
+    expected_exit_code: 7
+
+  - name: "An exit with status zero can break a clause"
+    args: ["exit.lsh"]
+    test_files:
+      - path: "exit.lsh"
+        contents: |
+          function stop(code: number): boolean
+            ensures !result
+          {
+            exit 0
+          }
+          stop 0
+          echo unreachable
+    expected_stdout: ""
+    expected_stderr: "exit.lsh:2: error: `stop` breaks `ensures !result` (status 0)\n"
+    expected_exit_code: 2
+
+  - name: "A passing clause preserves errexit"
+    stdin: |
+      set -e
+      function stop(code: number): boolean
+        ensures status == 1
+      {
+        false
+        echo unreachable
+      }
+      stop 1
+      echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 1
+
+  - name: "A normal return preserves status and the caller continues"
+    stdin: |
+      function stop(code: number): boolean
+        ensures status == code
+      {
+        return 4
+      }
+      stop 4
+      echo "$?"
+    expected_stdout: "4\n"
+
+  - name: "An inner violation reaches the outer clause as status 2"
+    args: ["nested.lsh"]
+    test_files:
+      - path: "nested.lsh"
+        contents: |
+          function inner(code: number): boolean
+            ensures status == 0
+          {
+            exit 9
+          }
+          function outer(code: number): boolean
+            ensures status == 9
+          {
+            inner 9
+            echo unreachable
+          }
+          outer 9
+          echo unreachable
+    expected_stdout: ""
+    expected_stderr: |
+      nested.lsh:2: error: `inner` breaks `ensures status == 0` (status 9)
+      nested.lsh:7: error: `outer` breaks `ensures status == 9` (status 2)
+    expected_exit_code: 2
+
+  - name: "An exit in command substitution stays in that shell"
+    stdin: |
+      function step(code: number): boolean
+        ensures result
+      {
+        value=$(exit 9)
+        return 0
+      }
+      step 0
+      echo continued
+    expected_stdout: "continued\n"
+
+  - name: "An interactive violation preserves a pending exit"
+    args: ["-i"]
+    ignore_stderr: true
+    stdin: |
+      function stop(code: number): boolean
+        ensures result
+      {
+        exit 9
+      }
+      stop 9
+      echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 2
+
+  - name: "An imported body retains its module scope"
+    args: ["main.lsh"]
+    test_files:
+      - path: "module.lsh"
+        contents: |
+          export function stop(code: number): boolean
+            ensures status == code
+          {
+            exit 7
+          }
+      - path: "main.lsh"
+        contents: |
+          import { stop } from "./module.lsh"
+          stop 7
+          echo unreachable
+    expected_stdout: ""
+    expected_exit_code: 7
