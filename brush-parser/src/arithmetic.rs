@@ -109,8 +109,9 @@ peg::parser! {
             "(" _ expr:expression() _ ")" { expr }
         }
 
+        #[cache]
         rule lvalue() -> ast::ArithmeticTarget =
-            name:variable_name() "[" text:$(_ expression() _) "]" {?
+            name:variable_name() "[" text:$(subscript_text()) "]" {?
                 full_expression(text)
                     .map(|index| {
                         ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())
@@ -120,6 +121,8 @@ peg::parser! {
             name:variable_name() {
                 ast::ArithmeticTarget::Variable(name.to_owned())
             }
+
+        rule subscript_text() = ([^ '[' | ']'] / "[" subscript_text() "]")*
 
         rule variable_name() -> &'input str =
             $(['a'..='z' | 'A'..='Z' | '_'](['a'..='z' | 'A'..='Z' | '_' | '0'..='9']*))

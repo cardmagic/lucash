@@ -50,16 +50,18 @@ index 3b1573236ab2ec8462d593d969f479c6259aa385..1f67c12275ea331108e57bc2e771f23c
              shell
                  .env_mut()
 diff --git a/brush-parser/src/arithmetic.rs b/brush-parser/src/arithmetic.rs
-index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..1d80429cfd5e231f3e52d1303ef39b66075ebb70 100644
+index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..9bf2baabab53311c6a80d6bea2163718fedec21d 100644
 --- a/brush-parser/src/arithmetic.rs
 +++ b/brush-parser/src/arithmetic.rs
-@@ -110,8 +110,12 @@ peg::parser! {
+@@ -109,14 +109,21 @@ peg::parser! {
+             "(" _ expr:expression() _ ")" { expr }
          }
  
++        #[cache]
          rule lvalue() -> ast::ArithmeticTarget =
 -            name:variable_name() "[" _ index:expression() _ "]" {
 -                ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index))
-+            name:variable_name() "[" text:$(_ expression() _) "]" {?
++            name:variable_name() "[" text:$(subscript_text()) "]" {?
 +                full_expression(text)
 +                    .map(|index| {
 +                        ast::ArithmeticTarget::ArrayElement(name.to_owned(), Box::new(index), text.to_owned())
@@ -68,6 +70,13 @@ index 12989dea2c0cde6a176e3a6da2552e7d2ebe6f38..1d80429cfd5e231f3e52d1303ef39b66
              } /
              name:variable_name() {
                  ast::ArithmeticTarget::Variable(name.to_owned())
+             }
+ 
++        rule subscript_text() = ([^ '[' | ']'] / "[" subscript_text() "]")*
++
+         rule variable_name() -> &'input str =
+             $(['a'..='z' | 'A'..='Z' | '_'](['a'..='z' | 'A'..='Z' | '_' | '0'..='9']*))
+ 
 diff --git a/brush-parser/src/ast.rs b/brush-parser/src/ast.rs
 index 363a2aa67f000d349706f5dd3759f379f886dc14..b21a5ed199c1711a4ec2c3dcd72bfcbddebf2fce 100644
 --- a/brush-parser/src/ast.rs
