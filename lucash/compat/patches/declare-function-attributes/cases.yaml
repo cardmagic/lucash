@@ -72,13 +72,3 @@ cases:
       declare -ft f
       declare -f +t f
       declare -F
-
-  - name: "A function with the trace attribute inherits the DEBUG trap and keeps the attribute"
-    stdin: |
-      f() { echo in; }
-      declare -ft f
-      trap 'echo "debug: $BASH_COMMAND"' DEBUG
-      f
-      trap - DEBUG
-      f() { echo new; }
-      declare -F -p f

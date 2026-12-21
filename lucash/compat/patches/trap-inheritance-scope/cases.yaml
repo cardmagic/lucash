@@ -67,3 +67,15 @@ cases:
       f() { set -T; echo a; }
       f
       trap - DEBUG
+
+  - name: "A function with the trace attribute inherits the DEBUG trap and a new definition keeps its attributes"
+    stdin: |
+      f() { echo in; }
+      declare -ft f
+      trap 'echo "debug: $BASH_COMMAND"' DEBUG
+      f
+      trap - DEBUG
+      f() { echo new; }
+      declare -F -p f
+      g() { :; }; export -f g; g() { echo new; }
+      declare -F -p g

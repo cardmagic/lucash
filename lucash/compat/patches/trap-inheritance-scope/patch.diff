@@ -1,14 +1,14 @@
 diff --git a/brush-core/src/functions.rs b/brush-core/src/functions.rs
-index 8e149c5cc98fcf863d83450718d29278604af800..dde68f1603a14eac10a09635b31d9997cee21e9d 100644
+index 8e149c5cc98fcf863d83450718d29278604af800..19b50a9afd1de6ed24844d0d3b0cc7abd3feb0d4 100644
 --- a/brush-core/src/functions.rs
 +++ b/brush-core/src/functions.rs
-@@ -38,13 +38,15 @@ impl FunctionEnv {
+@@ -38,13 +38,18 @@ impl FunctionEnv {
          self.functions.remove(name)
      }
  
 -    /// Updates a function registration in this environment.
 +    /// Updates a function registration in this environment. As in bash, a new definition keeps
-+    /// the trace attribute of the function.
++    /// the trace and export attributes of the function.
      ///
      /// # Arguments
      ///
@@ -16,7 +16,10 @@ index 8e149c5cc98fcf863d83450718d29278604af800..dde68f1603a14eac10a09635b31d9997
      /// * `registration` - The new registration for the function.
 -    pub fn update(&mut self, name: String, registration: Registration) {
 +    pub fn update(&mut self, name: String, mut registration: Registration) {
-+        registration.traced |= self.functions.get(&name).is_some_and(|old| old.traced);
++        if let Some(old) = self.functions.get(&name) {
++            registration.traced |= old.traced;
++            registration.exported |= old.exported;
++        }
          self.functions.insert(name, registration);
      }
  
