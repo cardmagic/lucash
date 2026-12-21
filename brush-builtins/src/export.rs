@@ -84,7 +84,6 @@ impl ExportCommand {
     ) -> Result<ExecutionResult, brush_core::Error> {
         match decl {
             brush_core::CommandArg::String(s) => {
-                // A name reference exports the variable it refers to.
                 let referenced = if self.names_are_functions {
                     None
                 } else {
@@ -95,7 +94,6 @@ impl ExportCommand {
                 };
                 let s = referenced.as_ref().unwrap_or(s);
                 if referenced.is_some() && !env::valid_variable_name(s) {
-                    // Like bash, report a name reference to an array element, but succeed.
                     let _ = Self::invalid_identifier(context, s)?;
                     return Ok(ExecutionResult::success());
                 }
@@ -190,36 +188,51 @@ impl ExportCommand {
         Ok(ExecutionResult::success())
     }
 
-    /// Reports `word` as an invalid name, as bash does, and returns the failure.
-    /// Assigns the array element that a name reference names, after the error that bash
-    /// reports for it, or returns `None` for a name that is no element.
-    fn element(
+    /// Assigns the array element that the name reference `written` names, after the error and
+    /// with the trace that bash gives, or reports `name` as invalid.
+    async fn element(
         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-        name: &str,
+        (written, name): (&str, &str),
         value: &variables::ShellValueLiteral,
-    ) -> Option<Result<ExecutionResult, brush_core::Error>> {
-        let (array, index) = name.strip_suffix(']')?.split_once('[')?;
-        let variables::ShellValueLiteral::Scalar(text) = value else {
-            return None;
+        append: bool,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let parts = name.strip_suffix(']').and_then(|n| n.split_once('['));
+        let (Some((array, index)), variables::ShellValueLiteral::Scalar(text)) = (parts, value)
+        else {
+            return Self::invalid_identifier(context, name);
         };
+        let _ = Self::invalid_identifier(context, name)?;
+        trace_assignment(context, written, value, append).await;
+        let shell = &mut *context.shell;
+        let index = match shell.env().get(array) {
+            Some((_, var)) if var.value().is_associative_array() => index.to_owned(),
+            _ => shell
+                .eval_arithmetic(&brush_parser::arithmetic::parse(index)?)?
+                .to_string(),
+        };
+        let old = (shell.env().get(array)).and_then(|(_, var)| {
+            var.value()
+                .get_at(&index, shell)
+                .ok()?
+                .map(std::borrow::Cow::into_owned)
+        });
+        let text = old.filter(|_| append).unwrap_or_default() + text;
         let (lookup, scope) = (
             env::EnvironmentLookup::Anywhere,
             env::EnvironmentScope::Global,
         );
-        Some(Self::invalid_identifier(context, name).and_then(|_| {
-            let env = context.shell.env_mut();
-            env.update_or_add_array_element(
-                array,
-                index.into(),
-                text.clone(),
-                |_| Ok(()),
-                lookup,
-                scope,
-            )?;
-            Ok(ExecutionResult::success())
-        }))
+        shell.env_mut().update_or_add_array_element(
+            array,
+            index,
+            text,
+            |_| Ok(()),
+            lookup,
+            scope,
+        )?;
+        Ok(ExecutionResult::success())
     }
 
+    /// Reports `word` as an invalid name, as bash does, and returns the failure.
     fn invalid_identifier(
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         word: &str,
@@ -245,15 +258,11 @@ impl ExportCommand {
         value: variables::ShellValueLiteral,
         append: bool,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        // A name reference assigns and exports the variable it refers to.
         let lookup = env::EnvironmentLookup::Anywhere;
         let referenced = context.shell.env().resolve_nameref(name, lookup)?;
-        let name = referenced.as_deref().unwrap_or(name);
+        let (written, name) = (name, referenced.as_deref().unwrap_or(name));
         if !env::valid_variable_name(name) {
-            let element = referenced
-                .as_ref()
-                .and_then(|_| Self::element(context, name, &value));
-            return element.unwrap_or_else(|| Self::invalid_identifier(context, name));
+            return Self::element(context, (written, name), &value, append).await;
         }
         trace_assignment(context, name, &value, append).await;
 

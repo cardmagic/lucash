@@ -34,3 +34,10 @@ cases:
     ignore_stderr: true
     stdin: |
       a=(one two); declare -n r='a[1]'; export r=new; echo "$?:${a[*]}"
+
+  - name: "export through a name reference to an element evaluates, appends, and traces"
+    ignore_stderr: true
+    stdin: |
+      a=(one two); declare -n r='a[1]'; export r+=new; echo "${a[*]}"
+      i=0; b=(p q); declare -n s='b[i+1]'; export s=new; echo "${b[*]}"
+      set -x; export r=x; set +x

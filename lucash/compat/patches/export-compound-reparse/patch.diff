@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1591f18c4 100644
+index 4a35f50baa1e48f27766644c5e3e5c31e23afb6d..076602d928c7a1333f52670ff92c92304e9b076c 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -55,7 +55,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
@@ -20,7 +20,7 @@ index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          decl: &brush_core::CommandArg,
-@@ -115,7 +115,7 @@ impl ExportCommand {
+@@ -113,7 +113,7 @@ impl ExportCommand {
                      }
  
                      let value = variables::ShellValueLiteral::Scalar(value.to_owned());
@@ -29,7 +29,7 @@ index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1
                  } else if !env::valid_variable_name(s) {
                      return Self::invalid_identifier(context, s);
                  }
-@@ -161,7 +161,9 @@ impl ExportCommand {
+@@ -159,7 +159,9 @@ impl ExportCommand {
                      }
                  };
  
@@ -40,7 +40,7 @@ index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1
              }
          }
  
-@@ -213,7 +215,7 @@ impl ExportCommand {
+@@ -226,7 +228,7 @@ impl ExportCommand {
      /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
      /// the variable exported (or not, for `-n`). With `-a`, the variable is first
      /// converted to an indexed array, as `declare -a` does.
@@ -49,8 +49,8 @@ index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          name: &str,
-@@ -231,6 +233,27 @@ impl ExportCommand {
-             return element.unwrap_or_else(|| Self::invalid_identifier(context, name));
+@@ -240,6 +242,27 @@ impl ExportCommand {
+             return Self::element(context, (written, name), &value, append).await;
          }
  
 +        // With `-a`, a value in parentheses is a compound value.
