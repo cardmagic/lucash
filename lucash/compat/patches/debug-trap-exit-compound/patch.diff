@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 955075d59da60cbfa48228c069928634314aca3a..11b18b9f07e9c96dbd6560e606aaec0130177231 100644
+index 7e93da274ae740c7e7bdfe0037faaa5d36e54889..a7596c06a1ade41282c8f8bf2d19b8a1dba157ef 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -770,10 +770,16 @@ async fn spawn_pipeline_processes(
@@ -21,7 +21,7 @@ index 955075d59da60cbfa48228c069928634314aca3a..11b18b9f07e9c96dbd6560e606aaec01
          }
  
          // Set up parameters appropriate for this command.
-@@ -1103,9 +1109,10 @@ impl Execute for ast::CompoundCommand {
+@@ -1112,9 +1118,10 @@ impl Execute for ast::CompoundCommand {
              Self::ArithmeticForClause(a) => a.execute(shell, params).await,
              Self::Coprocess(c) => c.execute(shell, params).await,
              Self::ExtendedTest(e) => {
@@ -35,7 +35,7 @@ index 955075d59da60cbfa48228c069928634314aca3a..11b18b9f07e9c96dbd6560e606aaec01
                  let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                  Ok(ExecutionResult::new(result))
              }
-@@ -1299,9 +1306,12 @@ impl Execute for ast::CaseClauseCommand {
+@@ -1308,9 +1315,12 @@ impl Execute for ast::CaseClauseCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {
@@ -51,7 +51,7 @@ index 955075d59da60cbfa48228c069928634314aca3a..11b18b9f07e9c96dbd6560e606aaec01
  
          // N.B. One would think it makes sense to trace the expanded value being switched
          // on, but that's not it.
-@@ -1484,9 +1494,12 @@ impl Execute for ast::ArithmeticCommand {
+@@ -1493,9 +1503,12 @@ impl Execute for ast::ArithmeticCommand {
          shell: &mut Shell<impl extensions::ShellExtensions>,
          params: &ExecutionParameters,
      ) -> Result<ExecutionResult, error::Error> {

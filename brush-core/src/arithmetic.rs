@@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;
 /// Represents an error that occurs during evaluation of an arithmetic expression.
 #[derive(Debug, thiserror::Error)]
 pub enum EvalError {
+    /// A function substitution in the expression ended with `exit`, `break`, or `continue`,
+    /// which acts on the command that holds the expression.
+    #[error("a function substitution ended its command")]
+    SubstitutionFlow(crate::ExecutionControlFlow, crate::ExecutionExitCode),
+
     /// Division by zero.
     #[error("division by zero")]
     DivideByZero,
@@ -109,7 +114,12 @@ async fn expand_and_eval_as(
     };
     let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await
-        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
+        .map_err(|e| match *e.kind() {
+            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
+                EvalError::SubstitutionFlow(flow, exit_code)
+            }
+            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
+        })?;
 
     // Now parse.
     let expr = brush_parser::arithmetic::parse(&expanded_self)

@@ -850,6 +850,28 @@ async fn spawn_pipeline_processes(
     Ok(spawn_results)
 }
 
+/// Turns the error with which a function substitution ends with `exit`, `break`, or `continue`
+/// back into its result, for the command that holds the substitution.
+fn with_substitution_flow<T: From<ExecutionResult>>(
+    result: Result<T, error::Error>,
+) -> Result<T, error::Error> {
+    let Err(error) = result else {
+        return result;
+    };
+    match *error.kind() {
+        error::ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code)
+        | error::ErrorKind::EvalError(arithmetic::EvalError::SubstitutionFlow(
+            next_control_flow,
+            exit_code,
+        )) => Ok(ExecutionResult {
+            next_control_flow,
+            exit_code,
+        }
+        .into()),
+        _ => Err(error),
+    }
+}
+
 /// Applies a SIGINT that reached the foreground job alone.
 fn foreground_interrupt_exit(
     shell: &Shell<impl extensions::ShellExtensions>,
@@ -1023,20 +1045,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
 
         match self {
             Self::Simple(simple) => {
-                match simple.execute_in_pipeline(pipeline_context, params).await {
-                    Err(e) => match *e.kind() {
-                        error::ErrorKind::FunctionSubstitutionFlow(
-                            next_control_flow,
-                            exit_code,
-                        ) => Ok(ExecutionResult {
-                            next_control_flow,
-                            exit_code,
-                        }
-                        .into()),
-                        _ => Err(e),
-                    },
-                    result => result,
-                }
+                with_substitution_flow(simple.execute_in_pipeline(pipeline_context, params).await)
             }
             Self::Compound(compound, redirects) => {
                 // Set up any additional redirects.
@@ -1054,7 +1063,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
                         Ok(ExecutionSpawnResult::StartedTask(task.await))
                     }
                     commands::ShellForCommand::ParentShell(shell) => {
-                        match compound.execute(shell, &params).await {
+                        match with_substitution_flow(compound.execute(shell, &params).await) {
                             Err(e) if redirects.is_some() => {
                                 Err(e.report_on(shell, params.stderr(shell)))
                             }

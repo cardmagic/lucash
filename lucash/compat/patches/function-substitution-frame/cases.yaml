@@ -29,3 +29,16 @@ cases:
   - name: "break in a function substitution ends the loop"
     stdin: |
       for i in 1 2; do x=${ break; }; echo "i=$i"; done; echo done
+
+  - name: "break in a function substitution in a case word ends the loop"
+    stdin: |
+      for i in 1 2; do case ${ break; } in *) echo matched;; esac; done; echo after
+
+  - name: "break in a function substitution in a for word list ends the loop"
+    stdin: |
+      for i in 1 2; do for x in ${ break; }; do :; done; echo "i=$i"; done; echo after
+
+  - name: "exit in a function substitution in arithmetic ends the shell"
+    stdin: |
+      echo $(( ${ exit 7; } ))
+      echo after
