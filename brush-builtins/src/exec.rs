@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use brush_core::{
     ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
-    extensions::ProcessLauncher as _, processes::ProcessWaitResult,
+    extensions::ProcessLauncher as _, processes::ProcessWaitResult, traps::TrapSignal,
 };
 
 /// Exec the provided command.
@@ -74,10 +74,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
 
         if context.shell.is_subshell() {
             // Like bash, exec in a subshell ends the subshell, also when the program can't start.
-            context
-                .shell
-                .traps_mut()
-                .remove_handlers(brush_core::traps::TrapSignal::Exit);
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
             let mut child = match context.shell.process_launcher().spawn(request) {
                 Ok(child) => child,
                 Err(error) => {
@@ -96,10 +93,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
         let error = launch_error(program, &self.args[0], exec_error);
         let error = fatal_unless_kept(context.shell.options(), error.into());
         if error.is_fatal() {
-            context
-                .shell
-                .traps_mut()
-                .remove_handlers(brush_core::traps::TrapSignal::Exit);
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
         }
         Err(error)
     }

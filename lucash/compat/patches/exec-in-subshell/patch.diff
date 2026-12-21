@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
-index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..dc335dcdb82f915c5f1284ca33dbe533976d3c4a 100644
+index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..fd8a9de7293c1561464ebbc0a9a66565ff38cb46 100644
 --- a/brush-builtins/src/exec.rs
 +++ b/brush-builtins/src/exec.rs
 @@ -2,7 +2,7 @@ use std::borrow::Cow;
@@ -7,7 +7,7 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..dc335dcdb82f915c5f1284ca33dbe533
  use brush_core::{
      ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
 -    extensions::ProcessLauncher as _,
-+    extensions::ProcessLauncher as _, processes::ProcessWaitResult,
++    extensions::ProcessLauncher as _, processes::ProcessWaitResult, traps::TrapSignal,
  };
  
  /// Exec the provided command.
@@ -42,16 +42,13 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..dc335dcdb82f915c5f1284ca33dbe533
          let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
  
          if self.exec_as_login {
-@@ -94,14 +70,45 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+@@ -94,14 +70,39 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
              },
          );
  
 +        if context.shell.is_subshell() {
 +            // Like bash, exec in a subshell ends the subshell, also when the program can't start.
-+            context
-+                .shell
-+                .traps_mut()
-+                .remove_handlers(brush_core::traps::TrapSignal::Exit);
++            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
 +            let mut child = match context.shell.process_launcher().spawn(request) {
 +                Ok(child) => child,
 +                Err(error) => {
@@ -70,10 +67,7 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..dc335dcdb82f915c5f1284ca33dbe533
 +        let error = launch_error(program, &self.args[0], exec_error);
 +        let error = fatal_unless_kept(context.shell.options(), error.into());
 +        if error.is_fatal() {
-+            context
-+                .shell
-+                .traps_mut()
-+                .remove_handlers(brush_core::traps::TrapSignal::Exit);
++            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
 +        }
 +        Err(error)
 +    }
