@@ -55,17 +55,14 @@ index eb7bf44c168849e9fb19c1da6f958f7888d92d69..678d44db09043afc6182e3b6ee4241d8
          };
  
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index cffc45b0772b303fd873429eb6ca2268f94d3ff5..33dedc6abc6b3a65c8768768b5aeb5e11d50ca69 100644
+index cffc45b0772b303fd873429eb6ca2268f94d3ff5..ee7088edf11c9a05669af0dc3a7c9e7c378bec39 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -386,7 +386,22 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -386,7 +386,19 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          {
              #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
              let builtin = builtin.unwrap();
 -            return self.execute_via_builtin(builtin).await;
-+            // Like bash, a usage error ends a shell that is not interactive, unless `command`
-+            // runs the builtin or its status is tested. Those of eval and `.` can be the status
-+            // of their commands.
 +            let fatal = self.use_functions
 +                && !self.params.suppress_errexit
 +                && !self.shell.options().interactive

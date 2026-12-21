@@ -415,9 +415,6 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         {
             #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
             let builtin = builtin.unwrap();
-            // Like bash, a usage error ends a shell that is not interactive, unless `command`
-            // runs the builtin or its status is tested. Those of eval and `.` can be the status
-            // of their commands.
             let fatal = self.use_functions
                 && !self.params.suppress_errexit
                 && !self.shell.options().interactive

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 40906976ea986cc127b0b34bdad069f0fea83673..cba0f5b780d0cec15cf200467b515ef28d1b0b66 100644
+index 66f256f75505def6684f67c49e5e69ca0c90bfbc..b34d0af20ebcda7700f12c12e8cdf9784a15ad0d 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -526,6 +526,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -523,6 +523,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
              let cmd_context = ExecutionContext::new(&mut shell, command_name, params);
  
              let result = execute_builtin_command(&builtin, cmd_context, args).await;
@@ -13,7 +13,7 @@ index 40906976ea986cc127b0b34bdad069f0fea83673..cba0f5b780d0cec15cf200467b515ef2
              let result = shell.end_subshell(result, || stderr);
  
              // Update $_ after command execution.
-@@ -548,6 +552,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+@@ -545,6 +549,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
          let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
  
          let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
@@ -24,7 +24,7 @@ index 40906976ea986cc127b0b34bdad069f0fea83673..cba0f5b780d0cec15cf200467b515ef2
  
          // Update $_ after command execution.
          shell.update_last_arg_variable(last_arg);
-@@ -795,21 +803,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -792,21 +800,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
  ) -> Result<ExecutionResult, error::Error> {
      // In POSIX mode, special builtins that return errors are to be treated as fatal.
      let mark_errors_fatal = builtin.is_special() && context.shell.options().posix_mode;
@@ -49,7 +49,7 @@ index 40906976ea986cc127b0b34bdad069f0fea83673..cba0f5b780d0cec15cf200467b515ef2
              }
  
              let fatal = mark_errors_fatal || holds_fatal_error(&e);
-@@ -823,6 +823,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -820,6 +820,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
      }
  }
  

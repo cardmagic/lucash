@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 0cb5241678ad9c96c5d88b7c8d5a2e7024f19a2c..40906976ea986cc127b0b34bdad069f0fea83673 100644
+index 8b730fe78e4bab44c1386fb9af6b987cb74f88de..66f256f75505def6684f67c49e5e69ca0c90bfbc 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -957,6 +957,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -954,6 +954,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  
      // Now observe the command's completion.
      let run_result = cmd_join_handle.await?;
