@@ -152,7 +152,7 @@ fn member_kind(found: &Type) -> Option<Kind> {
     if let Type::String | Type::Literal(Literal::Text(_)) = found {
         return Some(Kind::String);
     }
-    if let Type::Number | Type::Literal(Literal::Number(_)) = found {
+    if let Type::Number | Type::Integer | Type::Literal(Literal::Number(_)) = found {
         return Some(Kind::Number);
     }
     if let Type::Boolean | Type::Literal(Literal::Boolean(_)) = found {

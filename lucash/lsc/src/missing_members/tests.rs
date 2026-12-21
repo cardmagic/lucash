@@ -271,3 +271,14 @@ fn a_call_of_length_on_a_number_gets_no_hint() {
         [error(8, 17, "a number has no method `length`")]
     );
 }
+
+#[test]
+fn an_integer_has_the_same_members_as_a_number() {
+    assert_eq!(
+        with_head("const whole: integer = 3\nconst a = whole.size\nconst b = whole.trim()\n"),
+        [
+            error(8, 17, "a number has no property `size`"),
+            error(9, 17, "a number has no method `trim`"),
+        ]
+    );
+}

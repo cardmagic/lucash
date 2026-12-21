@@ -211,3 +211,17 @@ cases:
           const upper: string = host.toUpperCase()
           echo "$upper ${server[name]} ${#upper}"
     expected_stdout: "DB.EXAMPLE web 10\n"
+
+  - name: "A strong file rejects unknown integer members before any line runs"
+    args: ["main.lsh"]
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          echo "first line ran"
+          const whole: integer = 3
+          const a = whole.size
+          const b = whole.trim()
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:17: error: a number has no property `size`\nmain.lsh:5:17: error: a number has no method `trim`\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
