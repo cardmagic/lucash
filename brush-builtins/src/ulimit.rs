@@ -4,6 +4,7 @@ use std::{
 };
 
 use brush_core::{ExecutionResult, builtins};
+use winnow_args::Args as _;
 
 #[derive(Clone, Copy)]
 enum Unit {
@@ -487,9 +488,51 @@ pub(crate) struct ULimitCommand {
     /// argument for the implicit limit (`-f`)
     #[arg(positional)]
     limit: Option<LimitValue>,
+
+    /// The letters of the resource options, in command-line order.
+    #[arg(skip)]
+    letters: Vec<char>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ULimitCommand);
+brush_winnow_args_adapter::impl_parse_args!(ULimitCommand, parse = parse_ulimit);
+
+/// Parses the words of `ulimit`, and keeps the order of its resource options.
+fn parse_ulimit(
+    invocation: builtins::Invocation<'_>,
+) -> Result<ULimitCommand, builtins::UsageError> {
+    let name = invocation.name();
+    let words: Vec<String> = invocation
+        .into_args()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let mut command = ULimitCommand::parse_words(&winnow_args::words(&words))
+        .map_err(|e| brush_winnow_args_adapter::to_usage_error::<ULimitCommand>(name, &e))?;
+    command.letters = resource_letters(&words);
+    Ok(command)
+}
+
+/// Returns the resource letters of `words` in command-line order, as the parser reads them: a
+/// resource letter takes the rest of its word as its value, or else the next word unless that
+/// word is an option.
+fn resource_letters(words: &[String]) -> Vec<char> {
+    let is_option = |word: &&String| word.len() > 1 && word.starts_with('-');
+    let mut letters = Vec::new();
+    let mut words = words.iter().take_while(|word| *word != "--").peekable();
+    while let Some(word) = words.next() {
+        let Some(flags) = word.strip_prefix('-').filter(|flags| !flags.is_empty()) else {
+            continue;
+        };
+        let Some((index, letter)) = flags.char_indices().find(|(_, c)| !"SHa".contains(*c)) else {
+            continue;
+        };
+        letters.push(letter);
+        if index + letter.len_utf8() == flags.len() {
+            words.next_if(|next| !is_option(next));
+        }
+    }
+    letters
+}
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
     type Error = brush_core::Error;
@@ -499,18 +542,13 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         let exit_code = ExecutionResult::success();
-        let mut resources_to_set = Vec::new();
-        let mut resources_to_get = Vec::new();
+        let mut options = Vec::new();
 
-        let mut set_or_get = |val, descr| {
+        let mut set_or_get = |val: Option<LimitValue>, descr| {
             if self.all {
-                resources_to_get.push(descr);
-                return;
-            }
-            match val {
-                Some(LimitValue::Unset) => resources_to_get.push(descr),
-                Some(v) => resources_to_set.push((descr, v)),
-                None => {}
+                options.push((descr, LimitValue::Unset));
+            } else if let Some(value) = val {
+                options.push((descr, value));
             }
         };
 
@@ -536,44 +574,39 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
         set_or_get(self.npts, ResourceDescription::NPTS);
         set_or_get(self.threads, ResourceDescription::THREADS);
 
-        if resources_to_set.is_empty() {
-            if resources_to_get.is_empty() {
-                if let Some(fsize) = self.limit {
-                    resources_to_set.push((ResourceDescription::FSIZE, fsize));
-                } else {
-                    resources_to_get.push(ResourceDescription::FSIZE);
+        if !self.all {
+            options = (self.letters.iter())
+                .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())
+                .collect();
+        }
+        if options.is_empty() {
+            let fsize = self.limit.unwrap_or(LimitValue::Unset);
+            options.push((ResourceDescription::FSIZE, fsize));
+        }
+
+        let labeled = options.len() > 1;
+        for (resource, value) in options {
+            match value {
+                LimitValue::Unset if labeled => resource.print(&context, self.hard)?,
+                LimitValue::Unset => writeln!(context.stdout(), "{}", resource.get(self.hard)?)?,
+                LimitValue::Invalid(value) => {
+                    writeln!(
+                        context.stderr(),
+                        "{}: {value}: invalid number",
+                        context.command_name
+                    )?;
+                    return Ok(ExecutionResult::general_error());
                 }
-            }
-        }
-
-        for (resource, value) in resources_to_set {
-            if let LimitValue::Invalid(value) = value {
-                writeln!(
-                    context.stderr(),
-                    "{}: {value}: invalid number",
-                    context.command_name
-                )?;
-                return Ok(ExecutionResult::general_error());
-            }
-            // As in bash, a limit out of range stops here; the ones set before it stay set.
-            if let LimitValue::Value(v) = value
-                && resource.scaled(v).is_none()
-            {
-                writeln!(
-                    context.stderr(),
-                    "{}: {v}: limit out of range",
-                    context.command_name
-                )?;
-                return Ok(ExecutionResult::general_error());
-            }
-            resource.set(self.hard, &value)?;
-        }
-
-        if resources_to_get.len() == 1 {
-            writeln!(context.stdout(), "{}", resources_to_get[0].get(self.hard)?)?;
-        } else {
-            for resource in resources_to_get {
-                resource.print(&context, self.hard)?;
+                // As in bash, a limit out of range stops here; the ones set before it stay set.
+                LimitValue::Value(v) if resource.scaled(v).is_none() => {
+                    writeln!(
+                        context.stderr(),
+                        "{}: {v}: limit out of range",
+                        context.command_name
+                    )?;
+                    return Ok(ExecutionResult::general_error());
+                }
+                value => resource.set(self.hard, &value)?,
             }
         }
 

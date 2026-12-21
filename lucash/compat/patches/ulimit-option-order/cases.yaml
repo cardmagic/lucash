@@ -1,0 +1,24 @@
+name: "Compat patch ulimit-option-order"
+cases:
+  - name: "ulimit lists several resources in the order given"
+    stdin: |
+      ulimit -n -c
+      ulimit -s -t
+
+  - name: "ulimit labels a resource it reports alongside one it sets"
+    stdin: |
+      ulimit -c 0 -n
+
+  - name: "ulimit lists a resource as often as it is given"
+    stdin: |
+      ulimit -n -n
+      ulimit -Sn -t
+
+  - name: "ulimit reports the resources before an invalid number"
+    ignore_stderr: true
+    stdin: |
+      ulimit -n -c abc; echo "rc=$?"
+
+  - name: "ulimit labels a resource it reports after one it sets"
+    stdin: |
+      ulimit -S -c 0 -d; echo "rc=$?"

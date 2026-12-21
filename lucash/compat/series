@@ -227,3 +227,4 @@ sigint-aborts-interactive-line
 async-programs-ignore-interrupts
 ulimit-list-format
 ulimit-all-only
+ulimit-option-order
