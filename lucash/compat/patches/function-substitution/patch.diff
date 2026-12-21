@@ -251,7 +251,7 @@ index 08923d34b2f9186f5723a1718403cb3119f66161..03344618287965df0c1ff6135435fdb4
                  let reason = if state.started_token() {
                      TokenEndReason::Other
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 64d01d9cf2a731b30aac482da452baa6de9b510b..5a3eebd8ac40bf9535f527d4489fc172d1f38cca 100644
+index a43e60e9927fdb00162e117444af84a19b71570e..15730d62a0c82e9b144013e01200b220baf2b2b7 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -439,6 +439,14 @@ pub enum ParameterExpr {

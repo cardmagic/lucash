@@ -1460,7 +1460,6 @@ peg::parser! {
         rule backquoted_command() -> String =
             chars:(backquoted_char()*) { backquoted_text(chars) }
 
-        // In backquotes right within double quotes, a backslash before `"` is removed too.
         rule double_quoted_backquoted_command() -> String =
             chars:(("\\" s:$("\"") { s } / backquoted_char())*) { backquoted_text(chars) }
 

@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 5a3eebd8ac40bf9535f527d4489fc172d1f38cca..31cd13f5b130a487bfac6dfc5642547af1ee816f 100644
+index 15730d62a0c82e9b144013e01200b220baf2b2b7..5431b076f181678cd635fc3aa3889363567413b7 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -1263,8 +1263,8 @@ peg::parser! {
