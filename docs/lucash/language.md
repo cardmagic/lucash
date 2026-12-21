@@ -813,7 +813,7 @@ const all = hosts.port
     - The module has `eval` in any place, also after `builtin` or `command`. Such code can define any function or export.
     - The module has a command name from an expansion in any place, other than a `block` parameter alone, such as `"$body"`. Such code can define any function or export.
     - The module has a module-export line in a place that is not the top level and not a function body, such as in a branch, a loop, or a group. The run decides if that line runs.
-    - The module has a `__lucash_export` command in any place with an argument that is not fixed text, such as `"$name"` or `"$(…)"`. The run decides the name or the count of names. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
+    - The module has a `__lucash_export` command in any place with an argument that is not fixed text, such as `"$name"`, `"$(…)"`, or a process substitution `<(…)`. The run decides the name or the count of names. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).

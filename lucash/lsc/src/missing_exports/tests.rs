@@ -222,11 +222,14 @@ fn a_module_with_an_export_name_that_is_not_fixed_text_is_not_checked() {
     let greet = "export function greet(): boolean {\n  echo hi\n}\n";
     let expanded = format!("{greet}name=extra\n__lucash_export \"$name\"\n");
     let substituted = format!("{greet}__lucash_export \"$(printf extra)\"\n");
+    let process =
+        "greet() { echo hi; }\nextra() { echo extra; }\n__lucash_export extra <(true)\ntrue\n";
     let directory = with_files(&[
         ("expanded.lsh", &expanded),
         ("substituted.lsh", &substituted),
+        ("process.lsh", process),
     ]);
-    let source = "import { greet, extra } from \"./expanded.lsh\"\nimport { greet, extra } from \"./substituted.lsh\"\n";
+    let source = "import { greet, extra } from \"./expanded.lsh\"\nimport { greet, extra } from \"./substituted.lsh\"\nimport { greet, extra } from \"./process.lsh\"\n";
 
     assert_eq!(messages_in(directory.path(), source), Vec::<String>::new());
 }
@@ -268,5 +271,17 @@ fn an_export_command_without_exactly_one_name_exports_nothing() {
             "main.lsh:1:17: error: \"./two.lsh\" does not export `extra`",
             "main.lsh:3:17: error: \"./none.lsh\" does not export `nope`",
         ]
+    );
+}
+
+#[test]
+fn an_import_in_the_block_of_a_call_reports_at_the_column_in_the_source() {
+    let retry = "# typed: strong\nexport function retry(times: number, body: block): boolean {\n  \"$body\"\n}\n";
+    let directory = with_files(&[("retry.lsh", retry), ("lib.lsh", LIB)]);
+    let source = "import { retry } from \"./retry.lsh\"\nretry 3 do\n  import { greet, nope } from \"./lib.lsh\"\ndone\nretry 2 { import { nope } from \"./lib.lsh\"; }\n";
+
+    assert_eq!(
+        messages_in(directory.path(), source),
+        ["main.lsh:3:19: error: \"./lib.lsh\" does not export `nope`"]
     );
 }

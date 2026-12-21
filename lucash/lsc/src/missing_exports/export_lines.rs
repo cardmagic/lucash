@@ -74,11 +74,15 @@ pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<Export
 /// `None` for another command. Bash removes the quotes of the command
 /// name, so `"__lucash_export"` is an export line too. The runtime refuses
 /// `__lucash_export` with no name or with two or more names, and exports
-/// nothing, so such a command is not an export line.
+/// nothing, so such a command is not an export line. A process
+/// substitution is an argument that is not fixed text.
 fn export_line(command: &SimpleCommand) -> Option<Line> {
     let (command_name, arguments) = words::invocation(command)?;
     if brush_parser::unquote_str(&command_name.value) != "__lucash_export" {
         return None;
+    }
+    if words::call_arguments(command).any(|argument| argument.is_none()) {
+        return Some(Line::Unknown);
     }
     let names: Option<Vec<String>> = arguments.map(|word| fixed_name(&word.value)).collect();
     match names.as_deref() {
