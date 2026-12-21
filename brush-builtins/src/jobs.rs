@@ -60,7 +60,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
             for job in &context.shell.jobs().jobs {
                 self.display_job(&context, job)?;
             }
-            // A finished job that -r or -s leaves out stays for a later report.
             if self.running_jobs_only || self.stopped_jobs_only {
                 return Ok(ExecutionResult::success());
             }
