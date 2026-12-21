@@ -579,11 +579,9 @@ cases:
     args: ["-e", "+e", "-c", "false; echo after"]
 
   - name: "-v prints input as it is read"
-    known_failure: true # brush accepts -v but prints nothing
     args: ["-v", "-c", "echo hi"]
 
   - name: "--verbose prints input as it is read"
-    known_failure: true # brush accepts --verbose but prints nothing
     args: ["--verbose", "-c", "echo hi"]
 
   # Single-letter `set` options that bash also takes on its command line.

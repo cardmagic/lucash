@@ -1,3 +1,5 @@
+use std::io::Write;
+
 use brush_core::{ExecutionResult, builtins};
 
 /// Evaluate the given string as script.
@@ -22,6 +24,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EvalCommand {
             let args_concatenated = self.args.join(" ");
 
             tracing::debug!("Applying eval to: {:?}", args_concatenated);
+            if context.shell.options().print_shell_input_lines {
+                writeln!(context.stderr(), "{args_concatenated}")?;
+            }
 
             // Our new source context is relative to the current position because we are only
             // providing the raw string being eval'd.

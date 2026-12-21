@@ -212,6 +212,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             .and_then(|start| text.get(*start..))
             .filter(|rest| !rest.is_empty())
         {
+            if self.options.print_shell_input_lines {
+                return self
+                    .run_lines(rest, line_offset, result, source_info, params)
+                    .await;
+            }
             let (program, end) = match self.parse_input(rest, line_offset) {
                 Ok(program) => (program, None),
                 Err(error) => match self.parse_before_error(rest, line_offset, &error) {
@@ -265,10 +270,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         Ok((result, None))
     }
 
-    /// Returns what decides how the shell parses its input.
-    fn parse_state(&self) -> (brush_parser::ParserOptions, Option<HashMap<String, String>>) {
+    /// Returns what decides how the shell parses its input, and whether it prints its input.
+    fn parse_state(
+        &self,
+    ) -> (
+        brush_parser::ParserOptions,
+        Option<HashMap<String, String>>,
+        bool,
+    ) {
         let aliases = self.options.expand_aliases.then(|| self.aliases().clone());
-        (self.parser_options(), aliases)
+        let verbose = self.options.print_shell_input_lines;
+        (self.parser_options(), aliases, verbose)
     }
 
     /// Parses the lines of `rest` before the line of its syntax error, if they hold only
@@ -313,6 +325,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut input = String::new();
         let mut lines = rest.split_inclusive('\n').peekable();
         while let Some(line) = lines.next() {
+            if self.options.print_shell_input_lines {
+                let newline = if line.ends_with('\n') { "" } else { "\n" };
+                let _ = std::write!(params.stderr(self), "{line}{newline}");
+            }
             input.push_str(line);
             let eof = lines.peek().is_none();
             let parsed = self.parse_input(&input, line_offset);
