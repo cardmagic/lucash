@@ -164,7 +164,7 @@ index f7bf5a94fdf7ea3519ff1e6fc75c8c912e80ffec..ca9f0a0004d0a285aba6896bcde89cd9
              brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                  self.shell
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37e8aa6812 100644
+index 50dee5787a9127b7b9a0e5a2177897e611dac616..35e8f43aa7a7f50b2e48e618debd837964aa78a5 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -372,7 +372,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(

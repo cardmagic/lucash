@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index a300dcda357571935eeef41ec8c2f9df34e35317..75e5e9696314d9f5147ee76d91adb2858e003ca2 100644
+index 96b85a46481be6b51bc99005b71082911092e104..955075d59da60cbfa48228c069928634314aca3a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -412,14 +412,13 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(

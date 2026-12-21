@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4ccc58e0d7d5857764da5bced6c6aa4f477773f6..916517f73a6953558783f7c424d08e75e8ac5988 100644
+index 0de40639b5000d14112cecda53dc48e624549c05..3ead135afebdd31cd88c61b571482e5f21093908 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -2218,8 +2218,9 @@ fn setup_process_substitution(
+@@ -2220,8 +2220,9 @@ fn setup_process_substitution(
      subshell_cmd: &ast::SubshellCommand,
  ) -> Result<(ShellFd, OpenFile), error::Error> {
      // TODO(execute): Don't execute synchronously!

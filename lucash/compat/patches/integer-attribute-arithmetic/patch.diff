@@ -41,19 +41,21 @@ index eb167e32512a66525d77e61f5eaf80f948a6b009..ef7f58a9f6882edfa6fa0c4eb4e6a6cc
              variables::ShellValueUnsetType::Untyped,
          ));
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 26cc1a895c88eb98be859ad44e97089fa398ce8f..1119fbe87dfe5cf1bda96e171a2fbd101716356f 100644
+index 26cc1a895c88eb98be859ad44e97089fa398ce8f..66fe002d014c4c2ff6905eb375557007a9b02ce9 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1693,6 +1693,16 @@ async fn apply_assignment(
+@@ -1693,6 +1693,18 @@ async fn apply_assignment(
          shell.evaluate_indexed_keys(params, literal).await?;
      }
  
 +    // A variable with the integer attribute takes the arithmetic value of each value. A
-+    // readonly one refuses the value without an evaluation.
-+    if shell
-+        .env()
-+        .get(variable_name)
-+        .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
++    // readonly one refuses the value without an evaluation, and one for a single command keeps
++    // its text.
++    if required_scope.is_none()
++        && shell
++            .env()
++            .get(variable_name)
++            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
 +    {
 +        shell.evaluate_integer_values(&mut new_value)?;
 +    }

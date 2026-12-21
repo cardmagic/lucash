@@ -143,3 +143,12 @@ cases:
       echo "num: $num"
       ref+=10
       echo "num: $num"
+
+  - name: "A temporary assignment to an integer variable keeps its text"
+    stdin: |
+      declare -i n; x=0
+      f() { echo "f:$n"; }
+      n=1+2 f
+      n=x=5 f
+      echo "x=$x"
+      n=1+2 sh -c 'echo "sh:$n"'

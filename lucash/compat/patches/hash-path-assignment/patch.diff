@@ -51,10 +51,10 @@ index 29c9f7cf1034d0bb77dbeae7a54a074be022b4b1..647df8812b6601edf3c90452b3ef4867
                              unset_array_index(context.shell, name.as_str(), index.as_str())
                          }
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index d94c70fa3cdb7a8545212fbb009faf9661c7bb9e..f0b8e39a12a67b2f6a8fb237b57fae8f29f0a1a3 100644
+index ab45984246f543612f9996c93f12d693e4f73dff..56fc5997d5c6e6a02411abf5d008e70ff631165d 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1735,6 +1735,7 @@ async fn apply_assignment(
+@@ -1737,6 +1737,7 @@ async fn apply_assignment(
          EnvironmentLookup::Anywhere,
          EnvironmentLookup::OnlyInCurrent,
      );

@@ -2129,11 +2129,13 @@ async fn apply_assignment(
     }
 
     // A variable with the integer attribute takes the arithmetic value of each value. A
-    // readonly one refuses the value without an evaluation.
-    if shell
-        .env()
-        .get(variable_name)
-        .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
+    // readonly one refuses the value without an evaluation, and one for a single command keeps
+    // its text.
+    if required_scope.is_none()
+        && shell
+            .env()
+            .get(variable_name)
+            .is_some_and(|(_, var)| var.is_treated_as_integer() && !var.is_readonly())
     {
         shell.evaluate_integer_values(&mut new_value)?;
     }

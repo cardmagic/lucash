@@ -151,7 +151,7 @@ index 5925c9b72d8dfc6c1dc022d7597e24e4b229efb9..81d7456180fc19ef63378e10b05d7269
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4db52a2b2fe41b69fa739cc2c3fb6b772c27e0d3..a300dcda357571935eeef41ec8c2f9df34e35317 100644
+index c1bc94a4757b620256e0070bc2aefe22656aa3cf..96b85a46481be6b51bc99005b71082911092e104 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1017,7 +1017,22 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {

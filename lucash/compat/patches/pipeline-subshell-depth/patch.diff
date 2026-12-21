@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index fe0b6f939d50b0a4da6a1ce93baa35cdd332f5a0..f1937ee3f0a838135816af73f9dc7962a9ebb8a2 100644
+index ae1ffa1f35cdf508168a66714c56e20d330d1eed..506e12d9cebd607fe1a1eadb8e68c150488c3450 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -289,7 +289,11 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
