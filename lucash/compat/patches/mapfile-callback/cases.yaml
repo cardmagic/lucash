@@ -14,3 +14,18 @@ cases:
       mapfile -t -C 'echo $((1+1))' -c 1 b <<< 'q  w'
       mapfile -C cb -c 1 -O 2 arr <<< 'p'
       mapfile -C cb arr <<< 'no call'
+
+  - name: "A mapfile callback runs before its line is stored"
+    stdin: |
+      cb() { echo "cb($1,$2) len=${#arr[@]}"; }
+      arr=(old1 old2)
+      mapfile -t -c 1 -C cb arr <<< $'a\nb\nc'
+      declare -p arr
+      mapfile -t -c 2 -C cb -O 5 arr <<< $'d\ne'
+      declare -p arr
+
+  - name: "exit in a mapfile callback ends the shell"
+    stdin: |
+      cb() { exit 4; }
+      mapfile -t -c 1 -C cb arr <<< $'a\nb'
+      echo after

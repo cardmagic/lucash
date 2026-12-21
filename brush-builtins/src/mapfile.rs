@@ -121,44 +121,38 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         );
         let lines = self.read_lines(input_file, counts).await?;
 
-        // The callback runs for each group of lines, with the index and the text of the last.
-        if let Some(callback) = &self.callback {
-            let quantum = u64::from(quantum.unwrap_or(5000));
-            for (done, line) in (1_u64..)
-                .zip(&lines)
-                .filter(|(done, _)| done % quantum == 0)
-            {
-                let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
-                let line = escape::force_quote(line, escape::QuoteMode::SingleQuote);
+        // Without -O, the array is cleared first. Each line is stored after the callback that
+        // its group of lines runs, with the index and the text of the line.
+        if origin.is_none() {
+            let empty = variables::ShellValueLiteral::from(Vec::<String>::new());
+            context.shell.env_mut().update_or_add(
+                &self.array_var_name,
+                empty,
+                |_| Ok(()),
+                env::EnvironmentLookup::Anywhere,
+                env::EnvironmentScope::Global,
+            )?;
+        }
+        let quantum = u64::from(quantum.unwrap_or(5000));
+        for (done, value) in (1_u64..).zip(lines) {
+            // Like bash, the index wraps past 32 bits.
+            let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
+            if let Some(callback) = self.callback.as_ref().filter(|_| done % quantum == 0) {
+                let line = escape::force_quote(&value, escape::QuoteMode::SingleQuote);
                 let source_info = context.shell.call_stack().current_pos_as_source_info();
                 let command = format!("{callback} {index} {line}");
-                let _ = context
+                let result = context
                     .shell
                     .run_string(command, &source_info, &context.params)
                     .await?;
+                if result.is_exit() {
+                    return Ok(result);
+                }
             }
-        }
-
-        if let Some(origin) = origin {
-            // -O: preserve existing array, assign at offset.
-            for (elem_idx, value) in lines.into_iter().enumerate() {
-                // Like bash, the index wraps past 32 bits.
-                #[allow(clippy::cast_possible_wrap)]
-                let elem_idx = (elem_idx as u64 + u64::from(origin)) % (1 << 32);
-                context.shell.env_mut().update_or_add_array_element(
-                    &self.array_var_name,
-                    elem_idx.to_string(),
-                    value,
-                    |_| Ok(()),
-                    env::EnvironmentLookup::Anywhere,
-                    env::EnvironmentScope::Global,
-                )?;
-            }
-        } else {
-            // No -O: replace the entire variable (clears existing).
-            context.shell.env_mut().update_or_add(
+            context.shell.env_mut().update_or_add_array_element(
                 &self.array_var_name,
-                variables::ShellValueLiteral::from(lines),
+                index.to_string(),
+                value,
                 |_| Ok(()),
                 env::EnvironmentLookup::Anywhere,
                 env::EnvironmentScope::Global,
