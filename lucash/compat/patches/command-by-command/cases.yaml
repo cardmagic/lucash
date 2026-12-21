@@ -97,10 +97,10 @@ cases:
 
   - name: "The here document of a command that changes parsing is no command"
     stdin: |
-      shopt -s expand_aliases; cat <<EOF
+      shopt -s expand_aliases; alias x='echo X'; cat <<EOF
       echo IN-BODY
       EOF
-      echo after
-      alias x=y; cat <<EOF
+      x
+      alias y='echo Y'; cat <<EOF
       echo LAST-BODY
       EOF

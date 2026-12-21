@@ -35,9 +35,14 @@ cases:
     stdin: |
       a=(one two); declare -n r='a[1]'; export r=new; echo "$?:${a[*]}"
 
-  - name: "export through a name reference to an element evaluates, appends, and traces"
+  - name: "export through a name reference to an element evaluates and appends"
     ignore_stderr: true
     stdin: |
       a=(one two); declare -n r='a[1]'; export r+=new; echo "${a[*]}"
       i=0; b=(p q); declare -n s='b[i+1]'; export s=new; echo "${b[*]}"
-      set -x; export r=x; set +x
+
+  - name: "set -x traces the assignment of export through a name reference to an element"
+    stdin: |
+      a=(one two); declare -n r='a[1]'; exec 3>&1; BASH_XTRACEFD=3
+      set -x; export r+=x 2>/dev/null; set +x
+      echo "${a[*]}"
