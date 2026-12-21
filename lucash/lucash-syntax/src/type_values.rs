@@ -1,7 +1,7 @@
 //! The check of a value against a type. A runtime value and parsed JSON
 //! both give a [`View`] of themselves, so one set of rules checks both.
 
-use crate::types::{Field, Literal, Type, is_number};
+use crate::types::{Field, Literal, Type, is_integer, is_number};
 
 /// The parts of a value that a type check reads.
 pub enum View<'value, Item> {
@@ -35,6 +35,7 @@ pub fn accepts<'value, S: Shape<'value>>(expected: &Type, value: S) -> bool {
         | (Type::Number, View::Number(_))
         | (Type::Boolean, View::Boolean(_))
         | (Type::Null, View::Null) => true,
+        (Type::Integer, View::Number(text)) => is_integer(text),
         (Type::Block, View::Text(text)) => !text.is_empty(),
         (Type::Literal(literal), view) => literal_accepts(literal, &view),
         (Type::Union(members), _) => members.iter().any(|member| accepts(member, value)),
@@ -50,6 +51,7 @@ pub fn accepts<'value, S: Shape<'value>>(expected: &Type, value: S) -> bool {
         (
             Type::String
             | Type::Number
+            | Type::Integer
             | Type::Boolean
             | Type::Null
             | Type::Block
@@ -118,6 +120,7 @@ pub fn text_member<'types, 'value, S: Shape<'value>>(
     let takes = match expected {
         Type::String | Type::Any | Type::Unknown => true,
         Type::Number => is_number(text.trim()),
+        Type::Integer => is_integer(text.trim()),
         Type::Boolean => text == "true" || text == "false",
         Type::Null => text.is_empty() || text == "null",
         Type::Block => !text.is_empty(),

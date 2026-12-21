@@ -211,9 +211,9 @@ impl Import {
             .iter()
             .find(|binding| !exports.contains(&binding.exported))
         {
-            return Err(format!(
-                "\"{}\" does not export `{}`",
-                self.specifier, missing.exported
+            return Err(lucash_syntax::exports::missing_export(
+                &self.specifier,
+                &missing.exported,
             ));
         }
         for Binding { exported, local } in &bindings {

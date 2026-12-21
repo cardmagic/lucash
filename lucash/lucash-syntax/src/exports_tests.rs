@@ -1,7 +1,10 @@
 use crate::{
     TypedFunction,
     contract::ClauseKind,
-    exports::{CommandDeclaration, Export, commands, declaration_contracts, declarations, exports},
+    exports::{
+        CommandDeclaration, Export, commands, declaration_contracts, declarations, exports,
+        missing_export,
+    },
 };
 
 fn function(name: &str, parameter_types: &[&str]) -> Export {
@@ -244,4 +247,12 @@ fn a_clause_after_a_function_declaration_with_a_missing_alias_is_not_a_declarati
     let source = "export function deploy(host: string, replicas: Missing): boolean\n  requires replicas >= 1\n";
 
     assert_eq!(declaration_contracts(source), Err(vec![1]));
+}
+
+#[test]
+fn the_error_of_a_missing_export_names_the_module_and_the_name() {
+    assert_eq!(
+        missing_export("./lib.lsh", "farewell"),
+        "\"./lib.lsh\" does not export `farewell`"
+    );
 }

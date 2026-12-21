@@ -123,6 +123,7 @@ fn member_converts(member: &Type, target: &Type) -> bool {
     match member {
         Type::Literal(literal) => mismatch(target, &literal_text(literal)).is_none(),
         Type::Number => target.members().iter().any(takes_a_number),
+        Type::Integer => target.members().iter().any(takes_an_integer),
         Type::Boolean => ["true", "false"]
             .iter()
             .any(|text| mismatch(target, text).is_none()),
@@ -149,6 +150,7 @@ fn takes_a_number(target: &Type) -> bool {
         | Type::Literal(Literal::Number(_)) => true,
         Type::Literal(Literal::Text(text)) => is_number(text.trim()),
         Type::Boolean
+        | Type::Integer
         | Type::Null
         | Type::Literal(Literal::Boolean(_))
         | Type::Array(_)
@@ -156,6 +158,26 @@ fn takes_a_number(target: &Type) -> bool {
         | Type::Object(_)
         | Type::Union(_)
         | Type::Alias(_) => false,
+    }
+}
+
+fn takes_an_integer(target: &Type) -> bool {
+    match target {
+        Type::Integer => true,
+        Type::Literal(Literal::Number(_) | Literal::Text(_)) => false,
+        Type::String
+        | Type::Number
+        | Type::Boolean
+        | Type::Null
+        | Type::Any
+        | Type::Unknown
+        | Type::Block
+        | Type::Literal(Literal::Boolean(_))
+        | Type::Array(_)
+        | Type::Record(..)
+        | Type::Object(_)
+        | Type::Union(_)
+        | Type::Alias(_) => takes_a_number(target),
     }
 }
 

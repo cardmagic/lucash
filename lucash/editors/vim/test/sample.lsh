@@ -48,3 +48,5 @@ import "./settings.lsh"
 function twice(body: block): boolean {
   "$body"
 }
+
+const whole: integer = 5

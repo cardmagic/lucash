@@ -49,6 +49,29 @@ cases:
     expected_stderr: "main.lsh:3:1: error: module \"./lib.lsh\" is not strict or strong; add `# typed: strict` to it\nlucash: main.lsh is strong and has 1 type error. No line ran.\n"
     expected_exit_code: 2
 
+  - name: "A strong file that imports a name that the module does not export runs no line"
+    args: ["main.lsh"]
+    test_files:
+      - path: "lib.lsh"
+        contents: |
+          # typed: strong
+          export function greet(name: string): boolean {
+            echo "hello $name"
+          }
+          function hidden(): boolean {
+            echo hidden
+          }
+      - path: "main.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          echo "first line ran"
+          import { greet, farewell, hidden } from "./lib.lsh"
+          greet world
+    expected_stdout: ""
+    expected_stderr: "main.lsh:4:17: error: \"./lib.lsh\" does not export `farewell`\nmain.lsh:4:27: error: \"./lib.lsh\" does not export `hidden`\nlucash: main.lsh is strong and has 2 type errors. No line ran.\n"
+    expected_exit_code: 2
+
   - name: "A strong file in another directory imports a strict module from its own directory"
     args: ["app/main.lsh"]
     test_files:

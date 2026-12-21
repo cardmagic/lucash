@@ -129,7 +129,7 @@ function select_mode(mode: "fast" | "safe", count: 1 | 2, flag: true | false): b
             "return 0 | cat",
             "return 0 > temporary",
             "const item = [1,2]",
-            "const item = 1 % 2",
+            "const item = 1 % 0",
             "while (true) { return 0 }",
             "const item = \"$(date)\"",
             "return 257",

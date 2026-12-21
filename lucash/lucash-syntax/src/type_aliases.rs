@@ -3,8 +3,9 @@
 use crate::types::{Field, Type};
 
 /// The names of the built-in types, which an alias cannot have.
-pub const BUILT_IN_NAMES: [&str; 10] = [
-    "string", "number", "boolean", "null", "any", "unknown", "block", "true", "false", "Record",
+pub const BUILT_IN_NAMES: [&str; 11] = [
+    "string", "number", "integer", "boolean", "null", "any", "unknown", "block", "true", "false",
+    "Record",
 ];
 
 /// Returns the type with each alias name replaced by the type that
@@ -38,6 +39,7 @@ pub fn resolve(declared: &Type, lookup: &dyn Fn(&str) -> Option<Type>) -> Result
         ),
         Type::String
         | Type::Number
+        | Type::Integer
         | Type::Boolean
         | Type::Null
         | Type::Any

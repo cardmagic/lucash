@@ -56,3 +56,15 @@ fn an_object_type_is_structural() {
     assert!(!fits("Record<string, string>", "{ host: string }"));
     assert!(fits("Record<string, string>", "{ host?: string }"));
 }
+
+#[test]
+fn integer_is_a_number_but_not_the_other_way_round() {
+    assert!(fits("integer", "number"));
+    assert!(fits("42", "integer"));
+    assert!(fits("-42", "integer"));
+    assert!(fits("integer[]", "number[]"));
+    assert!(!fits("number", "integer"));
+    assert!(!fits("1.5", "integer"));
+    assert!(!fits("2.0", "integer"));
+    assert!(!fits("170141183460469231731687303715884105728", "integer"));
+}

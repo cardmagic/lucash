@@ -67,6 +67,12 @@ pub fn exports(source: &str) -> Vec<Export> {
         .collect()
 }
 
+/// Returns the error for an import that lists a name that the module does
+/// not export. The runtime and `lsc` give the same text.
+pub fn missing_export(specifier: &str, name: &str) -> String {
+    format!("\"{specifier}\" does not export `{name}`")
+}
+
 /// An external command that a declaration file declares:
 /// `command name(parameters): type`.
 #[derive(Debug, Clone, PartialEq, Eq)]

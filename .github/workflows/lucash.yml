@@ -46,7 +46,26 @@ jobs:
           tool: just,cargo-llvm-cov
 
       - name: Install Z3 for contract proofs
-        run: sudo apt-get update && sudo apt-get install -y z3
+        run: |
+          # ubuntu-latest is Ubuntu 26.04. The runner image preinstalls a
+          # Microsoft apt source, and apt-get update fails when that repo
+          # returns 403. z3 is in the Ubuntu archive (ubuntu.sources), so
+          # remove only the Microsoft source files.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "${source}" ] || continue
+            case "${source}" in
+              */microsoft*)
+                sudo rm -f "${source}"
+                ;;
+              *)
+                if grep -Fq 'packages.microsoft.com' "${source}"; then
+                  sudo rm -f "${source}"
+                fi
+                ;;
+            esac
+          done
+          sudo apt-get update
+          sudo apt-get install -y z3
 
       - name: Guardrail scripts
         run: just guardrails

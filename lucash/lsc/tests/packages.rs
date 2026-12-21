@@ -62,6 +62,21 @@ mod packages {
     }
 
     #[test]
+    fn lsc_reports_a_name_that_a_cached_package_does_not_export() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        cached(cache.path(), "1.2.0", &[("mod.lsh", NUMBER)]);
+        let call = "import { retry, retries } from \"gh:acme/retry@^1\"\nretry 3\n";
+        fs::write(directory.path().join("call"), call).unwrap();
+
+        lsc_in(directory.path(), cache.path())
+            .arg("call")
+            .assert()
+            .code(1)
+            .stdout("call:1:17: error: \"gh:acme/retry@^1\" does not export `retries`\n");
+    }
+
+    #[test]
     fn lsc_reads_a_standard_module_from_the_binary_and_writes_no_file() {
         let directory = tempfile::tempdir().unwrap();
         let cache = tempfile::tempdir().unwrap();

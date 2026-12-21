@@ -1,7 +1,8 @@
 //! Symbolic execution with fresh local bindings and a bounded set of paths.
 
 use crate::{
-    verify_encode::{Checked, Names, Sort, Term, domain, encode, number, parse, string},
+    verify_domain::domain,
+    verify_encode::{Checked, Names, Sort, Term, encode, number, parse, string},
     verify_subset::Statement,
 };
 use lucash_syntax::{
@@ -15,6 +16,7 @@ pub struct Path {
     pub assertions: String,
     pub names: Names,
     mutable: BTreeSet<String>,
+    integer_locals: BTreeSet<String>,
     version: usize,
     returned: Option<u8>,
     pub call: Option<crate::verify_calls::Call>,
@@ -29,14 +31,20 @@ impl Path {
             if parameter.rest || parameter.default.is_some() {
                 return Err("rest or default parameter");
             }
-            let (sort, values) = domain(&parameter.type_name)?;
+            let domain = domain(&parameter.type_name)?;
+            let sort = domain.sort;
             let symbol = format!("p{index}");
             let _ = writeln!(path.assertions, "(declare-const {symbol} {})", sort.name());
-            if let Some(constraint) = membership(&symbol, &values) {
+            if let Some(constraint) = domain.constraint(&symbol) {
                 path.assume(&constraint);
             }
-            path.names
-                .insert(parameter.name.clone(), Term::new(sort, symbol));
+            path.names.insert(
+                parameter.name.clone(),
+                Term {
+                    integer: domain.integer,
+                    ..Term::new(sort, symbol)
+                },
+            );
         }
         for clause in &contract.clauses {
             if clause.kind == ClauseKind::Requires {
@@ -81,8 +89,13 @@ impl Path {
             term.sort.name()
         );
         self.assume(&format!("(= {symbol} {})", term.text));
-        self.names
-            .insert(name.to_owned(), Term::new(term.sort, symbol));
+        self.names.insert(
+            name.to_owned(),
+            Term {
+                integer: term.integer,
+                ..Term::new(term.sort, symbol)
+            },
+        );
     }
 
     fn advance(mut self, statement: &Statement) -> Checked<Vec<Self>> {
@@ -124,14 +137,7 @@ impl Path {
                 annotation,
                 value,
             } => {
-                let term = encode(value, &self.names, &mut self.assertions)?;
-                if self.names.contains_key(name) || !compatible(annotation, term.sort) {
-                    return Err("shadowing or conversion");
-                }
-                if kind == "var" {
-                    self.mutable.insert(name.clone());
-                }
-                self.bind(name, &term);
+                self.declare((name, kind, annotation), value)?;
             }
             Statement::Assign(name, word) => {
                 self.assign(name, word)?;
@@ -150,12 +156,34 @@ impl Path {
         Ok(vec![self])
     }
 
+    fn declare(
+        &mut self,
+        (name, kind, annotation): (&str, &str, &str),
+        value: &Expression,
+    ) -> Checked<()> {
+        let term = encode(value, &self.names, &mut self.assertions)?;
+        if self.names.contains_key(name) || !compatible(annotation, &term) {
+            return Err("shadowing or conversion");
+        }
+        if kind == "var" {
+            self.mutable.insert(name.to_owned());
+            if annotation == "integer" {
+                self.integer_locals.insert(name.to_owned());
+            }
+        }
+        self.bind(name, &term);
+        Ok(())
+    }
+
     fn assign(&mut self, name: &str, word: &str) -> Checked<()> {
         if !self.mutable.contains(name) {
             return Err("assignment outside a local var");
         }
         let sort = self.names.get(name).ok_or("missing local")?.sort;
         let term = argument(word, sort, &self.names)?;
+        if self.integer_locals.contains(name) && !term.integer {
+            return Err("integer assignment conversion");
+        }
         self.bind(name, &term);
         Ok(())
     }
@@ -175,18 +203,11 @@ impl Path {
     }
 }
 
-pub fn membership(symbol: &str, values: &[String]) -> Option<String> {
-    if values.is_empty() {
-        return None;
+fn compatible(annotation: &str, term: &Term) -> bool {
+    if annotation == "integer" {
+        return term.integer;
     }
-    let choices = values
-        .iter()
-        .map(|value| format!("(= {symbol} {value})"))
-        .collect::<Vec<_>>();
-    Some(format!("(or {})", choices.join(" ")))
-}
-
-fn compatible(annotation: &str, sort: Sort) -> bool {
+    let sort = term.sort;
     annotation.is_empty()
         || matches!(
             (annotation, sort),

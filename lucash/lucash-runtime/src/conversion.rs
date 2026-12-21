@@ -24,7 +24,7 @@ pub fn from_text(expected: &Type, text: &str) -> Option<Value> {
 
 fn value_of(member: &Type, text: &str, json: Option<Value>) -> Value {
     match member {
-        Type::Number => Value::Number(text.trim().to_owned()),
+        Type::Number | Type::Integer => Value::Number(text.trim().to_owned()),
         Type::Literal(Literal::Number(_)) => Value::Number(text.to_owned()),
         Type::Boolean | Type::Literal(Literal::Boolean(_)) => Value::Boolean(text == "true"),
         Type::Null => Value::Null,

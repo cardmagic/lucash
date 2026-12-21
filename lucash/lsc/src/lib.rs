@@ -39,9 +39,11 @@ mod forms;
 mod generated;
 mod imports;
 mod inference;
+mod integer_types;
 mod level;
 mod literals;
 mod located_contract;
+mod missing_exports;
 mod module_resolution;
 mod modules;
 mod name_types;
@@ -61,8 +63,10 @@ mod substitutions;
 mod typed_names;
 mod verify;
 mod verify_calls;
+mod verify_domain;
 mod verify_encode;
 mod verify_model;
+mod verify_numbers;
 mod verify_paths;
 mod verify_solver;
 mod verify_strings;
@@ -213,6 +217,7 @@ fn normal_checks(
     diagnostics.extend(needs::check(file, source));
     diagnostics.extend(conditions::check(file, source));
     diagnostics.extend(packages::check(script, found));
+    diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
         diagnostics.extend(strict::check(script, found, functions));
     }
@@ -229,7 +234,7 @@ fn strong_errors(
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
     let names = strong::Names {
-        numbers: numbers::number_names(found, functions),
+        numbers: numbers::number_names(found, functions, &aliases::collect(script, found).0),
         blocks: numbers::block_names(found, functions),
     };
     let mut diagnostics = strong::check(script.name, found, &names);

@@ -1,10 +1,10 @@
-# brush documentation
+# Lucash documentation
 
-Lucash user documentation is the [language spec](lucash/language.md) and the [README](../README.md). Lucash implements each section of that spec.
+Lucash is Provably Safe Bash for Agents: bash with types, contracts, and Z3 proofs, and a regular old bash shell with modern gradual typing. User documentation is the [README](../README.md) and the [language spec](lucash/language.md). Lucash implements each section of that spec. The live positioning is on [lucash.org](https://lucash.org).
 
 User-facing documentation for the brush engine lives at [brush.sh](https://brush.sh): [installation](https://brush.sh/getting-started/install/), the [compatibility](https://brush.sh/reference/compatibility/), [configuration](https://brush.sh/reference/config-files/), and [command-line](https://brush.sh/reference/usage/) references, and [release notes](https://brush.sh/releases/). The reference pages are generated from this directory at each release.
 
-The docs here are for people working on brush itself:
+The remaining pages in this directory are for people working on the brush engine:
 
 * [How-to guides](how-to/README.md) for building, testing, benchmarking, and releasing
 * [Reference material](reference/README.md) for compatibility, configuration, experimental features, and project policies

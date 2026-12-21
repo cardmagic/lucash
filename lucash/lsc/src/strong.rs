@@ -87,7 +87,7 @@ fn nameref(file: &str, command: &SimpleCommand) -> Option<Diagnostic> {
 
 /// Returns `true` if a word is only the expansion of a block parameter:
 /// `"$x"`, `$x`, `"${x}"`, or `${x}`.
-fn is_block(word: &str, blocks: &BTreeSet<&str>) -> bool {
+pub fn is_block(word: &str, blocks: &BTreeSet<&str>) -> bool {
     let unquoted = word
         .strip_prefix('"')
         .and_then(|text| text.strip_suffix('"'))

@@ -297,15 +297,15 @@ Run `lsc --verify script.lsh` with `z3` on `PATH`. Use `# typed: strong` or `lsc
 
 A `proven` note means Z3 ruled out a violation under the assumptions. Contradictory assumptions make a proof vacuous. A counterexample gives values that violate the clause and exits with status 1. For a call, the diagnostic identifies both the call and the clause. A skip note leaves the exit status unchanged. Missing Z3, including on WASI, produces one availability note. A timeout or an inconclusive solver response leaves the clause unchecked.
 
-The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*` and unary minus. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
+The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, integers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*`, unary minus, and `%` with a nonzero exactly representable literal divisor; division of known integer literals is supported only when the quotient is exactly representable. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
 
-Numbers in a proof are exact mathematical reals. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
+Numbers in a proof are exact mathematical reals; integer parameters additionally have an integrality constraint and the signed 128-bit bounds. A remainder uses truncation toward zero, with the sign of the dividend, rather than Euclidean modulo. A zero, nonliteral or subnormal divisor (which the runtime rejects as zero) is outside the proof model. Remainders with integer divisor `-1` and negations of integer terms are also skipped when the dividend or operand could be the minimum signed integer. Integer arguments at a modeled call must be established as integer expressions and satisfy the integer bounds. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
 
 At runtime, addition, subtraction, multiplication and numeric comparisons use signed 128-bit integers when both operands parse as integers in that range. Otherwise the runtime falls back to 64-bit floating point. Proofs give no guarantee about rounding or overflow in intermediate results.
 
 The verifier skips function bodies with optional, defaulted or rest parameters. At a call it can still check `requires` for an optional parameter when the argument is supplied. It skips the call check when an argument is omitted or the signature uses defaults or rest parameters.
 
-Division, remainder, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
+Other division, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
 
 ##### A two-interval Riemann sum
 
@@ -601,6 +601,7 @@ Expressions occur:
 | Declared type | Accepted text | Value |
 |---|---|---|
 | `string` | Any text | The text |
+| `integer` | A signed decimal integer in the signed 128-bit range, with no decimal point (even `2.0` is a fractional spelling). Leading and trailing space is ignored. | The number, without the space |
 | `number` | A decimal integer or decimal fraction, with an optional sign. Space before or after it does not count, so `$(wc -l < file)` is a number on macOS, where `wc` puts spaces before the count. | The number, without the space |
 | `boolean` | `true`, `false` | The boolean |
 | `null` | Empty text, and the text `null` | `null` |
@@ -629,6 +630,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 | Form | Meaning |
 |---|---|
 | `string`, `number`, `boolean` | Text, a number, or `true` and `false` |
+| `integer` | An exact signed 128-bit decimal integer |
 | `null` | No value |
 | `block` | The name of a function: the type of a parameter that takes a block on a call (section 3.2.1) |
 | `"web1"`, `'web1'`, `8080`, `true` | A literal type: one exact value |
@@ -641,6 +643,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 | `any` | Each value, with no checks |
 | `unknown` | Each value. A use of the value needs a check first. |
 
+- An `integer` is assignable to `number`, but a general `number` is not assignable to `integer`. An integer literal or arithmetic on integers using `+`, `-`, `*` or `%` is an integer (overflow and division by zero remain runtime errors). Division of known integer literals has type `integer` when the quotient is exactly representable as an integer; other division has type `number`. At a shell boundary, text converts only if it is a valid integer. The runtime kind reported by `typeof` is still `"number"`.
 - `[]` binds closer than `|`. Thus `string | number[]` is a string or an array of numbers.
 - A union can start with `|`, as in TypeScript.
 - In an object type, `;` or `,` separates the fields. A separator after the last field is allowed.
@@ -679,7 +682,7 @@ function deploy(stage: Stage, server: Server) {
 ```
 
 - `type Name = T` gives a name to a type. The line is lucash only with `=` as its third word. Thus `type ls` and `type -t cd` stay the bash builtin.
-- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `boolean`, `null`, `any`, `unknown`, `block`, `true`, `false`, or `Record`.
+- The name is a bash variable name. It cannot be the name of a built-in type: `string`, `number`, `integer`, `boolean`, `null`, `any`, `unknown`, `block`, `true`, `false`, or `Record`.
 - The alias line runs as a command, and the alias exists after its line runs. Thus an alias can use only the aliases before it, and an alias cannot refer to itself.
 - A typed parameter, a typed variable, and a contract find an alias when their code runs. Thus a function can use an alias from a later line, if the call comes after that line.
 - An alias has the scopes of an import (section 9.3):
@@ -782,6 +785,38 @@ const all = hosts.port
 ```
 
 - `import { a, b } from "path"` binds only the listed exports in the importer. `as` renames one: `import { check as check_host } from "./hosts.lsh"`. A name can have a hyphen, as a function name can: `import { deploy-web } from "./web.lsh"`.
+- `lsc` reports each name that an `import { … }` line lists and the module does not export. `lsc` reports the error before the file runs, at each level except `off`. The runtime gives the same error text.
+  - At `basic`, the runtime stops at the import line, so the lines before it can run.
+  - At `strict` and `strong`, the gate runs `lsc` first, so no line of the file runs.
+
+  ```bash
+  import { check, ping } from "./hosts.lsh"
+  ```
+
+  ```console
+  $ lsc main.lsh
+  main.lsh:1:17: error: "./hosts.lsh" does not export `ping`
+  ```
+
+  - A module-export line is `export function`, `export const`, `export var`, or `export type` (section 9.1). A bash line such as `export PATH=/bin` is not a module-export line.
+  - A line is at the top level when its command runs once as the module loads. It is not in a function, a branch, a loop, a group, or a pipeline. It does not come after `&&` or `||`, and it does not run in the background.
+  - The exports of a module are the names of its module-export lines at the top level.
+  - A module with no module-export line at the top level exports each function that it defines, as in the runtime. A function in a branch, such as an `if`, or in the body of another function counts. `lsc` also adds the names of the module-export lines in function bodies that it counts (next item).
+  - A module-export line in a function body runs only when the function runs. `lsc` adds its name to the exports, also when the module has module-export lines at the top level, if one of these conditions is true for a function that holds the line:
+    - The module text has the name of the function as a whole word two or more times. The second time can be in a call, a `trap`, a string, or a comment.
+    - A command name of the module gives the name of the function after bash removes the quotes, such as `"set""up"`.
+
+    This rule can only add exports. Thus it can hide an error, but it does not cause a false error.
+  - A module-export line runs the command `__lucash_export NAME`. With no name or with two or more names, this command gives a usage error and exports nothing. Thus `lsc` does not count it.
+  - The body function of a function with an `ensures` clause (`__lucash_body_NAME`) is not an export. A function that lucash makes for a block on a call (section 3.2.1) is not an export. A name that a module imports is not an export of the module.
+  - `lsc` reads the exports in the module: a relative file, a `std:` module, or a `gh:` or `git:` package in the cache. A declaration file can leave out exports, so `lsc` does not use it for this check.
+  - An import of names from a declaration file has its own error (section 9.6.1). An import from a WebAssembly extension package gets the check of its declarations (section 10.7.2).
+  - `lsc` does not check the names of an import in these cases:
+    - `lsc` cannot find, read, or parse the module.
+    - The module has `eval` in any place, also after `builtin` or `command`. Such code can define any function or export.
+    - The module has a command name from an expansion in any place, other than a `block` parameter alone, such as `"$body"`. Such code can define any function or export.
+    - The module has a module-export line in a place that is not the top level and not a function body, such as in a branch, a loop, or a group. The run decides if that line runs.
+    - The module has a `__lucash_export` command in any place with an argument that is not fixed text, such as `"$name"`, `"$(…)"`, or a process substitution `<(…)`. The run decides the name or the count of names. Fixed text has no expansion, and after bash removes the quotes it has only ASCII letters, digits, `_`, and `-`.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).

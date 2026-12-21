@@ -93,7 +93,7 @@ impl Imports {
     pub fn return_types(&self) -> impl Iterator<Item = (String, String)> + '_ {
         self.functions
             .iter()
-            .map(|function| (function.name.clone(), "number".to_owned()))
+            .map(|function| (function.name.clone(), "integer".to_owned()))
     }
 
     /// Returns `true` if an extension import binds the name. The calls of
@@ -249,11 +249,11 @@ fn simple_call(program: &Program) -> Option<&SimpleCommand> {
 
 fn output_error(file: &str, name: &str, expected: &str, aliases: &Aliases) -> Option<Diagnostic> {
     let expected = aliases.type_of(expected)?;
-    (!crate::inference::may_convert(&Type::Number, &expected)).then(|| {
+    (!crate::inference::may_convert(&Type::Integer, &expected)).then(|| {
         Diagnostic::in_file(
             file,
             format!(
-                "`{name}` returns a number, which cannot convert to {}",
+                "`{name}` returns an integer, which cannot convert to {}",
                 expected.noun()
             ),
         )
