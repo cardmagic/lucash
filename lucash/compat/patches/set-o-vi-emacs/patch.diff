@@ -1,13 +1,12 @@
 diff --git a/brush-core/src/namedoptions.rs b/brush-core/src/namedoptions.rs
-index dcd3c420fc49027c17609904b63d8263d73a4b25..c3fd9e20d3c222f269c074df562c2f4293b7adda 100644
+index dcd3c420fc49027c17609904b63d8263d73a4b25..8b8d7b7a734410da18aa75c5a6388e0785adf453 100644
 --- a/brush-core/src/namedoptions.rs
 +++ b/brush-core/src/namedoptions.rs
-@@ -289,7 +289,11 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
+@@ -289,7 +289,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
              "emacs",
              ShellOptionDef::new(
                  |options| options.emacs_mode,
 -                |options, value| options.emacs_mode = value,
-+                // Like bash, turning on one editing mode turns off the other.
 +                |options, value| {
 +                    options.emacs_mode = value;
 +                    options.vi_mode &= !value;
@@ -15,7 +14,7 @@ index dcd3c420fc49027c17609904b63d8263d73a4b25..c3fd9e20d3c222f269c074df562c2f42
              ),
          ),
          (
-@@ -446,7 +450,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
+@@ -446,7 +449,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
              "vi",
              ShellOptionDef::new(
                  |options| options.vi_mode,

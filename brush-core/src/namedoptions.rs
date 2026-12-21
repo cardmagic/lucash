@@ -289,7 +289,6 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
             "emacs",
             ShellOptionDef::new(
                 |options| options.emacs_mode,
-                // Like bash, turning on one editing mode turns off the other.
                 |options, value| {
                     options.emacs_mode = value;
                     options.vi_mode &= !value;
