@@ -7,12 +7,7 @@ use std::{
 };
 
 use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
-use lucash_lv::{
-    resolve::{Resolver, lock_folder},
-    settings::Settings,
-    specifier::is_package,
-    std_library,
-};
+use lucash_lv::std_library;
 use lucash_syntax::{
     TypedFunction,
     contract::{self, Contract, ContractParameter},
@@ -70,33 +65,7 @@ fn import(command: &SimpleCommand) -> Option<Import<'_>> {
     })
 }
 
-/// Returns the path of a module. A relative path starts from the directory
-/// of the real path of the script that imports it, so a symlink to the
-/// script does not move its modules. A package comes from the lockfile of
-/// the project of the script and the cache, and from the network only if
-/// the mode of the script allows it.
-pub fn module_path(script: &Script<'_>, specifier: &str) -> Result<PathBuf, String> {
-    if std_library::is_std(specifier) {
-        let name = std_library::module_name(specifier)?;
-        return Err(format!("std:{name} is in the lucash binary, not in a file"));
-    }
-    let real =
-        std::fs::canonicalize(script.path).unwrap_or_else(|_error| script.path.to_path_buf());
-    let directory = real.parent().unwrap_or_else(|| Path::new(""));
-    if !is_package(specifier) {
-        return Ok(directory.join(specifier));
-    }
-    let settings = Settings {
-        mode: script.packages,
-        ..Settings::from_process()?
-    };
-    let lock = lock_folder(directory, &settings);
-    Resolver {
-        settings: &settings,
-        lock: lock.as_deref(),
-    }
-    .module(specifier)
-}
+pub use crate::module_resolution::{module_path, resolved_module};
 
 /// Returns the name of the declaration file of a module: `hosts.lsh` gives
 /// `hosts.d.lsh`.

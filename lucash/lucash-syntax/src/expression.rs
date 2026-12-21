@@ -137,6 +137,9 @@ impl Expression {
 
 /// Parses the text of one expression.
 pub fn parse(text: &str) -> Result<Expression, ParseError> {
+    if let Some(command) = text.trim_start().strip_prefix("$(") {
+        return bare_command(command);
+    }
     let mut parser = Parser {
         characters: text.chars().peekable(),
     };
@@ -148,6 +151,19 @@ pub fn parse(text: &str) -> Result<Expression, ParseError> {
         .map_or(Ok(expression), |character| {
             Err(ParseError::unexpected(character))
         })
+}
+
+/// A standalone command substitution has the same text result as a template.
+fn bare_command(text: &str) -> Result<Expression, ParseError> {
+    if text.starts_with('(') {
+        return Err(ParseError::unexpected('$'));
+    }
+    let mut characters = text.chars().peekable();
+    let command = crate::substitution::command(&mut characters)?;
+    if let Some(character) = characters.find(|character| !character.is_whitespace()) {
+        return Err(ParseError::unexpected(character));
+    }
+    Ok(Expression::Template(vec![TemplatePart::Command(command)]))
 }
 
 /// Reads an expression from its characters.

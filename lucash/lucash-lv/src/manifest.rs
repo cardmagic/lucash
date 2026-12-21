@@ -10,6 +10,11 @@ use crate::{cache::write_whole, resolved::quoted, tree::cannot, version::Range};
 
 /// The name of the manifest.
 pub const MANIFEST: &str = "lucash.toml";
+use crate::extension_manifest::parse_extension;
+pub use crate::extension_manifest::{
+    MAX_EXTENSION_BINARY, MAX_EXTENSION_DECLARATION, MAX_EXTENSION_MANIFEST, WASM_DECLARATION,
+    WASM_MODULE, extension_files,
+};
 
 const TABLE: &str = "[dependencies]";
 
@@ -18,6 +23,8 @@ const TABLE: &str = "[dependencies]";
 pub struct Manifest {
     /// `main` in `[package]`: the module of the package.
     pub main: Option<String>,
+    /// True only for the exact supported permissionless WebAssembly ABI.
+    pub extension: bool,
     /// `[bin]`: the commands of the package, by name.
     pub bin: BTreeMap<String, String>,
     /// `[dependencies]`: the package specifiers, by name.
@@ -86,7 +93,7 @@ fn read(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn parse(text: &str) -> Result<Manifest, String> {
+pub(crate) fn parse(text: &str) -> Result<Manifest, String> {
     let table: toml::Table = text
         .parse()
         .map_err(|error: toml::de::Error| error.to_string())?;
@@ -107,6 +114,7 @@ fn parse(text: &str) -> Result<Manifest, String> {
         package_path(value)
             .ok_or_else(|| format!("`{name}` in [bin] must be a path in the package"))
     })?;
+    let extension = parse_extension(&table, main.as_deref(), &bin)?;
     let dependencies = entries(&table, "dependencies", |name, value| {
         value
             .as_str()
@@ -115,6 +123,7 @@ fn parse(text: &str) -> Result<Manifest, String> {
     })?;
     Ok(Manifest {
         main,
+        extension,
         bin,
         dependencies,
         retract,

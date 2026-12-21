@@ -1,6 +1,6 @@
 //! The files of a package: the walk, the hash, and the copy.
 
-use std::{fs, path::Path};
+use std::{fs, io::Read, path::Path};
 
 use crate::sha256::{self, Sha256};
 
@@ -43,6 +43,32 @@ pub fn hash(root: &Path) -> Result<String, String> {
     for path in files(root)? {
         let bytes = fs::read(root.join(&path))
             .map_err(|error| cannot("read", &root.join(&path), &error))?;
+        list.update(format!("{}  {path}\n", sha256::hex(&bytes)).as_bytes());
+    }
+    Ok(format!("sha256:{}", list.finish_hex()))
+}
+
+/// Maximum regular file bytes covered by a permissionless extension package.
+pub const MAX_EXTENSION_TREE: u64 = 64 * 1024 * 1024;
+
+/// Hash a tree exactly like [hash], refusing an oversized package rather than
+/// allocating unbounded file contents when resolving a binary extension.
+pub fn hash_extension(root: &Path) -> Result<String, String> {
+    let mut list = Sha256::new();
+    let mut remaining = MAX_EXTENSION_TREE;
+    for path in files(root)? {
+        let file = root.join(&path);
+        let mut bytes = Vec::new();
+        fs::File::open(&file)
+            .map_err(|error| cannot("read", &file, &error))?
+            .take(remaining + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| cannot("read", &file, &error))?;
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if size > remaining {
+            return Err("extension package exceeds 64 MiB of regular file data".into());
+        }
+        remaining -= size;
         list.update(format!("{}  {path}\n", sha256::hex(&bytes)).as_bytes());
     }
     Ok(format!("sha256:{}", list.finish_hex()))

@@ -1012,7 +1012,7 @@ hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 Lucash resolves a package import in this order:
 
 1. If the lockfile has the specifier, lucash uses the locked version:
-   1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored copy, so a project can patch it.
+   1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored shell package, so a project can patch it. A WebAssembly extension is an exception: its binary and declaration package tree must match its locked hash, including vendored copies.
    2. Else the copy in the cache.
    3. Else lucash fetches the locked tag. If its hash differs from the lockfile, the import stops with both hashes.
 2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range and that is not retracted (section 10.3.6). It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
@@ -1155,6 +1155,86 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 - The target is the platform of the running binary: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, or `x86_64-unknown-linux-gnu`. Other platforms have no release build.
 - `lv lucash install` does not change the `lucash` on `PATH`. Run another version by its link, for example `lucash-0.4.0 deploy.lsh`, or with the shebang `#!/usr/bin/env lucash-0.4.0`.
 
+#### 10.7.2 WebAssembly extension packages
+
+A versioned extension is a normal package with three files:
+
+```toml
+# lucash.toml
+[package]
+main = "mod.wasm"
+
+[extension]
+abi = "lucash-v1"
+backend = "wasm"
+permissions = {}
+```
+
+```lucash
+# mod.d.lsh
+export function add(a: number, b: number): number
+```
+
+`mod.wasm` is a WebAssembly core binary authored and built before the
+package is published. For example, this WebAssembly text describes the
+binary that exports the function above:
+
+```wat
+(module
+  (func (export "add") (param i64 i64) (result i64)
+    local.get 0
+    local.get 1
+    i64.add))
+```
+
+The author compiles this to a binary using their chosen WebAssembly
+toolchain and includes the binary in the version tag. The consumer does
+not compile it, run an install script, or install a separate runtime.
+
+```lucash
+import { add } from "gh:example/fast-math@^1"
+const answer: number = $(add 2 3)
+echo "$answer"
+```
+
+`lucash-v1` has a deliberately small ABI: fixed-arity functions with zero
+to 16 required `number` parameters and exactly one `number` return,
+represented as signed WebAssembly `i64`. The parameter and return types
+must match the binary exactly. Arguments are decimal integers in the
+signed 64-bit range; fractional values (including decimal notation such
+as `1.0`) and out-of-range integers are rejected, not rounded or
+truncated. The returned integer is printed as exact decimal text, as for
+an ordinary typed function. Wasm integer operations retain their specified
+Wasm semantics, including wrapping arithmetic. An import supports named,
+aliased and namespace bindings, and lsc uses the declarations without
+executing them. No other declaration form, executable declaration source,
+undeclared function export, strings, arrays, records, callbacks or native
+libraries are supported in this ABI.
+
+The package marker `extension = "lucash-v1"` is recorded with the version
+and hash in the lock/cache metadata. Both `mod.wasm` and `mod.d.lsh` are
+covered by the package tree hash; an extension is rechecked even when
+resolved offline or from a vendored package. The pair must be regular
+non-symlink files at the root. A root package import is required; raw local
+Wasm imports, extension subpaths and direct execution via `lvx` or tool
+install are not supported.
+
+The embedded Wasmi interpreter denies every host import, including WASI:
+no file, network, environment, process, or other host access. The
+permissions field must be an empty TOML table; a list or any nonempty table
+is an error, and no capability can be implicitly granted. Modules cannot
+have a start function. Validation and calls are bounded separately: a 1 MiB binary and 64 KiB
+declaration file, at most 128 declared functions, 16 parameters per
+function and Wasmi's strict compilation limits (including 10,000
+functions, 1,000 globals and bounded segments). Compilation is eager and
+validated, not metered by the execution fuel counter. Each call gets a
+fresh instance, 1,000,000 fuel units, 64 call
+frames, a 256 KiB Wasm stack, at most one 4 MiB memory and one table with
+1,024 entries. Traps and exhausted resource budgets fail the call instead
+of returning a value. Immutable compiled code can be reused; mutable
+guest globals, memory and tables do not persist between calls or subshells.
+No native-dynamic loading is involved.
+
 ### 10.8 Settings
 
 | Variable | Meaning | Default |
@@ -1177,7 +1257,7 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 2. **Modules.** Decided: `import` and `export` with namespaces in the runtime (section 9). A namespace in the runtime works with names that bash builds at runtime.
 3. **Configuration.** Decided: a project has `lucash.toml`, with the tables `[types]`, `[package]`, `[bin]`, and `[dependencies]` (sections 2.4.1 and 10.7). A file sets its level with `# typed: <level>`.
 4. **Method names.** Decided: TypeScript names only, such as `toUpperCase` and `startsWith`, with the meaning of TypeScript (section 4). One name for each method keeps the language small.
-5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
+5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read ordinary declaration files. WebAssembly extensions are an exception: the runtime validates their declarations against the compiled module (section 10.7.2).
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Decided: a runtime type error, a broken contract, and a failed import or `needs` check use status 2, the status of a usage error in bash (section 7).
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.

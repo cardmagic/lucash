@@ -83,3 +83,12 @@ fn children_gives_the_direct_parts_of_an_expression_in_source_order() {
         Vec::<&Expression>::new()
     );
 }
+
+#[test]
+fn a_standalone_bare_command_substitution_uses_the_existing_template_effect() {
+    assert_eq!(parse("$(add 2 3)"), parse("\"$(add 2 3)\""));
+    assert_eq!(parse("$(echo 'a)')"), parse("\"$(echo 'a)')\""));
+    assert!(parse("$(add 2 3) + 1").is_err());
+    assert!(parse("$(add 2 3").is_err());
+    assert!(parse("$((1 + 2))").is_err());
+}

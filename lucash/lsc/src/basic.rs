@@ -30,10 +30,14 @@ pub fn basic_errors(
 ) -> Vec<Diagnostic> {
     let (aliases, mut diagnostics) = aliases::collect(script, found);
     diagnostics.extend(annotations::errors(script, found, &aliases));
+    let mut wasm = crate::wasm_imports::collect(script, found);
+    diagnostics.append(&mut wasm.diagnostics);
     let mut return_types = lucash_syntax::return_types(script.source);
+    return_types.extend(wasm.return_types());
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
     let mut callable = modules::imported_functions(script, found);
+    callable.extend(wasm.functions.iter().cloned());
     let contracts = source_contracts(script, found, &callable, &context.aliases);
     callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
@@ -42,6 +46,7 @@ pub fn basic_errors(
         functions: &callable,
         contracts: &contracts,
         context: &context,
+        wasm: &wasm,
     };
     diagnostics.extend(
         found
@@ -117,6 +122,7 @@ struct Calls<'context> {
     functions: &'context [TypedFunction],
     contracts: &'context [LocatedContract],
     context: &'context TypeContext,
+    wasm: &'context crate::wasm_imports::Imports,
 }
 
 impl Calls<'_> {
@@ -132,6 +138,11 @@ impl Calls<'_> {
         ));
         if errors.is_empty() {
             errors.extend(contract_calls::check(self.file, self.contracts, command));
+            errors.extend(self.wasm.call_errors(self.file, command));
+            errors.extend(
+                self.wasm
+                    .bare_call_errors(self.file, command, &self.context.aliases),
+            );
         }
         errors
     }

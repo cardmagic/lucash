@@ -10,6 +10,8 @@ use brush_core::{
     builtins::{Builtin, ContentOptions, ContentType, Invocation, ParseArgs, UsageError},
 };
 
+use lucash_lv::resolve::ResolvedModule;
+
 use crate::{
     import_plan::{Binding, Bindings, resolve},
     modules::{Modules, Scope, current_file, import_scopes, install_hooks},
@@ -84,22 +86,25 @@ impl<SE: ShellExtensions> Builtin<SE> for Import {
         if self.specifier.ends_with(".d.lsh") {
             return Ok(ExecutionResult::success());
         }
-        let (path, lock) = match self.module_path(context.shell) {
+        let (resolved, lock) = match self.module_path(context.shell) {
             Ok(found) => found,
             Err(message) => return self.fail(&context, &message),
         };
-        let module = path.to_string_lossy().into_owned();
+        let module_path = match &resolved {
+            ResolvedModule::Script(path) | ResolvedModule::Wasm { module: path, .. } => path,
+        };
+        let module = module_path.to_string_lossy().into_owned();
         context.state_mut::<LockFolders>().inherit(&module, lock);
         install_hooks(context.shell);
-        if context.state_mut::<Modules>().add_module(&module) {
-            let no_arguments = std::iter::empty::<String>();
-            let result = context
-                .shell
-                .source_script(&path, no_arguments, &context.params)
-                .await?;
-            if !result.is_success() {
-                return Ok(result);
-            }
+        let result = match resolved {
+            ResolvedModule::Wasm {
+                module: path,
+                declaration,
+            } => crate::wasm_extensions::load(&mut context, &module, &path, &declaration).await?,
+            ResolvedModule::Script(path) => source_module(&mut context, &module, &path).await?,
+        };
+        if !result.is_success() {
+            return Ok(result);
         }
         match self.bind(&mut context, &module) {
             Ok(()) => Ok(ExecutionResult::success()),
@@ -138,21 +143,33 @@ impl Import {
     fn module_path<SE: ShellExtensions>(
         &self,
         shell: &Shell<SE>,
-    ) -> Result<(PathBuf, Option<Lock>), String> {
+    ) -> Result<(ResolvedModule, Option<Lock>), String> {
         let working_dir = shell.working_dir();
         let importer = self.real_importer(working_dir);
         if lucash_lv::std_library::is_std(&self.specifier) {
             let path = packages::locate_std(shell, &self.specifier)
                 .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;
-            return Ok((self.real(&path)?, None));
+            return Ok((ResolvedModule::Script(self.real(&path)?), None));
         }
         if lucash_lv::specifier::is_package(&self.specifier) {
             let located = packages::locate(shell, &importer, &self.specifier)
                 .map_err(|reason| format!("cannot import \"{}\": {reason}", self.specifier))?;
-            return Ok((self.real(&located.path)?, Some(located.lock)));
+            let module = match located.module {
+                ResolvedModule::Script(path) => ResolvedModule::Script(self.real(&path)?),
+                ResolvedModule::Wasm {
+                    module,
+                    declaration,
+                } => ResolvedModule::Wasm {
+                    module: self.real(&module)?,
+                    declaration: self.real(&declaration)?,
+                },
+            };
+            return Ok((module, Some(located.lock)));
         }
         let path = working_dir.join(resolve(&importer, &self.specifier)?);
-        Ok((self.real(&path)?, inherited(shell, &importer)))
+        reject_raw_wasm(&path)?;
+        let path = self.real(&path)?;
+        Ok((ResolvedModule::Script(path), inherited(shell, &importer)))
     }
 
     fn real(&self, path: &Path) -> Result<PathBuf, String> {
@@ -223,6 +240,30 @@ impl Import {
         };
         fail(context, &place, message)
     }
+}
+
+async fn source_module<SE: ShellExtensions>(
+    context: &mut ExecutionContext<'_, SE>,
+    module: &str,
+    path: &Path,
+) -> Result<ExecutionResult, brush_core::Error> {
+    if context.state_mut::<Modules>().add_module(module) {
+        return context
+            .shell
+            .source_script(path, std::iter::empty::<String>(), &context.params)
+            .await;
+    }
+    Ok(ExecutionResult::success())
+}
+
+fn reject_raw_wasm(path: &Path) -> Result<(), String> {
+    let raw_extension = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("wasm"));
+    if raw_extension || path.is_file() {
+        lucash_lv::resolve::require_script(path)?;
+    }
+    Ok(())
 }
 
 /// Registers the module function of each bound name as a global function

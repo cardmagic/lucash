@@ -25,6 +25,20 @@ common_test_files:
       }
       export LUCASH_CACHE="$PWD/cache" LUCASH_GIT_MIRROR="$PWD/mirror"
       export LUCASH_PROXY=direct LUCASH_SUMDB=off
+  - path: "prepare-wasm.sh"
+    contents: |
+      mkdir -p fast-math
+      cat > fast-math/lucash.toml <<'MANIFEST'
+      [package]
+      main = "mod.wasm"
+      [extension]
+      abi = "lucash-v1"
+      backend = "wasm"
+      permissions = {}
+      MANIFEST
+      printf '%s\n' 'export function add(a: number, b: number): number' > fast-math/mod.d.lsh
+      printf '\000\141\163\155\001\000\000\000\001\007\001\140\002\176\176\001\176\003\002\001\000\007\007\001\003\141\144\144\000\000\012\011\001\007\000\040\000\040\001\174\013' > fast-math/mod.wasm
+      publish github.com/acme/fast-math v1.0.0 fast-math
   - path: "retry-1.0.0/mod.lsh"
     contents: |
       export function retry(times: number) {
@@ -313,3 +327,115 @@ cases:
     expected_stderr: |
       strict.lsh:2:1: error: cannot import "gh:acme/retry@^1": the package is not in the cache, and lucash is offline; run `lv sync` while online
       lucash: strict.lsh is strict and has 1 type error. No line ran.
+
+
+  - name: "A WASM extension is imported as typed functions and works offline"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "lucash.toml"
+        contents: ""
+      - path: "use-wasm.lsh"
+        contents: |
+          import { add, add as sum } from "gh:acme/fast-math@^1"
+          import * as math from "gh:acme/fast-math@^1"
+          PATH=/does-not-exist
+          const answer: number = $(add 2 3)
+          echo "$answer"
+          const evaluated: number = add(5, 6)
+          echo "$evaluated"
+          sum 4 5
+          math.add 9007199254740992 1
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          source ./prepare-wasm.sh
+          ln -s "$BASH" lv
+          ./lv add 'gh:acme/fast-math@^1' >/dev/null || exit 1
+          ./lv sync >/dev/null || exit 1
+          "$BASH" use-wasm.lsh
+          grep "^extension = 'lucash-v1'" lucash.lock
+          rm -rf mirror
+          PATH=/does-not-exist "$BASH" --offline use-wasm.lsh
+    expected_stdout: |
+      5
+      11
+      9
+      9007199254740993
+      extension = 'lucash-v1'
+      5
+      11
+      9
+      9007199254740993
+    expected_stderr: ""
+
+  - name: "A WASM extension rejects fractional and out of range arguments"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "use-wasm.lsh"
+        contents: |
+          import { add } from "gh:acme/fast-math@^1"
+          add "$1" 2
+          echo "not reached"
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          source ./prepare-wasm.sh
+          for value in 1.5 9223372036854775808; do
+            "$BASH" use-wasm.lsh "$value" > result 2>&1
+            echo "status $?"
+            grep -q 'signed 64-bit integer' result && echo "rejected number"
+          done
+    expected_stdout: |
+      status 2
+      rejected number
+      status 2
+      rejected number
+    expected_stderr: ""
+
+  - name: "A raw WASM file cannot be imported as shell text"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "raw.lsh"
+        contents: |
+          import { add } from "./fast-math/mod.wasm"
+          echo "not reached"
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          source ./prepare-wasm.sh
+          "$BASH" raw.lsh > result 2>&1
+          echo "status $?"
+          grep -Eq 'WebAssembly|WASM' result && echo "rejected raw module"
+    expected_stdout: |
+      status 2
+      rejected raw module
+    expected_stderr: ""
+
+
+  - name: "WASM function exports cannot capture host shell variables of the same name"
+    incompatible_platforms: ["windows", "wasi"]
+    args: ["main.lsh"]
+    test_files:
+      - path: "collision.lsh"
+        contents: |
+          add=host-only
+          import { add as sum } from "gh:acme/fast-math@^1"
+          sum 2 3
+          const captured = sum
+          echo "$captured"
+      - path: "main.lsh"
+        contents: |
+          source ./publish.sh
+          source ./prepare-wasm.sh
+          "$BASH" collision.lsh >result 2>&1
+          echo "status $?"
+          grep -q '^5$' result && echo "function works"
+          grep -q 'host-only' result && echo "unexpected host value"
+          :
+    expected_stdout: |
+      status 2
+      function works
+    expected_stderr: ""

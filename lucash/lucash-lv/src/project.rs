@@ -188,7 +188,12 @@ pub fn walk(
         }
         let specifier = Specifier::parse(&text).map_err(about(&text))?;
         let package = resolve(&specifier).map_err(about(&text))?;
-        queue.extend(Manifest::read(&package.folder)?.dependencies.into_values());
+        let manifest = if package.resolved.extension {
+            Manifest::read_extension(&package.folder)?
+        } else {
+            Manifest::read(&package.folder)?
+        };
+        queue.extend(manifest.dependencies.into_values());
         found.push((specifier.package().to_owned(), package));
     }
     found.sort_by(|first, second| first.0.cmp(&second.0));

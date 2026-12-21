@@ -3,6 +3,7 @@
 //! version, but a locked version stays.
 
 use crate::{
+    extension_manifest::verify_extension,
     manifest::Manifest,
     resolve::Resolver,
     resolved::Resolved,
@@ -13,12 +14,20 @@ use crate::{
 
 /// The ranges of the versions that the author of a package retracts.
 #[derive(Default)]
-pub struct Retractions(Vec<Range>);
+pub struct Retractions {
+    ranges: Vec<Range>,
+    verified_extension: Option<Resolved>,
+}
 
 impl Retractions {
+    /// An exact marked cache version already verified during this selection.
+    pub fn verified(&self, resolved: &Resolved) -> bool {
+        self.verified_extension.as_ref() == Some(resolved)
+    }
+
     /// Returns `true` if a range of the retractions matches the version.
     pub fn covers(&self, version: Version) -> bool {
-        self.0.iter().any(|range| range.matches(version))
+        self.ranges.iter().any(|range| range.matches(version))
     }
 }
 
@@ -57,7 +66,16 @@ impl Resolver<'_> {
 
     fn retractions_in(&self, resolved: &Resolved) -> Result<Retractions, String> {
         let folder = self.cache().package(&resolved.hash);
-        Ok(Retractions(Manifest::read(&folder)?.retract))
+        verify_extension(&folder, resolved)?;
+        let manifest = if resolved.extension {
+            Manifest::read_extension(&folder)?
+        } else {
+            Manifest::read(&folder)?
+        };
+        Ok(Retractions {
+            ranges: manifest.retract,
+            verified_extension: resolved.extension.then(|| resolved.clone()),
+        })
     }
 
     /// Returns a warning if the highest version that matches the range

@@ -278,6 +278,31 @@ done
 
 The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
 
+### WebAssembly extensions
+
+A package can ship a compiled, sandboxed WebAssembly module and its Lucash
+declarations. No external runtime, install script, or compiler runs when
+the package is imported. For example, a package author can publish
+`mod.wasm` with `mod.d.lsh`:
+
+```lucash
+export function add(a: number, b: number): number
+```
+
+The caller uses the ordinary import and command syntax (here
+`example/fast-math` is an illustrative package name):
+
+```lucash
+import { add } from "gh:example/fast-math@^1"
+const answer: number = $(add 2 3)
+echo "$answer"
+```
+
+The first ABI supports signed 64-bit integers exactly. Modules have no
+host imports or permissions, have bounded execution, and get fresh mutable
+state on each call. See [the extension package format](docs/lucash/language.md#1072-webassembly-extension-packages)
+for the manifest, author requirements and limitations.
+
 A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
 
 ```toml

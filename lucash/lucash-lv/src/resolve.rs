@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     cache::Cache,
+    extension_manifest::verify_extension,
     git::Git,
     lockfile::Lockfile,
-    manifest::{self, Manifest},
+    manifest,
     origin::{Intake, Origin},
     proxy::Proxy,
     resolved::Resolved,
-    retract::pick,
+    retract::{Retractions, pick},
     settings::{Mode, Settings},
     specifier::Specifier,
     sumdb::SumLog,
@@ -38,33 +39,9 @@ pub struct Package {
     pub folder: PathBuf,
 }
 
-impl Resolver<'_> {
-    /// Returns the path of the module file that a specifier names: its
-    /// file, else `main` of the package, else `mod.lsh`.
-    pub fn module(&self, text: &str) -> Result<PathBuf, String> {
-        let specifier = Specifier::parse(text)?;
-        let package = self.package(&specifier)?;
-        let (file, hint) = match specifier.file() {
-            Some(file) => (file.to_owned(), ""),
-            None => Manifest::read(&package.folder)?.main.map_or_else(
-                || {
-                    let hint = "; set `main` in [package] of its lucash.toml";
-                    (String::from("mod.lsh"), hint)
-                },
-                |main| (main, ""),
-            ),
-        };
-        let path = package.folder.join(&file);
-        if !path.is_file() {
-            let version = package.resolved.version;
-            return Err(format!(
-                "{} {version} has no file {file}{hint}",
-                specifier.source()
-            ));
-        }
-        Ok(path)
-    }
+pub use crate::module_resolution::{ResolvedModule, require_script};
 
+impl Resolver<'_> {
     /// Returns the version and the folder of a package. A locked version
     /// comes from the vendor folder, the cache, or its tag, in that order.
     /// With a lockfile, a new specifier gets the newest matching tag, and
@@ -96,9 +73,12 @@ impl Resolver<'_> {
         Cache::new(&self.settings.cache)
     }
 
-    fn in_cache(&self, resolved: Resolved) -> Package {
+    fn in_cache(&self, resolved: Resolved, retractions: &Retractions) -> Result<Package, String> {
         let folder = self.cache().package(&resolved.hash);
-        Package { resolved, folder }
+        if !retractions.verified(&resolved) {
+            verify_extension(&folder, &resolved)?;
+        }
+        Ok(Package { resolved, folder })
     }
 
     fn choose(&self, specifier: &Specifier, choice: Choice) -> Result<Package, String> {
@@ -115,7 +95,7 @@ impl Resolver<'_> {
             .filter(|resolved| !retractions.covers(resolved.version))
             .max_by_key(|resolved| resolved.version);
         match cached {
-            Some(resolved) => Ok(self.in_cache(resolved)),
+            Some(resolved) => self.in_cache(resolved, &retractions),
             None if online => self.newest(specifier),
             None => Err(self.missing()),
         }
@@ -129,7 +109,7 @@ impl Resolver<'_> {
         let retractions = self.retractions(specifier, &versions)?;
         let (version, tag) = pick(specifier, versions, &retractions)?;
         let resolved = self.known_or_fetched(specifier, version, &tag)?;
-        Ok(self.in_cache(resolved))
+        self.in_cache(resolved, &retractions)
     }
 
     /// Returns a version from the index of the cache, else from its tag.
@@ -155,6 +135,8 @@ impl Resolver<'_> {
     ) -> Result<Package, String> {
         let vendored = vendor_folder(project, specifier, resolved.version);
         if vendored.is_dir() {
+            self.check_cache_kind(specifier, &resolved)?;
+            verify_extension(&vendored, &resolved)?;
             return Ok(Package {
                 resolved,
                 folder: vendored,
@@ -167,9 +149,12 @@ impl Resolver<'_> {
     /// Returns the cache folder of a locked version. A version that the
     /// cache lost comes again from its tag, and its hash must not change.
     pub fn cached(&self, specifier: &Specifier, resolved: &Resolved) -> Result<PathBuf, String> {
+        self.check_cache_kind(specifier, resolved)?;
         let cache = self.cache();
         if cache.has(&resolved.hash) {
-            return Ok(cache.package(&resolved.hash));
+            let folder = cache.package(&resolved.hash);
+            verify_extension(&folder, resolved)?;
+            return Ok(folder);
         }
         if self.settings.mode != Mode::Online {
             return Err(self.missing());
@@ -184,7 +169,24 @@ impl Resolver<'_> {
                 resolved.hash
             ));
         }
-        Ok(cache.package(&resolved.hash))
+        if fetched.extension != resolved.extension {
+            return Err("extension kind differs between fetched package and lock".into());
+        }
+        let folder = cache.package(&resolved.hash);
+        verify_extension(&folder, resolved)?;
+        Ok(folder)
+    }
+
+    fn check_cache_kind(&self, specifier: &Specifier, resolved: &Resolved) -> Result<(), String> {
+        if self
+            .cache()
+            .versions(&specifier.source())
+            .iter()
+            .any(|known| known.hash == resolved.hash && known.extension != resolved.extension)
+        {
+            return Err("extension kind differs between cache and lock; remove the stale package entry and run lv sync".into());
+        }
+        Ok(())
     }
 
     /// The origin of a package: the module proxy for a `gh:` specifier
