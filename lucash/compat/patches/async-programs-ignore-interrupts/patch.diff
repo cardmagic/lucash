@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 14b3841bb5b11ed82693b31f7ba2a5abf3784122..84cbf687d6daa53f96c09affa8e22dd3eea87876 100644
+index 6510b54c3784bd80be4b499ec92bd96ba4d8e0b5..768fd513505926072a172c314173806135740d92 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -285,6 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(

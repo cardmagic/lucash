@@ -38,3 +38,11 @@ cases:
       h
       echo "h: $?"
       ( { r=7; } 2>/dev/null; echo "not reached" ); echo "subshell: $?"
+
+  - name: "break and continue with too many words abandon the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      for i in 1; do break 1 2 2>/dev/null; done 2>&1; echo "redirected: $?"
+      ( for i in 1 2; do echo "i$i"; break 1 2; echo no; done; echo "after break" ); echo "status $?"
+      false; for i in 1; do continue 1 2; done; echo "same line"
+      echo "next line: $?"

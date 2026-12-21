@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 84cbf687d6daa53f96c09affa8e22dd3eea87876..80ab67e581e9d5d491e856f129cd1faa7c1fa634 100644
+index 768fd513505926072a172c314173806135740d92..9a2bc102ab7bc092596f5cc15502c6a64d98797e 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -488,7 +488,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
@@ -12,7 +12,7 @@ index 84cbf687d6daa53f96c09affa8e22dd3eea87876..80ab67e581e9d5d491e856f129cd1faa
                  Ok(Self::execute_via_builtin_in_owned_shell(
                      *target,
                      self.params,
-@@ -930,6 +931,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -935,6 +936,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  ) -> Result<String, error::Error> {
      // Instantiate a subshell to run the command in.
      let mut subshell = shell.clone();

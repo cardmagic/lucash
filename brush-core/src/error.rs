@@ -491,6 +491,12 @@ impl Error {
         self
     }
 
+    /// Marks this error as shown, for a builtin that wrote its own message.
+    pub const fn into_reported(mut self) -> Self {
+        self.reported = true;
+        self
+    }
+
     /// Returns whether this error was shown already, so the shell does not show it again.
     pub const fn is_reported(&self) -> bool {
         self.reported
