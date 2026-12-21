@@ -15,35 +15,32 @@ use crate::{
 mod arithmetic;
 
 pub(super) fn check(file: &str, program: &Program) -> Vec<Diagnostic> {
+    let mut errors = Vec::new();
     let mut globals = BTreeSet::new();
     let mut functions = Vec::new();
     for item in calls::script_scope(program) {
         match item {
             ScopeItem::Function(definition) => functions.push(definition),
             ScopeItem::Command(command) if command.word_or_name.is_some() => {
-                globals.extend(
-                    declarations(command, Scope::Script)
-                        .into_iter()
-                        .map(str::to_owned),
-                );
+                globals.extend(declarations(command, Scope::Script));
             }
             ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::Arithmetic(..) => {
-                globals.extend(writes(&item).into_iter().map(|(name, _)| name));
+                match writes(file, &item) {
+                    Ok(assignments) => {
+                        globals.extend(assignments.into_iter().map(|(name, _)| name));
+                    }
+                    Err(note) => errors.push(note),
+                }
             }
         }
     }
-    let mut errors = Vec::new();
     while let Some(definition) = functions.pop() {
         let mut known = BTreeSet::new();
         for item in calls::function_scope(definition) {
             match item {
                 ScopeItem::Function(inner) => functions.push(inner),
                 ScopeItem::Command(command) if command.word_or_name.is_some() => {
-                    known.extend(
-                        declarations(command, Scope::Function)
-                            .into_iter()
-                            .map(str::to_owned),
-                    );
+                    known.extend(declarations(command, Scope::Function));
                 }
                 ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::Arithmetic(..) => {
                     errors.extend(missing_locals(file, &item, &globals, &mut known));
@@ -61,7 +58,11 @@ fn missing_locals(
     known: &mut BTreeSet<String>,
 ) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
-    for (name, span) in writes(item) {
+    let assignments = match writes(file, item) {
+        Ok(assignments) => assignments,
+        Err(note) => return vec![note],
+    };
+    for (name, span) in assignments {
         if globals.contains(&name) || known.contains(&name) {
             continue;
         }
@@ -79,8 +80,11 @@ fn missing_locals(
     errors
 }
 
-fn writes<'program>(item: &ScopeItem<'program>) -> Vec<(String, &'program SourceSpan)> {
-    match item {
+fn writes<'program>(
+    file: &str,
+    item: &ScopeItem<'program>,
+) -> Result<Vec<(String, &'program SourceSpan)>, Diagnostic> {
+    Ok(match item {
         ScopeItem::Command(command) => strict::assignments(command)
             .map(|assignment| {
                 (
@@ -91,11 +95,17 @@ fn writes<'program>(item: &ScopeItem<'program>) -> Vec<(String, &'program Source
             .collect(),
         ScopeItem::Loop(clause) => vec![(clause.variable_name.clone(), &clause.loc)],
         ScopeItem::Arithmetic(expression, location) => arithmetic::writes(&expression.value)
+            .ok_or_else(|| {
+                let start = &location.start;
+                let message =
+                    "[missing-local] could not determine writes in this arithmetic expression";
+                Diagnostic::at(file, start.line, start.column, message.to_owned()).into_note()
+            })?
             .into_iter()
             .map(|name| (name, *location))
             .collect(),
         ScopeItem::Function(_) => Vec::new(),
-    }
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -104,7 +114,7 @@ enum Scope {
     Function,
 }
 
-fn declarations(command: &SimpleCommand, scope: Scope) -> Vec<&str> {
+fn declarations(command: &SimpleCommand, scope: Scope) -> Vec<String> {
     let Some((keyword, arguments)) = invocation(command) else {
         return Vec::new();
     };
@@ -127,7 +137,7 @@ fn declarations(command: &SimpleCommand, scope: Scope) -> Vec<&str> {
             continue;
         }
         if let Some(name) = text.split(['=', '[', '+']).next() {
-            names.push(name.trim_matches(['\'', '"']));
+            names.push(brush_parser::unquote_str(name));
         }
     }
     names

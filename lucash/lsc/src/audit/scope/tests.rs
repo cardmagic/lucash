@@ -91,3 +91,48 @@ f() {
         );
     }
 }
+
+#[test]
+fn tracks_arithmetic_writes_with_expanded_operands_without_guessing_dynamic_names() {
+    let output = findings(
+        r"((global=$1))
+f() {
+  ((total += $n))
+  ((global += ${count-0}))
+  for ((index=$1; index < ${#items[@]}; index+=${step})); do :; done
+  ((items[$i] = $(amount)))
+  ((${prefix}count++))
+}
+",
+    );
+    assert_eq!(output.len(), 4, "{output:?}");
+    for name in ["total", "index", "items"] {
+        assert!(
+            output
+                .iter()
+                .any(|finding| finding.contains(&format!("error: [missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+    assert!(
+        output
+            .iter()
+            .any(|finding| finding.starts_with("script:7:3: note: [missing-local]")),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn follows_nested_arithmetic_expansions_and_notes_unsupported_syntax() {
+    let output = findings("(( \"$dynamic\" ))\nf() { ((sum += $((inner += $n)))); }");
+    assert_eq!(output.len(), 3, "{output:?}");
+    assert!(output.first().unwrap().contains("note: [missing-local]"));
+    for name in ["sum", "inner"] {
+        assert!(
+            output
+                .iter()
+                .any(|finding| finding.contains(&format!("error: [missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+}

@@ -195,7 +195,7 @@ Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independ
 
 The scope check recognizes script-level assignments and declarations, plus earlier local declarations in the same function. A bare `IFS=:` inside a function can change the caller’s settings. Use `local IFS=:` to limit the change. Inside functions, `export`, `readonly`, and `declare -g` do not make later assignments local.
 
-The scope check skips temporary command environments and writes in subshells, pipelines, and background jobs. It checks explicit assignments such as `x=value` and `items[0]=value`, the iterator in `for item in $list`, and writes in arithmetic commands and `for` headers that parse without shell expansion. Loop findings point to `for`. It does not track every branch, write embedded in a word, or name set by another file. Review each finding before changing the script.
+The scope check skips temporary command environments and writes in subshells, pipelines, and background jobs. It checks explicit assignments such as `x=value` and `items[0]=value`, the iterator in `for item in $list`, and writes in arithmetic commands and `for` headers. Loop findings point to `for`. It can identify `total` in `((total += $n))` without evaluating `$n`. If it cannot parse the arithmetic, it prints a note that leaves the exit status unchanged. It does not track every branch, write embedded in a word, or name set by another file. Review each finding before changing the script.
 
 A diagnostic points to the start of the word, or the enclosing word for a command substitution. The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 

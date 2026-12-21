@@ -1,14 +1,40 @@
 use brush_parser::{
-    arithmetic,
+    ParserOptions, arithmetic,
     ast::{ArithmeticExpr, ArithmeticTarget},
+    word::{self, WordPiece},
 };
 
-pub(super) fn writes(source: &str) -> Vec<String> {
+pub(super) fn writes(source: &str) -> Option<Vec<String>> {
+    let expression = arithmetic::parse(source)
+        .ok()
+        .or_else(|| arithmetic::parse(&with_operands(source)?).ok())?;
     let mut names = Vec::new();
-    if let Ok(expression) = arithmetic::parse(source) {
-        collect(expression, &mut names);
+    collect(expression, &mut names);
+    Some(names)
+}
+
+fn with_operands(source: &str) -> Option<String> {
+    let mut expression = String::new();
+    for part in word::parse(source, &ParserOptions::default()).ok()? {
+        match part.piece {
+            WordPiece::Text(text) => expression.push_str(&text),
+            WordPiece::ParameterExpansion(_)
+            | WordPiece::CommandSubstitution(_)
+            | WordPiece::BackquotedCommandSubstitution(_) => expression.push_str("(0)"),
+            WordPiece::ArithmeticExpression(inner) => {
+                expression.push('(');
+                expression.push_str(&with_operands(&inner.value)?);
+                expression.push(')');
+            }
+            WordPiece::DoubleQuotedSequence(_)
+            | WordPiece::GettextDoubleQuotedSequence(_)
+            | WordPiece::SingleQuotedText(_)
+            | WordPiece::AnsiCQuotedText(_)
+            | WordPiece::TildeExpansion(_)
+            | WordPiece::EscapeSequence(_) => return None,
+        }
     }
-    names
+    Some(expression)
 }
 
 fn collect(expression: ArithmeticExpr, names: &mut Vec<String>) {
