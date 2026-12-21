@@ -1448,7 +1448,6 @@ peg::parser! {
             }
         }}
 
-        // The command of a function substitution, through the `}` that ends it.
         rule function_substitution_body() -> &'input str = #{|input, pos| {
             let rest = input.split_at(pos).1;
             match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {

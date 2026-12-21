@@ -71,7 +71,7 @@ index d6f907037146b3b4040cbf631d5ce7d85f20d1c0..21f6a435add828671a0cb412b9a46c94
          &mut self,
          parameter: &brush_parser::word::Parameter,
 diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
-index 2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94..93be1d070e486d2df1ad724d0e2aab2aed0670ec 100644
+index 2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94..ff2eee1d98ef3ccf3dfd287c13ffb9a30a15d75a 100644
 --- a/brush-parser/src/tokenizer.rs
 +++ b/brush-parser/src/tokenizer.rs
 @@ -262,6 +262,8 @@ enum NestedExpansion {
@@ -223,13 +223,11 @@ index 2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94..93be1d070e486d2df1ad724d0e2aab2a
  /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
  /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
  /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
-@@ -1172,7 +1230,14 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1172,7 +1230,12 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                      // Consume the '{' and add it to the token.
                      state.append_char(self.next_char()?.unwrap());
  
 -                    self.consume_nested_expansion(state, NestedExpansion::ParameterExpansion)?;
-+                    // As in bash 5.3, a blank or `|` after the `{` starts a function
-+                    // substitution, whose contents are commands.
 +                    let expansion = if matches!(self.peek_char()?, Some(' ' | '\t' | '\n' | '|')) {
 +                        NestedExpansion::FunctionSubstitution
 +                    } else {
@@ -239,7 +237,7 @@ index 2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94..93be1d070e486d2df1ad724d0e2aab2a
                  }
                  // `$$` is a parameter of its own; whatever follows it starts nothing.
                  Some('$') => {
-@@ -1414,6 +1479,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+@@ -1414,6 +1477,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                  && !state.in_operator()
                  && closing_char == Some(c)
                  && self.cross_state.frame.closers_needed == 1
@@ -251,7 +249,7 @@ index 2d98f2e33e8ed23b8a5d4c9a6b85bb2a1f325d94..93be1d070e486d2df1ad724d0e2aab2a
                  let reason = if state.started_token() {
                      TokenEndReason::Other
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index a43e60e9927fdb00162e117444af84a19b71570e..15730d62a0c82e9b144013e01200b220baf2b2b7 100644
+index a43e60e9927fdb00162e117444af84a19b71570e..2da2a62fd838367952f94251d1dd5115a9650285 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -439,6 +439,14 @@ pub enum ParameterExpr {
@@ -283,11 +281,10 @@ index a43e60e9927fdb00162e117444af84a19b71570e..15730d62a0c82e9b144013e01200b220
              "${" e:parameter_expression() "}" {
                  WordPiece::ParameterExpansion(e)
              } /
-@@ -1410,6 +1425,15 @@ peg::parser! {
+@@ -1410,6 +1425,14 @@ peg::parser! {
              }
          }}
  
-+        // The command of a function substitution, through the `}` that ends it.
 +        rule function_substitution_body() -> &'input str = #{|input, pos| {
 +            let rest = input.split_at(pos).1;
 +            match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {

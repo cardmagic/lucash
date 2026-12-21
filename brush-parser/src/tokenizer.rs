@@ -1244,8 +1244,6 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                     // Consume the '{' and add it to the token.
                     state.append_char(self.next_char()?.unwrap());
 
-                    // As in bash 5.3, a blank or `|` after the `{` starts a function
-                    // substitution, whose contents are commands.
                     let expansion = if matches!(self.peek_char()?, Some(' ' | '\t' | '\n' | '|')) {
                         NestedExpansion::FunctionSubstitution
                     } else {
