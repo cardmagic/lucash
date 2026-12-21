@@ -1,0 +1,121 @@
+# typed: strong
+# std:log writes log lines on stderr: in the GNU form for a person, or as JSON lines for a
+# program. LOG_LEVEL hides the lower levels, and LOG_FORMAT=json selects JSON.
+
+function log-misuse(problem: string): boolean {
+  printf '%s: error: log: %s\n' "${0##*/}" "$problem" >&2
+  return 2
+}
+
+function log-check(...fields: string[]): boolean {
+  local field: string = ""
+  for field in "${fields[@]}"; do
+    if [[ ! "$field" =~ ^[A-Za-z_][A-Za-z0-9_.-]*= ]]; then
+      log-misuse "\"$field\" is not a key=value field"
+      return
+    fi
+    case "${field%%=*}" in
+      time | level | program | message)
+        log-misuse "the key \"${field%%=*}\" is reserved"
+        return
+        ;;
+    esac
+  done
+}
+
+function log-hidden(level: string): boolean {
+  local wanted: string = "${LOG_LEVEL-}"
+  case "$wanted" in
+    debug | info | warn | error) ;;
+    *) wanted=info ;;
+  esac
+  local order: string = "debug info warn error"
+  local below: string = "${order%%"$wanted"*}"
+  [[ " $below" == *" $level "* ]]
+}
+
+function log-color(): boolean {
+  local no_color: string = "${NO_COLOR-}"
+  local force_color: string = "${FORCE_COLOR-}"
+  local terminal: string = "${TERM-}"
+  if [[ -n "$no_color" ]]; then
+    return 1
+  fi
+  if [[ -n "$force_color" ]]; then
+    return 0
+  fi
+  [[ -t 2 && "$terminal" != dumb ]]
+}
+
+function log-text(level: string, message: string, ...fields: string[]): boolean {
+  local word: string = "$level"
+  local color: string = ""
+  case "$level" in
+    info) word="" ;;
+    warn) word=warning color=33 ;;
+    error) color=31 ;;
+    debug) color=2 ;;
+  esac
+  local line: string = "${0##*/}: "
+  if [[ -n "$word" ]] && log-color; then
+    line+=$'\e['"${color}m$word"$'\e[0m: '
+  elif [[ -n "$word" ]]; then
+    line+="$word: "
+  fi
+  line+="$message"
+  local field: string = ""
+  local value: string = ""
+  for field in "${fields[@]}"; do
+    value="${field#*=}"
+    [[ -z "$value" || "$value" == *[[:space:]\"=[:cntrl:]]* ]] && value="${value@J}"
+    line+=" ${field%%=*}=$value"
+  done
+  printf '%s\n' "$line" >&2
+}
+
+function log-json(level: string, message: string, ...fields: string[]): boolean {
+  local time: string = ""
+  TZ=UTC printf -v time '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+  local program: string = "${0##*/}"
+  local line: string = "{\"time\":\"$time\",\"level\":\"$level\",\"program\":${program@J},\"message\":${message@J}"
+  local field: string = ""
+  local value: string = ""
+  for field in "${fields[@]}"; do
+    value="${field#*=}"
+    line+=",\"${field%%=*}\":${value@J}"
+  done
+  printf '%s}\n' "$line" >&2
+}
+
+function log-write(level: string, message: string, ...fields: string[]): boolean {
+  log-check "${fields[@]}" || return
+  log-hidden "$level" && return 0
+  local format: string = "${LOG_FORMAT-}"
+  if [[ "$format" == json ]]; then
+    log-json "$level" "$message" "${fields[@]}"
+    return
+  fi
+  log-text "$level" "$message" "${fields[@]}"
+}
+
+export function debug(message: string, ...fields: string[]): boolean {
+  log-write debug "$message" "${fields[@]}"
+}
+
+export function info(message: string, ...fields: string[]): boolean {
+  log-write info "$message" "${fields[@]}"
+}
+
+export function warn(message: string, ...fields: string[]): boolean {
+  log-write warn "$message" "${fields[@]}"
+}
+
+export function error(message: string, ...fields: string[]): boolean {
+  log-write error "$message" "${fields[@]}"
+}
+
+export function die(message: string, ...fields: string[]): boolean {
+  log-check "${fields[@]}" || exit
+  log-write error "$message" "${fields[@]}"
+  exit 1
+}

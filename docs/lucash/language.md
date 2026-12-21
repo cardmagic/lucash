@@ -1194,3 +1194,46 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
+
+### 12.2 std:log
+
+`std:log` writes log lines on stderr. A person reads the text form in a terminal, and a program reads the JSON form:
+
+```bash
+# typed: strong
+import * as log from "std:log"
+
+log.info "the build is done"
+log.warn "the disk is almost full" host=web1 used=93
+log.die "cannot reach web1" host=web1
+```
+
+```console
+$ deploy.lsh
+deploy.lsh: the build is done
+deploy.lsh: warning: the disk is almost full host=web1 used=93
+deploy.lsh: error: cannot reach web1 host=web1
+$ LOG_FORMAT=json deploy.lsh
+{"time":"2026-12-20T23:41:05Z","level":"info","program":"deploy.lsh","message":"the build is done"}
+{"time":"2026-12-20T23:41:05Z","level":"warn","program":"deploy.lsh","message":"the disk is almost full","host":"web1","used":"93"}
+{"time":"2026-12-20T23:41:05Z","level":"error","program":"deploy.lsh","message":"cannot reach web1","host":"web1"}
+```
+
+- `debug`, `info`, `warn`, and `error` take a message and then zero or more fields, and return 0. A call writes its log line on stderr. When `LOG_LEVEL` hides the level of the call, the call writes nothing.
+  - `info` writes `PROGRAM: MESSAGE`. PROGRAM is the file name of the script, `${0##*/}`.
+  - `warn`, `error`, and `debug` put `warning:`, `error:`, or `debug:` between the program and the message.
+  - The text form writes the message as it is, as GNU tools do. Thus a newline in the message continues the log line on a new line. Put text from outside the script in a field: a field value with a newline gets JSON quotes, and the JSON form escapes each newline.
+- Use `import * as log`. Then `info` and `error` do not become names of the script, and the `info` command stays available.
+- `LOG_LEVEL` is `debug`, `info`, `warn`, or `error`. It hides each lower level. The default is `info`, so `debug` writes nothing. Another value counts as `info`.
+- A field comes after the message, as `key=value`. A key starts with a letter or `_`, and has letters, digits, `_`, `.`, and `-`. In the text form, a value gets JSON quotes when it is empty or has a space, a `"`, a `=`, or a control character: `note="two words"`.
+- `PROGRAM: error: log: …` comes on stderr, the status is 2, and the call writes no log line in these cases. The check runs also when `LOG_LEVEL` hides the level.
+  - An argument is not a field, such as `web1` or `--force=yes`.
+  - A field has a reserved key: `time`, `level`, `program`, or `message`.
+- `LOG_FORMAT=json` writes one JSON object for each line. The object has `time`, `level`, `program`, `message`, and then each field as text, in order.
+  - The time is UTC, in the form `2026-12-20T23:41:05Z`. It comes from `TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' -1`, so `std:log` starts no process.
+  - Another value of `LOG_FORMAT` gives the text form.
+- Color is only in the text form, and only on the level word: yellow for `warning`, red for `error`, and dim for `debug`.
+  - Color is on when stderr is a terminal and `TERM` is not `dumb`.
+  - A `FORCE_COLOR` that is not empty turns color on. A `NO_COLOR` that is not empty turns color off, also when `FORCE_COLOR` is set.
+- `die MESSAGE [FIELDS...]` writes the `error` line and stops the script with status 1. A bad field stops the script with status 2. For another status, call `log.error` and then `exit N`.
+- `std:log` does not write to syslog or to the systemd journal, because `logger` does that.
