@@ -15,7 +15,7 @@ index 189a91b7e48fe7ee20b78c4607ef5e4df88239c7..b873a543694c5130243004c289730ccd
          result => result,
      };
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 9b30f94a24dc725397baa590bea2d3caf7388730..06e84c36641a3e539030ba0380ab5f3e7f05c157 100644
+index 2ba10f3f0b6ba5e8ffddc5d88b8eadd7dc704c55..2176288a35455c34c666567a8dd0ce6354e0eb11 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -409,6 +409,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
