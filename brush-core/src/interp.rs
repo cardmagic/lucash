@@ -525,8 +525,15 @@ impl Execute for ast::Pipeline {
             Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
 
         // Negation tests a completed pipeline's status. It cannot change the
-        // status of a control transfer such as exit or return.
-        if self.bang && result.is_normal_flow() {
+        // status of an exit or a return, but it negates that of break or continue.
+        if self.bang
+            && matches!(
+                result.next_control_flow,
+                crate::ExecutionControlFlow::Normal
+                    | crate::ExecutionControlFlow::BreakLoop { .. }
+                    | crate::ExecutionControlFlow::ContinueLoop { .. }
+            )
+        {
             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
         }
 

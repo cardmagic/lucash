@@ -23,7 +23,7 @@ index 58e150187a20c29582889f029c9e02243951637a..f84b639ed05e3f93b0584138543567c7
      // Set up pipe so we can read the output.
      let (reader, writer) = sys::pipes::pipe()?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 4ed76c4c609a0ad05ac4a561f0593692710b61a2..fdc95cbe0eaa148d60fb948117bbe122ccb2f714 100644
+index 3352ef33b171539d8ac3b4dbb447608b5240d1b0..14fdbe5258d5f86382a4dc123acad7e365b0db8a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -35,14 +35,46 @@ struct PipelineExecutionContext<'a, SE: extensions::ShellExtensions> {
@@ -83,7 +83,7 @@ index 4ed76c4c609a0ad05ac4a561f0593692710b61a2..fdc95cbe0eaa148d60fb948117bbe122
  /// Policy for how to manage spawned external processes.
  pub enum ProcessGroupPolicy {
      /// Place the process in a new process group.
-@@ -656,6 +688,7 @@ async fn spawn_pipeline_processes(
+@@ -663,6 +695,7 @@ async fn spawn_pipeline_processes(
  
          // Set up parameters appropriate for this command.
          let mut cmd_params = params.clone();
@@ -91,7 +91,7 @@ index 4ed76c4c609a0ad05ac4a561f0593692710b61a2..fdc95cbe0eaa148d60fb948117bbe122
  
          // Install pipes.
          if let Some(Some(reader)) = pipe_readers.pop() {
-@@ -674,9 +707,9 @@ async fn spawn_pipeline_processes(
+@@ -681,9 +714,9 @@ async fn spawn_pipeline_processes(
          };
  
          let pipeline_context = if !run_in_current_shell {
@@ -104,7 +104,7 @@ index 4ed76c4c609a0ad05ac4a561f0593692710b61a2..fdc95cbe0eaa148d60fb948117bbe122
              }
  
              PipelineExecutionContext {
-@@ -2366,7 +2399,7 @@ fn setup_process_substitution(
+@@ -2373,7 +2406,7 @@ fn setup_process_substitution(
  
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();

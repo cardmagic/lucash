@@ -11,7 +11,7 @@ index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 8305d451d8245314599232c0411137c1ef75bc35..171470382a67f97a0c3985f85bc5ba96c7e3c963 100644
+index 5fb6d44ae467f4534a1e66289ec38563ab92b991..08c6ad2c56d19349452407d132837c1962718d55 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {
@@ -23,8 +23,8 @@ index 8305d451d8245314599232c0411137c1ef75bc35..171470382a67f97a0c3985f85bc5ba96
 +            wait_or_end_for_signal(self, spawn_results, shell, &params).await?;
  
          // Negation tests a completed pipeline's status. It cannot change the
-         // status of a control transfer such as exit or return.
-@@ -654,6 +653,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+         // status of an exit or a return, but it negates that of break or continue.
+@@ -661,6 +660,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
      }
  }
  

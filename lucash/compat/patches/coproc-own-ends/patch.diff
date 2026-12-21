@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b200471c2e7da1a753d6a3930ad61b05707732f5..eac52c4c68e67c174fb4c4f98f79595f08ea6ed3 100644
+index 86273d93ced79cc8baab4744bccc8e6cf26ae1cb..4af3bb646f93eda16bea113891c75b7dcda3b38b 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1125,15 +1125,15 @@ impl Execute for ast::CoprocessCommand {
+@@ -1132,15 +1132,15 @@ impl Execute for ast::CoprocessCommand {
          let (stdin_reader, stdin_writer) = sys::pipes::pipe()?;
          let (stdout_reader, stdout_writer) = sys::pipes::pipe()?;
  

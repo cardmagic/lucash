@@ -14,7 +14,7 @@ index f84b639ed05e3f93b0584138543567c79770e2d2..e6803a538ad34a515a4017893c3a00e4
              if context.shell.options().interactive {
                  sys::terminal::move_self_to_foreground()?;
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 045817928223449818a5b2cf68b77c31185e7002..a5469484e3eb27ac450932d28f247914b3221fe5 100644
+index aeb044eb344f0ba6274815061f5dc8c230158bb1..c87e86b85c69657f530b67cd5e9a94648abaf67e 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -42,6 +42,8 @@ pub struct ExecutionParameters {

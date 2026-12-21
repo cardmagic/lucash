@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index bc419b008f6d347c9092b0b3177cd91d7701c42a..b200471c2e7da1a753d6a3930ad61b05707732f5 100644
+index 4686ac1884d55a00bcdcb51bc9b4799376feee38..86273d93ced79cc8baab4744bccc8e6cf26ae1cb 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1146,8 +1146,11 @@ impl Execute for ast::CoprocessCommand {
+@@ -1153,8 +1153,11 @@ impl Execute for ast::CoprocessCommand {
              .open_files
              .set_fd(OpenFiles::STDOUT_FD, stdout_writer.into());
  
@@ -15,7 +15,7 @@ index bc419b008f6d347c9092b0b3177cd91d7701c42a..b200471c2e7da1a753d6a3930ad61b05
              let pipeline_context = PipelineExecutionContext {
                  shell: commands::ShellForCommand::ParentShell(&mut child_shell),
                  process_group_id: None,
-@@ -1159,13 +1162,21 @@ impl Execute for ast::CoprocessCommand {
+@@ -1166,13 +1169,21 @@ impl Execute for ast::CoprocessCommand {
                  ExecutionWaitResult::Completed(result) => Ok(result),
                  ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
              }

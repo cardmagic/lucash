@@ -7,3 +7,8 @@ cases:
       printf 'return=%s\n' "$?"
       ! exit 9
       echo unexpected-continuation
+
+  - name: "! negates the status of break and continue"
+    stdin: |
+      for i in 1; do ! break; done; echo $?
+      for i in 1; do ! continue; done; echo $?
