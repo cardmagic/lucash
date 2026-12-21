@@ -770,10 +770,16 @@ async fn spawn_pipeline_processes(
                 && shell.options().run_last_pipeline_cmd_in_current_shell
                 && !shell.options().enable_job_control);
 
-        // A simple command in a shell of its own has its DEBUG trap run in this shell first.
+        // A simple command in a shell of its own has its DEBUG trap run in this shell first. An
+        // `exit` in the handler ends the shell before the stage runs.
         if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
             let text = commands::simple_command_text(simple);
-            let _ = shell.before_command(text, params).await;
+            if let Ok(debug_result) = shell.before_command(text, params).await
+                && debug_result.is_exit()
+            {
+                spawn_results.push_back(debug_result.into());
+                return Ok(spawn_results);
+            }
         }
 
         // Set up parameters appropriate for this command.
@@ -1103,9 +1109,10 @@ impl Execute for ast::CompoundCommand {
             Self::ArithmeticForClause(a) => a.execute(shell, params).await,
             Self::Coprocess(c) => c.execute(shell, params).await,
             Self::ExtendedTest(e) => {
-                let _ = shell
-                    .before_command(commands::extended_test_text(e), params)
-                    .await;
+                let text = commands::extended_test_text(e);
+                if let Some(result) = shell.result_before_command(text, params).await {
+                    return Ok(result);
+                }
                 let result = extendedtests::eval_extended_test_expr(&e.expr, shell, params).await?;
                 Ok(ExecutionResult::new(result))
             }
@@ -1299,9 +1306,12 @@ impl Execute for ast::CaseClauseCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let _ = shell
-            .before_command(commands::case_text(self), params)
-            .await;
+        if let Some(result) = shell
+            .result_before_command(commands::case_text(self), params)
+            .await
+        {
+            return Ok(result);
+        }
 
         // N.B. One would think it makes sense to trace the expanded value being switched
         // on, but that's not it.
@@ -1484,9 +1494,12 @@ impl Execute for ast::ArithmeticCommand {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        let _ = shell
-            .before_command(commands::arithmetic_text(self), params)
-            .await;
+        if let Some(result) = shell
+            .result_before_command(commands::arithmetic_text(self), params)
+            .await
+        {
+            return Ok(result);
+        }
         let value = match self.expr.eval(shell, params, true).await {
             Ok(value) => value,
             Err(err) => return arithmetic_command_failure(shell, params, err),

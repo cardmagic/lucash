@@ -428,6 +428,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         })
     }
 
+    /// Runs the steps before a command, as [`Self::before_command`] does, and returns the result
+    /// that takes the place of the command: that of an `exit` in the `DEBUG` trap handler, or
+    /// with extdebug, a status that skips the command.
+    pub(crate) async fn result_before_command(
+        &mut self,
+        text: String,
+        params: &ExecutionParameters,
+    ) -> Option<ExecutionResult> {
+        let debug_result = self.before_command(text, params).await.ok()?;
+        if debug_result.is_exit() {
+            return Some(debug_result);
+        }
+        self.result_of_debug_trap_status(&debug_result)
+    }
+
     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
