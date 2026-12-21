@@ -1,0 +1,95 @@
+diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
+index 27799d7c893432ce304df18e846395197596d2d9..a86d93f9a27bf0afc9b5e80ba1a3a9e677fbf98c 100644
+--- a/brush-shell/src/args.rs
++++ b/brush-shell/src/args.rs
+@@ -209,14 +209,15 @@ pub struct CommandLineArgs {
+     )]
+     pub load_file: Option<PathBuf>,
+ 
+-    /// Enable debug logging for classes of tracing events.
++    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it,
++    /// enables none.
+     #[arg(
+         long = "debug",
+         alias = "log-enable",
+         value_name = "EVENT",
+         help_heading = "User interface options"
+     )]
+-    pub enabled_debug_events: Vec<events::TraceEvent>,
++    pub enabled_debug_events: Vec<Option<events::TraceEvent>>,
+ 
+     /// Disable logging for classes of tracing events (takes same event types as `--debug`).
+     #[arg(
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 3bc6770237ee2f351b6971473706824dfb488a0f..8725775b4e66259d3f58051ff4b074e0b4c42174 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -233,7 +233,7 @@ async fn run_async(
+     // Initializing tracing.
+     let mut event_config = TRACE_EVENT_CONFIG.lock().await;
+     *event_config = Some(events::TraceEventConfig::init(
+-        &args.enabled_debug_events,
++        &(args.enabled_debug_events.iter().flatten().copied()).collect::<Vec<_>>(),
+         &args.disabled_events,
+     ));
+     drop(event_config);
+diff --git a/brush-shell/src/entry/argv.rs b/brush-shell/src/entry/argv.rs
+index ad9a3bb3e3587df346866192873f4c660daf1e4f..a1cebccf7fafdab264f56341da74af44056a4a18 100644
+--- a/brush-shell/src/entry/argv.rs
++++ b/brush-shell/src/entry/argv.rs
+@@ -13,7 +13,8 @@ pub(super) struct Normalized {
+ 
+ /// Keep the operand boundary intact while separating short options. In a short
+ /// bundle, each o or O takes its name from the next argument, never from the bundle.
+-pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Normalized, ParseError> {
++pub(super) fn normalize(words: impl Iterator<Item = String>) -> Result<Normalized, ParseError> {
++    let mut words = words.peekable();
+     let help = CommandLineArgs::help_data();
+     let mut normalized = Vec::new();
+     let mut short_seen = false;
+@@ -56,10 +57,7 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
+                 continue;
+             }
+             let value = if takes_value && !attached {
+-                Some(words.next().ok_or_else(|| ParseError {
+-                    message: format!("brush: --{name}: option requires an argument"),
+-                    exit_code: usage_error_status(errexit),
+-                })?)
++                long_value(&mut words, definition, name, usage_error_status(errexit))?
+             } else {
+                 None
+             };
+@@ -117,6 +115,21 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
+     })
+ }
+ 
++/// Takes the value of the long option `name` from `words`: the next word, or for an optional
++/// value, the next word unless it is an option.
++fn long_value(
++    words: &mut std::iter::Peekable<impl Iterator<Item = String>>,
++    definition: Option<&winnow_args::help::Item>,
++    name: &str,
++    exit_code: u8,
++) -> Result<Option<String>, ParseError> {
++    if definition.is_some_and(|flag| flag.optional_value) {
++        return Ok(words.next_if(|next| !(next.len() > 1 && next.starts_with(['-', '+']))));
++    }
++    let message = format!("brush: --{name}: option requires an argument");
++    (words.next().map(Some)).ok_or(ParseError { message, exit_code })
++}
++
+ // Bash reports usage errors after errexit as status 1. Invalid named
+ // settings have their own status and are checked as they are encountered.
+ const fn usage_error_status(errexit: bool) -> u8 {
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index 4e06d3ff90c86463ae2e467e15e41f6e6fb4d8ca..a4bb4281a91936f2b65d40396d517d5bc1b40ea0 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -542,7 +542,6 @@ cases:
+     args: ["-c", 'echo "0=[$0]"', "--version"]
+ 
+   - name: "--debug takes no value"
+-    known_failure: true # brush's --debug takes an event class, so this fails with "`--debug` needs a value" (exit 2)
+     args: ["--debug", "-c", "echo hi"]
+ 
+   - name: "-o with an unknown option name"

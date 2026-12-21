@@ -542,7 +542,6 @@ cases:
     args: ["-c", 'echo "0=[$0]"', "--version"]
 
   - name: "--debug takes no value"
-    known_failure: true # brush's --debug takes an event class, so this fails with "`--debug` needs a value" (exit 2)
     args: ["--debug", "-c", "echo hi"]
 
   - name: "-o with an unknown option name"

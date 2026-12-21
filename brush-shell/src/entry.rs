@@ -235,7 +235,7 @@ async fn run_async(
     // Initializing tracing.
     let mut event_config = TRACE_EVENT_CONFIG.lock().await;
     *event_config = Some(events::TraceEventConfig::init(
-        &args.enabled_debug_events,
+        &(args.enabled_debug_events.iter().flatten().copied()).collect::<Vec<_>>(),
         &args.disabled_events,
     ));
     drop(event_config);

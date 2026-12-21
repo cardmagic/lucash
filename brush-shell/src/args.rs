@@ -209,14 +209,15 @@ pub struct CommandLineArgs {
     )]
     pub load_file: Option<PathBuf>,
 
-    /// Enable debug logging for classes of tracing events.
+    /// Enable debug logging for classes of tracing events. A bare `--debug`, as bash takes it,
+    /// enables none.
     #[arg(
         long = "debug",
         alias = "log-enable",
         value_name = "EVENT",
         help_heading = "User interface options"
     )]
-    pub enabled_debug_events: Vec<events::TraceEvent>,
+    pub enabled_debug_events: Vec<Option<events::TraceEvent>>,
 
     /// Disable logging for classes of tracing events (takes same event types as `--debug`).
     #[arg(

@@ -13,7 +13,8 @@ pub(super) struct Normalized {
 
 /// Keep the operand boundary intact while separating short options. In a short
 /// bundle, each o or O takes its name from the next argument, never from the bundle.
-pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Normalized, ParseError> {
+pub(super) fn normalize(words: impl Iterator<Item = String>) -> Result<Normalized, ParseError> {
+    let mut words = words.peekable();
     let help = CommandLineArgs::help_data();
     let mut normalized = Vec::new();
     let mut short_seen = false;
@@ -56,10 +57,7 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
                 continue;
             }
             let value = if takes_value && !attached {
-                Some(words.next().ok_or_else(|| ParseError {
-                    message: format!("brush: --{name}: option requires an argument"),
-                    exit_code: usage_error_status(errexit),
-                })?)
+                long_value(&mut words, definition, name, usage_error_status(errexit))?
             } else {
                 None
             };
@@ -115,6 +113,21 @@ pub(super) fn normalize(mut words: impl Iterator<Item = String>) -> Result<Norma
         words: normalized,
         usage_error_status: usage_error_status(errexit),
     })
+}
+
+/// Takes the value of the long option `name` from `words`: the next word, or for an optional
+/// value, the next word unless it is an option.
+fn long_value(
+    words: &mut std::iter::Peekable<impl Iterator<Item = String>>,
+    definition: Option<&winnow_args::help::Item>,
+    name: &str,
+    exit_code: u8,
+) -> Result<Option<String>, ParseError> {
+    if definition.is_some_and(|flag| flag.optional_value) {
+        return Ok(words.next_if(|next| !(next.len() > 1 && next.starts_with(['-', '+']))));
+    }
+    let message = format!("brush: --{name}: option requires an argument");
+    (words.next().map(Some)).ok_or(ParseError { message, exit_code })
 }
 
 // Bash reports usage errors after errexit as status 1. Invalid named
