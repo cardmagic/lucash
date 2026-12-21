@@ -232,3 +232,4 @@ ulimit-value-after-separator
 ulimit-missing-resource
 ulimit-subshell-limits
 startup-debug-flag
+startup-inherit-fds

@@ -1,0 +1,33 @@
+name: "Compat patch startup-inherit-fds"
+cases:
+  - name: "a child shell inherits open file descriptors"
+    incompatible_platforms: ["wasi", "windows"] # spawns a child shell; fd 3 is a Unix notion
+    stdin: |
+      "$BASH" -c 'echo via3 >&3' 3>&1
+
+  - name: "a child shell reads from an inherited descriptor"
+    incompatible_platforms: ["wasi", "windows"] # spawns a child shell
+    stdin: |
+      "$BASH" -c 'read -r line <&4; echo "got: $line"' 4<<<"from four"
+      "$BASH" -c 'echo high >&9' 9>&1
+
+  - name: "a script inherits a descriptor and can close it"
+    incompatible_platforms: ["wasi", "windows"] # spawns a child shell
+    test_files:
+      - path: "script.sh"
+        contents: |
+          echo "to five" >&5
+          exec 5>&-
+          echo "after close" >&5
+          echo "rc=$?"
+    stdin: |
+      "$BASH" script.sh 5>out.txt 2>/dev/null
+      cat out.txt
+
+  - name: "a child shell has no descriptor that its parent closed"
+    incompatible_platforms: ["wasi", "windows"] # spawns a child shell
+    stdin: |
+      "$BASH" -c 'echo x >&6' 2>/dev/null; echo "rc=$?"
+      exec 7>&1
+      "$BASH" -c 'echo seven >&7'
+      "$BASH" -c 'echo none >&7' 7>&- 2>/dev/null; echo "rc=$?"

@@ -160,6 +160,9 @@ pub fn run() {
         }
     };
 
+    let mut parsed_args = parsed_args;
+    parsed_args.inherited_fds.extend(inherited_open_fds());
+
     //
     // Run.
     //
@@ -184,6 +187,17 @@ pub fn run() {
     };
 
     std::process::exit(i32::from(exit_code));
+}
+
+/// Returns the descriptors above 2 that the process got from its parent, which the shell keeps
+/// open, as bash does. It runs before the runtime opens descriptors of its own; the second
+/// check drops the descriptor that the listing itself used.
+fn inherited_open_fds() -> Vec<i32> {
+    let mut fds: Vec<_> = brush_core::sys::fd::try_iter_open_fds()
+        .map(|(fd, _)| fd)
+        .collect();
+    fds.retain(|fd| *fd > 2 && brush_core::sys::fd::try_get_file_for_open_fd(*fd).is_some());
+    fds
 }
 
 /// Installs panic handlers to report our panic and cleanly exit on panic.

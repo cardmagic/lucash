@@ -1,0 +1,44 @@
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 8725775b4e66259d3f58051ff4b074e0b4c42174..f7c1182affb746947538047539c1447c5a81ef4b 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -158,6 +158,9 @@ pub fn run() {
+         }
+     };
+ 
++    let mut parsed_args = parsed_args;
++    parsed_args.inherited_fds.extend(inherited_open_fds());
++
+     //
+     // Run.
+     //
+@@ -184,6 +187,17 @@ pub fn run() {
+     std::process::exit(i32::from(exit_code));
+ }
+ 
++/// Returns the descriptors above 2 that the process got from its parent, which the shell keeps
++/// open, as bash does. It runs before the runtime opens descriptors of its own; the second
++/// check drops the descriptor that the listing itself used.
++fn inherited_open_fds() -> Vec<i32> {
++    let mut fds: Vec<_> = brush_core::sys::fd::try_iter_open_fds()
++        .map(|(fd, _)| fd)
++        .collect();
++    fds.retain(|fd| *fd > 2 && brush_core::sys::fd::try_get_file_for_open_fd(*fd).is_some());
++    fds
++}
++
+ /// Installs panic handlers to report our panic and cleanly exit on panic.
+ fn install_panic_handlers() {
+     //
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index a4bb4281a91936f2b65d40396d517d5bc1b40ea0..df78f278620d12b119f7c9d910cee8a6f5cb8013 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -630,7 +630,6 @@ cases:
+     args: ["-T", "-c", 'echo "$-"']
+ 
+   - name: "a child shell inherits open file descriptors"
+-    known_failure: true # without --inherit-fd, brush gives its shell only 0-2, so `>&3` fails with "bad file descriptor"
+     incompatible_platforms: ["wasi", "windows"] # spawns a child shell; fd 3 is a Unix notion
+     stdin: |
+       "$BASH" -c 'echo via3 >&3' 3>&1
