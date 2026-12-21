@@ -1,0 +1,20 @@
+name: "Compat patch ulimit-missing-resource"
+cases:
+  - name: "ulimit rejects a resource this platform lacks with status 2"
+    incompatible_platforms: ["macos"] # which of these exist differs there
+    ignore_stderr: true
+    stdin: |
+      ulimit -b; echo "ulimit -b: $?"
+      ulimit -k; echo "ulimit -k: $?"
+      ulimit -P; echo "ulimit -P: $?"
+      ulimit -T; echo "ulimit -T: $?"
+
+  - name: "ulimit rejects a lacking resource before it sets a limit"
+    ignore_stderr: true
+    stdin: |
+      before=$(ulimit -S -t)
+      ulimit -S -t 100 -b; echo "rc=$?"
+      [[ $(ulimit -S -t) == "$before" ]] && echo kept
+      ulimit -a -k >/dev/null; echo "rc=$?"
+      ulimit -n -T >/dev/null; echo "rc=$?"
+      ulimit -P 5; echo "rc=$?"

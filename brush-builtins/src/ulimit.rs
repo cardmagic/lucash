@@ -574,6 +574,13 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
         set_or_get(self.npts, ResourceDescription::NPTS);
         set_or_get(self.threads, ResourceDescription::THREADS);
 
+        if let Some(letter) = (self.letters.iter()).find(|letter| {
+            (options.iter()).any(|(r, _)| r.short == **letter && !r.resource.is_supported())
+        }) {
+            let name = &context.command_name;
+            writeln!(context.stderr(), "{name}: -{letter}: invalid option")?;
+            return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
+        }
         if !self.all {
             options = (self.letters.iter())
                 .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())

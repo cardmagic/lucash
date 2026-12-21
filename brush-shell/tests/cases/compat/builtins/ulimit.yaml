@@ -148,7 +148,6 @@ cases:
       ulimit -n -- 100; echo "ulimit -n -- 100: $?"; ulimit -n
 
   - name: "ulimit rejects a resource this platform lacks with status 2"
-    known_failure: true # TODO(ulimit): brush takes each and fails with "unsupported resource", status 1
     incompatible_platforms: ["macos"] # which of these exist differs there
     ignore_stderr: true
     stdin: |

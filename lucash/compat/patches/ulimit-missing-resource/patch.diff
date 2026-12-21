@@ -1,0 +1,30 @@
+diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
+index 3ed4bdb49a62e77bb639565d9f0cdb3bb7a86ade..05c302d0cafe23dc57636babba0e1ddb5ed134dc 100644
+--- a/brush-builtins/src/ulimit.rs
++++ b/brush-builtins/src/ulimit.rs
+@@ -574,6 +574,13 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+         set_or_get(self.npts, ResourceDescription::NPTS);
+         set_or_get(self.threads, ResourceDescription::THREADS);
+ 
++        if let Some(letter) = (self.letters.iter()).find(|letter| {
++            (options.iter()).any(|(r, _)| r.short == **letter && !r.resource.is_supported())
++        }) {
++            let name = &context.command_name;
++            writeln!(context.stderr(), "{name}: -{letter}: invalid option")?;
++            return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
++        }
+         if !self.all {
+             options = (self.letters.iter())
+                 .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())
+diff --git a/brush-shell/tests/cases/compat/builtins/ulimit.yaml b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+index 6c987ec2c03d4029f55a93619ca1c4cb03ce95db..38d06594554362072f2ac1ca639d7940c9af174a 100644
+--- a/brush-shell/tests/cases/compat/builtins/ulimit.yaml
++++ b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+@@ -148,7 +148,6 @@ cases:
+       ulimit -n -- 100; echo "ulimit -n -- 100: $?"; ulimit -n
+ 
+   - name: "ulimit rejects a resource this platform lacks with status 2"
+-    known_failure: true # TODO(ulimit): brush takes each and fails with "unsupported resource", status 1
+     incompatible_platforms: ["macos"] # which of these exist differs there
+     ignore_stderr: true
+     stdin: |
