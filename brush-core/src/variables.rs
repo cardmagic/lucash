@@ -986,7 +986,6 @@ impl ShellValue {
                 result.push('(');
 
                 for (key, value) in values {
-                    // Like bash, a key of `@` alone is quoted, as `*` alone is.
                     let formatted_key = match key.as_str() {
                         "@" => escape::force_quote(key, escape::QuoteMode::DoubleQuote).into(),
                         key => escape::quote_if_needed(key, escape::QuoteMode::DoubleQuote),

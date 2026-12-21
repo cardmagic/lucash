@@ -1,14 +1,13 @@
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index 04daaf7d2992dd86c323c4186ed0369c06ae874f..0ad3aef97bb2d09cef50b54e77ea9cd32b9040b8 100644
+index 04daaf7d2992dd86c323c4186ed0369c06ae874f..ef4885a85063dc4c1c02a75b2e0baf4248c9d9dd 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
-@@ -939,8 +939,11 @@ impl ShellValue {
+@@ -939,8 +939,10 @@ impl ShellValue {
                  result.push('(');
  
                  for (key, value) in values {
 -                    let formatted_key =
 -                        escape::quote_if_needed(key.as_str(), escape::QuoteMode::DoubleQuote);
-+                    // Like bash, a key of `@` alone is quoted, as `*` alone is.
 +                    let formatted_key = match key.as_str() {
 +                        "@" => escape::force_quote(key, escape::QuoteMode::DoubleQuote).into(),
 +                        key => escape::quote_if_needed(key, escape::QuoteMode::DoubleQuote),

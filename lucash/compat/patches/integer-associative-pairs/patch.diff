@@ -61,7 +61,7 @@ index dbcecf235301a9551b30c5dd765b9bef1ec6e762..7c947e5f7abdbe031505d5a4d3bce7ee
      }
  
 diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
-index 0ad3aef97bb2d09cef50b54e77ea9cd32b9040b8..c1dbf66d916962052e0a5a6d16142f3ddc12e8d9 100644
+index ef4885a85063dc4c1c02a75b2e0baf4248c9d9dd..29e83cfaf45682bc724999a54023a90b910f7d18 100644
 --- a/brush-core/src/variables.rs
 +++ b/brush-core/src/variables.rs
 @@ -696,6 +696,29 @@ pub enum ShellValueLiteral {
