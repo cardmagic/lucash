@@ -12,7 +12,7 @@ index 64ab9883ba5d9acba370fe72f3a5ad8cddc730a4..1b454f4b1e57832bd6a1b2105896fb01
              return Ok(self.finish_wait(&mut context, result));
          };
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 4736946e7e8dfcdd665a265ae0b4ceb39cd9854f..a99ecc335b4c2ab040f894c5b10aff2a2533abbb 100644
+index 1f4bcce261fda2a4c1dbe28c8b630c70312d33f2..53b0ba2f8de6e275eda76a5bed8a798c7b53fc8f 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -116,6 +116,19 @@ impl JobManager {

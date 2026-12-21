@@ -48,10 +48,10 @@ index efa0db0314458d7009c84cbe22b40a135771c836..94bf2647dd5b90ef2c224a1374594517
  }
  
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index c20ae017420bbc170bfcdf5dd3725d9140b0f65e..ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043 100644
+index 51b1edee8d1075aae54d39e0de1f85687e993d63..7e34bdd23b2be0e5b530b932ef38c770016ab292 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
-@@ -500,7 +500,7 @@ impl Job {
+@@ -505,7 +505,7 @@ impl Job {
      /// * `children` - The job's known child processes.
      /// * `command_line` - The command line of the job.
      /// * `state` - The current operational state of the job.

@@ -31,7 +31,7 @@ index 5574db25755c96488c0b683459a2f780ef69dee6..f00eed5ff3233e8373bb243aa020048c
  
          // Fill out the fd variable.
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f11074fe6be2 100644
+index 7e34bdd23b2be0e5b530b932ef38c770016ab292..7b8813ea916bd115e2d73701e67858860eb9128a 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -85,6 +85,9 @@ pub struct JobManager {
@@ -44,15 +44,15 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
  }
  
  /// Represents a task that is part of a job.
-@@ -233,6 +236,7 @@ impl JobManager {
-         };
-         let job = self.jobs.remove(index);
+@@ -238,6 +241,7 @@ impl JobManager {
+             previous.annotation = JobAnnotation::Current;
+         }
          self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
 +        self.waited_coprocesses.extend(job.coprocess);
          true
      }
  
-@@ -393,7 +397,9 @@ impl JobManager {
+@@ -398,7 +402,9 @@ impl JobManager {
          let mut i = 0;
          while i != self.jobs.len() {
              if self.jobs[i].tasks.is_empty() {
@@ -63,7 +63,7 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
              } else {
                  i += 1;
              }
-@@ -480,6 +486,9 @@ pub struct Job {
+@@ -485,6 +491,9 @@ pub struct Job {
  
      /// The status of the job once `kill` ended its shell code.
      killed: Option<u8>,
@@ -73,7 +73,7 @@ index ee6ce43c7bc9f7a15867a4c60e9546ca37d6e043..8f8c33926777cf5d0713e77d43a5f110
  }
  
  impl Display for Job {
-@@ -516,6 +525,7 @@ impl Job {
+@@ -521,6 +530,7 @@ impl Job {
              abort: None,
              processes: None,
              killed: None,

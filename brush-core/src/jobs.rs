@@ -258,6 +258,11 @@ impl JobManager {
             return false;
         };
         let job = self.jobs.remove(index);
+        if job.is_current()
+            && let Some(previous) = self.prev_job_mut()
+        {
+            previous.annotation = JobAnnotation::Current;
+        }
         self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
         self.waited_coprocesses.extend(job.coprocess);
         true

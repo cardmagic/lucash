@@ -130,3 +130,22 @@ cases:
       sleep 0.3
       jobs >/dev/null
       wait $!; echo "status: $?"
+
+  - name: "jobs with a job spec keeps the status of a job that it reports done"
+    ignore_stderr: true
+    stdin: |
+      sh -c 'exit 3' &
+      sleep 0.3
+      jobs %1 >/dev/null
+      wait %1; echo "wait %1: $?"
+      wait $!; echo "wait pid: $?"
+
+  - name: "The previous job becomes current when jobs removes the current one"
+    stdin: |
+      set -m
+      sleep 2 &
+      sleep 0.1 &
+      sleep 0.4
+      jobs >/dev/null
+      jobs %+ >/dev/null; echo "current: $?"
+      kill %+; wait

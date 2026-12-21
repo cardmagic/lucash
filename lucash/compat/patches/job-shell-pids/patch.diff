@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204d99fb380 100644
+index 363d3c217541e17d47f44d95d828fc0d759e8989..14c4ae45055d27fe1c052825e9bba3e7545e0492 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
-@@ -49,12 +49,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+@@ -49,22 +49,41 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
          }
  
          if self.job_specs.is_empty() {
@@ -16,12 +16,50 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..f826ef1aaf2fda3b7e3f0b6f8317d204
              for job in &context.shell.jobs().jobs {
                  self.display_job(&context, job)?;
              }
+-            let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+-            context.shell.jobs_mut().jobs.retain(|job| !done(job));
 +            for (id, exit_code) in ended {
 +                context.shell.jobs_mut().remove_ended(id, exit_code);
 +            }
-             let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
-             context.shell.jobs_mut().jobs.retain(|job| !done(job));
++            let done = |job: &&jobs::Job| matches!(job.state, jobs::JobState::Done);
++            let done: Vec<usize> = context
++                .shell
++                .jobs()
++                .jobs
++                .iter()
++                .filter(done)
++                .map(|job| job.id)
++                .collect();
++            for id in done {
++                context.shell.jobs_mut().remove_job(id);
++            }
              return Ok(ExecutionResult::success());
+         }
+ 
+         let mut result = ExecutionResult::success();
+         for spec in &self.job_specs {
+-            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
+-                Some(job) => job.poll_done().map(|_| Some(job.id))?,
+-                None => None,
++            let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
++                Some(job) => {
++                    let ended = job.poll_done()?.and_then(Result::ok);
++                    (Some(job.id), ended.map(|result| result.exit_code))
++                }
++                None => (None, None),
+             };
+             let Some(job) = context
+                 .shell
+@@ -82,6 +101,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+                 continue;
+             };
+             self.display_job(&context, job)?;
++            if let (Some(id), Some(exit_code)) = (id, ended) {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
+         }
+         Ok(result)
+     }
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
 index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
 --- a/brush-builtins/src/kill.rs
@@ -154,7 +192,7 @@ index a7db382ba2d073eef203baf8a3d377d9af0c99a3..fa2616f4216cf847d71cf0d8ace4bd37
          // Fill out the fd variable.
          let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab7718f26b245 100644
+index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..b4dbf46ca3f567f52b729a1dd5d74bd1432a7b69 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -6,6 +6,7 @@ use std::fmt::Display;
@@ -190,7 +228,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
  }
  
  /// Represents a task that is part of a job.
-@@ -108,6 +122,48 @@ impl JobManager {
+@@ -108,6 +122,53 @@ impl JobManager {
          self.jobs.last().unwrap()
      }
  
@@ -222,6 +260,11 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
 +            return false;
 +        };
 +        let job = self.jobs.remove(index);
++        if job.is_current()
++            && let Some(previous) = self.prev_job_mut()
++        {
++            previous.annotation = JobAnnotation::Current;
++        }
 +        self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
 +        true
 +    }
@@ -239,7 +282,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
      /// Returns the current job, if there is one.
      pub fn current_job(&self) -> Option<&Job> {
          self.jobs
-@@ -181,6 +237,7 @@ impl JobManager {
+@@ -181,6 +242,7 @@ impl JobManager {
          for job in &mut self.jobs {
              let _ = job.wait().await?;
          }
@@ -247,7 +290,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          Ok(())
      }
  
-@@ -208,9 +265,7 @@ impl JobManager {
+@@ -208,9 +270,7 @@ impl JobManager {
  
              let ((job_id, result), _, _) = futures::future::select_all(waits).await;
              let result = result?;
@@ -258,7 +301,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
                  return Ok(Some(result));
              }
          }
-@@ -330,6 +385,9 @@ pub struct Job {
+@@ -330,6 +390,9 @@ pub struct Job {
      // The builtin can observe completion just as a signal interrupts its wait.
      final_status: Option<crate::ExecutionExitCode>,
      wait_interrupted: bool,
@@ -268,7 +311,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
  }
  
  impl Display for Job {
-@@ -362,6 +420,7 @@ impl Job {
+@@ -362,6 +425,7 @@ impl Job {
              state,
              final_status: None,
              wait_interrupted: false,
@@ -276,7 +319,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          }
      }
  
-@@ -508,6 +567,8 @@ impl Job {
+@@ -508,6 +572,8 @@ impl Job {
              sys::signal::check_process_group_signalable(pgid)
          } else if let Some(pid) = self.representative_pid() {
              sys::signal::check_signalable(pid)
@@ -285,7 +328,7 @@ index 048bfda9c5e5c74eb337e30d52d9bd4310388a4c..5985ac57ca2cc424414de4cd5c8ab771
          } else {
              Err(error::ErrorKind::FailedToSendSignal.into())
          }
-@@ -537,6 +598,12 @@ impl Job {
+@@ -537,6 +603,12 @@ impl Job {
          Ok(())
      }
  
