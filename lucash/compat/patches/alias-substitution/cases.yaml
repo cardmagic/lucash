@@ -100,3 +100,14 @@ cases:
           g() { a; }
           f
           g
+
+  - name: "An alias joins the rest of the line with nothing between them"
+    stdin: |
+      shopt -s expand_aliases
+      alias q='echo "hello'
+      q world"
+      q;x"
+      alias r='echo hi >'
+      r>out; cat out
+      alias t='echo x|'
+      t|cat

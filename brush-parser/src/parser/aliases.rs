@@ -131,10 +131,10 @@ pub(super) fn parse(
             }
         }
 
-        // Keep the alias and the rest of the input from merging into a single word.
-        // This separator doesn't make the next word eligible for alias expansion.
-        text.replace_range(start..end, &format!("{body} "));
-        let new_end = start + body.len() + 1;
+        // As in bash, the alias joins the rest of the input directly: the word ended at a blank,
+        // an operator, or a newline, so the body and the next word can't merge.
+        text.replace_range(start..end, body);
+        let new_end = start + body.len();
         edits.push(SourceEdit {
             start,
             old_end: end,
