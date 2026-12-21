@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 53c568f1801b494feb40e8e6ac083852305db399..07b94886de5e046d54a431d545f1cf4a546977b0 100644
+index a90df2c1d2c56760abb63d40a9aa0a83dca054f5..d2ba6f73cf6bdb447ba5fd074589b2121eda3efc 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -373,6 +373,9 @@ impl DeclareCommand {
+@@ -372,6 +372,9 @@ impl DeclareCommand {
          let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
              return Ok(false);
          };

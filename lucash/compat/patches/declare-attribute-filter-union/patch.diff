@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 04a267d6ab385fd9e37eb42e1067de6642eccfa8..89d1b866c35ab0e08ed359f2fd9026dd860e1e19 100644
+index 061914ae0e4e4f72f3efdf4a284d74dd53b6142a..3a8c4cdf62861df6407fbe24c975820d064fd7e6 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -909,24 +909,15 @@ impl DeclareCommand {
+@@ -908,24 +908,15 @@ impl DeclareCommand {
          // Dump all declarations. Use attribute flags to filter which variables are dumped.
          //
  
@@ -32,7 +32,7 @@ index 04a267d6ab385fd9e37eb42e1067de6642eccfa8..89d1b866c35ab0e08ed359f2fd9026dd
          if given(&self.make_integer) {
              filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));
          }
-@@ -979,7 +970,12 @@ impl DeclareCommand {
+@@ -978,7 +969,12 @@ impl DeclareCommand {
              .shell
              .env()
              .iter_using_policy(iter_policy)

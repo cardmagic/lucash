@@ -319,7 +319,6 @@ impl DeclareCommand {
             && (matches!(verb, DeclareVerb::Local)
                 || (matches!(verb, DeclareVerb::Declare) && context.shell.in_function()));
 
-        // `+f` or `+F` with `-f` or `-F` acts as an attribute option.
         if (self.function_names_or_defs_only() || self.function_names_only())
             && (change(&self.make_traced).is_some()
                 || change(&self.make_exported).is_some()
