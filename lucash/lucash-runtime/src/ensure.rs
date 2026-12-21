@@ -7,7 +7,7 @@ use brush_core::{
 
 use crate::{
     contract::{ClauseNames, ClauseSite, holds},
-    place::fail,
+    place::{Place, fail},
 };
 
 const USAGE: &str =
@@ -96,11 +96,26 @@ impl Ensure {
         context: &ExecutionContext<'_, SE>,
         outcome: &crate::run_body::Outcome,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        let output = match &outcome.output {
+            Ok(value) => value.as_deref(),
+            Err(error) => {
+                let line = self.clauses.first().map_or("1", |(line, _)| line.as_str());
+                let place = Place {
+                    file: &self.file,
+                    line,
+                };
+                return fail(
+                    context,
+                    &place,
+                    &format!("`{}` cannot capture result: {error}", self.function),
+                );
+            }
+        };
         let return_type = crate::type_alias::resolved_text(context.shell, &self.return_type);
         let names = ClauseNames::of_parameters(context.shell, &self.parameters).with_outcome(
             &outcome.status.to_string(),
             &return_type,
-            outcome.output.as_deref(),
+            output,
         );
         for (line, clause) in &self.clauses {
             let site = ClauseSite {

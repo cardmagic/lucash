@@ -150,3 +150,17 @@ cases:
     expected_stdout: ""
     expected_stderr: "redirect.lsh:2: error: `redirect` breaks `ensures false` (status 0)\n"
     expected_exit_code: 2
+
+  - name: "Invalid captured text cannot satisfy an empty result contract"
+    stdin: |
+      function invalid(): string
+        ensures result == ""
+      {
+        printf '\377'
+        exit 7
+      }
+      invalid
+      echo unreachable
+    expected_stdout: ""
+    expected_stderr: "main:2: error: `invalid` cannot capture result: stream did not contain valid UTF-8\n"
+    expected_exit_code: 2
