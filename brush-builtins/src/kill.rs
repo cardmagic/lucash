@@ -146,8 +146,6 @@ fn send_signal(
     let Ok(pid) = operand.parse() else {
         return Err(format!("`{operand}': not a pid or valid job spec"));
     };
-    // A subshell runs in the shell's process, with a process ID of its own. A signal to the
-    // process group reaches each subshell, and the processes of the group.
     if brush_core::subshells::send(pid, signal) && pid != 0 {
         return Ok(());
     }

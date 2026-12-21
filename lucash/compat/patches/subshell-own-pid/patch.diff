@@ -1,13 +1,11 @@
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 3866250736468c270419676c069479e39c7379ee..5a33913b99477ad47042495abe496052d0ed81ee 100644
+index 3866250736468c270419676c069479e39c7379ee..f8e2502ca76b02c606b443f8b9f9a1302c3f61d1 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
-@@ -144,6 +144,11 @@ fn send_signal(
+@@ -144,6 +144,9 @@ fn send_signal(
      let Ok(pid) = operand.parse() else {
          return Err(format!("`{operand}': not a pid or valid job spec"));
      };
-+    // A subshell runs in the shell's process, with a process ID of its own. A signal to the
-+    // process group reaches each subshell, and the processes of the group.
 +    if brush_core::subshells::send(pid, signal) && pid != 0 {
 +        return Ok(());
 +    }

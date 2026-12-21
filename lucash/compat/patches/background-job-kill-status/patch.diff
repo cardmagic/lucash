@@ -24,7 +24,7 @@ index 018d79da2c83618649335f7d44f31939ded9f938..483cb5783db94a47d9fe80fd7f0f252c
                  context.shell.jobs_mut().remove_ended(id, exit_code);
              }
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
-index 5a33913b99477ad47042495abe496052d0ed81ee..52bcce982b35bff8306d99702718703e4b8516a7 100644
+index f8e2502ca76b02c606b443f8b9f9a1302c3f61d1..70e7cab0dc8cb106d56a131c4a027ab80f7006d5 100644
 --- a/brush-builtins/src/kill.rs
 +++ b/brush-builtins/src/kill.rs
 @@ -136,7 +136,9 @@ fn send_signal(
