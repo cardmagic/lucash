@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index b08f9ee450c728fdf92ddda5de46b0bc092f4a5e..71dec6014cb04c3cfa23aa5a393c371c380bee97 100644
+index 70f2b0feecb5ac5be83d6841f2d2c913f3b15693..de4559b23e23b63c3086680471aa3cfa688c077e 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -135,6 +135,12 @@ struct WordContext {
@@ -35,7 +35,7 @@ index b08f9ee450c728fdf92ddda5de46b0bc092f4a5e..71dec6014cb04c3cfa23aa5a393c371c
                  self.expand_double_quoted_pieces(pieces, context).await?
              }
              // An unquoted word: its quotes quote and are removed.
-@@ -1375,6 +1387,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1374,6 +1386,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
      /// no space. That field is not split or globbed.
      fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
          let ifs = self.shell.ifs();
@@ -51,7 +51,7 @@ index b08f9ee450c728fdf92ddda5de46b0bc092f4a5e..71dec6014cb04c3cfa23aa5a393c371c
          if !context.within_expansion_word
              || context.quoting != Quoting::Unquoted
              || expansion.concatenate
-@@ -2078,13 +2099,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2077,13 +2098,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      brush_parser::word::SubstringMatchKind::FirstOccurrence
                          | brush_parser::word::SubstringMatchKind::Anywhere
                  );

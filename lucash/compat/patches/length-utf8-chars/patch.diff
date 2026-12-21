@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 7660b619839c7bedc801a53460088a3cde861d53..a204a89da724041b954fe11de6b6818c87014191 100644
+index 42630e7e7341a21a397fe65575b16dbe898bd66f..cb45901cdd23716c8594a853f60231e136b8810d 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1735,7 +1735,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1734,7 +1734,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  } else {
                      self.expand_parameter(&parameter, indirect, context).await?
                  };
@@ -23,7 +23,7 @@ index 7660b619839c7bedc801a53460088a3cde861d53..a204a89da724041b954fe11de6b6818c
              }
              brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
                  parameter,
-@@ -2663,6 +2675,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -2662,6 +2674,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(value.to_string())
      }
  

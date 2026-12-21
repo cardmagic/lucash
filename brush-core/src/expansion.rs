@@ -1260,7 +1260,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         &self,
         basic_expansion: Expansion,
     ) -> Result<Vec<String>, error::Error> {
-        // Split.
         let fields: Vec<WordField> = fieldsplit::split_fields(&self.shell.ifs(), basic_expansion);
 
         // Now expand pathnames if necessary. This also unquotes as a side effect.

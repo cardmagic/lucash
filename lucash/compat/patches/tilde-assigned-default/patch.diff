@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 493d624eaf18b8277b2674676b0afa78180a8f8d..92358919e46a3f9ac586aae709239ef9dcad32c8 100644
+index bee02ac1c3a5e847366a4cd986fc8daa9ca9e280..45cdbc7e416109c198db224fb7d561e47042ee89 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1550,8 +1550,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1549,8 +1549,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                          ParameterState::DefinedEmptyString,
                      ) => Ok(expanded_parameter),
                      _ => {

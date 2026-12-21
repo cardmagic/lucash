@@ -43,10 +43,10 @@ index 36de9f74752310bffa4495b53f8749ddaaf678db..bca4c33c72617f10183b7af905d91ba6
      #[error("function not found: {0}")]
      FunctionNotFound(String),
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 71dec6014cb04c3cfa23aa5a393c371c380bee97..abe4c692eabb21c411be1c60640b0b0e01a26b60 100644
+index de4559b23e23b63c3086680471aa3cfa688c077e..f9d7b3d1a039f92cce1666863cd779a7dca225d2 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1299,6 +1299,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1298,6 +1298,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          word_piece: brush_parser::word::WordPiece,
          context: WordContext,
      ) -> Result<Expansion, error::Error> {
@@ -57,7 +57,7 @@ index 71dec6014cb04c3cfa23aa5a393c371c380bee97..abe4c692eabb21c411be1c60640b0b0e
          let expansion: Expansion = match word_piece {
              brush_parser::word::WordPiece::Text(s) => {
                  Expansion::from(ExpansionPiece::UnquotedLiteral(s))
-@@ -1332,8 +1336,30 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1331,8 +1335,30 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
              brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
              | brush_parser::word::WordPiece::CommandSubstitution(s) => {
                  let mut cmd_output = if !self.disable_command_substitutions {

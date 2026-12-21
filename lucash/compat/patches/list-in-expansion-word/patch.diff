@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index e18fee06a3b2a7ca51b9b3458533c629fdd17c7e..b08f9ee450c728fdf92ddda5de46b0bc092f4a5e 100644
+index cb64876be11ed386accc15ad4bf6bc856174535f..70f2b0feecb5ac5be83d6841f2d2c913f3b15693 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -132,6 +132,9 @@ struct WordContext {
@@ -35,7 +35,7 @@ index e18fee06a3b2a7ca51b9b3458533c629fdd17c7e..b08f9ee450c728fdf92ddda5de46b0bc
          };
  
          // The word becomes part of the parameter expansion's result, which bash
-@@ -1304,7 +1314,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1303,7 +1313,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                  ))
              }
              brush_parser::word::WordPiece::ParameterExpansion(p) => {
@@ -45,7 +45,7 @@ index e18fee06a3b2a7ca51b9b3458533c629fdd17c7e..b08f9ee450c728fdf92ddda5de46b0bc
              }
              brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
              | brush_parser::word::WordPiece::CommandSubstitution(s) => {
-@@ -1359,6 +1370,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1358,6 +1369,24 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
          Ok(expansion)
      }
  

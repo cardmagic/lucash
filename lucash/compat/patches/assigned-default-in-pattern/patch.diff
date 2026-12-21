@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 92358919e46a3f9ac586aae709239ef9dcad32c8..e18fee06a3b2a7ca51b9b3458533c629fdd17c7e 100644
+index 45cdbc7e416109c198db224fb7d561e47042ee89..cb64876be11ed386accc15ad4bf6bc856174535f 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
-@@ -1551,9 +1551,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+@@ -1550,9 +1550,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                      ) => Ok(expanded_parameter),
                      _ => {
                          // As in bash, a tilde after a colon in this word stays as written,
