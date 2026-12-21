@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index d849673d0f8ec222821a9af01a723a80f51dfa73..ea8422844afaed766059365063cf323c3f3f6077 100644
+index 6510b54c3784bd80be4b499ec92bd96ba4d8e0b5..768fd513505926072a172c314173806135740d92 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -259,6 +259,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
+@@ -285,6 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
          open_files: context.iter_fds().into(),
          process_group: processes::ProcessGroup::Inherit,
          kill_on_drop: context.shell.options().kill_external_commands_on_drop,
@@ -11,7 +11,7 @@ index d849673d0f8ec222821a9af01a723a80f51dfa73..ea8422844afaed766059365063cf323c
  }
  
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index ef6c00496c8724a19c966998f8f5fc6458dd6094..93331a4ce9bfdf51c0497e8083d609a93aad9cf1 100644
+index 40e8d3ee48640eafc61f4d71e672c4eeee92c552..69a7a51a8d43ab8002fd8b705b831e1e58981098 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -44,9 +44,24 @@ pub struct ExecutionParameters {
@@ -50,7 +50,7 @@ index ef6c00496c8724a19c966998f8f5fc6458dd6094..93331a4ce9bfdf51c0497e8083d609a9
      // Redirect stdin to null, per spec.
      if let Ok(null) = openfiles::null() {
          cloned_params.set_fd(openfiles::OpenFiles::STDIN_FD, null);
-@@ -1082,6 +1101,9 @@ impl Execute for ast::CoprocessCommand {
+@@ -1087,6 +1106,9 @@ impl Execute for ast::CoprocessCommand {
  
          // Setup redirection for the coprocess's shell's stdin/stdout.
          let mut child_params = params.clone();
@@ -60,7 +60,7 @@ index ef6c00496c8724a19c966998f8f5fc6458dd6094..93331a4ce9bfdf51c0497e8083d609a9
          child_params
              .open_files
              .set_fd(OpenFiles::STDIN_FD, stdin_reader.into());
-@@ -2544,6 +2566,9 @@ fn setup_process_substitution(
+@@ -2468,6 +2490,9 @@ fn setup_process_substitution(
      // Set up execution parameters for the child execution.
      let mut child_params = params.clone();
      child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
@@ -167,10 +167,10 @@ index 5d30a0a9692a77cfc5eb002e3fc3b0abad08c866..8072c10c8dad2cc7a8106b84062ae9fe
  
  fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 0700b6a167f12a6c8be81935bc90a85b38d582f7..faa5dce313fa364bd6ff8f7d788d1887878d7028 100644
+index 6cbb8e31e6cd5d95fa588a3a65b8341c4c14f8f0..b58b827111cbbe6a560dc4e7a16e3c1ebdf7294a 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -427,7 +427,6 @@ cases:
+@@ -429,7 +429,6 @@ cases:
        grep SigIgn /proc/self/status > tr.txt; show "$(<tr.txt)" "trap '' USR1"
  
    - name: "programs of async lists ignore SIGINT and SIGQUIT"

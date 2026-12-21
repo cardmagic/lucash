@@ -2770,7 +2770,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         &mut self,
         expr: brush_parser::ast::UnexpandedArithmeticExpr,
     ) -> Result<String, error::Error> {
-        let value = expr.eval(self.shell, self.params, false).await?;
+        let value = expr
+            .eval(self.shell, self.params, false)
+            .await
+            .map_err(|err| match err {
+                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
+                    error::Error::from(err).into_fatal()
+                }
+                err => err.into(),
+            })?;
         Ok(value.to_string())
     }
 

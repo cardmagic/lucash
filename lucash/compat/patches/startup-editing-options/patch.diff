@@ -1,8 +1,8 @@
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index f7c1182affb746947538047539c1447c5a81ef4b..18963ef65b4f25c9c709e77beee89204e5a559b2 100644
+index 01eb470ebc909ca451bf86153b7b31ca27c1d50f..58c754bf0f2048f2400e8c467712573988f598bc 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
-@@ -582,6 +582,7 @@ async fn instantiate_shell_from_args(
+@@ -591,6 +591,7 @@ async fn instantiate_shell_from_args(
      let mut listings = Ok(());
      let mut shell = shell
          .build_with_runtime_options(|options| {
@@ -10,7 +10,7 @@ index f7c1182affb746947538047539c1447c5a81ef4b..18963ef65b4f25c9c709e77beee89204
              for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
                  if name == argv::LIST_OPTIONS {
                      if listings.is_ok() {
-@@ -596,6 +597,8 @@ async fn instantiate_shell_from_args(
+@@ -605,6 +606,8 @@ async fn instantiate_shell_from_args(
                      definition.set(options, on);
                  }
              }

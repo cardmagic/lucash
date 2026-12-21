@@ -351,33 +351,52 @@ index c7eb7545dd49f9a46301b6c38d32f0a46139cdb4..a12413c653cc71ce98ee2a410ae4bf1e
        - path: "test.sh"
          contents: |
 diff --git a/brush-shell/tests/cases/compat/options/set-e.yaml b/brush-shell/tests/cases/compat/options/set-e.yaml
-index 23f9ea1fbaac91696da3c1f7dc45722a3f962b1d..35ecf6aba5fe7ea2678c1840415f9281410c9a99 100644
+index 23f9ea1fbaac91696da3c1f7dc45722a3f962b1d..18f823a1d1383da9dfe0e376758a13fe25a73630 100644
 --- a/brush-shell/tests/cases/compat/options/set-e.yaml
 +++ b/brush-shell/tests/cases/compat/options/set-e.yaml
-@@ -1184,7 +1184,6 @@ cases:
+@@ -1184,28 +1184,32 @@ cases:
  
    # Coproc with errexit
    - name: "coproc with failing command"
 -    known_failure: true # TODO(wait): wait with job specs not implemented
      stdin: |
        set -e
-       coproc { exit 5; }
-@@ -1192,7 +1191,6 @@ cases:
+-      coproc { exit 5; }
+-      wait $COPROC_PID
++      coproc { read -r _; exit 5; }
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      wait "$pid"
        echo "after coproc wait, status: $?"
  
    - name: "coproc with successful command"
 -    known_failure: true # TODO(wait): wait with job specs not implemented
      stdin: |
        set -e
-       coproc { echo "from coproc"; }
-@@ -1201,7 +1199,6 @@ cases:
+-      coproc { echo "from coproc"; }
+-      cat <&${COPROC[0]}
+-      wait $COPROC_PID
++      coproc { echo "from coproc"; read -r _; }
++      read -r line <&"${COPROC[0]}"
++      echo "$line"
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      wait "$pid"
        echo "after coproc"
  
    - name: "coproc in conditional"
 -    known_failure: true # TODO(wait): wait with job specs not implemented
      stdin: |
        set -e
-       coproc { exit 1; }
+-      coproc { exit 1; }
+-      if wait $COPROC_PID; then
++      coproc { read -r _; exit 1; }
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      if wait "$pid"; then
+         echo "then"
+       else
+         echo "else"
 diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
 index 157d0c05142ddba816a93ab951c90fdd26f0ede9..056ff281608fe60d529a162c230a1d436fe4fe0e 100644
 --- a/brush-shell/tests/cases/compat/word_expansion/params.yaml

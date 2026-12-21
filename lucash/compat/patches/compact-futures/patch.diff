@@ -1,0 +1,110 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index f8f9bfe7f86d6a7079ebbe83196284bf5356477b..fef49212b4b1b62174a040f2e2534ed5466f2a4e 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -285,7 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
+         open_files: context.iter_fds().into(),
+         process_group: processes::ProcessGroup::Inherit,
+         kill_on_drop: context.shell.options().kill_external_commands_on_drop,
+-        ignored_signals: context.params.ignored_by_programs.clone(),
++        ignored_signals: context.params.ignored_by_programs(),
+     }
+ }
+ 
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 148a3dc665d541a71432d030e860c11e892ee612..4db52a2b2fe41b69fa739cc2c3fb6b772c27e0d3 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -44,22 +44,27 @@ pub struct ExecutionParameters {
+     pub suppress_errexit: bool,
+     /// The running programs of the job in the background that this context belongs to.
+     pub(crate) job_processes: Option<jobs::JobProcesses>,
+-    /// The signals that the programs of this context start with ignored.
+-    pub(crate) ignored_by_programs: Vec<crate::traps::TrapSignal>,
++    /// Whether the programs of this context start with SIGINT and SIGQUIT ignored.
++    programs_ignore_interrupts: bool,
+ }
+ 
+ impl ExecutionParameters {
+     /// Makes the programs of this context start with SIGINT and SIGQUIT ignored, as the
+     /// programs of an async list, a process substitution, or a coprocess do without job
+     /// control.
+-    pub(crate) fn ignore_interrupts_in_programs(&mut self) {
+-        for name in ["SIGINT", "SIGQUIT"] {
+-            if let Ok(signal) = crate::traps::TrapSignal::try_from(name)
+-                && !self.ignored_by_programs.contains(&signal)
+-            {
+-                self.ignored_by_programs.push(signal);
+-            }
++    pub(crate) const fn ignore_interrupts_in_programs(&mut self) {
++        self.programs_ignore_interrupts = true;
++    }
++
++    /// Returns the signals that the programs of this context start with ignored.
++    pub(crate) fn ignored_by_programs(&self) -> Vec<crate::traps::TrapSignal> {
++        if !self.programs_ignore_interrupts {
++            return vec![];
+         }
++        ["SIGINT", "SIGQUIT"]
++            .into_iter()
++            .filter_map(|name| crate::traps::TrapSignal::try_from(name).ok())
++            .collect()
+     }
+ 
+     /// Uses the given process-group policy even when the shell changes its monitor option.
+@@ -514,11 +519,11 @@ impl Execute for ast::Pipeline {
+ 
+         // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
+         // as needed.
+-        let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
++        let spawn_results = Box::pin(spawn_pipeline_processes(self, shell, &params)).await?;
+ 
+         // Wait for the processes. This also has a side effect of updating pipeline status.
+         let (mut result, foreground_interrupted) =
+-            wait_or_end_for_signal(self, spawn_results, shell, &params).await?;
++            Box::pin(wait_or_end_for_signal(self, spawn_results, shell, &params)).await?;
+ 
+         // Negation tests a completed pipeline's status. It cannot change the
+         // status of a control transfer such as exit or return.
+@@ -546,13 +551,13 @@ impl Execute for ast::Pipeline {
+         if result.is_normal_flow()
+             && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
+         {
+-            let trap = run_foreground_int_trap(
++            let trap = Box::pin(run_foreground_int_trap(
+                 shell,
+                 signal,
+                 &params,
+                 result.exit_code,
+                 previous_statuses,
+-            )
++            ))
+             .await?;
+             if !trap.is_normal_flow() {
+                 return Ok(trap);
+@@ -582,7 +587,7 @@ impl Execute for ast::Pipeline {
+         }
+ 
+         if result.is_normal_flow()
+-            && let Some(trap) = shell.run_caught_signal_traps(&params).await?
++            && let Some(trap) = Box::pin(shell.run_caught_signal_traps(&params)).await?
+         {
+             return Ok(trap);
+         }
+@@ -1774,7 +1779,15 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+                 process_group_id: context.process_group_id,
+             };
+ 
+-            match execute_command(context, params, cmd_name, &assignments, args).await {
++            match Box::pin(execute_command(
++                context,
++                params,
++                cmd_name,
++                &assignments,
++                args,
++            ))
++            .await
++            {
+                 Ok(result) => Ok(result),
+                 // In a shell of its own, as an expansion error in a prefix
+                 // assignment is, an error ends the stage alone.

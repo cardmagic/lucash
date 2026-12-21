@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index e49c2d2419ccac4250917b01f91da4f2f6c6e0c3..06fbfa3a621bc421da73a05f9fc881b65635f4aa 100644
+index 8153fdf72ef6a540b9f3a76a78c7eee4529ee2d2..bead0b6d7bbd7601411c6a3deea36592d7d0fa06 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -144,6 +144,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -87,10 +87,10 @@ index c313b482324bf93d61e315b2fe6a518c25aa3855..a84fe41bed722f51cfd05cb85d7619ee
      ignore_stdout: true # Prompts don't line up
      stdin: |
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index b590226b32a63f29e445da65ddc24d757ed66029..0700b6a167f12a6c8be81935bc90a85b38d582f7 100644
+index f5d576662010359c64d58a520f23e86b448a561e..6cbb8e31e6cd5d95fa588a3a65b8341c4c14f8f0 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -466,7 +466,6 @@ cases:
+@@ -468,7 +468,6 @@ cases:
    # Default actions, interactive
    #
    - name: "SIGINT breaks out of a loop to the prompt"
@@ -98,7 +98,7 @@ index b590226b32a63f29e445da65ddc24d757ed66029..0700b6a167f12a6c8be81935bc90a85b
      pty: true
      ignore_stdout: true # pty transcripts differ in echo and escape-sequence details
      ignore_whitespace: true
-@@ -549,7 +548,6 @@ cases:
+@@ -551,7 +550,6 @@ cases:
    # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
    # loop fails at once rather than when the harness gives up waiting.
    - name: "Ctrl+C ends a loop running a program"

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 4a60434e0bad21cc5d5e0150d99da96825002e06..dc780590a8332b634913425ec292741179a46650 100644
+index 802605a24f100017420cb55f2ff62b2e34a5915f..3c8d305a0cabcab3f8077544a88b077d11ac79f4 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -899,6 +899,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -956,6 +956,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
  
      // Now observe the command's completion.
      let run_result = cmd_join_handle.await?;
@@ -11,7 +11,7 @@ index 4a60434e0bad21cc5d5e0150d99da96825002e06..dc780590a8332b634913425ec2927411
  
      // Store the status.
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 3e47135f6b54392d378fbb79335cf817b61d707c..b999be661b1e88e8af53aaad5c38d7241b9f7420 100644
+index ab10f21898bb29d1e8dd2d07b35e47e8698b790c..d78329010464b95df27ba20d1545c58ce52fcb3b 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -378,11 +378,14 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
@@ -51,7 +51,7 @@ index 3e47135f6b54392d378fbb79335cf817b61d707c..b999be661b1e88e8af53aaad5c38d724
                  result = current_result;
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
-@@ -1008,6 +1017,7 @@ impl Execute for ast::CompoundCommand {
+@@ -1013,6 +1022,7 @@ impl Execute for ast::CompoundCommand {
                  // from propagating to the parent shell.
                  let result = list.execute(&mut subshell, params).await;
                  let result = subshell.run_subshell_exit_trap(result, params).await;
@@ -100,7 +100,7 @@ index d7be4a51d0c0546a8af11322c1a120c4d0a89e65..6816b3fd98373cc8cf871fc6ec6dd757
      /// returns an immutable reference to the job.
      ///
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index f1c33a5e7b9230b1aa27e6e5c24a5550eb4bcee3..a8bc8781e788c229b6d4c42e7d84194612149934 100644
+index e8723b018174f0f86d5b174895bbb6e4bdfebe86..c967c4bab36b3279f432baa877ac2ae30b6004bc 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -79,6 +79,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -148,18 +148,19 @@ index f1c33a5e7b9230b1aa27e6e5c24a5550eb4bcee3..a8bc8781e788c229b6d4c42e7d841946
      fn signal_trap_depth(&self, signal: TrapSignal) -> usize {
          self.call_stack()
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index acdc64ecdb6e80aeae6b2521a3a2411107ae34b1..10f2ccbece4b5e080c6d09d3a1355c30c246611e 100644
+index d1b1b228e9707a15aad998e74d4608bc16920c1f..a7a305390b70a1b756355922b7bdeb235e174d4d 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
-@@ -378,7 +378,6 @@ cases:
+@@ -377,7 +377,7 @@ cases:
    # SIGCHLD traps
    #
    - name: "CHLD trap runs for each program that ends"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
++    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
      stdin: |
        trap 'echo chld' CHLD
        /bin/true
-@@ -386,7 +385,6 @@ cases:
+@@ -385,7 +385,6 @@ cases:
        echo done
  
    - name: "CHLD trap runs for each background job that ends"
@@ -167,7 +168,7 @@ index acdc64ecdb6e80aeae6b2521a3a2411107ae34b1..10f2ccbece4b5e080c6d09d3a1355c30
      stdin: |
        trap 'echo chld' CHLD
        sleep 0.1 &
-@@ -395,7 +393,6 @@ cases:
+@@ -394,7 +393,6 @@ cases:
        echo done
  
    - name: "CHLD trap runs for each background job that ends, with job control"
@@ -175,11 +176,12 @@ index acdc64ecdb6e80aeae6b2521a3a2411107ae34b1..10f2ccbece4b5e080c6d09d3a1355c30
      stdin: |
        set -m
        trap 'echo chld' CHLD
-@@ -415,7 +412,6 @@ cases:
+@@ -414,7 +412,7 @@ cases:
        echo "wait=$?"
  
    - name: "CHLD trap runs for each subshell and command substitution"
 -    known_failure: true # TODO(signals): signals aren't delivered to the shell
++    known_failure_platforms: ["macos"] # it runs /bin/true, which macOS 27 does not have
      stdin: |
        trap 'echo chld' CHLD
        (true)

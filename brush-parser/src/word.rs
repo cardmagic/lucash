@@ -925,13 +925,25 @@ peg::parser! {
             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
             !brace_expr() !stop_condition() "{" {}
 
-        // Text with paired braces, in which quotes and backslashes quote.
+        // Text with paired braces, in which quotes, backslashes, and command substitutions
+        // quote.
         rule brace_paired_text() =
             "{" brace_paired_text()* "}" /
+            "$(" paren_paired_text()* ")" /
+            quoted_paired_text() /
+            [^'{' | '}' | '\\' | '\'' | '"' | '`']
+
+        // Text with paired parentheses, in which quotes and backslashes quote.
+        rule paren_paired_text() =
+            "(" paren_paired_text()* ")" /
+            quoted_paired_text() /
+            [^'(' | ')' | '\\' | '\'' | '"' | '`']
+
+        rule quoted_paired_text() =
             "\\" [_] /
             "'" [^'\'']* "'" /
             "\"" ("\\" [_] / [^'"' | '\\'])* "\"" /
-            [^'{' | '}' | '\\' | '\'' | '"']
+            "`" ("\\" [_] / [^'`' | '\\'])* "`"
 
         // Parses a complete brace expression, with no prefix or suffix.
         // Cached: each `{` is tried both as the start of a brace expression and as plain text,

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 11fc7e11e131e5dc4dfa83fc3336fff2648196df..ff7f6823a0a387b494d2a86a4d7b639a4956dac1 100644
+index 107f766648673d9dae282a16f4468f22f852b305..aa6c39b9cec60bdc3d6aaa2d7082e41b1b2a6bea 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -947,7 +947,10 @@ async fn run_substitution_command(
+@@ -952,7 +952,10 @@ async fn run_substitution_command(
                  }
              ) =>
          {
@@ -15,7 +15,7 @@ index 11fc7e11e131e5dc4dfa83fc3336fff2648196df..ff7f6823a0a387b494d2a86a4d7b639a
          result => result,
      };
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 5c24d146743aef002a5516d6eb0fdcc2cfdc3563..0d2b57bcbc99ca6c8254038b57c370145dac5b44 100644
+index 0257ddeaf2caa6f0c202644729dc31a3ea767515..ded75dd4bbf9447fadfe04334442ff2fa0640a3f 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -409,6 +409,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {

@@ -1,5 +1,3 @@
-use std::io::Write;
-
 use brush_core::{ExecutionResult, builtins};
 
 /// Evaluate the given string as script.
@@ -24,9 +22,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EvalCommand {
             let args_concatenated = self.args.join(" ");
 
             tracing::debug!("Applying eval to: {:?}", args_concatenated);
-            if context.shell.options().print_shell_input_lines {
-                writeln!(context.stderr(), "{args_concatenated}")?;
-            }
 
             // Our new source context is relative to the current position because we are only
             // providing the raw string being eval'd.
@@ -38,18 +33,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EvalCommand {
             // pass through the result and honor its requested control flow. eval
             // executes in the current environment, so all control flow (return,
             // exit, break, continue) should propagate.
-            // Outside POSIX mode, a syntax error fails eval with status 2, and the shell goes on.
-            let parse_result = match context.shell.parse_string(args_concatenated) {
-                Err(err) if !context.shell.options().posix_mode => {
-                    let err = brush_core::ErrorKind::ParseError(err, source_info).into();
-                    let _ = context.shell.display_error(&mut context.stderr(), &err);
-                    return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
-                }
-                parse_result => parse_result,
-            };
             context
                 .shell
-                .run_parsed_result(parse_result, &source_info, &context.params)
+                .run_eval_string(args_concatenated, &source_info, &context.params)
                 .await
         } else {
             Ok(ExecutionResult::success())

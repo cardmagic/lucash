@@ -491,6 +491,13 @@ impl Error {
         self
     }
 
+    /// Marks this error as shown, for a builtin that wrote its own message.
+    #[must_use]
+    pub const fn into_reported(mut self) -> Self {
+        self.reported = true;
+        self
+    }
+
     /// Returns whether this error was shown already, so the shell does not show it again.
     pub const fn is_reported(&self) -> bool {
         self.reported
@@ -543,6 +550,23 @@ impl Error {
         }
     }
 
+    /// Returns whether this error is about an unset or null parameter, also in an arithmetic
+    /// expression or under the error of a builtin.
+    fn is_parameter_error(&self) -> bool {
+        match &*self.kind {
+            ErrorKind::CheckedExpansionError(_)
+            | ErrorKind::ExpandingUnsetVariable(_)
+            | ErrorKind::EvalError(crate::arithmetic::EvalError::ExpandingUnsetVariable(_)) => true,
+            ErrorKind::BuiltinError(inner, _) => {
+                let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
+                inner
+                    .downcast_ref::<Self>()
+                    .is_some_and(Self::is_parameter_error)
+            }
+            _ => false,
+        }
+    }
+
     /// Converts this error into an execution result for the shell.
     ///
     /// # Arguments
@@ -555,10 +579,8 @@ impl Error {
         let next_control_flow = self.to_control_flow(shell);
         // Like bash, a fatal parameter error ends a `-c` command string with status 127.
         let exit_code = if self.fatal
-            && matches!(
-                *self.kind,
-                ErrorKind::CheckedExpansionError(_) | ErrorKind::ExpandingUnsetVariable(_)
-            )
+            && self.is_parameter_error()
+            && !shell.options().interactive
             && shell
                 .call_stack()
                 .iter()

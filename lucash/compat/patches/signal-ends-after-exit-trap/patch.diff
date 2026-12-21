@@ -1,5 +1,5 @@
 diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
-index f438145ccf4de134fd681acec761c629aa006f9f..b4c685a812ef73e368f87e76dbc94c9e26949bf1 100644
+index 9dc6ce5472422d3bf798dc992c3a6cb129fc1324..c759698a31354e68d7a144b34164e852264eae42 100644
 --- a/brush-core/Cargo.toml
 +++ b/brush-core/Cargo.toml
 @@ -60,6 +60,7 @@ tokio = { version = "1.52.3", features = [
@@ -11,7 +11,7 @@ index f438145ccf4de134fd681acec761c629aa006f9f..b4c685a812ef73e368f87e76dbc94c9e
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 38db2c9f974a1930454edcd6251383667bc3332b..3e47135f6b54392d378fbb79335cf817b61d707c 100644
+index 2d04f0b46dad11b78a97856fead3f45f1593f11b..ab10f21898bb29d1e8dd2d07b35e47e8698b790c 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -496,8 +496,7 @@ impl Execute for ast::Pipeline {
@@ -57,7 +57,7 @@ index 38db2c9f974a1930454edcd6251383667bc3332b..3e47135f6b54392d378fbb79335cf817
      shell: &mut Shell<impl extensions::ShellExtensions>,
      signal: crate::traps::TrapSignal,
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index d7dff6c8e6b81caa8514751bdfb7cb4930524576..7d25df70811a144a695c429dc0b3e4d8688c3343 100644
+index e9d4e4bfbe9425508900fc66936fe9cdb0071133..608efd8aaaa307ccc2b146a3e42f4ca449a130b8 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -40,9 +40,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -308,7 +308,7 @@ index c1d6ab9bb409f77b60a418c067ebee84184fae8c..a72af3a15aac53eb0df4c5f17e4d2055
  
      // Register shims for any bundled commands in the installed registry.
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index b76b9260f27622a268a2a1460ea1b157febedd83..54688b5646a01f96fbf2647f557e4299c6ecc5db 100644
+index 1836a079dfc94884ec7b361716edde4c9bef1e7a..15901b6662a8f897d347ea22f3aef9677fbf7f3c 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -67,7 +67,6 @@ cases:
@@ -342,7 +342,7 @@ index b76b9260f27622a268a2a1460ea1b157febedd83..54688b5646a01f96fbf2647f557e4299
      stdin: |
        trap '[ -e late ] && echo late || echo early' EXIT
        sh -c 'kill -TERM $PPID; sleep 0.5; : > late'
-@@ -157,7 +153,6 @@ cases:
+@@ -156,7 +152,6 @@ cases:
        "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'
  
    - name: "SIGTERM ends the shell again after its trap is reset"

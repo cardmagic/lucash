@@ -1186,23 +1186,30 @@ cases:
   - name: "coproc with failing command"
     stdin: |
       set -e
-      coproc { exit 5; }
-      wait $COPROC_PID
+      coproc { read -r _; exit 5; }
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      wait "$pid"
       echo "after coproc wait, status: $?"
 
   - name: "coproc with successful command"
     stdin: |
       set -e
-      coproc { echo "from coproc"; }
-      cat <&${COPROC[0]}
-      wait $COPROC_PID
+      coproc { echo "from coproc"; read -r _; }
+      read -r line <&"${COPROC[0]}"
+      echo "$line"
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      wait "$pid"
       echo "after coproc"
 
   - name: "coproc in conditional"
     stdin: |
       set -e
-      coproc { exit 1; }
-      if wait $COPROC_PID; then
+      coproc { read -r _; exit 1; }
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      if wait "$pid"; then
         echo "then"
       else
         echo "else"

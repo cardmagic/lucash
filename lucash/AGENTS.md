@@ -148,6 +148,8 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 6. Do not add `Assisted-by:` or any other AI attribution to a commit. This rule replaces section 7 of the root `AGENTS.md`. Use the Conventional Commits format.
 7. Add a runtime dependency only after the user agrees.
 
-## Known local issue
+## Known local issues
 
-On macOS 27, the compat case "empty PATH entry is passed to the command as the working directory" passes in both shells. The harness reports it as an unexpected success. The cause is that `env` prints no `_=` line on that system. Do not change the upstream marker. The `lucash.yml` workflow runs the compat suite on Linux.
+- "Regex with stacked quantifiers" fails only off macOS: the regex library of macOS rejects `?*`, as brush does, but glibc accepts it. Its marker names the other platforms.
+- Some cases fail only on macOS for reasons outside the shell, and their markers are for macOS only (`known_failure_platforms: ["macos"]`): the two CHLD cases that run `/bin/true`, which macOS 27 does not have, and "compgen -f with quoted tilde", because Homebrew bash on macOS expands `~` with the HOME that it started with.
+- The `lucash.yml` workflow runs the compat suite on Linux.

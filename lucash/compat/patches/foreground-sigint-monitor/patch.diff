@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index 8c0a91a4009aeb31bcbc28899e078864dc42fda4..fb559bd45163f21f290b3a2c47b440403da5568b 100644
+index 20116ec6177815eac5c5de7aa7b74eeced3545d5..1ea67d2900e4600e8c6d1fec5d96409ab2568546 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
 @@ -283,6 +283,10 @@ pub enum ErrorKind {
@@ -312,10 +312,10 @@ index e3af51f1e6b0ab4d2ecb2fa5ff0c176d15a98ac7..fbd3986ace8e3175834e41c9c77267af
  
      pub(crate) async fn poll(self) -> Result<ExecutionWaitResult, error::Error> {
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index d24c7cf35d4ca4e79d497e356ff7ee00a0363c75..696abd70bcc75e19634cb6d8e09ef32222a539a0 100644
+index 58381d2c7d7e97338b92e9f15b3c430035d9008d..552ac34e5f72962e97a089517ebb62bf40bc46d7 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
-@@ -301,6 +301,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -303,6 +303,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          // Report any errors.
          match result {
              Ok(result) => Ok(result),

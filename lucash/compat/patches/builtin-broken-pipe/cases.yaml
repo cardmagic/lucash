@@ -8,6 +8,7 @@ cases:
       echo "status=${PIPESTATUS[0]}"
 
   - name: "SIGPIPE from a builtin's write ends a loop writing to a pipeline"
+    timeout_in_seconds: 3
     stdin: |
       while :; do echo y; done | head -n 1
       echo "status=${PIPESTATUS[*]}"

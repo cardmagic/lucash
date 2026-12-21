@@ -37,10 +37,10 @@ index 4b7a163861dd7cb0c554e66b5aabba97e7bd8300..e0763b929a51633187451c4af2168cb6
  
          let cmd = parse(&["5"])?;
 diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
-index 37220e17ee3698fde7d85ae7da77304673c0558b..d83829465c9e803a62b704fe4947bd5e07e9963a 100644
+index 2844276c2c5d8bc872492e57894000cb958cdcbf..c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f 100644
 --- a/brush-core/src/history.rs
 +++ b/brush-core/src/history.rs
-@@ -381,15 +381,15 @@ impl ItemTimestamp {
+@@ -382,15 +382,15 @@ impl ItemTimestamp {
          }
      }
  
@@ -61,7 +61,7 @@ index 37220e17ee3698fde7d85ae7da77304673c0558b..d83829465c9e803a62b704fe4947bd5e
      }
  
      /// Converts from whole seconds since the Unix epoch (as history files record them),
-@@ -1181,7 +1181,7 @@ mod tests {
+@@ -1195,7 +1195,7 @@ mod tests {
      fn format_local_renders_the_format() {
          let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
          assert_eq!(

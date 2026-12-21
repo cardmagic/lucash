@@ -131,7 +131,7 @@ index 358442bce7b9548a143944e8bab0b3e01d1b9066..27d37c38974bb8bc0fcfdbf21de215b0
                  // `$$` is a parameter of its own; whatever follows it starts nothing.
                  Some('$') => {
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index 589a4edfec8be368cc145cdabf91a9105f947679..1d357b9dbe0c6325892f24327b53bdb86c7181db 100644
+index 2ce70d4455517ad0be90d3d8d37fbb258fa572ad..5aeb0a24c8a6767522bf99695e77248662364971 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -439,6 +439,14 @@ pub enum ParameterExpr {
@@ -149,7 +149,7 @@ index 589a4edfec8be368cc145cdabf91a9105f947679..1d357b9dbe0c6325892f24327b53bdb8
      /// Select member keys from the named array.
      MemberKeys {
          /// Name of the array variable.
-@@ -1225,6 +1233,12 @@ peg::parser! {
+@@ -1237,6 +1245,12 @@ peg::parser! {
          // at every enclosing level, taking time exponential in the nesting depth.
          #[cache]
          rule parameter_expansion() -> WordPiece =
@@ -162,7 +162,7 @@ index 589a4edfec8be368cc145cdabf91a9105f947679..1d357b9dbe0c6325892f24327b53bdb8
              "${" e:parameter_expression() "}" {
                  WordPiece::ParameterExpansion(e)
              } /
-@@ -1401,6 +1415,15 @@ peg::parser! {
+@@ -1413,6 +1427,15 @@ peg::parser! {
              }
          }}
  

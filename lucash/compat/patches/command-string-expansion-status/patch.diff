@@ -1,18 +1,40 @@
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
-index b0f764006ccab9bdcddd7a5e55615efda7877e76..8c0a91a4009aeb31bcbc28899e078864dc42fda4 100644
+index b0f764006ccab9bdcddd7a5e55615efda7877e76..20116ec6177815eac5c5de7aa7b74eeced3545d5 100644
 --- a/brush-core/src/error.rs
 +++ b/brush-core/src/error.rs
-@@ -510,7 +510,21 @@ impl Error {
+@@ -500,6 +500,23 @@ impl Error {
+         }
+     }
+ 
++    /// Returns whether this error is about an unset or null parameter, also in an arithmetic
++    /// expression or under the error of a builtin.
++    fn is_parameter_error(&self) -> bool {
++        match &*self.kind {
++            ErrorKind::CheckedExpansionError(_)
++            | ErrorKind::ExpandingUnsetVariable(_)
++            | ErrorKind::EvalError(crate::arithmetic::EvalError::ExpandingUnsetVariable(_)) => true,
++            ErrorKind::BuiltinError(inner, _) => {
++                let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
++                inner
++                    .downcast_ref::<Self>()
++                    .is_some_and(Self::is_parameter_error)
++            }
++            _ => false,
++        }
++    }
++
+     /// Converts this error into an execution result for the shell.
+     ///
+     /// # Arguments
+@@ -510,7 +527,19 @@ impl Error {
          shell: &Shell<impl extensions::ShellExtensions>,
      ) -> results::ExecutionResult {
          let next_control_flow = self.to_control_flow(shell);
 -        let exit_code = results::ExecutionExitCode::from(&self);
 +        // Like bash, a fatal parameter error ends a `-c` command string with status 127.
 +        let exit_code = if self.fatal
-+            && matches!(
-+                *self.kind,
-+                ErrorKind::CheckedExpansionError(_) | ErrorKind::ExpandingUnsetVariable(_)
-+            )
++            && self.is_parameter_error()
++            && !shell.options().interactive
 +            && shell
 +                .call_stack()
 +                .iter()

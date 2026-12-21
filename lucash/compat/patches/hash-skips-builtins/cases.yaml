@@ -18,3 +18,9 @@ cases:
       hash if; echo "keyword: $?"
       ls() { :; }; hash ls; echo "function over a program: $?"; hash -t ls; echo "ls hashed: $?"
       hash cat echo f nosuch; echo "mixed: $?"; hash -t cat
+
+  - name: "hash of a builtin keeps the path that hash -p gave it"
+    stdin: |
+      hash -p /bin/ls echo
+      hash echo; echo "status $?"
+      hash -t echo

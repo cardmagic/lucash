@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
-index c04cc8403bdcfcc534cc54defd1b7cde87354ec4..8b7ac70c20b9ad3d0d14637a7419974b93e38d51 100644
+index af48b16790edfeedda023d1649f89ae58f3e0b1b..65d9a345ceb97c50426c960f2e780af645530225 100644
 --- a/brush-builtins/src/hash.rs
 +++ b/brush-builtins/src/hash.rs
 @@ -68,7 +68,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
@@ -25,10 +25,10 @@ index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf
          if !options.all_locations {
              return;
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index dca2d373b1af6bd7ac34f001c82d0a45ec605a9e..8541a1f73c84b0ebde6c9207f29b8418c578c166 100644
+index 6a912e34518e42de063cd124b92bd5b3044fa200..bff565a99f4f69675e7bcbe525403496941cd0fc 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -20,6 +20,18 @@ pub struct CachedPath {
+@@ -22,6 +22,18 @@ pub struct CachedPath {
      path: PathBuf,
      order: u64,
      hits: usize,
@@ -46,8 +46,8 @@ index dca2d373b1af6bd7ac34f001c82d0a45ec605a9e..8541a1f73c84b0ebde6c9207f29b8418
 +    Searched,
  }
  
- impl CachedPath {
-@@ -28,6 +40,11 @@ impl CachedPath {
+ /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
+@@ -70,6 +82,11 @@ impl CachedPath {
          &self.path
      }
  
@@ -59,7 +59,7 @@ index dca2d373b1af6bd7ac34f001c82d0a45ec605a9e..8541a1f73c84b0ebde6c9207f29b8418
      /// Returns how many times the shell has run a command by this path.
      pub const fn hits(&self) -> usize {
          self.hits
-@@ -58,6 +75,22 @@ impl PathCache {
+@@ -100,6 +117,22 @@ impl PathCache {
      /// * `name` - The name to set.
      /// * `path` - The path to associate with the name.
      pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
@@ -82,7 +82,7 @@ index dca2d373b1af6bd7ac34f001c82d0a45ec605a9e..8541a1f73c84b0ebde6c9207f29b8418
          self.added += 1;
          let order = self.added;
          self.cache.insert(
-@@ -66,10 +99,20 @@ impl PathCache {
+@@ -108,10 +141,20 @@ impl PathCache {
                  path,
                  order,
                  hits: 0,
@@ -181,10 +181,10 @@ index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c81441
      /// the command would: a name with a path separator is a path, relative to the
      /// working directory; any other is looked up in `PATH`, as
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 4b69052a2782eadc38848445989beead823673be..cc5e96bb5589c83d90581650bc5a38e1b11a2adc 100644
+index 51d6218149d87bda4433539b3dea70e1de7a579f..15424d270984d8c4a843a9963033c9cc4d885c72 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -248,7 +248,6 @@ cases:
+@@ -247,7 +247,6 @@ cases:
        prog
  
    - name: "relative PATH entry is hashed as bash hashes it"

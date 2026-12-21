@@ -21,7 +21,7 @@ index 27799d7c893432ce304df18e846395197596d2d9..a86d93f9a27bf0afc9b5e80ba1a3a9e6
      /// Disable logging for classes of tracing events (takes same event types as `--debug`).
      #[arg(
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 3bc6770237ee2f351b6971473706824dfb488a0f..8725775b4e66259d3f58051ff4b074e0b4c42174 100644
+index b324aad5293825dc055be7c70fc4f712cf097c4e..346bce1be9adf98d6a369f965a74940e009fb3c1 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -233,7 +233,7 @@ async fn run_async(

@@ -38,7 +38,7 @@ cases:
       wait >/dev/null; echo "all: $?"
       jobs -s >stopped.txt; echo "stopped: $(( $(wc -l <stopped.txt) ))"
       kill -9 %1
-      rm stopped.txt resumed.txt
+      rm stopped.txt
 
   - name: "bg continues a background job that stopped, and jobs lists a stopped job"
     ignore_stderr: true

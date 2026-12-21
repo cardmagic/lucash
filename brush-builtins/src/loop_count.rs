@@ -69,7 +69,8 @@ pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
     };
     if operands.len() > 1 {
         writeln!(context.stderr(), "{name}: too many arguments")?;
-        return Ok(with_flow(ExecutionExitCode::InvalidUsage, leave_all));
+        let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
+        return Err(error.into_line_abandoning().into_reported());
     }
 
     if count < 1 {

@@ -34,19 +34,31 @@ index 94d9ac8939c8ae8ad96ac272c6d0ade097fd3864..213ee3b5a8c8bab22e9488330bfc12e6
          };
  
          Ok(result)
+diff --git a/brush-core/Cargo.toml b/brush-core/Cargo.toml
+index f438145ccf4de134fd681acec761c629aa006f9f..9dc6ce5472422d3bf798dc992c3a6cb129fc1324 100644
+--- a/brush-core/Cargo.toml
++++ b/brush-core/Cargo.toml
+@@ -90,5 +90,6 @@ uuid = { version = "1", features = ["js"] }
+ [dev-dependencies]
+ anyhow = "1.0.102"
+ pretty_assertions = { version = "1.4.1", features = ["unstable"] }
++serde_json = "1.0.149"
+ tempfile = "3.27.0"
+ tokio = { version = "1.52.3", features = ["time"] }
 diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
-index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..cf701feda44e3ece46e8210e62ae42e17c4d2832 100644
+index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..a211a2434a2d81caab38d29656d39709efeb3e78 100644
 --- a/brush-core/src/callstack.rs
 +++ b/brush-core/src/callstack.rs
-@@ -289,6 +289,7 @@ pub struct CallStack {
+@@ -289,6 +289,8 @@ pub struct CallStack {
      script_source_depth: usize,
      active_trap_signals: HashSet<traps::TrapSignal>,
      trap_delivery_suppress_count: usize,
++    #[cfg_attr(feature = "serde", serde(default))]
 +    loop_depth: usize,
  }
  
  impl CallStack {
-@@ -385,6 +386,16 @@ impl CallStack {
+@@ -385,6 +387,16 @@ impl CallStack {
          Self::default()
      }
  
@@ -63,6 +75,26 @@ index dd4b3071bf2a01127fc06b2bf4bdea354d5eab5a..cf701feda44e3ece46e8210e62ae42e1
      /// Removes the top from from the stack. If the stack is empty, does nothing and
      /// returns `None`; otherwise, returns the removed call frame.
      pub fn pop(&mut self) -> Option<Frame> {
+@@ -669,6 +681,19 @@ mod tests {
+     use crate::SourceInfo;
+     use pretty_assertions::assert_matches;
+ 
++    #[cfg(feature = "serde")]
++    #[test]
++    #[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
++    fn a_call_stack_saved_before_loop_depth_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(CallStack::new())?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("loop_depth");
++        }
++        let stack: CallStack = serde_json::from_value(saved)?;
++        assert_eq!(stack.loop_depth, 0);
++        Ok(())
++    }
++
+     #[test]
+     fn test_call_stack_new() {
+         let stack = CallStack::new();
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
 index 1119fbe87dfe5cf1bda96e171a2fbd101716356f..740b9ac1ac6f08fea13aae86748631949e4a3f34 100644
 --- a/brush-core/src/interp.rs

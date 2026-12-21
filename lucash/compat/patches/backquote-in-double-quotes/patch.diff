@@ -1,5 +1,5 @@
 diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
-index a55622b81b225496de61474044d002d1c171a542..589a4edfec8be368cc145cdabf91a9105f947679 100644
+index b576a89e85494862910b3162aa2b2b6db30df99d..2ce70d4455517ad0be90d3d8d37fbb258fa572ad 100644
 --- a/brush-parser/src/word.rs
 +++ b/brush-parser/src/word.rs
 @@ -852,6 +852,17 @@ fn parse_array_elements<'a>(
@@ -20,7 +20,7 @@ index a55622b81b225496de61474044d002d1c171a542..589a4edfec8be368cc145cdabf91a910
  peg::parser! {
      grammar expansion_parser(parser_options: &ParserOptions) for str {
          // Helper rule that enables pegviz to be used to visualize debug peg traces.
-@@ -1046,6 +1057,7 @@ peg::parser! {
+@@ -1058,6 +1069,7 @@ peg::parser! {
          rule double_quoted_word_piece() -> WordPiece =
              arithmetic_expansion() /
              legacy_arithmetic_expansion() /
@@ -28,7 +28,7 @@ index a55622b81b225496de61474044d002d1c171a542..589a4edfec8be368cc145cdabf91a910
              command_substitution() /
              parameter_expansion() /
              double_quoted_escape_sequence() /
-@@ -1390,15 +1402,11 @@ peg::parser! {
+@@ -1402,15 +1414,11 @@ peg::parser! {
          }}
  
          rule backquoted_command() -> String =

@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
-index 8541a1f73c84b0ebde6c9207f29b8418c578c166..8b2fc1bd12bc3cf19234c406bb6a52a519a0347b 100644
+index bff565a99f4f69675e7bcbe525403496941cd0fc..fc11c697bad4b0dc914a551748c5ac2187b5b9b6 100644
 --- a/brush-core/src/pathcache.rs
 +++ b/brush-core/src/pathcache.rs
-@@ -32,6 +32,9 @@ pub enum CachedOrigin {
+@@ -34,6 +34,9 @@ pub enum CachedOrigin {
      Given,
      /// A search of PATH found the path.
      Searched,
@@ -11,7 +11,7 @@ index 8541a1f73c84b0ebde6c9207f29b8418c578c166..8b2fc1bd12bc3cf19234c406bb6a52a5
 +    SearchedPastWorkingDir,
  }
  
- impl CachedPath {
+ /// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
 diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
 index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b8060270b77 100644
 --- a/brush-core/src/shell/fs.rs
@@ -84,10 +84,10 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
              return Some(path.to_owned());
          }
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index cc5e96bb5589c83d90581650bc5a38e1b11a2adc..8b20bf9a16882ecb6c4156bb8f2569d9e5c75966 100644
+index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948b34d7d2e 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -124,7 +124,6 @@ cases:
+@@ -123,7 +123,6 @@ cases:
        type only-here
  
    - name: "command found through an empty PATH entry is searched for again after cd"
@@ -95,7 +95,7 @@ index cc5e96bb5589c83d90581650bc5a38e1b11a2adc..8b20bf9a16882ecb6c4156bb8f2569d9
      test_files:
        - path: "a/prog"
          executable: true
-@@ -153,7 +152,6 @@ cases:
+@@ -152,7 +151,6 @@ cases:
        done
  
    - name: "PATH entry for the working directory written another way"
@@ -103,7 +103,7 @@ index cc5e96bb5589c83d90581650bc5a38e1b11a2adc..8b20bf9a16882ecb6c4156bb8f2569d9
      test_files:
        - path: "a/prog"
          executable: true
-@@ -194,7 +192,6 @@ cases:
+@@ -193,7 +191,6 @@ cases:
        prog
  
    - name: "PATH entry starting with a dot is the working directory only if it's the same"

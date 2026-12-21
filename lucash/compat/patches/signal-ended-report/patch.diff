@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 80ab67e581e9d5d491e856f129cd1faa7c1fa634..bb449ca943b9b7911489587087327ad43015c5af 100644
+index 9a2bc102ab7bc092596f5cc15502c6a64d98797e..f8f9bfe7f86d6a7079ebbe83196284bf5356477b 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -932,6 +932,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+@@ -937,6 +937,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
      // Instantiate a subshell to run the command in.
      let mut subshell = shell.clone();
      *subshell.jobs_mut() = shell.jobs().copy_for_listing();
@@ -122,7 +122,7 @@ index 02140b9e50da436acc5b7c706a638e35aef2d954..a0658926aa6f836bc0a8b69e8749de75
        sh -c 'kill -TERM $$'
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index faa5dce313fa364bd6ff8f7d788d1887878d7028..5a56f5c6039fb3bbd2ce1b25d86d27d4e0b3d048 100644
+index b58b827111cbbe6a560dc4e7a16e3c1ebdf7294a..a20f71d9a72f73112e40dc0cb4ce1c84999324c7 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -310,7 +310,6 @@ cases:

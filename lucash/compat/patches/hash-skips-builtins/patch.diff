@@ -1,11 +1,11 @@
 diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
-index 97e6dfbaacfd46e10fe2aa8974fbd6298a1032f7..c04cc8403bdcfcc534cc54defd1b7cde87354ec4 100644
+index 97e6dfbaacfd46e10fe2aa8974fbd6298a1032f7..af48b16790edfeedda023d1649f89ae58f3e0b1b 100644
 --- a/brush-builtins/src/hash.rs
 +++ b/brush-builtins/src/hash.rs
-@@ -125,6 +125,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
-                     continue;
-                 }
- 
+@@ -117,6 +117,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+             }
+         } else {
+             for name in &self.names {
 +                if context.shell.funcs().get(name).is_some()
 +                    || context
 +                        .shell
@@ -16,9 +16,9 @@ index 97e6dfbaacfd46e10fe2aa8974fbd6298a1032f7..c04cc8403bdcfcc534cc54defd1b7cde
 +                    continue;
 +                }
 +
-                 // Hash the path
-                 if context
-                     .shell
+                 // Remove from the cache if already hashed.
+                 let _ = context.shell.program_location_cache_mut().unset(name);
+ 
 diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
 index 8fab6062dec1d06d255c8f2ee1cd6b93f1fb6db3..9298a5c7beb75f4d26e5c50538340b81cceede2d 100644
 --- a/brush-shell/tests/cases/compat/builtins/hash.yaml

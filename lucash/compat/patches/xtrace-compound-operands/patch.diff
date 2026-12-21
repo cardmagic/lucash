@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 6bc49dc4e04923f2ad800ac03a60db7c2ed49f86..1a2ff9d8246acd65f93bf97132379d37e4a8af91 100644
+index aa6c39b9cec60bdc3d6aaa2d7082e41b1b2a6bea..933ab92806081ea43b7f21d42bb76fc5013ad83e 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -163,9 +163,35 @@ impl From<CommandArg> for String {
@@ -39,10 +39,10 @@ index 6bc49dc4e04923f2ad800ac03a60db7c2ed49f86..1a2ff9d8246acd65f93bf97132379d37
              Self::Assignment(a) => {
                  let op = if a.append { "+=" } else { "=" };
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index db72f2acce64b41a40d92587ea52b24f7f0be834..c5df108c6b5778cebeecb7dc07361b9ba96b22b3 100644
+index f60a3faba7bfd021d1544fcc4ad1cd202e5e1092..7914f81c1af71e219bf72af08d6bf35d1b7c1100 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1604,6 +1604,9 @@ async fn execute_command(
+@@ -1783,6 +1783,9 @@ async fn execute_command(
      }
  
      if shell.options().print_commands_and_arguments {

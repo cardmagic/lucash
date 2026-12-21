@@ -62,3 +62,78 @@ cases:
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
+
+  - name: "compgen -f in a completion function for an unquoted word dequotes its word once"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; touch 'it em' "it'em"; _f() { for w in 'it\\\ ' "it\\'" '\"it\ '; do printf '[%s] ' "$w"; compgen -f -- "$w" | tr '\n' '|'; echo; done >out; COMPREPLY=(); }; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz x
+      #send:Tab
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "compgen -f in a completion function for a quoted word dequotes file names once more"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; touch 'it em'; _f() { for w in 'it\\\ e' 'it\ e'; do printf '[%s] ' "$w"; compgen -f -- "$w" | tr '\n' '|'; echo; done >out; COMPREPLY=(); }; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz it\ e
+      #send:Tab
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "compgen -f in a completion function reads its word by the quoting of the line, with an open single quote"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; touch 'item1 item2' "item1'item2" itemx; _f() { echo "[$2]"; for w in "item1\\'" "item1'" 'item1\\\ ' 'item1\ ' "it\\'e"; do printf '[%s] ' "$w"; compgen -f -- "$w" | LC_ALL=C sort | tr '\n' '|'; echo; done; COMPREPLY=(); echo "F-$((1 + 1))" >&2; } >>out; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz item1'
+      #send:Tab
+      #expect:F-2
+      '
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "compgen -f in a completion function reads its word by the quoting of the line, with a backslash"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; touch 'item1 item2' "item1'item2" itemx; _f() { echo "[$2]"; for w in "item1\\'" "item1'" 'item1\\\ ' 'item1\ ' "it\\'e"; do printf '[%s] ' "$w"; compgen -f -- "$w" | LC_ALL=C sort | tr '\n' '|'; echo; done; COMPREPLY=(); echo "F-$((1 + 1))" >&2; } >>out; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz item1\ i
+      #send:Tab
+      #expect:F-2
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "compgen -f in a completion function reads its word by the quoting of the line, with an open double quote"
+    pty: true
+    ignore_stdout: true
+    stdin: |
+      #expect-prompt
+      unset HISTFILE; touch 'item1 item2' "item1'item2" itemx; _f() { echo "[$2]"; for w in "item1\\'" "item1'" 'item1\\\ ' 'item1\ ' "it\\'e"; do printf '[%s] ' "$w"; compgen -f -- "$w" | LC_ALL=C sort | tr '\n' '|'; echo; done; COMPREPLY=(); echo "F-$((1 + 1))" >&2; } >>out; complete -F _f zz; zz() { :; }
+      #send:Enter
+      #expect-prompt
+      zz "item1 i
+      #send:Tab
+      #expect:F-2
+      "
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D

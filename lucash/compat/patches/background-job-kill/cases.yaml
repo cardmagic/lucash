@@ -56,9 +56,9 @@ cases:
   - name: "kill ends a job of shell code only with a signal that ends a process"
     ignore_stderr: true
     stdin: |
-      { sleep 0.2; exit 3; } &
+      { sleep 1; exit 3; } &
       kill -CONT $!; echo "cont: $?"
       wait $!; echo "status: $?"
-      { sleep 0.2; exit 4; } &
+      { sleep 1; exit 4; } &
       kill -HUP %1; echo "hup: $?"
       wait %1; echo "status: $?"

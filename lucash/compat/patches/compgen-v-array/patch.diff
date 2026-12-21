@@ -111,7 +111,7 @@ index b8b5f4fd90dfd16fbc60ef36d2a68a9c6896d557..a29fa30d4a3b25a9a86bfbd8b31b1e79
  }
  
 diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
-index e5c6b9a55644a19d0f3fca3be04d6b212bbb7cde..36ff78644d37b86585348cc3ea832d288546da66 100644
+index edf444d4c4edd29b85db34094b0b7ed5cadab777..974fe573feb91507c4062a5a204d49412414a541 100644
 --- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
 +++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
 @@ -488,7 +488,6 @@ cases:

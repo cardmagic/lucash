@@ -7,7 +7,7 @@ use crate::{Shell, extensions, trace_categories};
 impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// Parses the given reader as a shell program, returning the resulting Abstract Syntax Tree
     /// for the program.
-    pub fn parse<R: Read>(
+    pub(crate) fn parse_bash_reader<R: Read>(
         &self,
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {

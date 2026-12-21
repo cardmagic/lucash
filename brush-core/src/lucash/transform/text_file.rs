@@ -3,7 +3,7 @@
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
-use crate::{error, openfiles};
+use crate::openfiles;
 
 /// The text of a program, for reading only.
 #[derive(Clone)]
@@ -23,13 +23,13 @@ impl openfiles::Stream for TextFile {
     }
 
     #[cfg(unix)] // ast-grep-ignore: platform-cfg-outside-sys
-    fn try_clone_to_owned(&self) -> Result<std::os::fd::OwnedFd, error::Error> {
-        Err(error::ErrorKind::CannotConvertToNativeFd.into())
+    fn try_clone_to_owned(&self) -> Result<std::os::fd::OwnedFd, crate::error::Error> {
+        Err(crate::error::ErrorKind::CannotConvertToNativeFd.into())
     }
 
     #[cfg(unix)] // ast-grep-ignore: platform-cfg-outside-sys
-    fn try_borrow_as_fd(&self) -> Result<std::os::fd::BorrowedFd<'_>, error::Error> {
-        Err(error::ErrorKind::CannotConvertToNativeFd.into())
+    fn try_borrow_as_fd(&self) -> Result<std::os::fd::BorrowedFd<'_>, crate::error::Error> {
+        Err(crate::error::ErrorKind::CannotConvertToNativeFd.into())
     }
 }
 

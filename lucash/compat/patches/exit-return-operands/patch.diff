@@ -86,10 +86,10 @@ index 2a08feaa6b6e20724fd739ec245b632d228ab7d7..b8d785843463a050209f2177a7ea82a7
          .parse()
          .ok()
 diff --git a/brush-builtins/src/return_.rs b/brush-builtins/src/return_.rs
-index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..7b9107b72dacea2a3376fca03cec7d2c03b51d68 100644
+index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..b0e8485a323c9d5b81eb8f2e55d9dd9aa52512ba 100644
 --- a/brush-builtins/src/return_.rs
 +++ b/brush-builtins/src/return_.rs
-@@ -8,7 +8,7 @@ use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, built
+@@ -8,10 +8,15 @@ use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, built
  pub(crate) struct ReturnCommand {
      /// The exit code to return.
      #[arg(positional, allow_negative_numbers)]
@@ -97,8 +97,17 @@ index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..7b9107b72dacea2a3376fca03cec7d2c
 +    code: Vec<String>,
  }
  
- brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
-@@ -20,11 +20,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+-brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
++// Like bash, `return -Z` is a status that isn't a number.
++brush_winnow_args_adapter::impl_parse_args!(
++    ReturnCommand,
++    parse =
++        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|code| Self { code })
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+     type Error = brush_core::Error;
+@@ -20,11 +25,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
@@ -107,7 +116,11 @@ index ca7e4b2a8c07279d674c31fe8c303e8b7254ce43..7b9107b72dacea2a3376fca03cec7d2c
 -            (code_32bit & 0xFF) as u8
 -        } else {
 -            context.shell.last_exit_status()
-+        let code_8bit = match crate::exit::status_operand(&context, &self.code)? {
++        let operands = match self.code.as_slice() {
++            [first, rest @ ..] if first == "--" => rest,
++            operands => operands,
++        };
++        let code_8bit = match crate::exit::status_operand(&context, operands)? {
 +            crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
 +            crate::exit::StatusOperand::Status(code) => code,
 +            crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),

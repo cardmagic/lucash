@@ -8,10 +8,15 @@ pub(crate) struct CallerCommand {
     /// The number of call frames to go back.
     // Signed as in bash: a number too large for i64 is invalid, not just a missing frame.
     #[arg(positional, allow_negative_numbers)]
-    expr: Option<String>,
+    expr: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(CallerCommand);
+// Like bash, caller outside a call fails before it reads its words.
+brush_winnow_args_adapter::impl_parse_args!(
+    CallerCommand,
+    parse =
+        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|expr| Self { expr })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
     type Error = brush_core::Error;
@@ -32,7 +37,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
 
         // See how far back we need to look. Frame N represents the Nth caller
         // (e.g., 0 = immediate caller, 1 = caller's caller, etc.).
-        let expr = match self.expr.as_deref().map(|text| (text, text.parse::<i64>())) {
+        let operand = match self.expr.as_slice() {
+            [first, rest @ ..] if first == "--" => rest.first(),
+            [first, ..] if first.len() > 1 && first.starts_with('-') => {
+                let name = &context.command_name;
+                writeln!(context.stderr(), "{name}: {first}: invalid option")?;
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            }
+            operands => operands.first(),
+        };
+        let expr = match operand.map(|text| (text, text.trim().parse::<i64>())) {
             None => 0,
             Some((_, Ok(n))) => n,
             Some((text, _)) => {
@@ -52,7 +66,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
             .and_then(|n| frames.get(n))
         else {
             let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
-            if let (None, [_], Some(top)) = (&self.expr, frames.as_slice(), top) {
+            if let (None, [_], Some(top)) = (operand, frames.as_slice(), top) {
                 let line = top.current_line().unwrap_or(1);
                 writeln!(context.stdout(), "{line} NULL")?;
                 return Ok(ExecutionResult::success());
@@ -65,7 +79,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
 
         // When the expr is provided, we display "LINE FUNCTION_NAME FILENAME"
         // When the expr is omitted, we only display "LINE FILENAME"
-        if self.expr.is_some() {
+        if operand.is_some() {
             let function_name = match &calling_frame.frame_type {
                 callstack::FrameType::Function(func_call) => func_call.name(),
                 callstack::FrameType::Script(..) => "source".into(),

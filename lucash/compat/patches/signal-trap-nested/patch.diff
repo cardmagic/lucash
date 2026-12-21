@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index a261a9b50cb47a45d5bd31fba7341a21602c8874..48dad099d11ede5ab6eecbbd15a7d2ac51d71f93 100644
+index 77f02cc1929a2655916c357606301e149e8ffbc8..55d070bc6d4aaa8da15a5fe951f53315c577691f 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -2,6 +2,10 @@
@@ -56,7 +56,7 @@ index a261a9b50cb47a45d5bd31fba7341a21602c8874..48dad099d11ede5ab6eecbbd15a7d2ac
      /// Runs the trap for a signal that interrupted an explicit job wait.
      ///
      /// The trap sees the interrupted status. If it returns normally the wait
-@@ -226,7 +240,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -228,7 +242,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          // Per-signal self-recursion guard: don't re-enter a trap that is
          // already being handled. Different traps *can* fire from each
          // other's handlers (e.g. ERR inside EXIT, EXIT inside ERR).
@@ -69,7 +69,7 @@ index a261a9b50cb47a45d5bd31fba7341a21602c8874..48dad099d11ede5ab6eecbbd15a7d2ac
          }
  
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 766c609ad923572a6cc94a11a84ae788b13f5d4d..40ba7eeda4f17300363190826f27100ead669316 100644
+index 6fc633004b9aac41e31e78d1b8d10ec088b6ba48..7ba847475a61f72f711b52fa3a16ad89420f7e7f 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -21,7 +21,6 @@ cases:

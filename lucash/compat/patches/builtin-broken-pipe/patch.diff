@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 99bbfc82b2780014b8643a7bb2b3c47eef767806..14b3841bb5b11ed82693b31f7ba2a5abf3784122 100644
+index 3c8d305a0cabcab3f8077544a88b077d11ac79f4..6510b54c3784bd80be4b499ec92bd96ba4d8e0b5 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -524,6 +524,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
@@ -49,7 +49,7 @@ index 99bbfc82b2780014b8643a7bb2b3c47eef767806..14b3841bb5b11ed82693b31f7ba2a5ab
              }
  
              // Like bash, an error that is fatal where the builtin met it (e.g. an unset
-@@ -818,6 +818,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
+@@ -823,6 +823,13 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
      }
  }
  
@@ -125,7 +125,7 @@ index 98e2b34f8c7c8a81545d4818624014a1092f32df..5a2a9625fd5dba67ccc1e20072b623e1
      pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
          let interrupt = TrapSignal::try_from("SIGINT").ok()?;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 7d4a389a8110a5ca8398be3d35c0a6a10efb6235..39470feaf86063fe1ec23579ba6d56700bf9fc29 100644
+index b538bf794f0cc4de192827eb7700300592fdc8ab..572cbf45e83e2f4d441ebb12e7dd9114ddd0e71e 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -112,7 +112,6 @@ cases:
