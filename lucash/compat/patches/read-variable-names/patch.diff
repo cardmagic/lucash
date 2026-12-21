@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..62e3eef21fa37cde4aa631ced0edc29728c6ce50 100644
+index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..b67b89ff4c0cde41de2e6a7597fb935e82091bc0 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -74,7 +74,7 @@ pub(crate) struct ReadCommand {
@@ -38,10 +38,44 @@ index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..62e3eef21fa37cde4aa631ced0edc297
  
          let value = if fields.is_empty() {
              String::new()
-@@ -244,6 +250,15 @@ fn assign_to_named_variables(
+@@ -229,8 +235,9 @@ fn assign_to_named_variables(
+             fields.pop_front().unwrap_or_default()
+         };
+ 
++        let name = assigned_name(shell, name);
+         shell.env_mut().update_or_add(
+-            name,
++            &name,
+             variables::ShellValueLiteral::Scalar(value),
+             |_| Ok(()),
+             env::EnvironmentLookup::Anywhere,
+@@ -244,6 +251,38 @@ fn assign_to_named_variables(
      Ok(())
  }
  
++/// Returns the name that `read` assigns for `name`: for a name reference to an element of an
++/// indexed array, that element with its subscript evaluated, as an assignment does.
++fn assigned_name(
++    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    name: &str,
++) -> String {
++    let lookup = env::EnvironmentLookup::Anywhere;
++    let Ok(Some(target)) = shell.env().resolve_nameref(name, lookup) else {
++        return name.to_owned();
++    };
++    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
++        return target;
++    };
++    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
++        return target;
++    }
++    let value = brush_parser::arithmetic::parse(index).ok();
++    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
++        Some(value) => format!("{array}[{value}]"),
++        None => target,
++    }
++}
++
 +/// Fails unless `name` is a variable name, or one with a subscript.
 +fn check_name(name: &str) -> Result<(), brush_core::Error> {
 +    let array = name.strip_suffix(']').and_then(|n| n.split_once('['));

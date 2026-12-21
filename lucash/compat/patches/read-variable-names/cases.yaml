@@ -27,3 +27,13 @@ cases:
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       { read 1x <<< a; echo "rc=$?"; } 2>&1 | strip
       { read x 2y <<< 'a b'; echo "rc=$? x=$x"; } 2>&1 | strip
+
+  - name: "read through a name reference to an element assigns that element"
+    stdin: |
+      arr=(a b c d); i=2
+      declare -n r='arr[i]'
+      read r <<< X
+      echo "${arr[*]}"
+      declare -A m=([k]=old); declare -n q='m[k]'
+      read q <<< new
+      echo "${m[k]}"

@@ -267,8 +267,9 @@ fn assign_to_named_variables(
             fields.pop_front().unwrap_or_default()
         };
 
+        let name = assigned_name(shell, name);
         shell.env_mut().update_or_add(
-            name,
+            &name,
             variables::ShellValueLiteral::Scalar(value),
             |_| Ok(()),
             env::EnvironmentLookup::Anywhere,
@@ -280,6 +281,29 @@ fn assign_to_named_variables(
         }
     }
     Ok(())
+}
+
+/// Returns the name that `read` assigns for `name`: for a name reference to an element of an
+/// indexed array, that element with its subscript evaluated, as an assignment does.
+fn assigned_name(
+    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> String {
+    let lookup = env::EnvironmentLookup::Anywhere;
+    let Ok(Some(target)) = shell.env().resolve_nameref(name, lookup) else {
+        return name.to_owned();
+    };
+    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+        return target;
+    };
+    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+        return target;
+    }
+    let value = brush_parser::arithmetic::parse(index).ok();
+    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
+        Some(value) => format!("{array}[{value}]"),
+        None => target,
+    }
 }
 
 /// Fails unless `name` is a variable name, or one with a subscript.
