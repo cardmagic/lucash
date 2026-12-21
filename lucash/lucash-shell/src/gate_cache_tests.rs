@@ -154,3 +154,81 @@ fn a_cache_folder_that_cannot_be_written_checks_each_run() {
 
     assert_eq!(project.checks, 2);
 }
+
+const WASM_MANIFEST: &str = "[package]\nmain = 'mod.wasm'\n[extension]\nabi = 'lucash-v1'\nbackend = 'wasm'\npermissions = {}\n";
+
+fn vendored_wasm(folder: &Path) -> PathBuf {
+    use lucash_lv::{
+        lockfile::Lockfile, resolve::vendor_folder, resolved::Resolved, specifier::Specifier,
+        tree::hash, version::Version,
+    };
+    let specifier = Specifier::parse("gh:acme/gate-wasm@^1").unwrap();
+    let version = Version::parse("1.0.0").unwrap();
+    let package = vendor_folder(folder, &specifier, version);
+    fs::create_dir_all(&package).unwrap();
+    fs::write(folder.join("lucash.toml"), "").unwrap();
+    fs::write(package.join("lucash.toml"), WASM_MANIFEST).unwrap();
+    fs::write(
+        package.join("mod.d.lsh"),
+        "export function add(a: number, b: number): number\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("mod.wasm"),
+        [
+            0, 97, 115, 109, 1, 0, 0, 0, 1, 7, 1, 96, 2, 126, 126, 1, 126, 3, 2, 1, 0, 7, 7, 1, 3,
+            97, 100, 100, 0, 0, 10, 9, 1, 7, 0, 32, 0, 32, 1, 124, 11,
+        ],
+    )
+    .unwrap();
+    let mut lock = Lockfile::load(folder).unwrap();
+    lock.insert(
+        specifier.package(),
+        Resolved {
+            version,
+            tag: "v1.0.0".to_owned(),
+            commit: "0".repeat(40),
+            hash: hash(&package).unwrap(),
+            extension: true,
+        },
+    );
+    lock.save().unwrap();
+
+    package
+}
+
+#[test]
+fn a_changed_wasm_extension_manifest_invalidates_a_passed_gate() {
+    let project = Project::new();
+    let package = vendored_wasm(project.directory.path());
+    let path = project.path("main.lsh");
+    let main = script(
+        &path,
+        "# typed: strict\nimport { add } from \"gh:acme/gate-wasm@^1\"\nadd 1 2\n",
+    );
+    let mut checks = 0;
+    let mut check = |script: &Script<'_>| {
+        checks += 1;
+        lsc::check_script(script)
+    };
+    assert_eq!(
+        checked(&main, Level::Strict, Some(&project.cache), &mut check),
+        Vec::<Diagnostic>::new()
+    );
+    assert_eq!(
+        checked(&main, Level::Strict, Some(&project.cache), &mut check),
+        Vec::<Diagnostic>::new()
+    );
+    fs::write(
+        package.join("lucash.toml"),
+        WASM_MANIFEST.replace("lucash-v1", "lucash-v2"),
+    )
+    .unwrap();
+    let invalid = checked(&main, Level::Strict, Some(&project.cache), &mut check);
+    assert!(
+        invalid
+            .iter()
+            .any(|diagnostic| diagnostic.to_string().contains("extension requires abi"))
+    );
+    assert_eq!(checks, 2);
+}

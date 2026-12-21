@@ -3,7 +3,7 @@ version = 1
 
 [[package]]
 specifier = "gh:lucash-org/lest@^0"
-version = "0.1.2"
-tag = "v0.1.2"
-commit = "c28b0d380388a94c133213655543ce42de431583"
-hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"
+version = "0.2.0"
+tag = "v0.2.0"
+commit = "f1918f22ad6723d0a1c76d8f7ae3eb2d6ea2957a"
+hash = "sha256:cac3c2f750fe7b61bf89dea5a0f5dc1e91d2f3bfcba03de039c11d5cfc0b5ede"

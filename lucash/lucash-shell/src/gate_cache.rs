@@ -92,7 +92,7 @@ pub fn checked(
 /// Returns the name of the entry of a script at a level.
 fn entry(script: &Script<'_>, level: Level) -> String {
     let key = format!(
-        "lucash gate\n{}\n{}\n{}\n{}\n{}\n",
+        "lucash gate v2\n{}\n{}\n{}\n{}\n{}\n",
         env!("CARGO_PKG_VERSION"),
         lucash_lv::std_library::digest(),
         level.name(),

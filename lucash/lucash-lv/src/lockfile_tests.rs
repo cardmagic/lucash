@@ -10,6 +10,7 @@ fn resolved(version: &str) -> Resolved {
         version: Version::parse(version).unwrap(),
         tag: format!("v{version}"),
         commit: COMMIT.to_owned(),
+        extension: false,
         hash: SHA.to_owned(),
     }
 }
@@ -96,4 +97,25 @@ fn a_lockfile_with_errors_names_the_file_and_the_package() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn binary_kind_is_pinned_in_lock_and_unknown_kinds_reject() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut lock = Lockfile::load(folder.path()).unwrap();
+    let mut extension = resolved("1.0.0");
+    extension.extension = true;
+    lock.insert("gh:acme/retry@1", extension.clone());
+    lock.save().unwrap();
+    let mut text = fs::read_to_string(lock.path()).unwrap();
+    assert!(text.contains("extension = 'lucash-v1'"));
+    assert_eq!(
+        Lockfile::load(folder.path())
+            .unwrap()
+            .get("gh:acme/retry@1"),
+        Some(&extension)
+    );
+    text = text.replace("lucash-v1", "lucash-v2");
+    fs::write(lock.path(), text).unwrap();
+    assert!(Lockfile::load(folder.path()).is_err());
 }

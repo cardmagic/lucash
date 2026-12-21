@@ -1,6 +1,6 @@
 #!/usr/bin/env lucash
 # typed: strong
-needs lucash ">=0.4"
+needs lucash ">=0.5.1"
 needs pkill
 import { lest-main } from "../runner/main.lsh"
 

@@ -33,19 +33,58 @@ pub fn positional_errors(
         .filter(|definition| {
             generated::typed_function(functions, &definition.fname.value).is_some()
         })
-        .flat_map(|definition| user_words(&walk_function(definition), &bindings))
+        .flat_map(|definition| body_errors(file, &walk_function(definition), &bindings))
+        .collect();
+    errors.into_iter().collect()
+}
+
+/// Checks Bash words and parsed initializer expressions from a typed body.
+fn body_errors(file: &str, body: &Found<'_>, bindings: &[&SimpleCommand]) -> Vec<Diagnostic> {
+    let mut errors: Vec<_> = user_words(body, bindings)
+        .into_iter()
         .flat_map(|word| {
             expansions::parameters(&word.value)
                 .into_iter()
                 .filter(|text| is_positional(text))
-                .filter_map(move |text| {
-                    let message =
-                        format!("a typed function uses its parameter names, not `{text}`");
-                    at_word(file, word, message)
-                })
+                .filter_map(move |text| at_word(file, word, positional_message(&text)))
         })
         .collect();
-    errors.into_iter().collect()
+    errors.extend(
+        body.commands
+            .iter()
+            .flat_map(|command| initializer_errors(file, command)),
+    );
+    errors
+}
+
+fn positional_message(text: &str) -> String {
+    format!("a typed function uses its parameter names, not `{text}`")
+}
+
+fn initializer_errors(file: &str, command: &SimpleCommand) -> Vec<Diagnostic> {
+    let Some(name) = command
+        .word_or_name
+        .as_ref()
+        .filter(|word| word.value == "__lucash_declare")
+    else {
+        return Vec::new();
+    };
+    let Some(expression) = crate::arguments(command).nth(3).and_then(|word| {
+        lucash_syntax::expression::parse(&brush_parser::unquote_str(&word.value)).ok()
+    }) else {
+        return Vec::new();
+    };
+    crate::contract_names::free_names(&expression, &[])
+        .into_iter()
+        .filter(|parameter| {
+            !parameter.is_empty()
+                && parameter.bytes().all(|byte| byte.is_ascii_digit())
+                && !parameter.trim_matches('0').is_empty()
+        })
+        .filter_map(|parameter| {
+            at_word(file, name, positional_message(&format!("${{{parameter}}}")))
+        })
+        .collect()
 }
 
 /// Returns the words of a function body without the generated commands.

@@ -34,7 +34,7 @@ jobs:
             *) echo "no lucash release for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
           esac
           cd "$RUNNER_TEMP"
-          gh release download -R cardmagic/lucash -p "lucash-$target.tar.gz" -p "lucash-$target.sha256"
+          gh release download -R lucash-org/lucash -p "lucash-$target.tar.gz" -p "lucash-$target.sha256"
           shasum -a 256 -c "lucash-$target.sha256"
           mkdir -p lucash
           tar -xzf "lucash-$target.tar.gz" -C lucash
@@ -45,8 +45,8 @@ jobs:
 
       - name: Check each file at the strong level
         run: |
-          git ls-files -z '*.lsh' | xargs -0 lsc --level strong
-          if git grep -n 'lsc-expect-error' -- '*.lsh'; then
+          git ls-files -z '*.lsh' bin/lest | xargs -0 lsc --level strong
+          if git grep -n 'lsc-expect-error' -- '*.lsh' bin/lest; then
             echo "lest has no escape hatch: remove each lsc-expect-error line" >&2
             exit 1
           fi
@@ -55,4 +55,4 @@ jobs:
         run: lucash test/golden/check.lsh
 
       - name: The tests of lest
-        run: lucash bin/lest.lsh test
+        run: lucash bin/lest test

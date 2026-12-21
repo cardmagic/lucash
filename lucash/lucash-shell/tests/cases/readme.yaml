@@ -1,5 +1,31 @@
 name: "README examples"
 cases:
+  - name: "README agents: strong mode catches all four rollout errors before execution"
+    args: ["rollout.lsh"]
+    test_files:
+      - path: "rollout.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          # rollout.lsh
+          function scale(service: string, replicas: number): boolean
+            requires replicas >= 1 && replicas <= 20
+          {
+            ./scale-service $service "$replicas"
+          }
+
+          const timeout: number = "30s"
+          scale web --replicas=3
+          scale api 50
+    expected_stdout: ""
+    expected_stderr: |
+      rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+      rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+      rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+      rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+      lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+    expected_exit_code: 2
+
   - name: "README step 1: plain bash runs unchanged"
     incompatible_platforms: ["windows"]
     args: ["check-hosts"]
@@ -247,34 +273,34 @@ cases:
 
           [[package]]
           specifier = "gh:lucash-org/lest@^0"
-          version = "0.1.2"
-          tag = "v0.1.2"
-          commit = "c28b0d380388a94c133213655543ce42de431583"
-          hash = "sha256:a04f0631ccded30d20ed8d35608917d20fd6793ed529cfa0899e7d97edae5689"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lucash.toml"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/mod.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/direct.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/events.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/expect.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/file.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/hooks.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/run.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/state.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/suite.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/test.lsh"
-      - path: "lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
-        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.1.2/lib/watchdog.lsh"
+          version = "0.2.0"
+          tag = "v0.2.0"
+          commit = "f1918f22ad6723d0a1c76d8f7ae3eb2d6ea2957a"
+          hash = "sha256:cac3c2f750fe7b61bf89dea5a0f5dc1e91d2f3bfcba03de039c11d5cfc0b5ede"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lucash.toml"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lucash.toml"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/mod.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/mod.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/direct.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/direct.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/events.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/events.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/expect.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/expect.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/file.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/file.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/hooks.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/hooks.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/run.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/run.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/state.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/state.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/suite.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/suite.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/test.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/test.lsh"
+      - path: "lucash_modules/github.com/lucash-org/lest@0.2.0/lib/watchdog.lsh"
+        source_path: "../../../std/lucash_modules/github.com/lucash-org/lest@0.2.0/lib/watchdog.lsh"
     expected_stdout: "✓ math > adds two numbers\n\n1 passed, 0 failed, 0 skipped\n"
 
   - name: "README standard library: std:cli maps the command line to the typed signature"

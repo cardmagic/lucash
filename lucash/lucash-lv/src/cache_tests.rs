@@ -9,6 +9,7 @@ fn resolved(version: &str, hash: &str) -> Resolved {
         version: Version::parse(version).unwrap(),
         tag: format!("v{version}"),
         commit: String::from("89abcdef0123456789abcdef0123456789abcdef"),
+        extension: false,
         hash: hash.to_owned(),
     }
 }

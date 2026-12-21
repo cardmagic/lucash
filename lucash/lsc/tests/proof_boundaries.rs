@@ -9,6 +9,7 @@ mod tests {
         let path = directory.path().join("check.lsh");
         fs::write(&path, format!("# typed: strong\n{source}")).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
+            .env_remove("LUCASH_LEVEL")
             .arg("--verify")
             .arg(&path)
             .output()
@@ -68,6 +69,7 @@ mod tests {
         .unwrap();
         fs::write(directory.path().join("check.lsh"), "# typed: strong\nimport * as __lucash_tools from \"./lib.lsh\"\nfunction f(): boolean\n  ensures result\n{\n  return 0\n}\n").unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
+            .env_remove("LUCASH_LEVEL")
             .current_dir(directory.path())
             .args(["--verify", "check.lsh"])
             .output()
@@ -166,5 +168,129 @@ mod tests {
             assert_eq!(status, Some(0), "{text}");
             assert!(text.contains("proven"), "{text}");
         }
+    }
+
+    #[test]
+    fn skips_lossy_arguments_at_call_sites() {
+        let (status, text) = run(
+            "function positive(x: number): boolean\n  requires x > 0\n{\n  return 0\n}\npositive 9007199254740993\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("skipped for `requires x > 0`") && text.contains("rounding"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn skips_calls_with_missing_arguments_or_with_default_or_rest_parameters() {
+        for (parameters, call) in [
+            ("x?: number", "need"),
+            ("x: number = 1", "need"),
+            ("x: number = 1", "need 1"),
+            ("x: number, ...words: string[]", "need 1 word"),
+        ] {
+            let (status, text) = run(&format!(
+                "function need({parameters}): boolean\n  requires x > 0\n  ensures result\n{{\n  return 0\n}}\n{call}\n",
+            ));
+            assert_eq!(status, Some(0), "{parameters} {text}");
+            assert!(text.contains("skipped for `need`"), "{parameters} {text}");
+            assert!(
+                text.contains("skipped for `requires x > 0`"),
+                "{parameters} {text}"
+            );
+            assert!(!text.contains("proven"), "{parameters} {text}");
+        }
+    }
+
+    #[test]
+    fn checks_a_supplied_optional_argument_without_proving_the_body() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let (status, text) = run(
+            "function need(x?: number): boolean\n  requires x > 0\n  ensures result\n{\n  return 0\n}\nneed 1\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("skipped for `need`"), "{text}");
+        assert!(text.contains("proven `requires x > 0`"), "{text}");
+        assert!(!text.contains("proven `ensures"), "{text}");
+    }
+
+    #[test]
+    fn checks_union_members_after_top_level_declarations() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let definition = "function need(x: 1 | 2): boolean\n  requires x > 0\n{\n  return 0\n}\n";
+        for prefix in ["", "type Count = number\n", "needs git\n"] {
+            let (status, text) = run(&format!("{prefix}{definition}need 1\n"));
+            assert_eq!(status, Some(0), "{text}");
+            assert!(text.contains("proven `requires x > 0`"), "{prefix} {text}");
+        }
+        let caller = "function test(n: 1 | 2): boolean { need \"$n\"; }\n";
+        let (status, text) = run(&format!("{definition}{caller}"));
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("proven `requires x > 0`"), "{text}");
+        let (failed, error) = run(&format!("{}{caller}", definition.replace("> 0", "> 1")));
+        assert_eq!(failed, Some(1), "{error}");
+        assert!(error.contains("counterexample: n=1"), "{error}");
+    }
+
+    #[test]
+    fn skips_calls_reached_after_an_effect_on_one_branch() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = "function need(x: number): boolean\n  requires x > 0\n{\n  return 0\n}\nfunction test(n: number): boolean {\n  if (n <= 0) {\n    echo skipped\n  }\n  need \"$n\"\n}\n";
+        for effect in ["echo skipped", "echo skipped | cat"] {
+            let (status, text) = run(&source.replace("echo skipped", effect));
+            assert_eq!(status, Some(0), "{text}");
+            assert!(
+                text.contains("skipped") && !text.contains("proven"),
+                "{text}"
+            );
+        }
+        let (failed, error) = run(&source.replace("n <= 0", "n > 0"));
+        assert_eq!(failed, Some(1), "{error}");
+        assert!(
+            error.contains("skipped") && error.contains("counterexample"),
+            "{error}"
+        );
+        let (status, text) = run(&source.replace("echo skipped", "return 1"));
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("proven `requires x > 0`"), "{text}");
+    }
+
+    #[test]
+    fn skips_a_union_call_without_assuming_membership() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let caller = "function test(n: number): boolean { need \"$n\"; }";
+        let (status, text) = run(&format!(
+            "function need(x: 1 | 2): boolean\n  requires x > 0\n{{\n  return 0\n}}\n{caller}\n"
+        ));
+        assert_eq!(status, Some(0), "{text}");
+        let column = caller.find("need").unwrap() + 1;
+        assert!(
+            text.contains(&format!(":7:{column}: note: verification skipped")),
+            "{text}"
+        );
+        assert!(
+            text.contains("literal domain") && !text.contains("note: proven"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn skips_characters_outside_the_solver_alphabet() {
+        let (status, text) =
+            run("function f(x: string): boolean\n  ensures x != \"\u{30000}\"\n{\n  return 0\n}\n");
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("skipped") && text.contains("outside solver range"),
+            "{text}"
+        );
     }
 }

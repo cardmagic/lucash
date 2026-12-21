@@ -9,6 +9,16 @@ pub struct Diagnostic {
     location: Option<(usize, usize)>,
     message: String,
     note: bool,
+    columns: Columns,
+}
+
+/// The text in which the column of a diagnostic counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Columns {
+    /// The translated bash that the parser reads.
+    Translated,
+    /// The text of the script.
+    Source,
 }
 
 impl Diagnostic {
@@ -19,6 +29,7 @@ impl Diagnostic {
             location: Some((line, column)),
             message,
             note: false,
+            columns: Columns::Translated,
         }
     }
 
@@ -29,11 +40,28 @@ impl Diagnostic {
             location: None,
             message,
             note: false,
+            columns: Columns::Translated,
         }
     }
 }
 
 impl Diagnostic {
+    pub(crate) const fn position(&self) -> Option<(usize, usize)> {
+        self.location
+    }
+
+    /// Returns the same error with a column in the text of the script, not
+    /// in the translated bash. Its column does not move.
+    pub(crate) const fn in_source(mut self) -> Self {
+        self.columns = Columns::Source;
+        self
+    }
+
+    /// Returns `true` if the column counts in the text of the script.
+    pub(crate) const fn has_source_column(&self) -> bool {
+        matches!(self.columns, Columns::Source)
+    }
+
     pub(crate) const fn into_note(mut self) -> Self {
         self.note = true;
         self

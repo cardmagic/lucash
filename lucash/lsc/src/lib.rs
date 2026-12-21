@@ -5,9 +5,10 @@ use std::{
     path::Path,
 };
 
-use brush_parser::ast::{CommandPrefixOrSuffixItem, SimpleCommand, Word};
 pub use lucash_lv::settings::Mode;
 use lucash_syntax::TypedFunction;
+
+use words::arguments;
 
 pub use dependencies::dependencies;
 pub use diagnostic::Diagnostic;
@@ -16,8 +17,11 @@ pub use project::project_level;
 
 mod aliases;
 mod annotations;
+mod argument_count;
+mod audit;
 mod basic;
 mod block_calls;
+mod block_columns;
 mod calls;
 mod check_files;
 mod clause_comparison;
@@ -38,6 +42,7 @@ mod inference;
 mod level;
 mod literals;
 mod located_contract;
+mod module_resolution;
 mod modules;
 mod name_types;
 mod narrowing;
@@ -55,10 +60,17 @@ mod strong;
 mod substitutions;
 mod typed_names;
 mod verify;
+mod verify_calls;
 mod verify_encode;
+mod verify_model;
 mod verify_paths;
 mod verify_solver;
+mod verify_strings;
 mod verify_subset;
+#[cfg(test)]
+mod wasm_import_tests;
+mod wasm_imports;
+mod word_count;
 mod words;
 
 #[cfg(test)]
@@ -168,17 +180,19 @@ fn check_with_solver(
     }
     let functions = lucash_syntax::typed_functions(source);
     let contract_errors = contract_names::check(file, source);
-    let program = match parse(&lucash_syntax::translate(source)) {
+    let translated = lucash_syntax::translate(source);
+    let program = match parse(&translated) {
         Ok(program) => program,
         Err(error) => return unparsed(file, source, &error, contract_errors),
     };
     let found = calls::walk(&program);
-    let mut diagnostics = normal_checks(script, &found, &functions, level);
+    let checked = normal_checks(script, &found, &functions, level);
+    let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
     if let Some(solver) = solver
         && !expect::has_unexpected(source, &diagnostics)
     {
-        diagnostics.extend(verify::check(script, &found, level, solver));
+        diagnostics.extend(verify::check(script, (&found, &program), level, solver));
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();
@@ -249,8 +263,8 @@ fn parse(bash: &str) -> Result<brush_parser::ast::Program, brush_parser::ParseEr
 
 /// Runs the command line of `lsc`.
 ///
-/// Writes each type error to `output`, and returns the exit status: 0
-/// when there are no errors, 1 when a file has type errors or cannot be
+/// Writes each diagnostic to `output`, and returns the exit status: 0
+/// when there are no errors, 1 when a file has errors or cannot be
 /// read, and 2 when the command line is not valid. `environment_level` is
 /// the value of `LUCASH_LEVEL`.
 pub fn run(
@@ -274,16 +288,4 @@ pub fn run(
             2
         }
     }
-}
-
-/// Returns the plain words after the name of a command.
-fn arguments(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
-    command.suffix.iter().flat_map(|suffix| {
-        suffix.0.iter().filter_map(|item| match item {
-            CommandPrefixOrSuffixItem::Word(word) => Some(word),
-            CommandPrefixOrSuffixItem::IoRedirect(_)
-            | CommandPrefixOrSuffixItem::AssignmentWord(..)
-            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
-        })
-    })
 }

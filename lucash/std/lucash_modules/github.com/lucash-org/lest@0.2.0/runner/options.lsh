@@ -1,0 +1,22 @@
+# typed: strong
+var __lest_reporter: string = "default"
+var __lest_name_pattern: string = ""
+var __lest_listing: string = ""
+var __lest_timeout_option: string = ""
+var __lest_keep: string = ""
+
+export function lest-set-options(pattern: string, reporter: string, timeout: string, list: string, keep: string): boolean {
+  if [[ -n "$timeout" && ! "$timeout" =~ ^[0-9]+(ms|s)?$ ]]; then
+    printf 'lest: "%s" is not a duration; use 300ms, 2s, or 2000\n' "$timeout" >&2
+    return 2
+  fi
+  __lest_name_pattern="$pattern"
+  __lest_reporter="$reporter"
+  __lest_timeout_option="$timeout"
+  if [[ "$list" == true ]]; then
+    __lest_listing=1
+  fi
+  if [[ "$keep" == true ]]; then
+    __lest_keep=1
+  fi
+}

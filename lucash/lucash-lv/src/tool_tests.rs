@@ -236,3 +236,27 @@ fn lvx_without_a_package_prints_its_usage() {
     assert_eq!(result.dispatch, Dispatch::Exit(2));
     assert_eq!(result.errors, LVX_USAGE);
 }
+
+#[test]
+fn binary_extensions_cannot_install_or_run_as_lvx_commands() {
+    let world = World::new();
+    world.mirror.publish(DEPLOY, "v1.0.0", &[
+        ("lucash.toml", "[package]\nmain = 'mod.wasm'\n[extension]\nabi = 'lucash-v1'\nbackend = 'wasm'\npermissions = {}\n"),
+        ("mod.wasm", "\0asm\x01\0\0\0"),
+        ("mod.d.lsh", "export function add(x: number): number\n"),
+    ]);
+    for args in [
+        &["lvx", "gh:acme/deploy@^1"][..],
+        &["lvx", "gh:acme/deploy@^1/mod.wasm"][..],
+        &["lv", "tool", "install", "gh:acme/deploy@^1"][..],
+    ] {
+        let result = run(&world, args);
+        assert_eq!(result.dispatch, Dispatch::Exit(1));
+        assert!(
+            result
+                .errors
+                .contains("extensions cannot be installed or run")
+        );
+    }
+    assert!(!bin(&world).exists());
+}

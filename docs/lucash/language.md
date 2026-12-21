@@ -2,7 +2,7 @@
 
 **Status:** Lucash implements each section of this spec. One goal is not met yet: goal 5 of section 1, 95% of the bash compatibility cases. `just compat` prints the current score. Section 11 records the decisions on the questions of the draft.
 
-Lucash is a regular old bash shell with modern gradual typing. This spec defines:
+Lucash is Provably Safe Bash for Agents: a bash shell with gradual typing and contracts. This spec defines:
 
 - how types attach to plain bash,
 - the new keywords,
@@ -59,6 +59,14 @@ function run-tests(...arguments: string[]) {
 - A function without types is a bash function, and its parameters have the type `any`.
 - A parameter of the type `block` gets the name of a function, usually the function of a block on the call (section 3.2.1). The runtime checks that a function of that name exists for the callee. An empty argument stops the script with the error "`it` needs a block: add `do … done`". A name that an import of the calling file binds becomes the name of the function that it calls, so the callee can run a function that its caller imported.
 - A `block` parameter can come after a rest parameter: `function it(name: string, ...options: string[], body: block)`. The block parameter gets the last argument, and the rest parameter gets each argument before it.
+- `lsc` reports a call that gives too few or too many arguments, at each level except `off`. It counts the arguments of a typed function of the file, of an imported function, and of a declared command (section 9.6.1):
+  - The minimum is the number of parameters up to the last parameter that has no default value, no `?`, and no `...`. A rest parameter does not count. Thus the minimum of `function it(name: string, ...options: string[], body: block)` is 2. Each argument binds by its position, so a parameter with a default value or `?` before that last parameter still needs a word. Empty text keeps its default value.
+  - The maximum is the number of parameters. A function with a rest parameter has no maximum.
+  - The block of a call with a block (section 3.2.1) is the last argument of the call, so it counts as one argument.
+  - `lsc` counts only when it knows the number of words: each argument is a literal word, text in quotes, a tilde expansion, a process substitution, or an expansion in double quotes that gives one word, such as `"$name"`, `"${name}"`, or `"$(command)"`. A call with an argument that can give zero words or more than one word gets no count: `"$@"`, `"${list[@]}"`, an indirect expansion such as `"${!name}"`, a parameter expansion, a command substitution, or an arithmetic expansion outside quotes, a glob, or a brace expansion such as `{web,db}` or `web{1..3}`. Braces without a comma or a range, such as `{web}`, are text.
+  - The error is at the name of the call: ``main.lsh:5:1: error: `scale` takes 2 arguments, but the call gives 3``. When the minimum and the maximum are different, the error says "at least" or "at most", for example `` `check` takes at most 3 arguments, but the call gives 4 ``.
+  - A call with the wrong number of arguments gets only this error. Its arguments are not at the positions that the caller wanted, so `lsc` does not check their types.
+  - The runtime does not count the arguments, the same as bash. A required parameter without an argument gets empty text, and the check of its type runs. An extra argument stays in `$@` and `$#`. Thus a function with new types keeps its callers, and a function in a `basic` file can still read `$3` or `"$@"`.
 
 ### 2.2 Typed variables
 
@@ -128,7 +136,7 @@ Each level keeps all the rules of the levels below it.
 
 - **In the file:** the directive `# typed: <level>` on line 1, or on line 2 after the shebang. The form is the same as the file directive of Sorbet for Ruby. The directive is a bash comment, so bash, shellcheck, and editors ignore it. A file without a directive is `basic`.
 - **In the project:** `level = "strict"` in the `[types]` table of `lucash.toml`. The project of a file is the nearest `lucash.toml` in the folder of the file or in a parent folder. A `lucash.toml` that is not valid TOML, or that has an unknown level, is an error for each file of the project.
-- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script.
+- **On the command line:** `lucash --strict`, `lucash --strong`, `lsc --strict`, `lsc --strong`, `lsc --level <level>`, or the environment variable `LUCASH_LEVEL`. In `lucash`, `--strict` and `--strong` come before the script name or `-c`. After it, they are arguments of the script. In `lsc`, options may come before or after filenames; `--` makes every remaining word a filename. Unknown options encountered before help, version, or the terminator are invalid usage and exit with status 2; help and version return immediately.
 
 The project, the command line, and the environment each set a floor. A file can set a higher level, but not a lower one. The highest of these levels applies. An unknown level name is an error with status 2.
 
@@ -182,6 +190,26 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 - The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.
 - The strict rules are mostly syntax. The strong rules need the flow of types through the program.
+
+#### 2.4.6 Auditing Bash with `lsc --audit`
+
+Run `lsc --audit FILE...` on existing Bash scripts. It parses each file independently as Bash, without translating lucash syntax, running commands, or following `source` and `.`. It ignores `# typed:`, `# lsc-expect-error`, project levels, and `LUCASH_LEVEL`. Use a separate invocation for `--level`, `--strict`, `--strong`, or `--verify`.
+
+| Rule | What to review |
+|---|---|
+| `missing-local` | The first assignment or loop write to a name in a function that could change a caller’s variable or a global. If the value belongs to the function, declare it with `local` before assigning it. |
+| `unsafe-split` | An unquoted expansion that can split an argument to `rm`, `mv`, `cp`, `cd`, `chmod`, `curl`, or `ssh`. Quote a single path or use `"${args[@]}"` for a list of arguments. The split check ignores lists in `for` loops. |
+| `dynamic-exec` | An `eval` call, an indirect expansion such as `${!name}`, or an unquoted command substitution in a command name. Check who controls the value. Array keys such as `${!items[@]}` are allowed. To keep routine dispatch quiet, audit allows variable command names like `"$cmd" arg` and quoted command substitutions. Use `--level strong` to check those forms. |
+
+The scope check recognizes script-level assignments and declarations, plus earlier local declarations in the same function. A bare `IFS=:` inside a function can change the caller’s settings. Use `local IFS=:` to limit the change. Inside functions, `export`, `readonly`, and `declare -g` do not make later assignments local.
+
+The scope check skips temporary command environments and writes in subshells, pipelines, and background jobs. For example, `NAME=value true` sets `NAME` only for that command. It neither establishes a script global nor changes the caller’s variable. The check covers standalone assignments such as `x=value` and `items[0]=value`, the iterator in `for item in $list`, and writes in arithmetic commands and `for` headers. It can identify `total` in `((total += $n))` without evaluating `$n`. If it cannot parse part of the arithmetic, it keeps the writes it can identify and prints a note that leaves the exit status unchanged.
+
+The check does not track writes made by `read`, `mapfile`, `readarray`, `getopts`, or `printf -v`. It can also miss writes embedded in words and cannot account for every branch or name set by another file. Review each finding before changing the script.
+
+Most findings point to the start of a word. Loop headers and arithmetic commands point to the start of `for` or `((`. Findings inside a command substitution point to the enclosing word. File and parse errors identify the file without a separate word location.
+
+The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
 
 ### 2.5 Command output and exit status
 
@@ -256,6 +284,51 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - If an `ensures` clause uses `result` and the return type is not `boolean`, lucash keeps the output of the body until the body returns, and then writes it. The output does not stream. The body still runs in the current shell, so its changes to variables stay.
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
 - A declaration file (section 9.6) can declare the contracts of its functions: each clause line follows the function declaration. The runtime still checks the contract of an imported function.
+
+#### 2.6.5 Checking contracts with `lsc --verify`
+
+Run `lsc --verify script.lsh` with `z3` on `PATH`. Use `# typed: strong` or `lsc --verify --level strong script.lsh`. Verification is an optional step in gradual typing. The normal type checker and the shell run without Z3.
+
+| Check | What it establishes |
+|---|---|
+| Ordinary `lsc` | Checks clause names and syntax and evaluates supported `requires` clauses for literal arguments, including imports. |
+| `lsc --verify` on a strong file | For each supported path, assumes the function’s `requires` clauses and tests whether its `ensures` can be false. It also checks the callee’s `requires` at supported calls, including renamed and namespace imports. |
+| Runtime | Checks every call, including proven clauses. It handles actual shell effects, runtime conversions and arithmetic, subject to the process replacement limit in section 2.6.4. |
+
+A `proven` note means Z3 ruled out a violation under the assumptions. Contradictory assumptions make a proof vacuous. A counterexample gives values that violate the clause and exits with status 1. For a call, the diagnostic identifies both the call and the clause. A skip note leaves the exit status unchanged. Missing Z3, including on WASI, produces one availability note. A timeout or an inconclusive solver response leaves the clause unchecked.
+
+The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*` and unary minus. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
+
+Numbers in a proof are exact mathematical reals. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
+
+At runtime, addition, subtraction, multiplication and numeric comparisons use signed 128-bit integers when both operands parse as integers in that range. Otherwise the runtime falls back to 64-bit floating point. Proofs give no guarantee about rounding or overflow in intermediate results.
+
+The verifier skips function bodies with optional, defaulted or rest parameters. At a call it can still check `requires` for an optional parameter when the argument is supplied. It skips the call check when an argument is omitted or the signature uses defaults or rest parameters.
+
+Division, remainder, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
+
+##### A two-interval Riemann sum
+
+For nondecreasing sample heights and two intervals of width `h`, assume the area lies between the left and right sums. The shared middle term cancels, so the gap is `h * (y2 - y0)`. This proves a finite error bound given the bracket. It assumes the area bounds and does not establish integrability or convergence.
+
+```bash
+# typed: strong
+function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, area: number): boolean
+  requires h > 0 && y0 <= y1 && y1 <= y2
+  requires h * (y0 + y1) <= area && area <= h * (y1 + y2)
+  ensures result
+{
+  const left: number = h * y0 + h * y1
+  const right: number = h * y1 + h * y2
+  const gap: number = h * (y2 - y0)
+  if (left <= area && area <= right && right - left == gap && area - left <= gap) {
+    return 0
+  }
+  return 1
+}
+```
+
+Save the example as `bracket.lsh` and run `lsc --verify bracket.lsh`. Change just the last comparison to `area - left <= h * (y1 - y0)` to get a counterexample at line 5. For example, with width 1, heights 0, 0 and 1, and area 1, the shorter bound is zero and the error is one.
 
 ## 3. Keywords and entry points
 
@@ -333,6 +406,7 @@ export function retry(times: number, body: block): boolean {
   - The callee gets the file and the line of the head from `${BASH_SOURCE[1]}` and `${BASH_LINENO[0]}`.
   - `$LINENO` in the body is the line in the file.
 - A redirect or a pipe after the `done` or the `}` applies to the whole call.
+- `lsc` counts the block as the last argument of the call (section 2.1). A call of a function whose last parameter is a `block` and that has no block, such as `retry 3`, gets the error `` the call of `retry` has no block; add `do … done` ``. A process substitution in the place of the block, such as `retry 3 <(echo x)`, gives a path and not a function, so it gets the same error. A call with a block and too few other arguments, such as `retry do … done`, gets the error `` `retry` takes 2 arguments, but the call gives 1 ``. An error in the head of a call with a block is at its column in the file, also for a call in a block on one line.
 - A block on a call can be in the body of an `if (…)`, `while (…)`, `for (… of …)`, or `.each` block. A line in a quoted string over several lines or in a heredoc stays text, so a `do` or a `{` there opens no block.
 - The function of a block is global, also in a module, so that the callee can call it from its own module. Names in the body resolve in the file of the block, so a block in a module can call the private functions of that module.
 - A `block` argument can also be the name of a function. The name must call a function in the file of the caller. The runtime then gives the callee a name that calls that function from the module of the callee, also when the module has a function with the same name.
@@ -401,6 +475,7 @@ Expressions occur:
 
 - A name reads the shell variable with that name. A variable with a declared type gives a value of that type, so `var count: number = 3` gives the number 3. The type comes from `var`, `const`, a typed `local`, or a typed parameter (section 2.1). A `const` or `var` without a type keeps the type of its first value for its reads. Another variable gives text.
 - Double quotes interpolate `$name` and `${expression}`, as in bash. Single quotes are raw text: `'$HOME \n'` has no variables and no escapes, as in bash.
+  - Quoted positional parameters such as `"$1"`, `"$2"` and `"${10}"` read the current script, sourced-script, or function arguments and convert at a typed boundary. A sourced script with no explicit arguments inherits the current arguments. Unbraced `$10` means `$1` followed by literal `0`. `$0` gives the script or shell name; an unset positional parameter gives empty text. A numeric expression in braces can be written with spaces (e.g. `"${ 2 }"`); exact digits without spaces identify a positional parameter.
   - `$name` and `${name}` keep the bash rules. A name that is not set gives empty text, and `\$` is a literal `$`. An array gives its first element, and a record gives empty text (section 5.1).
   - `${expression}` with another expression gives the text of its value: the text of a string, the decimal text of a number, `true` or `false`, and empty text for `null`. An array or a record gives its JSON text: `"${[1, 2]}"` is `[1,2]`.
   - The expression ends at its matching `}`, so strings and records in it work: `"${ {a: "}"}.a }"`.
@@ -767,7 +842,7 @@ export const port: Port
   - Each clause has the names that it can use (section 2.6.2).
 - `lsc` compares the types after it resolves the aliases of each file. Thus `port: Port` in the declaration file agrees with `port: number` in the module.
 - A strong file can import a module that is not strict or strong, if the module has a declaration file without errors.
-- `lsc` checks the arguments of each call to an imported function with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
+- `lsc` checks the arguments of each call to an imported function and their number (section 2.1) with the signature and contract in the module, also after `as` and `import * as`. A declaration file agrees with its module, so the signatures and contracts are the same.
 - The runtime does not read declaration files.
 
 #### 9.6.1 Declarations of commands
@@ -799,7 +874,7 @@ deploy.lsh:4:7: error: argument 1 of `sleep` must be a number, but "soon" is not
 - A file gets the commands of a declaration file in two ways:
   1. An import of the file: `import "./tools.d.lsh"`, or a file of a package, such as `import "gh:acme/types@^1/curl.d.lsh"`. The import binds no names. The runtime loads nothing for it, and it does not look for the file.
   2. `declarations = ["types/tools.d.lsh"]` in the `[types]` table of `lucash.toml`. Each entry is a path from the folder of `lucash.toml`, or a package specifier with a file. The commands apply to each file of the project.
-- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
+- `lsc` checks a call of a declared command like a call of a typed function: a literal argument for a `number` parameter must be a number, and the call must give the number of arguments that the declaration takes (section 2.1). Thus `sleep 1 2` is an error for `command sleep(seconds: number): boolean`. It checks a typed declaration with the value `$(name …)` against the return type, for example `local cores: number = $(nproc)`.
 - A typed function of the file or an imported function comes before a declared command with the same name, as a function comes before a command in bash.
 - `lsc` reports these errors at each level except `off`:
   - At an import: a declaration file that does not exist, a declaration file with a line that is not a declaration, and an import of a declaration file with names.
@@ -967,7 +1042,7 @@ hash = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 Lucash resolves a package import in this order:
 
 1. If the lockfile has the specifier, lucash uses the locked version:
-   1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored copy, so a project can patch it.
+   1. The vendored copy `lucash_modules/<host>/<path>@<version>` in the project folder, if it exists. Lucash does not check the hash of a vendored shell package, so a project can patch it. A WebAssembly extension is an exception: its binary and declaration package tree must match its locked hash, including vendored copies.
    2. Else the copy in the cache.
    3. Else lucash fetches the locked tag. If its hash differs from the lockfile, the import stops with both hashes.
 2. If the lockfile does not have the specifier, lucash asks the network for the highest tag that matches the range and that is not retracted (section 10.3.6). It fetches the tag if the cache does not have it, and it adds the version to the lockfile.
@@ -1110,6 +1185,88 @@ A NAME is the name of a dependency in the `lucash.toml` of the current folder or
 - The target is the platform of the running binary: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, or `x86_64-unknown-linux-gnu`. Other platforms have no release build.
 - `lv lucash install` does not change the `lucash` on `PATH`. Run another version by its link, for example `lucash-0.4.0 deploy.lsh`, or with the shebang `#!/usr/bin/env lucash-0.4.0`.
 
+#### 10.7.2 WebAssembly extension packages
+
+A versioned extension is a normal package with three required files:
+
+```toml
+# lucash.toml
+[package]
+main = "mod.wasm"
+
+[extension]
+abi = "lucash-v1"
+backend = "wasm"
+permissions = {}
+```
+
+```lucash
+# mod.d.lsh
+export function add(a: number, b: number): number
+```
+
+`mod.wasm` is a WebAssembly core binary authored and built before the
+package is published. For example, this WebAssembly text describes the
+binary that exports the function above:
+
+```wat
+(module
+  (func (export "add") (param i64 i64) (result i64)
+    local.get 0
+    local.get 1
+    i64.add))
+```
+
+The author compiles this to a binary using their chosen WebAssembly
+toolchain and includes the binary in the version tag. The consumer does
+not compile it, run an install script, or install a separate runtime.
+
+```lucash
+import { add } from "gh:example/fast-math@^1"
+const answer: number = $(add 2 3)
+echo "$answer"
+```
+
+`lucash-v1` has a deliberately small ABI: fixed-arity functions with zero
+to 16 required `number` parameters and exactly one `number` return,
+represented as signed WebAssembly `i64`. The parameter and return types
+must match the binary exactly. Arguments are decimal integers in the
+signed 64-bit range; fractional values (including decimal notation such
+as `1.0`) and out-of-range integers are rejected, not rounded or
+truncated. Trailing carriage returns on extension command words are
+ignored to support CRLF script lines. The returned integer is printed as exact decimal text, as for
+an ordinary typed function. Wasm integer operations retain their specified
+Wasm semantics, including wrapping arithmetic. An import supports named,
+aliased and namespace bindings, and lsc uses the declarations without
+executing them. No other declaration form, executable declaration source,
+undeclared function export, strings, arrays, records, callbacks or native
+libraries are supported in this ABI.
+
+The package marker `extension = "lucash-v1"` is recorded with the version
+and hash in the lock/cache metadata. Both `mod.wasm` and `mod.d.lsh` are
+covered by the package tree hash; the runtime and lsc consume the exact byte
+snapshot verified by that hash, not a later pathname read. An extension is rechecked even when
+resolved offline or from a vendored package. The pair must be regular
+non-symlink files at the root. A root package import is required; raw local
+Wasm imports, extension subpaths and direct execution via `lvx` or tool
+install are not supported.
+
+The embedded Wasmi interpreter denies every host import, including WASI:
+no file, network, environment, process, or other host access. The
+permissions field must be an empty TOML table; a list or any nonempty table
+is an error, and no capability can be implicitly granted. Modules cannot
+have a start function. Validation and calls are bounded separately: a 1 MiB binary and 64 KiB
+declaration file, at most 128 declared functions, 16 parameters per
+function and Wasmi's strict compilation limits (including 10,000
+functions, 1,000 globals and bounded segments). Compilation is eager and
+validated, not metered by the execution fuel counter. Each call gets a
+fresh instance, 1,000,000 fuel units, 64 call
+frames, a 256 KiB Wasm stack, at most one 4 MiB memory and one table with
+1,024 entries. Traps and exhausted resource budgets fail the call instead
+of returning a value. Immutable compiled code can be reused; mutable
+guest globals, memory and tables do not persist between calls or subshells.
+No native-dynamic loading is involved.
+
 ### 10.8 Settings
 
 | Variable | Meaning | Default |
@@ -1132,7 +1289,7 @@ The runtime reads these settings from shell variables. `lsc`, the gate, `lv`, an
 2. **Modules.** Decided: `import` and `export` with namespaces in the runtime (section 9). A namespace in the runtime works with names that bash builds at runtime.
 3. **Configuration.** Decided: a project has `lucash.toml`, with the tables `[types]`, `[package]`, `[bin]`, and `[dependencies]` (sections 2.4.1 and 10.7). A file sets its level with `# typed: <level>`.
 4. **Method names.** Decided: TypeScript names only, such as `toUpperCase` and `startsWith`, with the meaning of TypeScript (section 4). One name for each method keeps the language small.
-5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read them.
+5. **Command declarations.** Decided: a declaration file gives the types of an external command with `command name(parameters): type` (section 9.6.1). `lsc` reads the declarations from an import of the `.d.lsh` file, or from `declarations` in the `[types]` table of `lucash.toml`. The runtime does not read ordinary declaration files. WebAssembly extensions are an exception: the runtime validates their declarations against the compiled module (section 10.7.2).
 6. **Numbers.** Decided: a whole number stays exact, and a number with a fraction is a 64-bit float. `/` of two whole numbers gives a whole number only when the division is exact. `$(( … ))` keeps bash integer arithmetic, so a fraction there is a bash error (section 4).
 7. **Exit status.** Decided: a runtime type error, a broken contract, and a failed import or `needs` check use status 2, the status of a usage error in bash (section 7).
 8. **Proxy hosting.** Decided: the module proxy and the checksum log run as Cloudflare Workers at `proxy.lucash.org` and `sum.lucash.org` (sections 10.4 and 10.5), and their code lives in `cf-services`.
@@ -1176,7 +1333,7 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 
 - `run-cli FUNCTION ARGUMENTS...` calls FUNCTION with one argument for each parameter:
   - A required parameter is a positional argument, in order. A rest parameter takes the positional arguments that remain.
-  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1).
+  - A parameter with a default value, or with `?`, is the option `--name VALUE` or `--name=VALUE`. A `_` in the name becomes `-`. An option that the command line does not give passes empty text, so the parameter gets its default value (section 2.1). An empty value, such as `--name ""` or `--name=`, is a mistake: `PROGRAM: --name needs a value`.
   - A `boolean` option is a flag: `--dry-run` gives `true`, and `--no-dry-run` gives `false`.
   - `--` ends the options. A negative number, such as `-3` or `-2.5`, is a positional argument, so it needs no `--`. A lone `-` is also a positional argument. Another word that starts with `-`, such as `-x` or `--name`, is an option.
   - A function with a `block` parameter cannot run from a command line. `run-cli` prints `PROGRAM: NAME takes a block, so run-cli cannot call it` and stops with status 2.

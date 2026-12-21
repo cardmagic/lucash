@@ -1,7 +1,7 @@
 //! Run a bounded SMT-LIB query without linking a solver into lsc.
 
 use std::{
-    io::{Read as _, Write as _},
+    io::{BufRead as _, BufReader, Read as _, Write as _},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -14,12 +14,12 @@ pub struct Solver {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Answer {
     Proven,
-    Refuted,
+    Refuted(String),
     Unknown,
 }
 
 impl Solver {
-    pub fn check(&mut self, query: &str) -> Answer {
+    pub fn check(&mut self, query: &str, names: &crate::verify_encode::Names) -> Answer {
         if self.unavailable {
             return Answer::Unknown;
         }
@@ -33,8 +33,10 @@ impl Solver {
             self.unavailable = true;
             return Answer::Unknown;
         };
-        let input = format!("(set-option :timeout 2000)\n{query}\n(check-sat)\n");
-        let answer = exchange(&mut child, input);
+        let mut input = format!("(set-option :timeout 2000)\n{query}\n");
+        let requests = crate::verify_model::requests(names, &mut input);
+        input.push_str("(check-sat)\n");
+        let answer = exchange(&mut child, input, requests);
         if answer.is_none() {
             let _ = child.kill();
         }
@@ -42,23 +44,36 @@ impl Solver {
         if !success {
             return Answer::Unknown;
         }
-        classify(answer.as_deref().unwrap_or_default())
+        let Some((reply, output)) = answer else {
+            return Answer::Unknown;
+        };
+        classify(reply.trim(), &output, names)
     }
 }
 
-fn exchange(child: &mut std::process::Child, input: String) -> Option<String> {
+fn exchange(
+    child: &mut std::process::Child,
+    input: String,
+    requests: String,
+) -> Option<(String, String)> {
     let mut writer = child.stdin.take()?;
     let reader = child.stdout.take()?;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .spawn(move || {
+            let mut reader = BufReader::new(reader.take(1_048_576));
+            let mut reply = String::new();
             let mut output = String::new();
-            let Ok(()) = writer.write_all(input.as_bytes()) else {
+            if writer.write_all(input.as_bytes()).is_err() || reader.read_line(&mut reply).is_err()
+            {
                 return;
-            };
+            }
+            if reply.trim() == "sat" && writer.write_all(requests.as_bytes()).is_err() {
+                return;
+            }
             drop(writer);
-            if reader.take(1_048_576).read_to_string(&mut output).is_ok() {
-                let _ = sender.send(output);
+            if reader.read_to_string(&mut output).is_ok() && reader.get_ref().limit() > 0 {
+                let _ = sender.send((reply, output));
             }
         })
         .ok()?;
@@ -75,22 +90,25 @@ fn exchange(child: &mut std::process::Child, input: String) -> Option<String> {
         .ok()
 }
 
-fn classify(text: &str) -> Answer {
+fn classify(text: &str, output: &str, names: &crate::verify_encode::Names) -> Answer {
     match text.trim() {
-        "unsat" => Answer::Proven,
-        "sat" => Answer::Refuted,
+        "unsat" if output.trim().is_empty() => Answer::Proven,
+        "sat" => {
+            crate::verify_model::bindings(names, output).map_or(Answer::Unknown, Answer::Refuted)
+        }
         _ => Answer::Unknown,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, classify};
+    use super::Answer;
 
     #[test]
     fn only_a_single_definitive_answer_counts() {
+        let classify = |reply| super::classify(reply, "", &crate::verify_encode::Names::new());
         assert_eq!(classify("unsat\n"), Answer::Proven);
-        assert_eq!(classify("sat\n"), Answer::Refuted);
+        assert_eq!(classify("sat\n"), Answer::Refuted(String::new()));
         for reply in ["unknown", "timeout", "", "sat\nunsat", "(error)\nsat"] {
             assert_eq!(classify(reply), Answer::Unknown);
         }

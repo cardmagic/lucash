@@ -1,7 +1,7 @@
 [package]
 name = "lucash-runtime"
 description = "Builtins that run translated lucash code in the lucash shell"
-version = "0.5.1"
+version = "0.6.0"
 authors = ["Lucas Carlson"]
 categories.workspace = true
 edition.workspace = true
@@ -20,6 +20,7 @@ brush-core = { path = "../../brush-core" }
 brush-interactive = { path = "../../brush-interactive", features = ["vt"] }
 lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
+lucash-wasm = { path = "../lucash-wasm" }
 
 [lints.rust]
 warnings = { level = "deny" }

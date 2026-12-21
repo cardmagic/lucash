@@ -14,18 +14,24 @@ pub struct Resolved {
     pub commit: String,
     /// The hash of the files of the version: `sha256:` and 64 hex digits.
     pub hash: String,
+    /// Pins the extension kind in cache and lock records, preventing downgrade.
+    pub extension: bool,
 }
 
 impl Resolved {
     /// Returns the fields as lines of TOML.
     pub fn to_toml(&self) -> String {
-        format!(
+        let mut text = format!(
             "version = {}\ntag = {}\ncommit = {}\nhash = {}\n",
             quoted(&self.version.to_string()),
             quoted(&self.tag),
             quoted(&self.commit),
             quoted(&self.hash)
-        )
+        );
+        if self.extension {
+            text.push_str("extension = 'lucash-v1'\n");
+        }
+        text
     }
 
     /// Reads the fields from a TOML table, and checks them. The hash names a
@@ -45,11 +51,17 @@ impl Resolved {
         if !is_hash(hash) {
             return Err(String::from("\"hash\" is not sha256: and 64 hex digits"));
         }
+        let extension = match table.get("extension") {
+            None => false,
+            Some(value) if value.as_str() == Some("lucash-v1") => true,
+            Some(_) => return Err("unknown locked extension ABI".into()),
+        };
         Ok(Self {
             version,
             tag: tag.to_owned(),
             commit: commit.to_owned(),
             hash: hash.to_owned(),
+            extension,
         })
     }
 }

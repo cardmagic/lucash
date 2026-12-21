@@ -1,10 +1,46 @@
 # lucash
 
-**A regular old bash shell with modern gradual typing.**
+**Lucash: Provably Safe Bash for Agents**
 
-Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
+Agents already write bash. Lucash makes sure it's safe and correct before it runs.
+
+TypeScript stops AI hallucinations before code runs. Lucash does the same for bash. You or your agent add types one step at a time, the same way TypeScript adds types to JavaScript.
 
 > **Status: early.** Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
+
+## Why agents need lucash
+
+Bash is where an agent deletes files, deploys code, and handles secrets. An agent wrote this script. It has four mistakes. Lucash finds all four, and nothing runs:
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+# rollout.lsh
+function scale(service: string, replicas: number): boolean
+  requires replicas >= 1 && replicas <= 20
+{
+  ./scale-service $service "$replicas"
+}
+
+const timeout: number = "30s"
+scale web --replicas=3
+scale api 50
+```
+
+```console
+$ lucash rollout.lsh
+rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+```
+
+- **Before it runs:** `lsc` catches wrong types and broken contracts. In a strong file, it also refuses `eval` and unquoted variables.
+- **With proofs:** `lsc --verify` asks Z3 to prove your contracts, or to show the input that breaks them.
+- **While it runs:** each call checks its types and contracts, also with values from outside.
+
+Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid, so run agents in a sandbox too. [Guardrails for agents](https://lucash.org/docs/agents/) lists what lucash catches and what it misses.
 
 ## How new keywords extend bash
 
@@ -160,7 +196,7 @@ echo "${#hosts[@]} ${hosts[1]}"
 
 ## Types and narrowing
 
-A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, and the types that it infers for bash words.
+A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, the number of arguments of a typed call, and the types that it infers for bash words.
 
 `lsc` narrows a name in an `if` branch. `typeof x == "kind"` keeps the members of that kind. `x != null` removes `null`. `} else {` uses the opposite condition. Narrowing exists only in `lsc`. The runtime still checks each value against the declared type. A branch on one line does not narrow.
 
@@ -278,6 +314,31 @@ done
 
 The first run fetches the highest tag that matches into the cache, `~/.cache/lucash`, through the module proxy, and it checks the hash of the files against the checksum log. Later runs use the cache, so they need no network. In a project with a `lucash.toml`, `lucash.lock` records the version and the hash of each package. If a tag changes after the lock, the run stops. `lucash` runs one test file. `lvx gh:lucash-org/lest@^0` runs each `*.test.lsh` file.
 
+### WebAssembly extensions
+
+A package can ship a compiled, sandboxed WebAssembly module and its Lucash
+declarations. No external runtime, install script, or compiler runs when
+the package is imported. For example, a package author can publish
+`mod.wasm` with `mod.d.lsh`:
+
+```lucash
+export function add(a: number, b: number): number
+```
+
+The caller uses the ordinary import and command syntax (here
+`example/fast-math` is an illustrative package name):
+
+```lucash
+import { add } from "gh:example/fast-math@^1"
+const answer: number = $(add 2 3)
+echo "$answer"
+```
+
+The first ABI supports signed 64-bit integers exactly. Modules have no
+host imports or permissions, have bounded execution, and get fresh mutable
+state on each call. See [the extension package format](docs/lucash/language.md#1072-webassembly-extension-packages)
+for the manifest, author requirements and limitations.
+
 A package can retract a version in a later version, with `retract` in the `[package]` table of `lucash.toml`. A new resolution skips a retracted version. A version in `lucash.lock` stays.
 
 ```toml
@@ -380,6 +441,22 @@ $ lsc scale-web
 scale-web:11:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 4)
 ```
 
+For a strong file, `lsc --verify script.lsh` can prove postconditions and call-site preconditions across symbolic inputs. Install Z3 and put `z3` on `PATH` to enable proofs. A counterexample shows the failing clause and input values. A skip note means a check remains open, including when Z3 is missing. The runtime still checks every call. See [contract verification and a Riemann sum example](docs/lucash/language.md#265-checking-contracts-with-lsc---verify) for the supported expressions and exact arithmetic model.
+
+## Audit existing Bash scripts
+
+Run `lsc --audit script.sh helpers.sh` to check plain Bash without running it or adding types. The [audit rules](docs/lucash/language.md#246-auditing-bash-with-lsc---audit) flag possible scope leaks, unquoted arguments to commands such as `rm` and `curl`, and dynamic operations such as `eval`.
+
+For example, save `clean() { target=$1; rm -- $target; }` in `clean.sh`.
+
+```console
+$ lsc --audit clean.sh
+clean.sh:1:11: error: [missing-local] `target` can overwrite a caller’s variable or a global. Declare it with `local target`
+clean.sh:1:28: error: [unsafe-split] `$target` can split into multiple arguments to `rm`. Put it in double quotes
+```
+
+With `clean() { local target=$1; rm -- "$target"; }`, the name stays local and a path with spaces stays one argument.
+
 ## Strict and strong files
 
 A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after the shebang. Bash reads the line as a comment.
@@ -391,7 +468,7 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 
-To set a lowest level for each file of a project, put `level = "strict"` in the `[types]` table of a `lucash.toml` file in the project folder. To set it for each file of one run, use `lucash --strict`, `lucash --strong`, `lsc --level strong`, or `LUCASH_LEVEL=strong`. A `# typed: off` line turns `lsc` off for one file, unless a lowest level is set.
+To set a lowest level for each file of a project, put `level = "strict"` in the `[types]` table of a `lucash.toml` file in the project folder. To set it for each file of one run, use `lucash --strict`, `lucash --strong`, `lsc --strict`, `lsc --strong`, `lsc --level strong`, or `LUCASH_LEVEL=strong`. A `# typed: off` line turns `lsc` off for one file, unless a lowest level is set. The highest requested level applies. Unknown `lsc` options encountered before help, version, or the terminator exit with status 2; help and version return immediately. Use `--` before filenames that start with a dash.
 
 A strict file:
 
@@ -553,7 +630,7 @@ Some bash features are still missing, including `select`, `wait -n`, `disown`, a
 
 ## Build with the engine
 
-Lucash is a regular old bash shell with modern gradual typing. A program can embed the same engine, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
+A program, such as an agent runtime, can embed the bash engine of lucash, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
 
 ```rust
 let mut shell = brush_core::Shell::builder().build().await?;

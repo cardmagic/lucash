@@ -164,6 +164,20 @@ describe "mistakes" do
     expect "$stderr" to-start-with "cli.test.lsh: --replicas needs a value"
   done
 
+  it "stops at an option with an empty value, and keeps the default of an option that the call does not give" do
+    run -2 { run-cli main web1 --replicas "" }
+    expect "$output" to-be-empty
+    expect "$stderr" to-start-with $'cli.test.lsh: --replicas needs a value\nusage:'
+    run -2 { run-cli main web1 --replicas= }
+    expect "$stderr" to-start-with $'cli.test.lsh: --replicas needs a value\nusage:'
+    run -2 { run-cli main web1 --dry-run= }
+    expect "$stderr" to-start-with $'cli.test.lsh: --dry-run needs a value\nusage:'
+    run -2 { cli-short -r --replicas; run-cli main web1 -r "" }
+    expect "$stderr" to-start-with $'cli.test.lsh: -r needs a value\nusage:'
+    run -0 { run-cli main web1 }
+    expect "$output" to-be "host=web1 replicas=3 stage=deploy dry_run="
+  done
+
   it "stops at no- before an option that is not a flag" do
     run -2 { run-cli main web1 --no-replicas }
     expect "$stderr" to-start-with 'cli.test.lsh: unknown option "--no-replicas"'

@@ -7,13 +7,14 @@ use lucash_syntax::{TypedFunction, types::Type};
 use crate::{
     Diagnostic, Script,
     aliases::{self, Aliases},
-    annotations, arguments, calls,
+    annotations, calls,
     commands::Commands,
     contract_calls, expression_types,
     inference::{TypeContext, may_convert},
     literals,
     located_contract::LocatedContract,
     modules, name_types, narrowing, typed_names,
+    words::call_arguments,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -30,18 +31,24 @@ pub fn basic_errors(
 ) -> Vec<Diagnostic> {
     let (aliases, mut diagnostics) = aliases::collect(script, found);
     diagnostics.extend(annotations::errors(script, found, &aliases));
+    let mut wasm = crate::wasm_imports::collect(script, found);
+    diagnostics.append(&mut wasm.diagnostics);
     let mut return_types = lucash_syntax::return_types(script.source);
+    return_types.extend(wasm.return_types());
     return_types.extend(commands.return_types());
     let context = type_context(found, functions, aliases, return_types);
     let mut callable = modules::imported_functions(script, found);
-    let contracts = source_contracts(script, found, &callable);
+    callable.extend(wasm.functions.iter().cloned());
+    let contracts = source_contracts(script, found, &callable, &context.aliases);
     callable.extend(functions.iter().cloned());
     callable.extend(commands.functions());
     let calls = Calls {
         file: script.name,
+        source: script.source,
         functions: &callable,
         contracts: &contracts,
         context: &context,
+        wasm: &wasm,
     };
     diagnostics.extend(
         found
@@ -62,10 +69,11 @@ pub fn basic_errors(
 
 /// Returns the contracts of the calls of a script: each contract of a
 /// module that the script imports comes before the contracts of the file.
-fn source_contracts(
+pub fn source_contracts(
     script: &Script<'_>,
     found: &calls::Found<'_>,
     imported: &[TypedFunction],
+    aliases: &Aliases,
 ) -> Vec<LocatedContract> {
     let local = lucash_syntax::contract::contracts(script.source)
         .into_iter()
@@ -75,7 +83,7 @@ fn source_contracts(
                 .any(|function| function.name == contract.name)
         })
         .map(|contract| LocatedContract {
-            contract,
+            contract: modules::in_aliases(aliases, contract),
             file: None,
         });
     modules::imported_contracts(script, found)
@@ -113,42 +121,71 @@ fn type_context(
 /// The typed functions and the types that the calls of a script use.
 struct Calls<'context> {
     file: &'context str,
+    source: &'context str,
     functions: &'context [TypedFunction],
     contracts: &'context [LocatedContract],
     context: &'context TypeContext,
+    wasm: &'context crate::wasm_imports::Imports,
 }
 
 impl Calls<'_> {
     /// Returns the errors of a call: each literal argument that does not
-    /// fit its type, a call without the argument for its block, and each
-    /// `requires` clause that the literal arguments break.
+    /// fit its type, a call without the argument for its block, a call
+    /// with the wrong number of arguments, and each `requires` clause that
+    /// the literal arguments break.
     fn check_call(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
-        let mut errors = self.argument_errors(command);
-        errors.extend(crate::block_calls::check(
-            self.file,
-            self.functions,
-            command,
-        ));
+        let mut errors = self.shape_errors(command);
         if errors.is_empty() {
             errors.extend(contract_calls::check(self.file, self.contracts, command));
+            errors.extend(self.wasm.call_errors(self.file, command));
+            errors.extend(
+                self.wasm
+                    .bare_call_errors(self.file, command, &self.context.aliases),
+            );
         }
         errors
     }
 
-    fn argument_errors(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
-        let Some(name) = &command.word_or_name else {
+    /// Returns the errors of the arguments of a call. A call with the wrong
+    /// number of arguments gets only that error: its arguments are not at
+    /// the positions that the caller meant, so their types tell nothing.
+    fn shape_errors(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
+        let Some(function) = self.function(command) else {
             return Vec::new();
         };
-        let Some(function) = self
-            .functions
+        let block = crate::block_calls::check(self.file, function, command);
+        if block.is_none()
+            && !self.wasm.binds(&function.name)
+            && let Some(count) =
+                crate::argument_count::check(self.file, self.source, function, command)
+        {
+            return vec![count];
+        }
+        let mut errors = self.argument_errors(function, command);
+        errors.extend(block);
+        errors
+    }
+
+    /// Returns the typed function or the declared command that a call
+    /// runs.
+    fn function(&self, command: &SimpleCommand) -> Option<&TypedFunction> {
+        let name = command.word_or_name.as_ref()?;
+        self.functions
             .iter()
             .find(|function| function.name == name.value.trim_end_matches('\r'))
-        else {
-            return Vec::new();
-        };
-        arguments(command)
+    }
+
+    fn argument_errors(
+        &self,
+        function: &TypedFunction,
+        command: &SimpleCommand,
+    ) -> Vec<Diagnostic> {
+        call_arguments(command)
             .zip(&function.parameter_types)
             .zip(1..)
+            .filter_map(|((argument, type_name), position)| {
+                Some(((argument?, type_name), position))
+            })
             .filter(|((word, _type_name), position)| !takes_empty_text(function, *position, word))
             .filter_map(|((word, type_name), position)| {
                 let call = Call { function, position };

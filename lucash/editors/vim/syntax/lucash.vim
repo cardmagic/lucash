@@ -1,5 +1,5 @@
 " Vim syntax file
-" Language: lucash, a regular old bash shell with modern gradual typing
+" Language: lucash, Provably Safe Bash for Agents
 "
 " Plain bash is valid lucash, so this file loads the bash syntax first and
 " adds the lucash forms on top of it.
