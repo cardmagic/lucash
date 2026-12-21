@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index 6559749ae9915378bc3a8d80861b240963fee9d1..59ed1875c16f9c23120192b6f1f0a3f15049a82c 100644
+index cafa53d8cd474e4f30733fdd3c2e1713e6167b1a..5fa7907fd07ddf1a00b339989e1eefd628a2fce9 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
 @@ -5,7 +5,7 @@ use std::io::Write;
@@ -46,7 +46,7 @@ index 6559749ae9915378bc3a8d80861b240963fee9d1..59ed1875c16f9c23120192b6f1f0a3f1
              return Ok(ExecutionResult::success());
          }
  
-@@ -551,15 +566,60 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -550,15 +565,60 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
  
          // We are expected to return 1 if there are no candidates, even if no errors
          // occurred along the way.

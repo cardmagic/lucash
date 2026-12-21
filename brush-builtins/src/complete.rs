@@ -546,7 +546,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
             return Ok(ExecutionResult::success());
         }
 
-        // Like bash, warn that a completion function or command runs outside of completion.
         for (flag, given) in [
             ("-F", self.common_args.function_name.is_some()),
             ("-C", self.common_args.command.is_some()),

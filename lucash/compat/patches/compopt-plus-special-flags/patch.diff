@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index b3b45eeb39e183784ae63d5114d7d491e82a43ce..6559749ae9915378bc3a8d80861b240963fee9d1 100644
+index 24bb39520d96f3d6fb34250f4059865ec13858ff..cafa53d8cd474e4f30733fdd3c2e1713e6167b1a 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
-@@ -573,16 +573,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+@@ -572,16 +572,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
  )]
  pub(crate) struct CompOptCommand {
      /// Update the default completion settings.
@@ -26,7 +26,7 @@ index b3b45eeb39e183784ae63d5114d7d491e82a43ce..6559749ae9915378bc3a8d80861b2409
  
      /// Enable the specified option for selected completion scenarios.
      #[arg(
-@@ -654,7 +655,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
+@@ -653,7 +654,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
              (self.update_initial_word, SpecialSpec::InitialWord),
          ]
          .into_iter()

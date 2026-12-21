@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index 59e5d972d090e8155525652c5f6476bf3bf2b4a8..b3b45eeb39e183784ae63d5114d7d491e82a43ce 100644
+index 7048c899fabc344b29dad693ec30e96613347678..24bb39520d96f3d6fb34250f4059865ec13858ff 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
-@@ -646,18 +646,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
+@@ -645,18 +645,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
              options.insert(option.0, false);
          }
  

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
-index b337a0654163e6e23ba8aa29910f5c19122812b2..59e5d972d090e8155525652c5f6476bf3bf2b4a8 100644
+index 794eed7e5bbe3c9069ff9c0f7e703d8488521888..7048c899fabc344b29dad693ec30e96613347678 100644
 --- a/brush-builtins/src/complete.rs
 +++ b/brush-builtins/src/complete.rs
 @@ -459,9 +459,13 @@ impl CompleteCommand {
