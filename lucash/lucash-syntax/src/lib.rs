@@ -113,6 +113,7 @@ pub use functions::{TypedFunction, return_types, typed_functions};
 pub use signature::ParameterRecord;
 use translated::Translated;
 use translator::{Session, Translator};
+pub use typed_local::{Edit as TypedLocalEdit, edits as typed_local_edits};
 pub use types::BLOCK_TYPE;
 
 /// The start of the name of each function that holds the body of a block

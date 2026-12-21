@@ -257,6 +257,51 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
 - A declaration file (section 9.6) can declare the contracts of its functions: each clause line follows the function declaration. The runtime still checks the contract of an imported function.
 
+#### 2.6.5 Checking contracts with `lsc --verify`
+
+Run `lsc --verify script.lsh` with `z3` on `PATH`. Use `# typed: strong` or `lsc --verify --level strong script.lsh`. Verification is an optional step in gradual typing. The normal type checker and the shell run without Z3.
+
+| Check | What it establishes |
+|---|---|
+| Ordinary `lsc` | Checks clause names and syntax and evaluates supported `requires` clauses for literal arguments, including imports. |
+| `lsc --verify` on a strong file | For each supported path, assumes the function’s `requires` clauses and tests whether its `ensures` can be false. It also checks the callee’s `requires` at supported calls, including renamed and namespace imports. |
+| Runtime | Checks every call, including proven clauses. It handles actual shell effects, runtime conversions and arithmetic, subject to the process replacement limit in section 2.6.4. |
+
+A `proven` note means Z3 ruled out a violation under the assumptions. Contradictory assumptions make a proof vacuous. A counterexample gives values that violate the clause and exits with status 1. For a call, the diagnostic identifies both the call and the clause. A skip note leaves the exit status unchanged. Missing Z3, including on WASI, produces one availability note. A timeout or an inconclusive solver response leaves the clause unchecked.
+
+The verifier follows local `const` and `var` declarations, simple assignments to local variables, `if`, `else if`, `else` and literal `return` statuses from 0 to 255. For a boolean function, `return 0` makes `result` true. A clause that needs a non-boolean `result` stays a runtime check because the verifier does not model captured output. Parameters can be numbers, booleans, strings or literal unions of one kind. Expressions include `null`, equality, numeric comparisons, `&&`, `||`, `!`, `?:`, `+`, `-`, `*` and unary minus. Strings support `.length` in characters, `.startsWith()`, `.endsWith()`, `.includes()` and `.trim()` with Unicode whitespace. The verifier skips checks involving string literals with characters above U+2FFFF, outside the solver’s character range.
+
+Numbers in a proof are exact mathematical reals. The verifier skips a check whenever a numeric literal cannot be represented exactly in binary64, even in a comparison between two integers. For example, it skips `0.1` and `9007199254740993` but accepts `0.25`.
+
+At runtime, addition, subtraction, multiplication and numeric comparisons use signed 128-bit integers when both operands parse as integers in that range. Otherwise the runtime falls back to 64-bit floating point. Proofs give no guarantee about rounding or overflow in intermediate results.
+
+The verifier skips function bodies with optional, defaulted or rest parameters. At a call it can still check `requires` for an optional parameter when the argument is supplied. It skips the call check when an argument is omitted or the signature uses defaults or rest parameters.
+
+Division, remainder, arrays, records, loops, pipelines, command substitutions and external effects are outside the proof model. The checker follows a pure path up to the first call, including a direct call in a local initializer or at the top level. A call can change shell state. Other branches continue independently. If a later call is reachable on a skipped path, a proof on another path alone cannot establish its precondition. The verifier reports a skip and still reports any counterexample it finds. Later calls on the affected path and the caller’s postconditions remain runtime checks. The checker bounds path expansion at 128 paths.
+
+##### A two-interval Riemann sum
+
+For nondecreasing sample heights and two intervals of width `h`, assume the area lies between the left and right sums. The shared middle term cancels, so the gap is `h * (y2 - y0)`. This proves a finite error bound given the bracket. It assumes the area bounds and does not establish integrability or convergence.
+
+```bash
+# typed: strong
+function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, area: number): boolean
+  requires h > 0 && y0 <= y1 && y1 <= y2
+  requires h * (y0 + y1) <= area && area <= h * (y1 + y2)
+  ensures result
+{
+  const left: number = h * y0 + h * y1
+  const right: number = h * y1 + h * y2
+  const gap: number = h * (y2 - y0)
+  if (left <= area && area <= right && right - left == gap && area - left <= gap) {
+    return 0
+  }
+  return 1
+}
+```
+
+Save the example as `bracket.lsh` and run `lsc --verify bracket.lsh`. Change just the last comparison to `area - left <= h * (y1 - y0)` to get a counterexample at line 5. For example, with width 1, heights 0, 0 and 1, and area 1, the shorter bound is zero and the error is one.
+
 ## 3. Keywords and entry points
 
 Lucash syntax starts only at these points. All other text is bash.

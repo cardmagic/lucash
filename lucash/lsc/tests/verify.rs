@@ -1,10 +1,14 @@
 //! End-to-end verification diagnostics.
 
 #[cfg(test)]
+#[path = "verify/diagnostics.rs"]
+mod diagnostics;
+
+#[cfg(test)]
 mod tests {
     use std::{fs, process::Command};
 
-    fn check(source: &str) -> (Option<i32>, String) {
+    pub fn check(source: &str) -> (Option<i32>, String) {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("check.lsh"), source).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
@@ -137,5 +141,155 @@ function select_mode(mode: "fast" | "safe", count: 1 | 2, flag: true | false): b
             assert_eq!(status, Some(0), "{source} {output}");
             assert!(output.contains("verification skipped"), "{source} {output}");
         }
+    }
+
+    #[test]
+    fn proves_a_riemann_sum_bound_and_refutes_a_shorter_one() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = include_str!("riemann.lsh");
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert!(output.contains("proven"), "{output}");
+        let (broken, error) =
+            check(&source.replace("area - left <= gap", "area - left <= h * (y1 - y0)"));
+        assert_eq!(broken, Some(1), "{error}");
+        for part in [
+            "check.lsh:5:",
+            "ensures result",
+            "counterexample:",
+            "h=",
+            "y2=",
+            "area=",
+            "result=false",
+            "status=1",
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+    }
+
+    #[test]
+    fn checks_string_predicates_and_unicode_trim() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r#"# typed: strong
+function test_text(name: string): boolean
+  requires name.startsWith("é") && name.endsWith("!")
+  ensures result == (name.length >= 2 && name.includes("é"))
+{
+  return 0
+}
+function shortened(name: string): boolean
+  ensures name.trim().length <= name.length
+{
+  return 0
+}
+function trimmed(name: string): boolean
+  requires name == "　 hello  "
+  ensures name.trim() == "hello"
+{
+  return 0
+}
+"#;
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert_eq!(output.matches("proven").count(), 3, "{output}");
+        let (broken, error) = check(&source.replace(">= 2", "> 2"));
+        assert_eq!(broken, Some(1), "{error}");
+        assert!(error.contains("name="), "{error}");
+    }
+
+    #[test]
+    fn checks_top_level_calls_and_typed_initializers() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let definition = "# typed: strong\nfunction positive(x: number): boolean\n  requires x > 0\n{\n  return 0\n}\n";
+        for statement in [
+            "const n: number = 1\npositive \"$n\"",
+            "function test(n: number): boolean\n  requires n >= 0\n{\n  const ok: boolean = positive(n + 1)\n  return 0\n}",
+        ] {
+            let source = format!("{definition}{statement}\n");
+            let (status, output) = check(&source);
+            assert_eq!(status, Some(0), "{output}");
+            assert!(
+                output.contains("proven `requires x > 0`"),
+                "{source} {output}"
+            );
+            let (failed, error) = check(&source.replace(" 1", " 0"));
+            assert_eq!(failed, Some(1), "{source} {error}");
+            assert!(error.contains("counterexample: n=0"), "{error}");
+        }
+    }
+
+    #[test]
+    fn keeps_obligations_on_pure_prefixes_and_sibling_paths() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let header = "# typed: strong\nfunction need(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\n";
+        for caller in [
+            "function use(x: number): boolean { need \"$x\"; }",
+            "function use(x: number): { ok: boolean } { need \"$x\"; }",
+            "function use(x: number): boolean {\n  need \"$x\"\n  echo after | cat\n}",
+            "function use(x: number): boolean {\n  if (x > 0) {\n    need \"$x\"\n  }\n  need \"$x\"\n}",
+            "function use(x: number): boolean {\n  if (x > 0) {\n    const value: string = \"a\"\n  } else {\n    const value: number = x\n  }\n  need \"$value\"\n}",
+        ] {
+            let (status, text) = check(&format!("{header}{caller}\n"));
+            assert_eq!(status, Some(1), "{caller} {text}");
+            assert!(
+                text.contains("cannot prove `requires n > 0`") && text.contains("x="),
+                "{caller} {text}"
+            );
+        }
+        let (status, text) = check(&format!(
+            "{header}function use(x: number): boolean {{\n  echo first\n  const flag: boolean = need(x)\n}}\n"
+        ));
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("skipped for call of `need`"), "{text}");
+    }
+
+    #[test]
+    fn no_dangling_label_for_an_empty_model() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let (status, text) = check(
+            "# typed: strong\nfunction need(n: number): boolean\n  requires n > 0\n{\n  return 0\n}\nconst flag: boolean = need(-1)\n",
+        );
+        assert_eq!(status, Some(1), "{text}");
+        assert!(
+            text.contains("cannot prove") && !text.contains("counterexample:"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn resolves_aliases_on_both_sides_of_a_call() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = "# typed: strong
+type Count = number
+function positive(x: Count): boolean
+  requires x > 0
+{
+  return 0
+}
+function test(n: Count): boolean
+  requires n >= 0
+{
+  const ok: boolean = positive(n + 1)
+  return 0
+}
+";
+        let (status, output) = check(source);
+        assert_eq!(status, Some(0), "{output}");
+        assert!(output.contains("proven `requires x > 0`"), "{output}");
+        let (failed, failure) = check(&source.replace("n + 1", "n"));
+        assert_eq!(failed, Some(1), "{failure}");
+        assert!(failure.contains("n=0"), "{failure}");
     }
 }

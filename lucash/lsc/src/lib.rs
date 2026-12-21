@@ -55,9 +55,12 @@ mod strong;
 mod substitutions;
 mod typed_names;
 mod verify;
+mod verify_calls;
 mod verify_encode;
+mod verify_model;
 mod verify_paths;
 mod verify_solver;
+mod verify_strings;
 mod verify_subset;
 mod words;
 
@@ -178,7 +181,7 @@ fn check_with_solver(
     if let Some(solver) = solver
         && !expect::has_unexpected(source, &diagnostics)
     {
-        diagnostics.extend(verify::check(script, &found, level, solver));
+        diagnostics.extend(verify::check(script, (&found, &program), level, solver));
     }
     let mut diagnostics = expect::apply(file, source, diagnostics);
     diagnostics.sort();

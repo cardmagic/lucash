@@ -4,7 +4,10 @@ use crate::{
     verify_encode::{Checked, Names, Sort, Term, domain, encode, number, parse, string},
     verify_subset::Statement,
 };
-use lucash_syntax::contract::{ClauseKind, Contract};
+use lucash_syntax::{
+    contract::{ClauseKind, Contract},
+    expression::{Expression, Operator},
+};
 use std::{collections::BTreeSet, fmt::Write as _};
 
 #[derive(Clone, Default)]
@@ -14,6 +17,9 @@ pub struct Path {
     mutable: BTreeSet<String>,
     version: usize,
     returned: Option<u8>,
+    pub call: Option<crate::verify_calls::Call>,
+    pub missed: BTreeSet<(usize, usize)>,
+    pub skipped: Option<&'static str>,
 }
 
 impl Path {
@@ -26,24 +32,40 @@ impl Path {
             let (sort, values) = domain(&parameter.type_name)?;
             let symbol = format!("p{index}");
             let _ = writeln!(path.assertions, "(declare-const {symbol} {})", sort.name());
-            if !values.is_empty() {
-                let choices = values
-                    .iter()
-                    .map(|value| format!("(= {symbol} {value})"))
-                    .collect::<Vec<_>>();
-                path.assume(&format!("(or {})", choices.join(" ")));
+            if let Some(constraint) = membership(&symbol, &values) {
+                path.assume(&constraint);
             }
             path.names
                 .insert(parameter.name.clone(), Term::new(sort, symbol));
         }
         for clause in &contract.clauses {
             if clause.kind == ClauseKind::Requires {
-                let predicate =
-                    encode(&parse(&clause.expression)?, &path.names)?.require(Sort::Bool)?;
-                path.assume(&predicate);
+                path.require(&parse(&clause.expression)?)?;
             }
         }
         Ok(path)
+    }
+
+    fn require(&mut self, expression: &Expression) -> Checked<()> {
+        let predicate =
+            encode(expression, &self.names, &mut self.assertions)?.require(Sort::Bool)?;
+        self.assume(&predicate);
+        let Expression::Binary {
+            operator: Operator::Equal,
+            left,
+            right,
+        } = expression
+        else {
+            return Ok(());
+        };
+        if let (Expression::Name(name), Expression::Text(value))
+        | (Expression::Text(value), Expression::Name(name)) = (&**left, &**right)
+            && let Some(term) = self.names.get_mut(name)
+            && term.sort == Sort::Text
+        {
+            term.literal = Some(value.clone());
+        }
+        Ok(())
     }
 
     fn assume(&mut self, predicate: &str) {
@@ -63,11 +85,38 @@ impl Path {
             .insert(name.to_owned(), Term::new(term.sort, symbol));
     }
 
-    fn step(mut self, statement: &Statement) -> Checked<Vec<Self>> {
+    fn advance(mut self, statement: &Statement) -> Checked<Vec<Self>> {
         if self.returned.is_some() {
             return Ok(vec![self]);
         }
+        if self.call.is_some() || self.skipped.is_some() {
+            self.record_missed(statement);
+            return Ok(vec![self]);
+        }
+        self.step(statement)
+    }
+
+    fn record_missed(&mut self, statement: &Statement) {
         match statement {
+            Statement::Call(call) => {
+                self.missed.insert((call.line, call.column));
+            }
+            Statement::Branch(_, yes, no) => {
+                for child in yes.iter().chain(no) {
+                    self.record_missed(child);
+                }
+            }
+            Statement::Declare { .. }
+            | Statement::Assign(..)
+            | Statement::Return(_)
+            | Statement::Unsupported(_) => {}
+        }
+    }
+
+    fn step(mut self, statement: &Statement) -> Checked<Vec<Self>> {
+        match statement {
+            Statement::Unsupported(reason) => self.skipped = Some(reason),
+            Statement::Call(call) => self.call = Some(call.clone()),
             Statement::Return(status) => self.returned = Some(*status),
             Statement::Declare {
                 name,
@@ -75,7 +124,7 @@ impl Path {
                 annotation,
                 value,
             } => {
-                let term = encode(value, &self.names)?;
+                let term = encode(value, &self.names, &mut self.assertions)?;
                 if self.names.contains_key(name) || !compatible(annotation, term.sort) {
                     return Err("shadowing or conversion");
                 }
@@ -85,15 +134,11 @@ impl Path {
                 self.bind(name, &term);
             }
             Statement::Assign(name, word) => {
-                if !self.mutable.contains(name) {
-                    return Err("assignment outside a local var");
-                }
-                let sort = self.names.get(name).ok_or("missing local")?.sort;
-                let term = argument(word, sort, &self.names)?;
-                self.bind(name, &term);
+                self.assign(name, word)?;
             }
             Statement::Branch(test, yes, no) => {
-                let predicate = encode(test, &self.names)?.require(Sort::Bool)?;
+                let predicate =
+                    encode(test, &self.names, &mut self.assertions)?.require(Sort::Bool)?;
                 let mut positive = self.clone();
                 positive.assume(&predicate);
                 self.assume(&format!("(not {predicate})"));
@@ -103,6 +148,16 @@ impl Path {
             }
         }
         Ok(vec![self])
+    }
+
+    fn assign(&mut self, name: &str, word: &str) -> Checked<()> {
+        if !self.mutable.contains(name) {
+            return Err("assignment outside a local var");
+        }
+        let sort = self.names.get(name).ok_or("missing local")?.sort;
+        let term = argument(word, sort, &self.names)?;
+        self.bind(name, &term);
+        Ok(())
     }
 
     fn finish(&mut self, contract: &Contract) -> Checked<()> {
@@ -118,6 +173,17 @@ impl Path {
         }
         Ok(())
     }
+}
+
+pub fn membership(symbol: &str, values: &[String]) -> Option<String> {
+    if values.is_empty() {
+        return None;
+    }
+    let choices = values
+        .iter()
+        .map(|value| format!("(= {symbol} {value})"))
+        .collect::<Vec<_>>();
+    Some(format!("(or {})", choices.join(" ")))
 }
 
 fn compatible(annotation: &str, sort: Sort) -> bool {
@@ -137,6 +203,9 @@ pub fn argument(word: &str, sort: Sort, names: &Names) -> Checked<Term> {
         .and_then(|inner| inner.strip_suffix('"'))
         .unwrap_or(word);
     if let Some(expansion) = text.strip_prefix('$') {
+        if word == text && sort == Sort::Text {
+            return Err("unquoted string expansion");
+        }
         let name = expansion
             .strip_prefix('{')
             .and_then(|inner| inner.strip_suffix('}'))
@@ -161,11 +230,17 @@ pub fn argument(word: &str, sort: Sort, names: &Names) -> Checked<Term> {
     }
 }
 
-fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>> {
+pub fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>> {
     for statement in statements {
         let mut next = Vec::new();
         for path in paths {
-            next.extend(path.step(statement)?);
+            match path.advance(statement) {
+                Ok(successors) => next.extend(successors),
+                Err(reason) => next.push(Path {
+                    skipped: Some(reason),
+                    ..Path::default()
+                }),
+            }
             if next.len() > 128 {
                 return Err("too many paths");
             }
@@ -178,7 +253,9 @@ fn walk(mut paths: Vec<Path>, statements: &[Statement]) -> Checked<Vec<Path>> {
 pub fn extract(contract: &Contract, body: &[Statement]) -> Checked<Vec<Path>> {
     let mut paths = walk(vec![Path::enter(contract)?], body)?;
     for path in &mut paths {
-        path.finish(contract)?;
+        if path.call.is_none() && path.skipped.is_none() {
+            path.finish(contract)?;
+        }
     }
     Ok(paths)
 }
