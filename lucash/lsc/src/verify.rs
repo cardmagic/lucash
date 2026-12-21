@@ -21,13 +21,19 @@ pub fn below_strong(file: &str, solver: Option<&mut Solver>) -> Vec<Diagnostic> 
 }
 
 fn shadowed(script: &Script<'_>, found: &Found<'_>) -> bool {
-    lucash_syntax::typed_functions(script.source)
-        .into_iter()
-        .chain(crate::modules::imported_functions(script, found))
-        .any(|function| {
-            function.name.starts_with("__lucash_")
-                || matches!(function.name.as_str(), "return" | "local")
-        })
+    let helper = |name: &str| {
+        matches!(name, "return" | "local")
+            || (name.starts_with("__lucash_")
+                && !name.starts_with(lucash_syntax::contract::BODY_PREFIX)
+                && !name.contains('.'))
+    };
+    found
+        .functions
+        .iter()
+        .any(|definition| helper(&definition.fname.value))
+        || crate::modules::imported_functions(script, found)
+            .iter()
+            .any(|function| helper(&function.name))
 }
 
 pub fn check(

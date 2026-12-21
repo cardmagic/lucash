@@ -44,6 +44,39 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_shell_definitions_can_override_helpers() {
+        let (status, text) = run(
+            "# lsc-expect-error\n__lucash_condition() { return 1; }\nfunction f(): boolean\n  ensures result\n{\n  if (true) { return 0 }\n  return 1\n}\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("shadow") && !text.contains("proven"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_namespace_is_distinct_from_a_builtin() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(
+            directory.path().join("lib.lsh"),
+            "# typed: strong\nexport function ready(): boolean { return 0; }\n",
+        )
+        .unwrap();
+        fs::write(directory.path().join("check.lsh"), "# typed: strong\nimport * as __lucash_tools from \"./lib.lsh\"\nfunction f(): boolean\n  ensures result\n{\n  return 0\n}\n").unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
+            .current_dir(directory.path())
+            .args(["--verify", "check.lsh"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success() && text.contains("proven"), "{text}");
+    }
+
+    #[test]
     fn notes_cannot_satisfy_expected_errors() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
