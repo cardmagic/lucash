@@ -312,7 +312,7 @@ index e3af51f1e6b0ab4d2ecb2fa5ff0c176d15a98ac7..fbd3986ace8e3175834e41c9c77267af
  
      pub(crate) async fn poll(self) -> Result<ExecutionWaitResult, error::Error> {
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 58381d2c7d7e97338b92e9f15b3c430035d9008d..552ac34e5f72962e97a089517ebb62bf40bc46d7 100644
+index e3b7d0c9ca2b560090731325ceff4c0db96f21c5..42a5874d9aebe0921c9b333ef02518473196deac 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -303,6 +303,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 552ac34e5f72962e97a089517ebb62bf40bc46d7..410455f7d3c04240260ee0cbbe793bca9215a228 100644
+index 42a5874d9aebe0921c9b333ef02518473196deac..77cd5c2d14a6031d1468395259520be008763360 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -1,5 +1,6 @@

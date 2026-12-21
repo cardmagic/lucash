@@ -41,8 +41,44 @@ index a211a2434a2d81caab38d29656d39709efeb3e78..fe63fa5a6a592a27f2ef42b50ca87e24
      /// Returns how many loops enclose the command that runs now: the most that a
      /// `break` or `continue` can leave.
      pub const fn loop_depth(&self) -> usize {
+diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
+index 38e41b6acdd97878dce51622f9f46b556eed1a1b..b8fc0e965646202dd2feed6b2357a57eb2462c55 100644
+--- a/brush-core/src/shell/callstack.rs
++++ b/brush-core/src/shell/callstack.rs
+@@ -152,6 +152,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         self.call_stack.set_loop_depth(0);
+     }
+ 
++    /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
++    pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
++        self.call_stack.change_eval_depth(1);
++        ShellGuard::new(self, Leave::Eval)
++    }
++
+     /// Enters the body of a loop on the shell, until the returned guard is dropped.
+     pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
+         let loops = self.call_stack.loop_depth();
+@@ -248,6 +254,7 @@ enum Leave {
+     Loop {
+         loops: usize,
+     },
++    Eval,
+ }
+ 
+ impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
+@@ -360,6 +367,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+                 self.shell.call_stack.set_loop_depth(loops);
+                 true
+             }
++            Leave::Eval => {
++                self.shell.call_stack.change_eval_depth(-1);
++                true
++            }
+         };
+ 
+         if !left {
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index 74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b..471245fa19e6144327d0edc86200a5eacbc200e9 100644
+index 74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b..f5e1710f3609a7ba4ee45f974ba31215745e840e 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -271,7 +271,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -88,7 +124,7 @@ index 74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b..471245fa19e6144327d0edc86200a5ea
          };
  
          // Report any errors.
-@@ -301,6 +318,20 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -301,6 +318,18 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          }
      }
  
@@ -100,10 +136,8 @@ index 74ff63c41ad505b7e6d3eba4b5c3048d6b0fe77b..471245fa19e6144327d0edc86200a5ea
 +        source_info: &crate::SourceInfo,
 +        params: &ExecutionParameters,
 +    ) -> Result<ExecutionResult, error::Error> {
-+        self.call_stack.change_eval_depth(1);
-+        let result = self.run_string(command, source_info, params).await;
-+        self.call_stack.change_eval_depth(-1);
-+        result
++        let mut shell = self.enter_eval();
++        shell.run_string(command, source_info, params).await
 +    }
 +
      /// Executes the given parsed shell program, returning the resulting exit status.

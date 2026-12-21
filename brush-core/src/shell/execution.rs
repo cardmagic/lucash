@@ -511,10 +511,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         source_info: &crate::SourceInfo,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
-        self.call_stack.change_eval_depth(1);
-        let result = self.run_string(command, source_info, params).await;
-        self.call_stack.change_eval_depth(-1);
-        result
+        let mut shell = self.enter_eval();
+        shell.run_string(command, source_info, params).await
     }
 
     /// Executes the given parsed shell program, returning the resulting exit status.

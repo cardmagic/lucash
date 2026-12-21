@@ -152,6 +152,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.call_stack.set_loop_depth(0);
     }
 
+    /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
+    pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_eval_depth(1);
+        ShellGuard::new(self, Leave::Eval)
+    }
+
     /// Enters the body of a loop on the shell, until the returned guard is dropped.
     pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
         let loops = self.call_stack.loop_depth();
@@ -248,6 +254,7 @@ enum Leave {
     Loop {
         loops: usize,
     },
+    Eval,
 }
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
@@ -358,6 +365,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
             }
             Leave::Loop { loops } => {
                 self.shell.call_stack.set_loop_depth(loops);
+                true
+            }
+            Leave::Eval => {
+                self.shell.call_stack.change_eval_depth(-1);
                 true
             }
         };
