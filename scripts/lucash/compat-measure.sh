@@ -274,7 +274,7 @@ command_show_failures() {
   with_limit "${run_limit_seconds}" "$(compat_harness)" --bash-path "$(compat_oracle)" \
     --test-cases-path "${corpus}" --brush-path "${shell}" --exact "$@" >"${log}" 2>&1 || status=$?
   grep -E '^ *\* Test case|DIFFERS|mismatch|^ +[-+] ' "${log}" || true
-  if grep -qE '^[0-9]+ test case\(s\) ran: [1-9]' "${log}"; then
+  if grep -qE '^[1-9][0-9]* test case\(s\) ran:' "${log}"; then
     return
   fi
   echo "show-failures: the harness ran no case to its end (status ${status}):"

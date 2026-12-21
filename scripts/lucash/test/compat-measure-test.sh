@@ -200,6 +200,7 @@ EOF
   assert_contains "${output}" "other output"
   assert_contains "${output}" "- none"
   assert_not_contains "${output}" "same output"
+  assert_not_contains "${output}" "ran no case"
 }
 
 test_show_failures_shows_a_harness_that_runs_no_case() {
