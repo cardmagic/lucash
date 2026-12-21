@@ -7,7 +7,7 @@ use brush_parser::ast::{Command, FunctionDefinition, Program, SeparatorOperator,
 
 use crate::{
     calls::{self, Found},
-    words,
+    expansions, words,
 };
 
 /// The names of the export lines of a module that can run when the module
@@ -21,9 +21,19 @@ pub struct ExportLines {
     pub called: BTreeSet<String>,
 }
 
+/// One `__lucash_export` command.
+enum Line {
+    /// The command exports this name.
+    Name(String),
+    /// The command exports a name that `lsc` cannot read as fixed text,
+    /// such as `"$name"`, or it has no name.
+    Unknown,
+}
+
 /// Returns the export lines of a module. Returns `None` if an export line
 /// is in a branch, a loop, or a group at the top level, because the run
-/// decides if that line runs.
+/// decides if that line runs. Returns `None` also for an export line whose
+/// name is not fixed text.
 pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<ExportLines> {
     let top = load_commands(program);
     let bodies: Vec<_> = found
@@ -36,8 +46,10 @@ pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<Export
         called: BTreeSet::new(),
     };
     for command in &found.commands {
-        let Some(name) = export_name(command) else {
-            continue;
+        let name = match export_line(command) {
+            None => continue,
+            Some(Line::Unknown) => return None,
+            Some(Line::Name(name)) => name,
         };
         if top.iter().any(|line| std::ptr::eq(*line, *command)) {
             lines.top.insert(name);
@@ -47,22 +59,41 @@ pub fn read(program: &Program, found: &Found<'_>, source: &str) -> Option<Export
         if enclosing.is_empty() {
             return None;
         }
-        if enclosing.iter().any(|function| can_call(source, function)) {
+        if enclosing
+            .iter()
+            .any(|function| can_call(source, found, function))
+        {
             lines.called.insert(name);
         }
     }
     Some(lines)
 }
 
-/// Returns the name of an `export` line: `__lucash_export NAME`.
-fn export_name(command: &SimpleCommand) -> Option<String> {
+/// Returns the export line of a command, `__lucash_export NAME`, or
+/// `None` for another command. Bash removes the quotes of the command
+/// name, so `"__lucash_export"` is an export line too.
+fn export_line(command: &SimpleCommand) -> Option<Line> {
     let (name, mut arguments) = words::invocation(command)?;
-    if name.value != "__lucash_export" {
+    if brush_parser::unquote_str(&name.value) != "__lucash_export" {
         return None;
     }
-    arguments
-        .next()
-        .map(|word| brush_parser::unquote_str(&word.value))
+    let fixed = arguments.next().and_then(|word| fixed_name(&word.value));
+    Some(fixed.map_or(Line::Unknown, Line::Name))
+}
+
+/// Returns the name in a word if the word is fixed text: no expansion, and
+/// only the characters of a name after bash removes the quotes. A glob or a
+/// brace expansion is not fixed text.
+fn fixed_name(word: &str) -> Option<String> {
+    if expansions::has_expansion(word) {
+        return None;
+    }
+    let name = brush_parser::unquote_str(word);
+    let is_name = !name.is_empty()
+        && name.chars().all(|character| {
+            character == '_' || character == '-' || character.is_ascii_alphanumeric()
+        });
+    is_name.then_some(name)
 }
 
 /// Returns each simple command that runs once when the module loads: the
@@ -96,11 +127,21 @@ fn enclosing_functions<'program>(
         .collect()
 }
 
+/// Returns `true` if the module can call a function: a command name of the
+/// module gives the name of the function after bash removes the quotes,
+/// or the text of the module has the name in a place other than the
+/// definition, such as a `trap`, a string, or a comment.
+fn can_call(source: &str, found: &Found<'_>, name: &str) -> bool {
+    let calls = found.commands.iter().any(|command| {
+        words::invocation(command)
+            .is_some_and(|(called, _arguments)| brush_parser::unquote_str(&called.value) == name)
+    });
+    calls || named_twice(source, name)
+}
+
 /// Returns `true` if the text of the module has the name of a function
-/// more than once: in its definition, and in a call, a trap, or another
-/// word. A function whose name is only in its definition cannot run when
-/// the module loads.
-fn can_call(source: &str, name: &str) -> bool {
+/// more than once: in its definition and in one other place.
+fn named_twice(source: &str, name: &str) -> bool {
     let is_name =
         |character: char| character == '_' || character == '-' || character.is_alphanumeric();
     source

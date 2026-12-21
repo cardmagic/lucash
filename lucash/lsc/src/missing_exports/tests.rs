@@ -216,3 +216,32 @@ fn a_module_with_an_export_line_in_a_branch_at_the_top_level_is_not_checked() {
 
     assert_eq!(messages_in(directory.path(), source), Vec::<String>::new());
 }
+
+#[test]
+fn a_module_with_an_export_name_that_is_not_fixed_text_is_not_checked() {
+    let greet = "export function greet(): boolean {\n  echo hi\n}\n";
+    let expanded = format!("{greet}name=extra\n__lucash_export \"$name\"\n");
+    let substituted = format!("{greet}__lucash_export \"$(printf extra)\"\n");
+    let directory = with_files(&[
+        ("expanded.lsh", &expanded),
+        ("substituted.lsh", &substituted),
+    ]);
+    let source = "import { greet, extra } from \"./expanded.lsh\"\nimport { greet, extra } from \"./substituted.lsh\"\n";
+
+    assert_eq!(messages_in(directory.path(), source), Vec::<String>::new());
+}
+
+#[test]
+fn a_quoted_export_command_and_a_quoted_call_count_as_bash_runs_them() {
+    let quoted = "greet() { echo hi; }\nconst port: number = 80\n\"__lucash_export\" port\n";
+    let called =
+        "greet() { echo hi; }\nsetup() {\n  export const port: number = 80\n}\n\"set\"\"up\"\n";
+    let directory = with_files(&[("quoted.lsh", quoted), ("called.lsh", called)]);
+    let source =
+        "import { port, greet } from \"./quoted.lsh\"\nimport { port } from \"./called.lsh\"\n";
+
+    assert_eq!(
+        messages_in(directory.path(), source),
+        ["main.lsh:1:16: error: \"./quoted.lsh\" does not export `greet`"]
+    );
+}

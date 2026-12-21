@@ -784,11 +784,12 @@ const all = hosts.port
   ```
 
   - The exports of a module are the names of its `export` lines at the top level. A module without such lines exports each function that it defines, as in the runtime. A function in a branch, such as an `if`, counts.
-  - An `export` line in a function body runs only when the function runs. Its name counts if the module can call the function when it loads: the module has the name of the function in a place other than the definition.
+  - An `export` line in a function body runs only when the function runs. `lsc` counts its name when the module text has the name of the function in a place other than the definition, such as a call, a `trap`, a string, or a comment. A command name that gives the name of the function after bash removes the quotes, such as `"set""up"`, also counts. This rule can only add exports. Thus it can hide an error, but it does not cause a false error.
   - The body function of a function with an `ensures` clause (`__lucash_body_NAME`) is not an export. A name that a module imports is not an export of the module.
   - `lsc` reads the exports in the module: a relative file, a `std:` module, or a `gh:` or `git:` package in the cache. A declaration file can leave out exports, so `lsc` does not use it for this check.
   - `lsc` does not check the names if it cannot find, read, or parse the module. It also does not check them if the module runs `eval` or a command name from an expansion, other than a `block` parameter. Such code can define any function or export.
   - `lsc` does not check the names if the module has an `export` line in a branch, a loop, or a group at the top level. The run decides if that line runs.
+  - An `export` line runs the command `__lucash_export NAME`. `lsc` does not check the names if the module runs this command with a name that is not fixed text, such as `"$name"` or `"$(…)"`. The run decides that name.
 - `import * as name from "path"` binds a namespace. `name.function args` calls a function of the module, and `name.value` reads a value in an expression.
   - `name.value` gives the value of an `export const` or `export var` of the module, as it was when its `export` line ran. A later change in the module does not change it. A name that the module does not export as a value is an error.
   - `name.function(arguments)` calls a function of the module in an expression (section 4).
