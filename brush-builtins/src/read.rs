@@ -322,11 +322,7 @@ async fn assigned_name(
     }
     let value = brush_parser::arithmetic::parse(&index)
         .map_err(brush_core::Error::from)
-        .and_then(|expr| {
-            shell
-                .eval_arithmetic(&expr)
-                .map_err(brush_core::Error::from)
-        });
+        .and_then(|expr| shell.eval_arithmetic(&expr));
     Ok(format!(
         "{array}[{}]",
         value.map_err(brush_core::Error::into_line_abandoning)?

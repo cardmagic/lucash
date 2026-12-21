@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
-index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d746905ec36a3 100644
+index 2b7a1055c24872554b875cfedf7ed450a68e0282..04f6cc2b0b5608571725685c48d91556f29bbbf3 100644
 --- a/brush-builtins/src/read.rs
 +++ b/brush-builtins/src/read.rs
 @@ -2,6 +2,7 @@ use itertools::Itertools;
@@ -130,7 +130,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
          shell.env_mut().update_or_add(
              &name,
              variables::ShellValueLiteral::Scalar(value),
-@@ -270,29 +299,38 @@ fn assign_to_named_variables(
+@@ -270,29 +299,34 @@ fn assign_to_named_variables(
      Ok(())
  }
  
@@ -169,11 +169,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
      }
 +    let value = brush_parser::arithmetic::parse(&index)
 +        .map_err(brush_core::Error::from)
-+        .and_then(|expr| {
-+            shell
-+                .eval_arithmetic(&expr)
-+                .map_err(brush_core::Error::from)
-+        });
++        .and_then(|expr| shell.eval_arithmetic(&expr));
 +    Ok(format!(
 +        "{array}[{}]",
 +        value.map_err(brush_core::Error::into_line_abandoning)?
@@ -181,7 +177,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
  }
  
  /// Fails unless `name` is a variable name, or one with a subscript.
-@@ -351,6 +389,8 @@ enum ReadResult {
+@@ -351,6 +385,8 @@ enum ReadResult {
      Eof(Option<String>),
      /// Input was interrupted (e.g., Ctrl+C). No content is returned.
      Interrupted,
@@ -190,7 +186,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
      /// The operation timed out. Contains any partial content read before timeout.
      TimedOut(Option<String>),
      /// For `-t 0`: input is immediately available (exit 0).
-@@ -382,6 +422,8 @@ enum InputEvent {
+@@ -382,6 +418,8 @@ enum InputEvent {
      Timeout,
      /// Ctrl+C was pressed.
      CtrlC,
@@ -199,7 +195,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
      /// Ctrl+D was pressed.
      CtrlD,
      /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
-@@ -395,6 +437,7 @@ impl InputReader {
+@@ -395,6 +433,7 @@ impl InputReader {
          input: brush_core::openfiles::OpenFile,
          timeout: Option<Duration>,
          term_mode: Option<brush_core::terminal::AutoModeGuard>,
@@ -207,7 +203,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
      ) -> Self {
          Self {
              input: std::io::BufReader::with_capacity(
-@@ -404,6 +447,8 @@ impl InputReader {
+@@ -404,6 +443,8 @@ impl InputReader {
                      // A deadline too far off to represent is no deadline at all.
                      deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                      unread: VecDeque::new(),
@@ -216,7 +212,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
                  },
              ),
              pending: VecDeque::new(),
-@@ -444,6 +489,9 @@ impl InputReader {
+@@ -444,6 +485,9 @@ impl InputReader {
                          if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                              return Ok(InputEvent::Timeout);
                          }
@@ -226,7 +222,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
                          return Err(e.into_io_error().into());
                      }
                      self.pending
-@@ -475,6 +523,10 @@ struct PolledInput {
+@@ -475,6 +519,10 @@ struct PolledInput {
      deadline: Option<Instant>,
      /// Bytes given back after a read that would have blocked, to read again first.
      unread: VecDeque<u8>,
@@ -237,7 +233,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
  }
  
  impl Read for PolledInput {
-@@ -482,6 +534,27 @@ impl Read for PolledInput {
+@@ -482,6 +530,27 @@ impl Read for PolledInput {
          if !self.unread.is_empty() {
              return self.unread.read(buf);
          }
@@ -265,7 +261,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
          if let Some(deadline) = self.deadline {
              let remaining = deadline.saturating_duration_since(Instant::now());
              if remaining.is_zero()
-@@ -552,6 +625,8 @@ async fn read_line_with_reader(
+@@ -552,6 +621,8 @@ async fn read_line_with_reader(
                  return Ok(ReadResult::Interrupted);
              }
  
@@ -274,7 +270,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
              // Let whatever feeds the input (on wasm, another task writing to the
              // pipe) run, then try again.
              InputEvent::WouldBlock => tokio::task::yield_now().await,
-@@ -636,6 +711,7 @@ impl ReadCommand {
+@@ -636,6 +707,7 @@ impl ReadCommand {
          input_file: brush_core::openfiles::OpenFile,
          mut stderr_file: impl std::io::Write,
          timeout: Option<Duration>,
@@ -282,7 +278,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
      ) -> Result<ReadResult, brush_core::Error> {
          let term_mode = self.setup_terminal_settings(&input_file)?;
  
-@@ -670,7 +746,7 @@ impl ReadCommand {
+@@ -670,7 +742,7 @@ impl ReadCommand {
          }
  
          // Create the input reader.
@@ -291,7 +287,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
  
          // Handle -t 0 special case: just check if input is available without reading.
          if timeout == Some(Duration::ZERO) {
-@@ -842,7 +918,8 @@ mod tests {
+@@ -842,7 +914,8 @@ mod tests {
          let (rx, mut tx) = std::io::pipe().unwrap();
          tx.write_all(b"\xc3").unwrap();
  
@@ -301,7 +297,7 @@ index 2b7a1055c24872554b875cfedf7ed450a68e0282..df74350e0c2903b225e1e17a8b8d7469
          let config = LineReaderConfig {
              delimiter: Some(DEFAULT_DELIMITER),
              char_limit: None,
-@@ -871,7 +948,7 @@ mod tests {
+@@ -871,7 +944,7 @@ mod tests {
              None,
              Some(b"\xa9d\nrest".as_slice()),
          ]);
