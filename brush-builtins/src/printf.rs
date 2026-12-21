@@ -144,7 +144,7 @@ fn format_via_uucore(
         matches!(
             item,
             Item::Text(_) | Item::Time(_) | Item::Uucore(format::FormatItem::Spec(_))
-        )
+        ) || matches!(item, Item::BadTime(bad) if bad.stars > 0)
     });
 
     // Keep going until we've exhausted all format arguments. Also make sure to run at least once
@@ -165,6 +165,13 @@ fn format_via_uucore(
                     continue;
                 }
                 Item::BadTime(bad) => {
+                    if let Ok(format::Spec::QuotedString { position }) =
+                        format::Spec::parse(&mut &b"q"[..])
+                    {
+                        for _ in 0..bad.stars {
+                            format_args_wrapper.next_i64(position);
+                        }
+                    }
                     warn(&std::format!(
                         "`{}': invalid time format specification",
                         bad.found
@@ -232,12 +239,13 @@ enum Item {
     Invalid,
 }
 
-/// A `%[flags][width][.precision](` that starts no valid `%(format)T`. Bash writes a
-/// warning that names the character after the `)`, if there is one, writes the spec up to
-/// its `(` as text, and reads the rest of the format again.
+/// A `%[flags][width][.precision](` that starts no valid `%(format)T`. Bash takes an
+/// argument for each `*`, writes a warning that names the character after the `)`, if there
+/// is one, writes the spec up to its `(` as text, and reads the rest of the format again.
 struct BadTime {
     text: String,
     found: String,
+    stars: usize,
 }
 
 /// A `%(format)T` spec: a time in seconds since the epoch, with a `strftime`-style format.
@@ -333,7 +341,9 @@ fn time_spec(text: &str) -> Option<(Item, usize)> {
     let Some(format) = format.filter(|_| next == Some('T')) else {
         let text = std::format!("%{modifiers}(");
         let found = next.map(String::from).unwrap_or_default();
-        return Some((Item::BadTime(BadTime { text, found }), modifiers.len() + 1));
+        let stars = usize::from(spec.width.is_none()) + usize::from(spec.precision.is_none());
+        let bad = BadTime { text, found, stars };
+        return Some((Item::BadTime(bad), modifiers.len() + 1));
     };
     let length = modifiers.len() + format.len() + 3;
     let format = format.to_owned();
@@ -571,6 +581,10 @@ mod tests {
         assert_eq!(
             sprintf_warnings("[%-5(a)b)T %s]", &["x"], "UTC")?,
             ("[%-5(a)b)T x]".to_owned(), warning("b"))
+        );
+        assert_eq!(
+            sprintf_at("[%*.*(a)b)T|%s]", &["5", "3", "x", "6", "4", "y"], "UTC")?,
+            "[%*.*(a)b)T|x][%*.*(a)b)T|y]"
         );
         assert_eq!(
             sprintf_warnings("%(a(b)T|%(a)", &[], "UTC")?,
