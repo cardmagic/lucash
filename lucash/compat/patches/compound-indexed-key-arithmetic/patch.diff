@@ -63,10 +63,10 @@ index f7732a0fc7a8df576f440dfd9b62a4f115a63943..262f1ac7055c63a7b24d1b002ce71b17
      /// with `-a` or `-A`, or, except for `readonly`, when the variable is an array.
      fn takes_compound_value(
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958575c94d0 100644
+index c5a0619484e7ef1f655771bbaa17c9a1591f18c4..42ae7857c8e3ce4be7a3a40b18681bdc71ead6c2 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -204,7 +204,7 @@ impl ExportCommand {
+@@ -234,7 +234,7 @@ impl ExportCommand {
          }
  
          // With `-a`, a value in parentheses is a compound value.
@@ -75,7 +75,7 @@ index c2345c88acce620d0510418434f2182fea8f3560..9ee8e63105df45cfce9b138c792e4958
              variables::ShellValueLiteral::Scalar(text)
                  if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
              {
-@@ -224,6 +224,18 @@ impl ExportCommand {
+@@ -254,6 +254,18 @@ impl ExportCommand {
              }
              value => value,
          };

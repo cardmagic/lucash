@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 67b2996399001729ff57fc8121efd3d00ea32084..fa91b64b599217bf9b693442500023bc2c8b7a8d 100644
+index 590c81e3e03dca8f02a7ddacd2a398763faef7e9..35dce60a8da4b5dea05fe2923519be862badb187 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -46,9 +46,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
@@ -22,7 +22,7 @@ index 67b2996399001729ff57fc8121efd3d00ea32084..fa91b64b599217bf9b693442500023bc
              }
              return Ok(ExecutionResult::success());
          }
-@@ -302,9 +309,21 @@ impl ExportCommand {
+@@ -332,9 +339,21 @@ impl ExportCommand {
      }
  }
  
@@ -45,7 +45,7 @@ index 67b2996399001729ff57fc8121efd3d00ea32084..fa91b64b599217bf9b693442500023bc
  ) -> Result<(), brush_core::Error> {
      // Enumerate variables, sorted by key, in `declare -p` form.
      for (name, variable) in context.shell.env().iter().sorted_by_key(|v| v.0) {
-@@ -313,7 +332,7 @@ fn display_all_exported_vars(
+@@ -343,7 +362,7 @@ fn display_all_exported_vars(
          }
          // Resolve once: a dynamic value can change between reads.
          let value = variable.resolve_value(context.shell);

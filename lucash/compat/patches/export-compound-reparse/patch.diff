@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index 88c98d44cef39214d130e1cdaf4c728663954aad..c2345c88acce620d0510418434f2182fea8f3560 100644
+index b9cb86877ed828c7c9577b2be1c08dee2ff1e1e8..c5a0619484e7ef1f655771bbaa17c9a1591f18c4 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -55,7 +55,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExportCommand {
@@ -40,7 +40,7 @@ index 88c98d44cef39214d130e1cdaf4c728663954aad..c2345c88acce620d0510418434f2182f
              }
          }
  
-@@ -184,7 +186,7 @@ impl ExportCommand {
+@@ -213,7 +215,7 @@ impl ExportCommand {
      /// Assigns `value` to `name`, appending to it for `name+=value`, and marks
      /// the variable exported (or not, for `-n`). With `-a`, the variable is first
      /// converted to an indexed array, as `declare -a` does.
@@ -49,8 +49,8 @@ index 88c98d44cef39214d130e1cdaf4c728663954aad..c2345c88acce620d0510418434f2182f
          &self,
          context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          name: &str,
-@@ -201,6 +203,27 @@ impl ExportCommand {
-             return Self::invalid_identifier(context, name);
+@@ -231,6 +233,27 @@ impl ExportCommand {
+             return element.unwrap_or_else(|| Self::invalid_identifier(context, name));
          }
  
 +        // With `-a`, a value in parentheses is a compound value.

@@ -79,10 +79,10 @@ index 7948aa64cfc41e6d4ec4a1a99534de3d136b1c1e..87f6a4937331d66dae354426df156bd5
      /// declaration acts on: the variable that a name reference refers to, unless the
      /// declaration changes the name reference attribute itself. Returns `None` after it
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index eb167e32512a66525d77e61f5eaf80f948a6b009..ef7f58a9f6882edfa6fa0c4eb4e6a6cc07ccbcc1 100644
+index 9362d71ce0a8e5df4ada558563a65a21a371f881..cf7756ca58c9c4ccab3cc1b6999fedac231dd0e0 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -245,6 +245,14 @@ impl ExportCommand {
+@@ -275,6 +275,14 @@ impl ExportCommand {
                  .evaluate_indexed_keys(&context.params, literal)
                  .await?;
          }

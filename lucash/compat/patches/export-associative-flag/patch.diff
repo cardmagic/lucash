@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index ed2559dd67cd1f6df704e776ffb5a0236219e0d9..bb7aef886bac38fc4abf1b02f6eb1bf46446fe89 100644
+index 9c2685c23aa8f071d9318009d3cc8940ed485659..cce3dc0a5a3fcf832ad46621d64355cc755f43a2 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -16,6 +16,10 @@ pub(crate) struct ExportCommand {
@@ -13,7 +13,7 @@ index ed2559dd67cd1f6df704e776ffb5a0236219e0d9..bb7aef886bac38fc4abf1b02f6eb1bf4
      /// Names are treated as function names.
      #[arg(short = 'f')]
      names_are_functions: bool,
-@@ -226,7 +230,9 @@ impl ExportCommand {
+@@ -256,7 +260,9 @@ impl ExportCommand {
          // With `-a`, a value in parentheses is a compound value.
          let mut value = match value {
              variables::ShellValueLiteral::Scalar(text)
@@ -24,7 +24,7 @@ index ed2559dd67cd1f6df704e776ffb5a0236219e0d9..bb7aef886bac38fc4abf1b02f6eb1bf4
              {
                  let Some(literal) = context
                      .shell
-@@ -245,6 +251,7 @@ impl ExportCommand {
+@@ -275,6 +281,7 @@ impl ExportCommand {
              value => value,
          };
          if let variables::ShellValueLiteral::Array(literal) = &mut value
@@ -32,7 +32,7 @@ index ed2559dd67cd1f6df704e776ffb5a0236219e0d9..bb7aef886bac38fc4abf1b02f6eb1bf4
              && !context
                  .shell
                  .env()
-@@ -281,6 +288,8 @@ impl ExportCommand {
+@@ -311,6 +318,8 @@ impl ExportCommand {
  
          let converted = if self.make_indexed_array {
              var.convert_to_indexed_array()

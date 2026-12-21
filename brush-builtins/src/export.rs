@@ -191,6 +191,35 @@ impl ExportCommand {
     }
 
     /// Reports `word` as an invalid name, as bash does, and returns the failure.
+    /// Assigns the array element that a name reference names, after the error that bash
+    /// reports for it, or returns `None` for a name that is no element.
+    fn element(
+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        value: &variables::ShellValueLiteral,
+    ) -> Option<Result<ExecutionResult, brush_core::Error>> {
+        let (array, index) = name.strip_suffix(']')?.split_once('[')?;
+        let variables::ShellValueLiteral::Scalar(text) = value else {
+            return None;
+        };
+        let (lookup, scope) = (
+            env::EnvironmentLookup::Anywhere,
+            env::EnvironmentScope::Global,
+        );
+        Some(Self::invalid_identifier(context, name).and_then(|_| {
+            let env = context.shell.env_mut();
+            env.update_or_add_array_element(
+                array,
+                index.into(),
+                text.clone(),
+                |_| Ok(()),
+                lookup,
+                scope,
+            )?;
+            Ok(ExecutionResult::success())
+        }))
+    }
+
     fn invalid_identifier(
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         word: &str,
@@ -217,13 +246,14 @@ impl ExportCommand {
         append: bool,
     ) -> Result<ExecutionResult, brush_core::Error> {
         // A name reference assigns and exports the variable it refers to.
-        let referenced = context
-            .shell
-            .env()
-            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?;
+        let lookup = env::EnvironmentLookup::Anywhere;
+        let referenced = context.shell.env().resolve_nameref(name, lookup)?;
         let name = referenced.as_deref().unwrap_or(name);
         if !env::valid_variable_name(name) {
-            return Self::invalid_identifier(context, name);
+            let element = referenced
+                .as_ref()
+                .and_then(|_| Self::element(context, name, &value));
+            return element.unwrap_or_else(|| Self::invalid_identifier(context, name));
         }
         trace_assignment(context, name, &value, append).await;
 

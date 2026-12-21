@@ -13,10 +13,10 @@ index 65061ec074a256900a72c8e4b3798e9f1ab3ef3e..750cc473073545113f506a74f3e70be1
          }
  
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index c116616254b91c5ae33205ad0e01eeb7c9c4a80d..b3a160bdfa31884487fd5c6466c6fddc843c2a7a 100644
+index 318a3d6a4e1055abd13226590aee94043c2c68f7..0a3be6ad86f06470392b8a08771c284ba9e0544c 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
-@@ -263,12 +263,13 @@ impl ExportCommand {
+@@ -293,12 +293,13 @@ impl ExportCommand {
                  .evaluate_indexed_keys(&context.params, literal)
                  .await?;
          }

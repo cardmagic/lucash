@@ -29,3 +29,8 @@ cases:
       export ref="exported_value"
       echo "MY_EXPORT_VAR: $MY_EXPORT_VAR"
       env | grep MY_EXPORT_VAR
+
+  - name: "export through a name reference to an element assigns the element"
+    ignore_stderr: true
+    stdin: |
+      a=(one two); declare -n r='a[1]'; export r=new; echo "$?:${a[*]}"
