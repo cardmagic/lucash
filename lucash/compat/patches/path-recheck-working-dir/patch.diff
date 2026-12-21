@@ -84,10 +84,10 @@ index 073d1e22c0aaedaec9ff33cff1c814413aaa53b6..91c8e75e8d7b07567e62ebac10380b80
              return Some(path.to_owned());
          }
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948b34d7d2e 100644
+index ef36a620d61b7bc227fdb420fae96ed3bfa80742..0ae007f4bbe5f94c5b9c82291dfaf79778f9a408 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -123,7 +123,6 @@ cases:
+@@ -122,7 +122,6 @@ cases:
        type only-here
  
    - name: "command found through an empty PATH entry is searched for again after cd"
@@ -95,7 +95,7 @@ index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948
      test_files:
        - path: "a/prog"
          executable: true
-@@ -152,7 +151,6 @@ cases:
+@@ -151,7 +150,6 @@ cases:
        done
  
    - name: "PATH entry for the working directory written another way"
@@ -103,7 +103,7 @@ index 15424d270984d8c4a843a9963033c9cc4d885c72..18a985c942a4f16ecd327268d761b948
      test_files:
        - path: "a/prog"
          executable: true
-@@ -193,7 +191,6 @@ cases:
+@@ -192,7 +190,6 @@ cases:
        prog
  
    - name: "PATH entry starting with a dot is the working directory only if it's the same"

@@ -2,9 +2,8 @@ name: "PATH search"
 
 #
 # An empty entry in PATH names the working directory, so a command found through one is
-# reported with a leading "./". brush finds the command but reports the bare name; the
-# `known_failure` cases below cover each surface that exposes the difference. They share
-# one root cause in the path search, so they should be retired together.
+# reported with a leading "./". The cases below cover each surface that shows it, as
+# regression cases. They share one root cause in the path search.
 #
 cases:
   - name: "empty PATH entry is reported as the working directory"

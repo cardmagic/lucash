@@ -48,10 +48,18 @@ index 4cc85624c9bc13effdd028ad65b47b7833267538..c84bc7e4a42f816cf58af040a6f37233
  
      /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache
 diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
-index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..22cb21a5cd4ccd2c066e04d0a17cdb29151d38ad 100644
+index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..85fa970466117f80f38e603c073f28f2eecde2e8 100644
 --- a/brush-shell/tests/cases/compat/path_search.yaml
 +++ b/brush-shell/tests/cases/compat/path_search.yaml
-@@ -8,7 +8,6 @@ name: "PATH search"
+@@ -2,13 +2,11 @@ name: "PATH search"
+ 
+ #
+ # An empty entry in PATH names the working directory, so a command found through one is
+-# reported with a leading "./". brush finds the command but reports the bare name; the
+-# `known_failure` cases below cover each surface that exposes the difference. They share
+-# one root cause in the path search, so they should be retired together.
++# reported with a leading "./". The cases below cover each surface that shows it, as
++# regression cases. They share one root cause in the path search.
  #
  cases:
    - name: "empty PATH entry is reported as the working directory"
@@ -59,7 +67,7 @@ index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..22cb21a5cd4ccd2c066e04d0a17cdb29
      stdin: |
        printf '#!/bin/sh\necho ran\n' > prog
        chmod +x prog
-@@ -26,7 +25,6 @@ cases:
+@@ -26,7 +24,6 @@ cases:
        command -v prog; echo "rc=$?"
  
    - name: "empty PATH entry is reported the same wherever it appears"
@@ -67,7 +75,7 @@ index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..22cb21a5cd4ccd2c066e04d0a17cdb29
      stdin: |
        printf '#!/bin/sh\necho ran\n' > prog
        chmod +x prog
-@@ -47,7 +45,6 @@ cases:
+@@ -47,7 +44,6 @@ cases:
        command -v prog; echo "rc=$?"
  
    - name: "empty PATH entry is hashed as the working directory"
@@ -75,7 +83,7 @@ index 7023488e4a65580a23fa6bfd05f0fb7a6ae9753c..22cb21a5cd4ccd2c066e04d0a17cdb29
      stdin: |
        printf '#!/bin/sh\necho ran\n' > prog
        chmod +x prog
-@@ -58,7 +55,6 @@ cases:
+@@ -58,7 +54,6 @@ cases:
        hash -t prog; echo "rc=$?"
  
    - name: "empty PATH entry is passed to the command as the working directory"
