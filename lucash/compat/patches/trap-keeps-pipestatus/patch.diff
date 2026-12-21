@@ -1,13 +1,12 @@
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 43fd6d2583e48f3eb38680aa9f702208f28b744a..3b86d5378ea4a89de42090ecec77b3629be8d7fa 100644
+index 43fd6d2583e48f3eb38680aa9f702208f28b744a..2e9b51f7eb3e401a067cc3b0e7cd94e2e4a94deb 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
-@@ -334,8 +334,13 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -334,8 +334,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
  
          // The guard leaves the handler, restoring `$?`, once this finishes -- or is cancelled.
 -        self.enter_trap_handler(signal, Some(&handler))
-+        // The handler leaves the pipeline statuses as it found them too.
 +        let stages = self.last_pipeline_statuses().to_vec();
 +        let result = self
 +            .enter_trap_handler(signal, Some(&handler))

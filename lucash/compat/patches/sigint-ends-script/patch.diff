@@ -38,7 +38,7 @@ index a05b4fd54b41433d0422df32ffeae80b23241666..215a8c28682c493742da2bdeb566bc0e
                  shell.set_last_exit_status(result.exit_code.into());
                  shell
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index 3f7670a328da5a17ac4ac31389f27265a75cace1..bb4797836bfa631f9cedcd00d35ec4b7272e4f44 100644
+index 6e3d19c8057c859efca343b004ca95f0a1d6c5e1..6ddcd9b35b9e9f63109e3c9627eda1cdca1faf6d 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -81,7 +81,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {

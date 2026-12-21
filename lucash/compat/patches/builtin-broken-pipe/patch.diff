@@ -64,7 +64,7 @@ index 66f256f75505def6684f67c49e5e69ca0c90bfbc..b34d0af20ebcda7700f12c12e8cdf978
  /// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
  /// count, as `command` drops it.
 diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
-index bb4797836bfa631f9cedcd00d35ec4b7272e4f44..b5f78ed5b05824b66d8b12555913a5399b72c25d 100644
+index 6ddcd9b35b9e9f63109e3c9627eda1cdca1faf6d..f0ec45f17999b86c7908afb022f86c2bef37b574 100644
 --- a/brush-core/src/shell/traps.rs
 +++ b/brush-core/src/shell/traps.rs
 @@ -147,6 +147,40 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
