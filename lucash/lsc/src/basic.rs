@@ -43,6 +43,7 @@ pub fn basic_errors(
     callable.extend(commands.functions());
     let calls = Calls {
         file: script.name,
+        source: script.source,
         functions: &callable,
         contracts: &contracts,
         context: &context,
@@ -119,6 +120,7 @@ fn type_context(
 /// The typed functions and the types that the calls of a script use.
 struct Calls<'context> {
     file: &'context str,
+    source: &'context str,
     functions: &'context [TypedFunction],
     contracts: &'context [LocatedContract],
     context: &'context TypeContext,
@@ -153,7 +155,8 @@ impl Calls<'_> {
         let block = crate::block_calls::check(self.file, function, command);
         if block.is_none()
             && !self.wasm.binds(&function.name)
-            && let Some(count) = crate::argument_count::check(self.file, function, command)
+            && let Some(count) =
+                crate::argument_count::check(self.file, self.source, function, command)
         {
             return vec![count];
         }

@@ -111,3 +111,15 @@ const fn item_word(item: &CommandPrefixOrSuffixItem) -> Option<&Word> {
         | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
     }
 }
+
+/// Returns the plain words after the name of a command.
+pub fn arguments(command: &SimpleCommand) -> impl Iterator<Item = &Word> {
+    command.suffix.iter().flat_map(|suffix| {
+        suffix.0.iter().filter_map(|item| match item {
+            CommandPrefixOrSuffixItem::Word(word) => Some(word),
+            CommandPrefixOrSuffixItem::IoRedirect(_)
+            | CommandPrefixOrSuffixItem::AssignmentWord(..)
+            | CommandPrefixOrSuffixItem::ProcessSubstitution(..) => None,
+        })
+    })
+}

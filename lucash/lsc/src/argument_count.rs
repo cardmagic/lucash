@@ -1,7 +1,7 @@
 //! The check of the number of arguments of a call of a typed function or
 //! of a declared command.
 
-use brush_parser::ast::SimpleCommand;
+use brush_parser::ast::{SimpleCommand, Word};
 use lucash_syntax::TypedFunction;
 
 use crate::{Diagnostic, word_count};
@@ -67,13 +67,17 @@ const HELPER_PREFIX: &str = "__lucash_";
 /// Returns an error at the name of a call that gives too few or too many
 /// arguments. lsc counts only a call where each argument gives exactly one
 /// word, so a call with `"$@"`, an unquoted expansion, or a glob gets no
-/// error. The translator writes each call of a helper, so a function that
-/// shadows a helper gets no error at those calls.
-pub fn check(file: &str, function: &TypedFunction, command: &SimpleCommand) -> Option<Diagnostic> {
-    let name = command
-        .word_or_name
-        .as_ref()
-        .filter(|name| !name.value.starts_with(HELPER_PREFIX))?;
+/// error. `source` is the text of the script.
+pub fn check(
+    file: &str,
+    source: &str,
+    function: &TypedFunction,
+    command: &SimpleCommand,
+) -> Option<Diagnostic> {
+    let name = command.word_or_name.as_ref()?;
+    if is_helper_call(source, name) {
+        return None;
+    }
     let count = word_count::known_count(command)?;
     let takes = Range::of(function).mismatch(count)?;
     let start = &name.loc.as_ref()?.start;
@@ -84,6 +88,23 @@ pub fn check(file: &str, function: &TypedFunction, command: &SimpleCommand) -> O
     Some(Diagnostic::at(file, start.line, start.column, message))
 }
 
+/// Returns `true` for a call that the translator wrote: a call of a
+/// helper, such as `__lucash_condition`, whose name is not on its line of
+/// the source. A typed function that shadows a helper gets these calls.
+fn is_helper_call(source: &str, name: &Word) -> bool {
+    let Some(location) = &name.loc else {
+        return false;
+    };
+    let text = name.value.as_str();
+    text.starts_with(HELPER_PREFIX)
+        && !source
+            .lines()
+            .nth(location.start.line.saturating_sub(1))
+            .is_some_and(|line| line.contains(text))
+}
+
+#[cfg(test)]
+mod block_tests;
 #[cfg(test)]
 mod import_tests;
 #[cfg(test)]

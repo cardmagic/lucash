@@ -16,11 +16,6 @@ const TAG: &str =
 
 const CLEANUP: &str = "function cleanup(): boolean {\n  echo clean\n}\n";
 
-const IT: &str = "function it(name: string, body: block): boolean {\n  \"$body\"\n}\n";
-
-const WITH_OPTIONS: &str =
-    "function it(name: string, ...options: string[], body: block): boolean {\n  \"$body\"\n}\n";
-
 fn error(line: usize, column: usize, text: &str) -> String {
     format!("main.lsh:{line}:{column}: error: {text}")
 }
@@ -197,6 +192,17 @@ fn an_argument_that_can_give_zero_or_many_words_skips_the_count() {
 }
 
 #[test]
+fn braces_without_a_comma_or_a_range_are_one_word() {
+    assert_eq!(
+        messages(&format!("{SCALE}scale {{web}} 3 x\nscale web{{}} 3 x\n")),
+        [
+            error(4, 1, "`scale` takes 2 arguments, but the call gives 3"),
+            error(5, 1, "`scale` takes 2 arguments, but the call gives 3"),
+        ]
+    );
+}
+
+#[test]
 fn a_quoted_glob_or_brace_is_one_word() {
     assert_eq!(
         messages(&format!(
@@ -234,48 +240,24 @@ fn an_expect_error_comment_allows_a_wrong_count() {
 }
 
 #[test]
-fn the_block_of_a_call_counts_as_its_last_argument() {
-    assert_eq!(
-        messages(&format!(
-            "{IT}it first do\n  echo x\ndone\nit do\n  echo x\ndone\nit first second {{ echo x }}\n"
-        )),
-        [
-            error(7, 34, "`it` takes 2 arguments, but the call gives 1"),
-            error(10, 34, "`it` takes 2 arguments, but the call gives 3"),
-        ]
-    );
-}
-
-#[test]
-fn a_call_without_its_block_gets_only_the_block_error() {
-    assert_eq!(
-        messages(&format!("{IT}it\n")),
-        [error(
-            4,
-            1,
-            "the call of `it` has no block; add `do … done`"
-        )]
-    );
-}
-
-#[test]
-fn a_rest_parameter_before_a_block_needs_only_the_other_arguments() {
-    assert_eq!(
-        messages(&format!(
-            "{WITH_OPTIONS}it first {{ echo x }}\nit first -a -b {{ echo x }}\nit {{ echo x }}\n"
-        )),
-        [error(
-            6,
-            34,
-            "`it` takes at least 2 arguments, but the call gives 1"
-        )]
-    );
-}
-
-#[test]
 fn a_call_that_the_translator_makes_is_not_counted() {
     let source =
         "function __lucash_condition(): boolean {\n  return 1\n}\nif (true) {\n  echo yes\n}\n";
 
     assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_call_of_a_function_with_the_prefix_of_the_helpers_is_counted() {
+    let source =
+        "function __lucash_tool(name: string): boolean {\n  echo \"$name\"\n}\n__lucash_tool a b\n";
+
+    assert_eq!(
+        messages(source),
+        [error(
+            4,
+            1,
+            "`__lucash_tool` takes 1 argument, but the call gives 2"
+        )]
+    );
 }
