@@ -283,7 +283,12 @@ pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
     if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
         return None;
     }
-    // SAFETY: `strsignal` returns a string that stays valid until the thread calls it again.
+    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _lock = STRSIGNAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // SAFETY: `strsignal` returns a string, possibly in a buffer that each thread shares, that
+    // stays valid until it is called again, which the lock prevents until the text is copied.
     let text = unsafe { nix::libc::strsignal(signal) };
     if text.is_null() {
         return None;
