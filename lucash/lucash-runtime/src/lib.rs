@@ -37,6 +37,7 @@ mod packages;
 mod place;
 mod quiet_check;
 mod require;
+mod run_body;
 mod shell_names;
 mod shell_run;
 mod signature_define;
@@ -115,7 +116,7 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
         ),
         ("__lucash_require", hidden::<SE, require::Require>()),
         ("__lucash_condition", hidden::<SE, condition::Condition>()),
-        ("__lucash_capture", hidden::<SE, capture::Capture>()),
+        ("__lucash_run_body", hidden::<SE, run_body::RunBody>()),
         ("__lucash_ensure", hidden::<SE, ensure::Ensure>()),
         (
             "__lucash_type",

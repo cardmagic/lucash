@@ -148,12 +148,12 @@ fn epilogue(contract: &Contract, words: &Words) -> String {
             text
         });
     let capture = if contract.captures_output() {
-        "__lucash_capture "
+        "--capture "
     } else {
         ""
     };
     format!(
-        "; {capture}{BODY_PREFIX}{name} \"$@\"; __lucash_ensure {name} \"$?\" {} {DEFINITION_FILE}{} --{clauses}; }}",
+        "; __lucash_run_body {capture}{BODY_PREFIX}{name} \"$@\"; __lucash_ensure {name} {} {DEFINITION_FILE}{} --{clauses}; }}",
         single_quoted(&contract.return_type),
         words.parameters,
         name = words.name,

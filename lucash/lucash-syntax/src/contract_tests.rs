@@ -41,7 +41,7 @@ fn an_ensures_clause_runs_the_body_in_a_second_function_and_checks_after_it() {
     assert_eq!(
         translate(&source),
         format!(
-            "{HEAD_BASH}\nfunction __lucash_body_deploy {{ local host=\"$1\" replicas=\"$2\"; __lucash_check_argument deploy 2 replicas 'number' \"${{BASH_SOURCE[1]:-$0}}\" \"${{BASH_LINENO[0]}}\" || return 2;\n  ./restart-app \"$host\" \"$replicas\"\n}}; __lucash_body_deploy \"$@\"; __lucash_ensure deploy \"$?\" 'boolean' \"${{BASH_SOURCE[0]:-$0}}\" {PARAMETERS} -- 2 'result || status == 3'; }}\n"
+            "{HEAD_BASH}\nfunction __lucash_body_deploy {{ local host=\"$1\" replicas=\"$2\"; __lucash_check_argument deploy 2 replicas 'number' \"${{BASH_SOURCE[1]:-$0}}\" \"${{BASH_LINENO[0]}}\" || return 2;\n  ./restart-app \"$host\" \"$replicas\"\n}}; __lucash_run_body __lucash_body_deploy \"$@\"; __lucash_ensure deploy 'boolean' \"${{BASH_SOURCE[0]:-$0}}\" {PARAMETERS} -- 2 'result || status == 3'; }}\n"
         )
     );
 }
@@ -51,7 +51,7 @@ fn a_brace_in_quotes_in_the_body_does_not_end_the_body() {
     let source = format!("{HEAD}  ensures status == 0\n{{\n  echo '}}'\n}}\n");
 
     assert!(
-        translate(&source).ends_with("  echo '}'\n}; __lucash_body_deploy \"$@\"; __lucash_ensure deploy \"$?\" 'boolean' \"${BASH_SOURCE[0]:-$0}\" 'host:string' 'replicas:number' -- 2 'status == 0'; }\n")
+        translate(&source).ends_with("  echo '}'\n}; __lucash_run_body __lucash_body_deploy \"$@\"; __lucash_ensure deploy 'boolean' \"${BASH_SOURCE[0]:-$0}\" 'host:string' 'replicas:number' -- 2 'status == 0'; }\n")
     );
 }
 
@@ -190,7 +190,7 @@ fn an_ensures_clause_with_result_of_a_value_return_type_captures_the_output() {
         "function port_of(service: string): number\n  ensures result > 0\n{\n  echo 443\n}\n";
 
     assert!(translate(source).ends_with(
-        "}; __lucash_capture __lucash_body_port_of \"$@\"; __lucash_ensure port_of \"$?\" 'number' \"${BASH_SOURCE[0]:-$0}\" 'service:string' -- 2 'result > 0'; }\n"
+        "}; __lucash_run_body --capture __lucash_body_port_of \"$@\"; __lucash_ensure port_of 'number' \"${BASH_SOURCE[0]:-$0}\" 'service:string' -- 2 'result > 0'; }\n"
     ));
 }
 
@@ -199,7 +199,10 @@ fn an_ensures_clause_without_result_does_not_capture_the_output() {
     let source =
         "function port_of(service: string): number\n  ensures status == 0\n{\n  echo 443\n}\n";
 
-    assert!(translate(source).contains("}; __lucash_body_port_of \"$@\"; __lucash_ensure"));
+    assert!(
+        translate(source)
+            .contains("}; __lucash_run_body __lucash_body_port_of \"$@\"; __lucash_ensure")
+    );
 }
 
 #[test]

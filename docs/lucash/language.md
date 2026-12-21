@@ -249,7 +249,10 @@ deploy.lsh:10: error: call of `deploy` breaks `requires replicas >= 1 && replica
 
 #### 2.6.4 Limits
 
-- No `ensures` clause runs if the body calls `exit`, or if `set -e` stops the script in the body.
+- If the body calls `exit` or `set -e` stops it, lucash checks `ensures` with the pending exit status, even for `exit 0`. The shell exits with that status if the clauses hold. A failed clause reports an error and exits with status 2. Nested calls check the innermost contract first, so the outer contract sees status 2 after an inner violation.
+- At the prompt a failed clause normally returns 2 and keeps the shell running. A pending exit or `set -e` can end the session. An exit inside a command substitution stays in the subshell. For a captured result the clause sees the output written before the exit. If lucash cannot read that output as UTF-8, it reports a capture error and returns status 2.
+- A `break` or `continue` inside a loop in the body works normally. A loop jump that would cross the function boundary is an invocation error. Lucash reports it at the first postcondition and stops the script with status 2.
+- A successful `exec` with a command replaces the shell process before postconditions can run. With redirections alone, `exec` returns and the postconditions still run.
 - If an `ensures` clause uses `result` and the return type is not `boolean`, lucash keeps the output of the body until the body returns, and then writes it. The output does not stream. The body still runs in the current shell, so its changes to variables stay.
 - In a function with an `ensures` clause, the body runs in a second function named `__lucash_body_NAME`. In the body, `FUNCNAME[0]` is that name, and `BASH_SOURCE`, `BASH_LINENO`, and `caller` have one more frame.
 - A declaration file (section 9.6) can declare the contracts of its functions: each clause line follows the function declaration. The runtime still checks the contract of an imported function.

@@ -37,24 +37,19 @@ fn require_without_its_call_words_is_a_usage_error() {
 }
 
 #[test]
-fn ensure_needs_the_separator_a_status_and_pairs_of_a_line_and_a_clause() {
+fn ensure_needs_the_separator_and_pairs_of_a_line_and_a_clause() {
     let without_separator = Invocation::new(
         "__lucash_ensure",
-        ["probe", "0", "boolean", "probe.lsh", "2", "result"],
-    );
-    let bad_status = Invocation::new(
-        "__lucash_ensure",
-        ["probe", "x", "boolean", "probe.lsh", "--", "2", "result"],
+        ["probe", "boolean", "probe.lsh", "2", "result"],
     );
     let odd_words = Invocation::new(
         "__lucash_ensure",
-        ["probe", "0", "boolean", "probe.lsh", "--", "2"],
+        ["probe", "boolean", "probe.lsh", "--", "2"],
     );
     let good = Invocation::new(
         "__lucash_ensure",
         [
             "probe",
-            "0",
             "boolean",
             "probe.lsh",
             "host:string",
@@ -65,7 +60,6 @@ fn ensure_needs_the_separator_a_status_and_pairs_of_a_line_and_a_clause() {
     );
 
     assert!(Ensure::parse(without_separator).is_err());
-    assert!(Ensure::parse(bad_status).is_err());
     assert!(Ensure::parse(odd_words).is_err());
     assert!(Ensure::parse(good).is_ok());
 }
@@ -114,10 +108,10 @@ fn convert_converts_each_element_of_an_array_and_each_value_of_a_record() {
 }
 
 #[test]
-fn capture_needs_a_function_name() {
-    let invocation = Invocation::new("__lucash_capture", Vec::<String>::new());
+fn run_body_needs_a_function_name() {
+    let invocation = Invocation::new("__lucash_run_body", Vec::<String>::new());
 
-    assert!(crate::capture::Capture::parse(invocation).is_err());
+    assert!(crate::run_body::RunBody::parse(invocation).is_err());
 }
 
 #[test]
@@ -142,4 +136,21 @@ fn result_is_the_output_without_its_last_newlines_as_the_return_type() {
 
 fn text_value(value: &str) -> Value {
     Value::Text(value.to_owned())
+}
+
+#[test]
+fn pending_exits_belong_to_the_innermost_matching_body() {
+    use crate::run_body::{Outcome, Pending};
+    let mut pending = Pending::default();
+    let exiting = |status| Outcome {
+        status,
+        flow: brush_core::ExecutionControlFlow::ExitShell,
+        output: Ok(None),
+    };
+    pending.record("__lucash_body_outer".into(), exiting(7));
+    pending.record("__lucash_body_inner".into(), exiting(0));
+    assert!(pending.take("outer").is_none());
+    assert_eq!(pending.take("inner").unwrap().status, 0);
+    assert_eq!(pending.take("outer").unwrap().status, 7);
+    assert!(pending.take("outer").is_none());
 }
