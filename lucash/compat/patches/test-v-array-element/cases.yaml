@@ -71,3 +71,14 @@ cases:
       [[ -v 'a[@]' ]]; echo "at=$?"
       b=(1)
       [[ -v 'b[@]' ]]; echo "indexed=$?"
+
+  - name: "-v expands the subscript again only when the word has no [ outside single quotes"
+    stdin: |
+      declare -A a; i=0; k='$((++i))'; a[$k]=x; a[kk]=y; kk=kk; n=a
+      [[ -v "a[$k]" ]]; echo "$?:$i"
+      [[ -v a[$k] ]]; echo "$?:$i"
+      [[ -v ${n}[$k] ]]; echo "$?:$i"
+      [[ -v $n[\$kk] ]]; echo "$?:$i"
+      [[ -v 'a[$k]' ]]; echo "$?:$i"
+      w='a[$kk]'; [[ -v $w ]]; echo "$?:$i"
+      w="a[$k]"; [[ -v $w ]]; echo "$?:$i"

@@ -92,14 +92,17 @@ async fn apply_unary_predicate(
             .await;
     }
 
-    // The subscript of a `-v` operand gets its expansions, as an array subscript does.
+    // The subscript of a `-v` operand gets its expansions, as an array subscript does, unless
+    // the word wrote its `[` outside single quotes: then, as in bash, the expansion of the word
+    // was the expansion of the subscript.
     let expanded_operand = match expanded_operand
         .strip_suffix(']')
         .and_then(|operand| operand.split_once('['))
     {
         Some((name, subscript))
             if matches!(op, ast::UnaryPredicate::ShellVariableIsSetAndAssigned)
-                && !matches!(subscript, "@" | "*") =>
+                && !matches!(subscript, "@" | "*")
+                && !has_bracket_outside_single_quotes(&operand.value) =>
         {
             let subscript = expansion::basic_expand_word(shell, params, subscript).await?;
             format!("{name}[{subscript}]")
@@ -107,6 +110,25 @@ async fn apply_unary_predicate(
         _ => expanded_operand,
     };
     apply_unary_predicate_to_str(op, expanded_operand.as_str(), shell, params)
+}
+
+/// Whether the text of a word has a `[` outside single quotes and not escaped.
+fn has_bracket_outside_single_quotes(text: &str) -> bool {
+    let mut quote = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('\''), _) => {}
+            (_, '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"') => quote = Some(c),
+            (_, '[') => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 #[expect(clippy::too_many_lines)]

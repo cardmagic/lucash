@@ -1,19 +1,22 @@
 diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
-index 73a967395dcc5da8ce920dbfda91fee8f0494785..aae48c108ac7fbb2ccaef6c30e73790fe396a9b3 100644
+index 73a967395dcc5da8ce920dbfda91fee8f0494785..7e0fa8ee2c8cb615cfbd207227b8678001b4501d 100644
 --- a/brush-core/src/extendedtests.rs
 +++ b/brush-core/src/extendedtests.rs
-@@ -74,6 +74,20 @@ async fn apply_unary_predicate(
+@@ -74,14 +74,50 @@ async fn apply_unary_predicate(
              .await;
      }
  
-+    // The subscript of a `-v` operand gets its expansions, as an array subscript does.
++    // The subscript of a `-v` operand gets its expansions, as an array subscript does, unless
++    // the word wrote its `[` outside single quotes: then, as in bash, the expansion of the word
++    // was the expansion of the subscript.
 +    let expanded_operand = match expanded_operand
 +        .strip_suffix(']')
 +        .and_then(|operand| operand.split_once('['))
 +    {
 +        Some((name, subscript))
 +            if matches!(op, ast::UnaryPredicate::ShellVariableIsSetAndAssigned)
-+                && !matches!(subscript, "@" | "*") =>
++                && !matches!(subscript, "@" | "*")
++                && !has_bracket_outside_single_quotes(&operand.value) =>
 +        {
 +            let subscript = expansion::basic_expand_word(shell, params, subscript).await?;
 +            format!("{name}[{subscript}]")
@@ -23,7 +26,26 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..aae48c108ac7fbb2ccaef6c30e73790f
      apply_unary_predicate_to_str(op, expanded_operand.as_str(), shell, params)
  }
  
-@@ -81,7 +95,7 @@ async fn apply_unary_predicate(
++/// Whether the text of a word has a `[` outside single quotes and not escaped.
++fn has_bracket_outside_single_quotes(text: &str) -> bool {
++    let mut quote = None;
++    let mut chars = text.chars();
++    while let Some(c) = chars.next() {
++        match (quote, c) {
++            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
++            (Some('\''), _) => {}
++            (_, '\\') => {
++                chars.next();
++            }
++            (None, '\'' | '"') => quote = Some(c),
++            (_, '[') => return true,
++            _ => {}
++        }
++    }
++    false
++}
++
+ #[expect(clippy::too_many_lines)]
  pub(crate) fn apply_unary_predicate_to_str(
      op: &ast::UnaryPredicate,
      operand: &str,
@@ -32,7 +54,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..aae48c108ac7fbb2ccaef6c30e73790f
      params: &ExecutionParameters,
  ) -> Result<bool, error::Error> {
      match op {
-@@ -194,7 +208,7 @@ pub(crate) fn apply_unary_predicate_to_str(
+@@ -194,7 +230,7 @@ pub(crate) fn apply_unary_predicate_to_str(
                  Ok(false)
              }
          }
@@ -41,7 +63,7 @@ index 73a967395dcc5da8ce920dbfda91fee8f0494785..aae48c108ac7fbb2ccaef6c30e73790f
          ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
              match shell.env().get_unresolved(operand) {
                  Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
-@@ -204,6 +218,40 @@ pub(crate) fn apply_unary_predicate_to_str(
+@@ -204,6 +240,40 @@ pub(crate) fn apply_unary_predicate_to_str(
      }
  }
  
