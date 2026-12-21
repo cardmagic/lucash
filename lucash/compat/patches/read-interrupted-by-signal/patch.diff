@@ -277,7 +277,7 @@ index d4e985f375da018371831d211fded986fcccb767..77fb5b9dd5a2358c4535e770dad347e6
      pub use tokio::signal::ctrl_c as await_ctrl_c;
      pub(crate) use tokio::signal::ctrl_c as await_child_interrupt;
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 15901b6662a8f897d347ea22f3aef9677fbf7f3c..d1b1b228e9707a15aad998e74d4608bc16920c1f 100644
+index 49979fa1c67ad47bbcb2c00cca11ff78ef955215..d3c19cb67679b2e09b3baa64f9c685bd96c9b4aa 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -55,7 +55,6 @@ cases:

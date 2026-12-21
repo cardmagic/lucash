@@ -125,7 +125,7 @@ index 40e0772eb5bbf81e815b34d2a3f24e72a8b6f930..02140b9e50da436acc5b7c706a638e35
        echo 'kill -TERM $$; echo survived' | "$BASH" --norc --noprofile -i 2>/dev/null
        echo "status: $?"
 diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
-index 9aa03812e358f63ca16dace594a3931eeba3646a..b538bf794f0cc4de192827eb7700300592fdc8ab 100644
+index 56e3eeb5d1b92b1db120c1583c3caecf2bbbbb0e..8267f66bc58ac59bd2dbf72ffd191f171a103453 100644
 --- a/brush-shell/tests/cases/compat/signals.yaml
 +++ b/brush-shell/tests/cases/compat/signals.yaml
 @@ -547,7 +547,6 @@ cases:
