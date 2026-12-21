@@ -248,9 +248,21 @@ f() {
 "builtin" 'eval' "$hook"
 'command' "-v" eval
 command '-V' rm $file
+"builtin" -v eval
+builtin "-p" eval
+builtin - eval
+command -x eval
+command -pv eval
+builtin '--' eval "$hook"
+command -p -- rm $second
 "#,
         );
-        assert_eq!(output.lines().count(), 2, "{output}");
+        assert_eq!(output.lines().count(), 4, "{output}");
+        assert!(
+            output.contains("script:10:14: error: [dynamic-exec]"),
+            "{output}"
+        );
+        assert!(output.contains("[unsafe-split] `$second`"), "{output}");
         assert!(output.contains("[unsafe-split] `$file`"), "{output}");
         assert!(output.contains("[dynamic-exec] `eval`"), "{output}");
     }

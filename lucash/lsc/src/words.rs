@@ -22,15 +22,22 @@ pub fn invocation(command: &SimpleCommand) -> Option<(&Word, impl Iterator<Item 
         if !matches!(wrapper.as_str(), "builtin" | "command") {
             return Some((name, words));
         }
-        name = words.next()?;
-        while let Some(flags) = brush_parser::unquote_str(&name.value).strip_prefix('-') {
-            if wrapper == "command" && flags.contains(['v', 'V']) {
-                return None;
-            }
-            name = words.next()?;
-            if flags == "-" {
-                break;
-            }
+        name = wrapped_command(&wrapper, &mut words)?;
+    }
+}
+
+fn wrapped_command<'program>(
+    wrapper: &str,
+    words: &mut impl Iterator<Item = &'program Word>,
+) -> Option<&'program Word> {
+    loop {
+        let word = words.next()?;
+        let literal = brush_parser::unquote_str(&word.value);
+        match literal.strip_prefix('-') {
+            Some("-") => return words.next(),
+            None | Some("") => return Some(word),
+            Some(flags) if wrapper == "command" && flags.chars().all(|flag| flag == 'p') => {}
+            Some(_) => return None,
         }
     }
 }
