@@ -28,7 +28,17 @@ pub enum Statement {
     Call(crate::verify_calls::Call),
 }
 
-pub fn body(contract: &Contract, found: &Found<'_>) -> Checked<Vec<Statement>> {
+pub fn body(
+    contract: &Contract,
+    found: &Found<'_>,
+    signatures: &[lucash_syntax::TypedFunction],
+) -> Checked<Vec<Statement>> {
+    if signatures
+        .iter()
+        .any(|signature| signature.name == contract.name && signature.takes_empty.contains(&true))
+    {
+        return Err("optional parameter or default");
+    }
     let Opening::Line(opening) = contract.opening else {
         return Err("no body");
     };

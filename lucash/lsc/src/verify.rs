@@ -89,12 +89,13 @@ fn functions(
     contracts: &[LocatedContract],
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
+    let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
     for contract in verify_calls::callers(script.source) {
         if solver.unavailable {
             break;
         }
-        let extracted = verify_subset::body(&contract, found)
+        let extracted = verify_subset::body(&contract, found, &signatures)
             .and_then(|body| verify_paths::extract(&contract, &body));
         match extracted {
             Ok(paths) => {
