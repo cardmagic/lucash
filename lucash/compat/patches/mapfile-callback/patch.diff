@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/mapfile.rs b/brush-builtins/src/mapfile.rs
-index 7848ee37bd9a82e4b350af48c5e573ba158203eb..13976d582e0ce581f794ed02dad56b24f21dd93e 100644
+index 7848ee37bd9a82e4b350af48c5e573ba158203eb..060aed865cf2e566013be850f1ff0736a278401f 100644
 --- a/brush-builtins/src/mapfile.rs
 +++ b/brush-builtins/src/mapfile.rs
 @@ -1,6 +1,6 @@
@@ -101,7 +101,7 @@ index 7848ee37bd9a82e4b350af48c5e573ba158203eb..13976d582e0ce581f794ed02dad56b24
 +                    .shell
 +                    .run_string(command, &source_info, &context.params)
 +                    .await?;
-+                if result.is_exit() {
++                if !result.is_normal_flow() {
 +                    return Ok(result);
 +                }
 +            }

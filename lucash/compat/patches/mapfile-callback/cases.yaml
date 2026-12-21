@@ -52,3 +52,9 @@ cases:
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
+
+  - name: "return, break, and continue in a mapfile callback act on the caller"
+    stdin: |
+      f() { mapfile -c 1 -C 'return 7;' a <<< one; echo bad; }; f; echo "f=$?"
+      for i in 1 2; do mapfile -c 1 -C 'break;' a <<< one; echo in; done; echo "out $i"
+      for i in 1 2; do mapfile -c 1 -C 'continue;' a <<< one; echo in; done; echo "out $i"

@@ -159,7 +159,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
                     .shell
                     .run_string(command, &source_info, &context.params)
                     .await?;
-                if result.is_exit() {
+                if !result.is_normal_flow() {
                     return Ok(result);
                 }
             }
