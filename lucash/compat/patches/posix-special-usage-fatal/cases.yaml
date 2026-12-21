@@ -74,3 +74,13 @@ cases:
       (command export 1x=2; echo "command export: $?")
       (set -o bogus || echo "ran ||"; echo "survived set -o bogus ||")
       (! export --bogus; echo "survived !")
+
+  - name: "An invalid name for export or readonly whose status is tested keeps the shell"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      export bad-name || echo "export=$?"
+      readonly bad-name || echo "readonly=$?"
+      if export bad-name; then :; else echo "if=$?"; fi
+      command export bad-name; echo "command=$?"
+      echo end

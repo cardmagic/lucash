@@ -191,7 +191,7 @@ impl ExportCommand {
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         word: &str,
     ) -> Result<ExecutionResult, brush_core::Error> {
-        if context.shell.options().posix_mode {
+        if context.shell.options().posix_mode && !context.params.suppress_errexit {
             return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
         }
         writeln!(

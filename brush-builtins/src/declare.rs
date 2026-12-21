@@ -568,7 +568,10 @@ impl DeclareCommand {
         lookup: EnvironmentLookup,
     ) -> Result<Option<String>, brush_core::Error> {
         if !env::valid_variable_name(name.as_str()) {
-            if context.shell.options().posix_mode && context.command_name == "readonly" {
+            if context.shell.options().posix_mode
+                && context.command_name == "readonly"
+                && !context.params.suppress_errexit
+            {
                 return Err(ErrorKind::NotValidIdentifier(name).into());
             }
             writeln!(

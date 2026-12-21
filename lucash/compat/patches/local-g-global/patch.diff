@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index 3a6239abe50821b0e61dfc9c44dfcb7aaa98004c..a5c3799d741d3713f10ae0cc219f603d51473d9f 100644
+index 8c845464f4ed7f88b2c3e897d248f9ada9f62c9d..c2ca6c441350a8ed20bcda21322ddde92166c111 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
 @@ -320,10 +320,9 @@ impl DeclareCommand {

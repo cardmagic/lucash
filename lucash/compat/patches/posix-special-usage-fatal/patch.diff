@@ -1,26 +1,29 @@
 diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
-index f92382fcb2aa3cd99dd30a36f7d568efa33c4953..3a6239abe50821b0e61dfc9c44dfcb7aaa98004c 100644
+index f92382fcb2aa3cd99dd30a36f7d568efa33c4953..8c845464f4ed7f88b2c3e897d248f9ada9f62c9d 100644
 --- a/brush-builtins/src/declare.rs
 +++ b/brush-builtins/src/declare.rs
-@@ -565,6 +565,9 @@ impl DeclareCommand {
+@@ -565,6 +565,12 @@ impl DeclareCommand {
          lookup: EnvironmentLookup,
      ) -> Result<Option<String>, brush_core::Error> {
          if !env::valid_variable_name(name.as_str()) {
-+            if context.shell.options().posix_mode && context.command_name == "readonly" {
++            if context.shell.options().posix_mode
++                && context.command_name == "readonly"
++                && !context.params.suppress_errexit
++            {
 +                return Err(ErrorKind::NotValidIdentifier(name).into());
 +            }
              writeln!(
                  context.stderr(),
                  "{}: `{name}': not a valid identifier",
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index f9047675180c0eb925eb31596851c139bc299942..e4e3fdd32cc9480ab3fba6ed31a3dec9bc7e78c9 100644
+index f9047675180c0eb925eb31596851c139bc299942..de0e43a6ea4595a676fafb7b0e5c9364d78f1104 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -187,6 +187,9 @@ impl ExportCommand {
          context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
          word: &str,
      ) -> Result<ExecutionResult, brush_core::Error> {
-+        if context.shell.options().posix_mode {
++        if context.shell.options().posix_mode && !context.params.suppress_errexit {
 +            return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
 +        }
          writeln!(

@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
-index e4e3fdd32cc9480ab3fba6ed31a3dec9bc7e78c9..5391f821da9f3415227b22938616089404458118 100644
+index de0e43a6ea4595a676fafb7b0e5c9364d78f1104..7765a89da0532cc2423eeae56240275bd9c5ce46 100644
 --- a/brush-builtins/src/export.rs
 +++ b/brush-builtins/src/export.rs
 @@ -16,6 +16,10 @@ pub(crate) struct ExportCommand {
