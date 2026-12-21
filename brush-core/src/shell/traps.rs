@@ -433,6 +433,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         text: String,
         params: &ExecutionParameters,
     ) -> Result<ExecutionResult, error::Error> {
+        self.sync_globignore();
         let in_trap_handler = self
             .call_stack()
             .iter()

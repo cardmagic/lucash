@@ -1250,6 +1250,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<Vec<String>, error::Error> {
         // Perform basic expansion first.
         let basic_expansion = self.expand_word(word).await?;
+        self.shell.sync_globignore();
         self.split_and_expand_pathnames(basic_expansion)
     }
 
@@ -1285,8 +1286,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .env_str("GLOBIGNORE")
             .filter(|value| !value.is_empty());
         let options = patterns::FilenameExpansionOptions {
-            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles
-                && ignore.is_none(),
+            require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles,
             ignore_patterns: ignore
                 .iter()
                 .flat_map(|value| value.split(':'))

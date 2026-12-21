@@ -155,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
     /// Last "SECONDS" offset requested.
     last_stopwatch_offset: u32,
 
+    /// The value of `GLOBIGNORE` at its last check, so that a change can set `dotglob`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    globignore_seen: Option<String>,
+
     /// Parser implementation to use.
     #[cfg_attr(feature = "serde", serde(skip))]
     parser_impl: crate::parser::ParserImpl,
@@ -214,6 +218,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             program_location_cache: self.program_location_cache.clone(),
             last_stopwatch_time: self.last_stopwatch_time,
             last_stopwatch_offset: self.last_stopwatch_offset,
+            globignore_seen: self.globignore_seen.clone(),
             parser_impl: self.parser_impl,
             key_bindings: self.key_bindings.clone(),
             history: self.history.clone(),
@@ -453,6 +458,24 @@ pub struct SavedCommandStatus {
     exit_status_change_count: usize,
     pipeline_statuses: Vec<u8>,
     last_arg: Option<String>,
+}
+
+impl<SE: extensions::ShellExtensions> Shell<SE> {
+    /// Sets `dotglob` as bash does when `GLOBIGNORE` changed since the last check: a value
+    /// that is not empty turns it on, an unset turns it off, and an empty value keeps it.
+    /// Without a change, `dotglob` keeps the value that `shopt` gave it.
+    pub(crate) fn sync_globignore(&mut self) {
+        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
+        if current == self.globignore_seen {
+            return;
+        }
+        match current.as_deref() {
+            None => self.options.glob_matches_dotfiles = false,
+            Some("") => {}
+            Some(_) => self.options.glob_matches_dotfiles = true,
+        }
+        self.globignore_seen = current;
+    }
 }
 
 #[inherent::inherent]
