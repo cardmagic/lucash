@@ -43,12 +43,14 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
 }
 
 /// Returns `true` for `mapfile` or `readarray` with no array name, which
-/// sets `MAPFILE`.
+/// sets `MAPFILE`. The words are the same as for the rule for names that
+/// are not set, also a `name=value` word such as the delimiter `x=y`.
 pub fn sets_mapfile(command: &SimpleCommand) -> bool {
     let Some(name) = command.word_or_name.as_ref() else {
         return false;
     };
-    let words: Vec<String> = crate::arguments(command)
+    let words: Vec<String> = crate::words::call_arguments(command)
+        .flatten()
         .map(|word| brush_parser::unquote_str(&word.value))
         .collect();
     matches!(name.value.as_str(), "mapfile" | "readarray")

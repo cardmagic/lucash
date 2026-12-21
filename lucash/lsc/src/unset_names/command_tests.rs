@@ -93,3 +93,26 @@ fn a_nameless_mapfile_sets_mapfile_for_the_strict_environment_rule() {
 
     assert_eq!(check("deploy.lsh", source), Vec::new());
 }
+
+#[test]
+fn a_nameless_readarray_sets_mapfile_for_the_strict_environment_rule() {
+    let source = "# typed: strict\nreadarray -t < list.txt\necho \"${MAPFILE[0]}\"\n";
+
+    assert_eq!(check("deploy.lsh", source), Vec::new());
+}
+
+#[test]
+fn an_option_value_with_an_equals_sign_is_not_the_array_name() {
+    let source =
+        "# typed: strict\nmapfile -d x=y lines < list.txt\necho \"${lines[0]} ${MAPFILE[0]}\"\n";
+
+    assert_eq!(
+        check("deploy.lsh", source)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "deploy.lsh:3:6: error: `MAPFILE` comes from the environment; give it a type where the file reads it first, as in `const mapfile: string = \"$MAPFILE\"`"
+        ]
+    );
+}
