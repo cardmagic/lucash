@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/shell/io.rs b/brush-core/src/shell/io.rs
-index ef3d4aba57b457433508f12ac006d6e46c94aaa2..d20f2c78b657d261b045324e307cb9a33b712dc9 100644
+index ef3d4aba57b457433508f12ac006d6e46c94aaa2..84eb8235dcacea0e4a241aa4039f9582544a19ac 100644
 --- a/brush-core/src/shell/io.rs
 +++ b/brush-core/src/shell/io.rs
-@@ -44,6 +44,16 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+@@ -44,6 +44,15 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
  
          // Add additional depth-based prefixes using the first character of PS4.
          let additional_depth = self.call_stack.script_source_depth() + self.depth;
-+        // Like bash, a trap handler other than that of EXIT adds a level.
 +        let additional_depth = additional_depth
 +            + self
 +                .call_stack
