@@ -1,14 +1,15 @@
-//! The command line of `lsc`: `lsc [--level LEVEL] FILE...`.
+//! The command line of `lsc`: `lsc [--verify] [--level LEVEL] FILE...`.
 
 use crate::Level;
 
 /// The usage line of `lsc`.
-pub const USAGE: &str = "usage: lsc [--level LEVEL] FILE...";
+pub const USAGE: &str = "usage: lsc [--verify] [--level LEVEL] FILE...";
 
 /// What one run of `lsc` checks.
 pub struct Options {
     /// The lowest level of each file.
     pub floor: Level,
+    pub verify: bool,
     /// The files to check.
     pub paths: Vec<String>,
 }
@@ -32,12 +33,14 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
         Some(name) => parse_level("LUCASH_LEVEL", name)?,
         None => Level::Off,
     };
+    let mut verify = false;
     let mut paths = Vec::new();
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-V" => return Ok(Action::Version),
+            "--verify" => verify = true,
             "--level" => {
                 let name = words.next().ok_or_else(|| String::from(USAGE))?;
                 floor = floor.max(parse_level("--level", name)?);
@@ -48,7 +51,11 @@ pub fn parse(arguments: &[String], environment_level: Option<&str>) -> Result<Ac
     if paths.is_empty() {
         return Err(String::from(USAGE));
     }
-    Ok(Action::Check(Options { floor, paths }))
+    Ok(Action::Check(Options {
+        floor,
+        verify,
+        paths,
+    }))
 }
 
 fn parse_level(source: &str, name: &str) -> Result<Level, String> {
