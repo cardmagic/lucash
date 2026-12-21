@@ -143,7 +143,7 @@ fn a_call_with_an_expansion_is_not_checked() {
 
 #[test]
 fn a_missing_argument_is_empty_text_and_a_default_gives_its_value() {
-    let source = "function greet(name: string, place: string = home): boolean\n  requires name != \"\" && place == \"home\"\n{\n}\ngreet\ngreet ann\ngreet ann work\n";
+    let source = "function greet(name?: string, place: string = home): boolean\n  requires name != \"\" && place == \"home\"\n{\n}\ngreet\ngreet ann\ngreet ann work\n";
 
     assert_eq!(
         messages(source),
@@ -252,4 +252,14 @@ fn each_parameter_of_an_arrow_function_is_a_known_name() {
     let source = "function check(hosts: string[]): boolean\n  requires [hosts].filter((h, i) => h != \"\" && i >= 0) != [\"x\"]\n{\n}\n";
 
     assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn an_assignment_word_is_an_argument_of_the_fold() {
+    let source = with_calls("  requires replicas >= 1\n", "deploy name=web 0\n");
+
+    assert_eq!(
+        messages(&source),
+        ["deploy.lsh:6:1: error: call of `deploy` breaks `requires replicas >= 1` (line 2)"]
+    );
 }

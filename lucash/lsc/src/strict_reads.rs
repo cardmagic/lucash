@@ -27,6 +27,9 @@ struct Read {
     line: usize,
     column: usize,
     typed: bool,
+    /// `true` for a read in a condition, whose column counts in the text of
+    /// the script, not in the translated bash.
+    in_source: bool,
 }
 
 /// Returns an error for each environment variable whose first read is not
@@ -42,6 +45,7 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
         line,
         column,
         typed: false,
+        in_source: true,
     }));
     reads.sort_by_key(|read| (read.line, read.column));
     let mut seen = BTreeSet::new();
@@ -57,7 +61,11 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
                 name = read.name,
                 lower = read.name.to_lowercase()
             );
-            Diagnostic::at(file, read.line, read.column, message)
+            let diagnostic = Diagnostic::at(file, read.line, read.column, message);
+            if read.in_source {
+                return diagnostic.in_source();
+            }
+            diagnostic
         })
         .collect()
 }
@@ -66,9 +74,10 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
 /// uppercase letters, digits, and `_`. A lowercase name that the file does
 /// not declare is a variable of a caller or of sourced code.
 fn is_environment_name(name: &str) -> bool {
-    name.chars().all(|character| {
-        character == '_' || character.is_ascii_uppercase() || character.is_ascii_digit()
-    })
+    name.starts_with(|character: char| character == '_' || character.is_ascii_uppercase())
+        && name.chars().all(|character| {
+            character == '_' || character.is_ascii_uppercase() || character.is_ascii_digit()
+        })
 }
 
 /// Returns each name that the file declares or sets.
@@ -176,6 +185,7 @@ fn word_reads(word: &Word) -> Vec<Read> {
             line: start.line,
             column: start.column,
             typed: false,
+            in_source: false,
         })
         .collect()
 }
@@ -228,6 +238,7 @@ fn lucash_reads(found: &Found<'_>) -> Vec<Read> {
                     line,
                     column,
                     typed,
+                    in_source: false,
                 })
             })
         })

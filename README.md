@@ -1,28 +1,14 @@
 # Lucash: Provably Safe Bash for Agents
 
-Lucash is bash with types, contracts, and Z3 proofs: a guardrail against AI hallucinations in the scripts that agents run.
+Agents already write Bash. Lucash uses types, contracts, and Z3 proofs to catch AI hallucinations such as invented arguments to a typed function. Start with a plain Bash script and add types one function at a time. Like `tsc` for TypeScript, `lsc` checks your script before you run it.
 
-Agents already write bash. Lucash catches type errors and broken contracts before a script runs.
+> **Status: early.** Lucash passes 2,766 of 3,671 Bash compatibility tests (75.3%). The goal is 95%. See the [latest release](https://github.com/lucash-org/lucash/releases/latest) and the [language spec](docs/lucash/language.md).
 
-TypeScript stops AI hallucinations before code runs. Lucash does the same for bash.
+## Why agents need lucash
 
-Those checks cover the script: types, contracts, and Z3 proofs. Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid, so run agents in a sandbox too.
+Bash is where an agent deletes files, deploys code, and handles secrets. An agent wrote this script. It has four mistakes. Lucash finds all four, and nothing runs:
 
-Lucash is a regular old bash shell with modern gradual typing. Start from a bash script, and add types one step at a time, the same way TypeScript adds types to JavaScript. `lsc`, the lucash type checker, finds type errors before a script runs, the same way `tsc` does for TypeScript. The runtime checks a declared type where outside data comes in.
-
-> **Status: early.** Latest release: [v0.6.0](https://github.com/lucash-org/lucash/releases/tag/v0.6.0) (2026-12-21). Bash compatibility is 75.3% (2,766 of 3,671 cases; goal 95%). Lucash implements the language spec in [docs/lucash/language.md](docs/lucash/language.md). The examples on this page run in the `lucash` binary today, and `lsc` checks them.
-
-## Three checks
-
-1. **Before it runs.** `lsc` finds type errors and broken contracts. In a `# typed: strong` file, it also refuses `eval` and unquoted expansions that can split into words.
-2. **With proofs.** `lsc --verify` asks Z3 to prove contracts, or to show a concrete counterexample.
-3. **While it runs.** The runtime checks types and contracts on values that come from outside.
-
-Lucash checks the script, not what each command does. `rm -rf "$dir"` is still valid, so run agents in a sandbox too.
-
-An agent wrote this script. It has four mistakes. Lucash finds all four, and nothing runs:
-
-```lucash
+```bash
 #!/usr/bin/env lucash
 # typed: strong
 # rollout.lsh
@@ -45,6 +31,14 @@ rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replica
 rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
 lucash: rollout.lsh is strong and has 4 type errors. No line ran.
 ```
+
+## Three checks
+
+1. **Before execution.** `lsc` catches type errors and broken contracts it can evaluate from the script. Lucash checks strict and strong files before running the first line. Strong mode also rejects `eval` and unquoted expansions that can split into words.
+2. **With proofs.** `lsc --verify` asks Z3 to prove supported contracts or show a counterexample. A skipped check leaves the contract unproven.
+3. **At runtime.** Lucash checks types and contracts when a function receives values from user input or command output.
+
+A valid script can still run `rm -rf "$dir"`. Run agents in a sandbox to limit what their commands can do. [Guardrails for agents](https://lucash.org/docs/agents/) explains what Lucash catches and what it misses.
 
 ## How new keywords extend bash
 
@@ -200,7 +194,7 @@ echo "${#hosts[@]} ${hosts[1]}"
 
 ## Types and narrowing
 
-A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, and the types that it infers for bash words.
+A type can be `string`, `number`, `boolean`, `null`, `block`, a literal such as `"build" | "deploy"`, an array `T[]`, `Record<K, V>`, an object type `{ host: string; port?: number }`, a union, `any`, or `unknown`. `type Name = T` names a type. `lsc` checks the value of each `const` or `var` with a type, the literal arguments of typed calls, the number of arguments of a typed call, and the types that it infers for bash words.
 
 `lsc` narrows a name in an `if` branch. `typeof x == "kind"` keeps the members of that kind. `x != null` removes `null`. `} else {` uses the opposite condition. Narrowing exists only in `lsc`. The runtime still checks each value against the declared type. A branch on one line does not narrow.
 
@@ -522,7 +516,7 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 
-To set a lowest level for each file of a project, put `level = "strict"` in the `[types]` table of a `lucash.toml` file in the project folder. To set it for each file of one run, use `lucash --strict`, `lucash --strong`, `lsc --level strong`, or `LUCASH_LEVEL=strong`. A `# typed: off` line turns `lsc` off for one file, unless a lowest level is set.
+To set a lowest level for each file of a project, put `level = "strict"` in the `[types]` table of a `lucash.toml` file in the project folder. To set it for each file of one run, use `lucash --strict`, `lucash --strong`, `lsc --strict`, `lsc --strong`, `lsc --level strong`, or `LUCASH_LEVEL=strong`. A `# typed: off` line turns `lsc` off for one file, unless a lowest level is set. The highest requested level applies. Unknown `lsc` options encountered before help, version, or the terminator exit with status 2; help and version return immediately. Use `--` before filenames that start with a dash.
 
 A strict file:
 
@@ -586,7 +580,7 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-Lucash v0.6.0 passes 75.3% of the bash test cases (2,766 of 3,671). The goal is 95%. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
+The goal is that 95% of the bash test cases pass. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
 
 [lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` prints the score of your checkout from the case files, and `just compat` runs the cases against real bash.
 
@@ -682,7 +676,7 @@ Some bash features are still missing, including `select`, `wait -n`, `disown`, a
 
 ## Build with the engine
 
-Lucash is a regular old bash shell with modern gradual typing. A program can embed the same engine, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
+A program, such as an agent runtime, can embed the bash engine of lucash, run shell text, and inspect the result. The embeddable API is `brush_core::Shell`. The `lucash` binary is the `lucash-shell` crate: it turns on lucash keywords, types, and packages, then starts that engine.
 
 ```rust
 let mut shell = brush_core::Shell::builder().build().await?;

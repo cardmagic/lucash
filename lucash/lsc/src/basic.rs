@@ -7,13 +7,14 @@ use lucash_syntax::{TypedFunction, types::Type};
 use crate::{
     Diagnostic, Script,
     aliases::{self, Aliases},
-    annotations, arguments, calls,
+    annotations, calls,
     commands::Commands,
     contract_calls, expression_types,
     inference::{TypeContext, may_convert},
     literals,
     located_contract::LocatedContract,
     modules, name_types, narrowing, typed_names,
+    words::call_arguments,
 };
 
 /// Returns the errors of the basic level: each literal argument that does
@@ -43,6 +44,7 @@ pub fn basic_errors(
     callable.extend(commands.functions());
     let calls = Calls {
         file: script.name,
+        source: script.source,
         functions: &callable,
         contracts: &contracts,
         context: &context,
@@ -119,6 +121,7 @@ fn type_context(
 /// The typed functions and the types that the calls of a script use.
 struct Calls<'context> {
     file: &'context str,
+    source: &'context str,
     functions: &'context [TypedFunction],
     contracts: &'context [LocatedContract],
     context: &'context TypeContext,
@@ -127,15 +130,11 @@ struct Calls<'context> {
 
 impl Calls<'_> {
     /// Returns the errors of a call: each literal argument that does not
-    /// fit its type, a call without the argument for its block, and each
-    /// `requires` clause that the literal arguments break.
+    /// fit its type, a call without the argument for its block, a call
+    /// with the wrong number of arguments, and each `requires` clause that
+    /// the literal arguments break.
     fn check_call(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
-        let mut errors = self.argument_errors(command);
-        errors.extend(crate::block_calls::check(
-            self.file,
-            self.functions,
-            command,
-        ));
+        let mut errors = self.shape_errors(command);
         if errors.is_empty() {
             errors.extend(contract_calls::check(self.file, self.contracts, command));
             errors.extend(self.wasm.call_errors(self.file, command));
@@ -147,20 +146,46 @@ impl Calls<'_> {
         errors
     }
 
-    fn argument_errors(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
-        let Some(name) = &command.word_or_name else {
+    /// Returns the errors of the arguments of a call. A call with the wrong
+    /// number of arguments gets only that error: its arguments are not at
+    /// the positions that the caller meant, so their types tell nothing.
+    fn shape_errors(&self, command: &SimpleCommand) -> Vec<Diagnostic> {
+        let Some(function) = self.function(command) else {
             return Vec::new();
         };
-        let Some(function) = self
-            .functions
+        let block = crate::block_calls::check(self.file, function, command);
+        if block.is_none()
+            && !self.wasm.binds(&function.name)
+            && let Some(count) =
+                crate::argument_count::check(self.file, self.source, function, command)
+        {
+            return vec![count];
+        }
+        let mut errors = self.argument_errors(function, command);
+        errors.extend(block);
+        errors
+    }
+
+    /// Returns the typed function or the declared command that a call
+    /// runs.
+    fn function(&self, command: &SimpleCommand) -> Option<&TypedFunction> {
+        let name = command.word_or_name.as_ref()?;
+        self.functions
             .iter()
             .find(|function| function.name == name.value.trim_end_matches('\r'))
-        else {
-            return Vec::new();
-        };
-        arguments(command)
+    }
+
+    fn argument_errors(
+        &self,
+        function: &TypedFunction,
+        command: &SimpleCommand,
+    ) -> Vec<Diagnostic> {
+        call_arguments(command)
             .zip(&function.parameter_types)
             .zip(1..)
+            .filter_map(|((argument, type_name), position)| {
+                Some(((argument?, type_name), position))
+            })
             .filter(|((word, _type_name), position)| !takes_empty_text(function, *position, word))
             .filter_map(|((word, type_name), position)| {
                 let call = Call { function, position };

@@ -96,6 +96,12 @@ impl Imports {
             .map(|function| (function.name.clone(), "number".to_owned()))
     }
 
+    /// Returns `true` if an extension import binds the name. The calls of
+    /// such a name have their own check of the number of arguments.
+    pub fn binds(&self, name: &str) -> bool {
+        self.functions.iter().any(|function| function.name == name)
+    }
+
     /// Checks a standalone typed declaration that directly captures an extension call.
     pub fn bare_call_errors(
         &self,

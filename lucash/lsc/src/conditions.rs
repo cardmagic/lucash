@@ -14,7 +14,7 @@ pub fn check(file: &str, source: &str) -> Vec<Diagnostic> {
         .filter_map(|site| {
             let error = expression::parse(&site.expression).err()?;
             let message = format!("cannot read the condition: {error}");
-            Some(Diagnostic::at(file, site.line, site.column, message))
+            Some(Diagnostic::at(file, site.line, site.column, message).in_source())
         })
         .collect()
 }
