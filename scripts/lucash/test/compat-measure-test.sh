@@ -210,6 +210,29 @@ test_show_failures_shows_a_harness_that_runs_no_case() {
   assert_contains "${output}" "the harness ran no case to its end"
 }
 
+test_run_complete_runs_again_after_a_run_that_stops_early() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+if [ -e "$1" ]; then printf 'pass\tS\tC\ntotal\t1\n'; else : >"$1"; fi
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner" "${work}/seen"
+  assert_status 0
+  assert_contains "$(cat "${work}/out.tsv")" "total"
+  assert_contains "${output}" "round 1 of 2"
+}
+
+test_run_complete_stops_after_two_runs_that_stop_early() {
+  cat >"${work}/runner" <<'EOF'
+#!/bin/sh
+printf 'pass\tS\tC\n'
+EOF
+  chmod +x "${work}/runner"
+  run measure run-complete "${work}/out.tsv" "${work}/runner"
+  assert_status 1
+  assert_contains "${output}" "stopped twice"
+}
+
 test_area_table_counts_failures_by_set() {
   write_outcomes "${work}/a.tsv" $'fail\tNameref\tone' $'fail\tNameref\ttwo' $'fail\tdeclare\tthree' $'pass\tdeclare\tfour' $'skip\tOther\tfive' $'total\t5'
   run measure areas "${work}/a.tsv"

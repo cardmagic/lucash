@@ -167,6 +167,23 @@ run_harness() {
     --test-cases-path "${corpus}" "${shell_arguments[@]}" "$@" 2>>"${measure_dir}/harness.log" || true
 }
 
+# Runs "$@" with its output in the file $1. A run whose output has no total line runs once
+# more, after the end of the harness log; a second such run ends the measurement.
+run_complete() {
+  local output=$1
+  shift
+  local round
+  for round in 1 2; do
+    "$@" >"${output}"
+    if awk -F'\t' '$1 == "total" { found = 1 } END { exit !found }' "${output}"; then
+      return
+    fi
+    echo "measure: the run stopped before the end, round ${round} of 2: $*" >&2
+    tail -n 20 "${measure_dir}/harness.log" >&2 2>/dev/null || true
+  done
+  die "the run stopped twice before the end: $*"
+}
+
 measure_corpus() {
   local name=$1
   local corpus=$2
@@ -174,12 +191,7 @@ measure_corpus() {
   mkdir -p "${measure_dir}/${name}"
   for shell in "${shells[@]}"; do
     echo "measure: ${name} corpus, $(shell_label "${shell}")" >&2
-    run_harness "${corpus}" "${shell}" >"${measure_dir}/${name}/${shell}.tsv"
-    if ! command_score "${measure_dir}/${name}/${shell}.tsv" >/dev/null 2>&1; then
-      echo "measure: the run stopped before the end, so it runs one more time" >&2
-      run_harness "${corpus}" "${shell}" >"${measure_dir}/${name}/${shell}.tsv"
-    fi
-    command_score "${measure_dir}/${name}/${shell}.tsv" >/dev/null
+    run_complete "${measure_dir}/${name}/${shell}.tsv" run_harness "${corpus}" "${shell}"
   done
 }
 
@@ -195,7 +207,8 @@ rerun_cases() {
   while IFS=$'\t' read -r set_name case_name; do
     filters+=("${set_name}::${case_name}")
   done <"${names}"
-  run_harness "${corpus}" "${shell}" --exact "${filters[@]}" | awk -F'\t' '$1 == "pass" { print $2 "\t" $3 }' | LC_ALL=C sort -u
+  run_complete "${scratch}/rerun.tsv" run_harness "${corpus}" "${shell}" --exact "${filters[@]}"
+  awk -F'\t' '$1 == "pass" { print $2 "\t" $3 }' "${scratch}/rerun.tsv" | LC_ALL=C sort -u
 }
 
 stable_regressions() {
@@ -288,8 +301,8 @@ check_patch_cases() {
   fi
   for shell in brush lucash lucash-posix; do
     failing="${measure_dir}/patch-cases-${shell}"
-    run_harness "${PWD}/${queue_dir}" "${shell}" |
-      awk -F'\t' '$1 == "fail" { print $2 "\t" $3 }' | LC_ALL=C sort -u >"${failing}"
+    run_complete "${failing}.tsv" run_harness "${PWD}/${queue_dir}" "${shell}"
+    awk -F'\t' '$1 == "fail" { print $2 "\t" $3 }' "${failing}.tsv" | LC_ALL=C sort -u >"${failing}"
     local remaining
     remaining=$(still_failing "${PWD}/${queue_dir}" "${shell}" "${failing}")
     if [[ "${shell}" == brush && -n "${remaining}" ]]; then
@@ -402,6 +415,10 @@ case "${1:-}" in
   with-limit)
     shift
     with_limit "$@"
+    ;;
+  run-complete)
+    shift
+    run_complete "$@"
     ;;
   *)
     sed -n '3,28p' "$0" >&2
