@@ -1,14 +1,13 @@
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 4a18fcd1f5e0d540ada7e9531e762da1574df6f2..da008e105d845de4f9bd0c7068ccb9cb6a1d2c77 100644
+index 4a18fcd1f5e0d540ada7e9531e762da1574df6f2..7ff43eee13e534529afb69e50fc3399980c6c235 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
-@@ -656,9 +656,10 @@ fn enable_xtrace_to_file(
+@@ -656,9 +656,9 @@ fn enable_xtrace_to_file(
      Ok(())
  }
  
 -const fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
 +fn new_error_behavior(args: &CommandLineArgs) -> error_formatter::Formatter {
-+    // Like bash, an error message has no color when standard error isn't a terminal.
      error_formatter::Formatter {
 -        use_color: !args.disable_color,
 +        use_color: !args.disable_color && std::io::stderr().is_terminal(),

@@ -66,7 +66,7 @@ index 69e253e62f8b8cf819230364ed393d5d0bf990d0..767ad8d21fd243d832b06291ce1cd83f
                  None => sys::signal::release(native),
              };
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 7c974772e1b15091c7d0c0f7312f41b06801272a..b324aad5293825dc055be7c70fc4f712cf097c4e 100644
+index d7e4c2798e826dd8573307129b3cb72fc0dde667..2c0ed694cf799f811e4129841e49c7aec5543239 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -439,6 +439,7 @@ async fn instantiate_shell(

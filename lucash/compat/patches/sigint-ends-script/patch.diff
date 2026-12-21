@@ -177,7 +177,7 @@ index f0b9bd253ea90c028a833218e66b711f69e223fe..d6d083fe5805293df8d49a347433673b
              Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
              Some(_) => sys::signal::catch(native),
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index a72af3a15aac53eb0df4c5f17e4d2055482da1f0..48287c95f86a6f7479adf478909e176e05a058a7 100644
+index 81b556efbb5c264bdcb58ce881a2abf340dc7a1e..b4ff61717ffe56785a64862956fc19a798dd83f6 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,7 +434,7 @@ async fn instantiate_shell(

@@ -345,7 +345,7 @@ index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..0343949721ec6505eb8f1965e3757a69
              ]
              .into_iter()
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f9294c757a7 100644
+index 7ff43eee13e534529afb69e50fc3399980c6c235..9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -2,6 +2,7 @@
@@ -434,7 +434,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
  
      // Make adjustments.
      if let Some(xtrace_file_path) = &args.xtrace_file_path {
-@@ -747,14 +758,25 @@ mod tests {
+@@ -746,14 +757,25 @@ mod tests {
          strs.iter().map(|s| s.to_string()).collect()
      }
  
@@ -463,7 +463,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed.script_args, ["script", "+o", "+Oz"]);
  
          let parsed = CommandLineArgs::parse_shell_args(args(&[
-@@ -829,7 +851,7 @@ mod tests {
+@@ -828,7 +850,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "--", "echo hello", "arg0"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -472,7 +472,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, ["arg0"]);
          Ok(())
      }
-@@ -866,7 +888,7 @@ mod tests {
+@@ -865,7 +887,7 @@ mod tests {
              "echo hello",
          ]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -481,7 +481,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, Vec::<String>::new());
          Ok(())
      }
-@@ -877,7 +899,7 @@ mod tests {
+@@ -876,7 +898,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "-l", "echo hello"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -490,7 +490,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert!(parsed_args.login);
          Ok(())
      }
-@@ -888,7 +910,7 @@ mod tests {
+@@ -887,7 +909,7 @@ mod tests {
              CommandLineArgs::parse_shell_args(args(&["brush", "-c", "-l", "-x", "echo hello"]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
          assert!(parsed_args.login);
@@ -499,7 +499,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, Vec::<String>::new());
          Ok(())
      }
-@@ -906,7 +928,7 @@ mod tests {
+@@ -905,7 +927,7 @@ mod tests {
              "echo hello",
          ]))?;
          assert_eq!(parsed_args.command, Some("echo hello".to_string()));
@@ -508,7 +508,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert!(parsed_args.login);
          Ok(())
      }
-@@ -1027,7 +1049,7 @@ mod tests {
+@@ -1026,7 +1048,7 @@ mod tests {
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-e", "--", "-c", "echo"]))?;
          assert!(parsed_args.command.is_none());
@@ -517,7 +517,7 @@ index da008e105d845de4f9bd0c7068ccb9cb6a1d2c77..34036cfdd97649fd36df24379b963f92
          assert_eq!(parsed_args.script_args, ["-c", "echo"]);
          Ok(())
      }
-@@ -1070,7 +1092,7 @@ mod tests {
+@@ -1069,7 +1091,7 @@ mod tests {
  
          let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
          assert!(!parsed_args.command_string_mode);

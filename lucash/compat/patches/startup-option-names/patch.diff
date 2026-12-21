@@ -138,7 +138,7 @@ index 0343949721ec6505eb8f1965e3757a69160ca444..27799d7c893432ce304df18e84639519
      /// Disable non-POSIX extensions.
      #[arg(long = "posix")]
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 34036cfdd97649fd36df24379b963f9294c757a7..8fb664c746c4659851f49d37309fd10dfefee915 100644
+index 9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62..d7407d9172c6f4971baf45a66a85bbfe14eadc0f 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -20,14 +20,15 @@ use std::{path::Path, sync::Arc};
@@ -296,7 +296,7 @@ index 34036cfdd97649fd36df24379b963f9294c757a7..8fb664c746c4659851f49d37309fd10d
      #[cfg(unix)]
      if !args.is_interactive()
          && shell.options().enable_job_control
-@@ -1018,27 +979,41 @@ mod tests {
+@@ -1017,27 +978,41 @@ mod tests {
      }
  
      #[test]
@@ -356,7 +356,7 @@ index 34036cfdd97649fd36df24379b963f9294c757a7..8fb664c746c4659851f49d37309fd10d
          Ok(())
      }
  
-@@ -1073,8 +1048,8 @@ mod tests {
+@@ -1072,8 +1047,8 @@ mod tests {
  
      #[test]
      fn parse_c_with_double_dash_and_later_double_dash() -> Result<()> {
@@ -367,7 +367,7 @@ index 34036cfdd97649fd36df24379b963f9294c757a7..8fb664c746c4659851f49d37309fd10d
          let parsed_args =
              CommandLineArgs::parse_shell_args(args(&["brush", "-c", "--", "echo", "--", "more"]))?;
          assert_eq!(parsed_args.command, Some("echo".to_string()));
-@@ -1084,15 +1059,15 @@ mod tests {
+@@ -1083,15 +1058,15 @@ mod tests {
  
      #[test]
      fn parse_c_flag_group_edge_cases() -> Result<()> {

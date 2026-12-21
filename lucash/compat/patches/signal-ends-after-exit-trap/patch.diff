@@ -296,7 +296,7 @@ index f3c3ef5f03bc61ffd23a1fb690cde1160e702a16..f0b9bd253ea90c028a833218e66b711f
                          crate::sys::signal::ScopedSignal::watch_with_disposition(signal, false)?
                  {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index c1d6ab9bb409f77b60a418c067ebee84184fae8c..a72af3a15aac53eb0df4c5f17e4d2055482da1f0 100644
+index c8d14de83560d74501b82b085aa97a1c5a48b2f8..81b556efbb5c264bdcb58ce881a2abf340dc7a1e 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -434,6 +434,7 @@ async fn instantiate_shell(

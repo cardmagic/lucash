@@ -244,7 +244,7 @@ index d0179175eda9e5749c78d9b8788c52cb69a4bd3d..3992810da55659c1328eb0a440e54e90
      /// lists the handlers that it doesn't inherit, but doesn't run them.
      pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
 diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
-index 8fb664c746c4659851f49d37309fd10dfefee915..3bc6770237ee2f351b6971473706824dfb488a0f 100644
+index d7407d9172c6f4971baf45a66a85bbfe14eadc0f..bcd38536f18802e9974ff732dad1d489160ddb38 100644
 --- a/brush-shell/src/entry.rs
 +++ b/brush-shell/src/entry.rs
 @@ -431,6 +431,8 @@ async fn instantiate_shell(
