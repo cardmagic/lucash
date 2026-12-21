@@ -239,3 +239,4 @@ stop-status-signal
 background-job-stops
 command-stopped-job
 coproc-waited-unset
+stage-lists-jobs

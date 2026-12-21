@@ -1,0 +1,71 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 7d35c48ba86e225a4646241898ccecd18062f55c..72e5f2ab823a754cbda8659d749238c100c189c3 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -487,7 +487,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+         builtin: builtins::Registration<SE>,
+     ) -> Result<ExecutionSpawnResult, error::Error> {
+         match self.shell {
+-            ShellForCommand::OwnedShell { target, .. } => {
++            ShellForCommand::OwnedShell { mut target, parent } => {
++                *target.jobs_mut() = parent.jobs().copy_for_listing();
+                 Ok(Self::execute_via_builtin_in_owned_shell(
+                     *target,
+                     self.params,
+@@ -922,6 +923,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
+ ) -> Result<String, error::Error> {
+     // Instantiate a subshell to run the command in.
+     let mut subshell = shell.clone();
++    *subshell.jobs_mut() = shell.jobs().copy_for_listing();
+ 
+     // Command substitutions don't inherit errexit by default. Only inherit it when
+     // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 951b4be4f66f4526178e21c916fde20e7e0c3fc0..5886b3cb41ccf01720b6059a3a9d71584048836a 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -182,6 +182,22 @@ impl JobManager {
+         self.add_as_current(job)
+     }
+ 
++    /// Returns a copy of the jobs, with no tasks to wait for, for the copy of the shell that runs
++    /// a builtin of a pipeline stage or a command substitution to list, as bash's copy does.
++    pub(crate) fn copy_for_listing(&self) -> Self {
++        let copy = |job: &Job| Job {
++            id: job.id,
++            annotation: job.annotation.clone(),
++            own_pid: job.pid(),
++            ..Job::new([], job.command_line.clone(), job.state.clone())
++        };
++        let jobs = self.jobs.iter().map(copy).collect();
++        Self {
++            jobs,
++            ..Self::default()
++        }
++    }
++
+     /// Returns the process ID of the last job started in the background: `$!`.
+     pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
+         self.last_background_pid
+@@ -535,6 +551,9 @@ impl Job {
+         let mut result: Option<Result<ExecutionResult, error::Error>> = None;
+ 
+         tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);
++        if self.tasks.is_empty() {
++            return Ok(None);
++        }
+ 
+         if (self.processes.as_ref()).is_some_and(|programs| programs.stop_status().is_some()) {
+             self.state = JobState::Stopped;
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index 3ac5aa543814c97cfe1ec7c757eb9736ef615c49..83126050800dee86f8d61e6f285dffe9f9c32633 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -131,7 +131,6 @@ cases:
+       rm stopped.txt
+ 
+   - name: "jobs in a pipeline lists the shell's jobs"
+-    known_failure: true # TODO(jobs): a pipeline stage's copy of the shell has no jobs to list
+     stdin: |
+       sleep 0.3 &
+       jobs | wc -l

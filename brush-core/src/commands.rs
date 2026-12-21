@@ -490,7 +490,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         builtin: builtins::Registration<SE>,
     ) -> Result<ExecutionSpawnResult, error::Error> {
         match self.shell {
-            ShellForCommand::OwnedShell { target, .. } => {
+            ShellForCommand::OwnedShell { mut target, parent } => {
+                *target.jobs_mut() = parent.jobs().copy_for_listing();
                 Ok(Self::execute_via_builtin_in_owned_shell(
                     *target,
                     self.params,
@@ -933,6 +934,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 ) -> Result<String, error::Error> {
     // Instantiate a subshell to run the command in.
     let mut subshell = shell.clone();
+    *subshell.jobs_mut() = shell.jobs().copy_for_listing();
 
     // Command substitutions don't inherit errexit by default. Only inherit it when
     // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.

@@ -217,6 +217,22 @@ impl JobManager {
         self.add_as_current(job)
     }
 
+    /// Returns a copy of the jobs, with no tasks to wait for, for the copy of the shell that runs
+    /// a builtin of a pipeline stage or a command substitution to list, as bash's copy does.
+    pub(crate) fn copy_for_listing(&self) -> Self {
+        let copy = |job: &Job| Job {
+            id: job.id,
+            annotation: job.annotation.clone(),
+            own_pid: job.pid(),
+            ..Job::new([], job.command_line.clone(), job.state.clone())
+        };
+        let jobs = self.jobs.iter().map(copy).collect();
+        Self {
+            jobs,
+            ..Self::default()
+        }
+    }
+
     /// Returns the process ID of the last job started in the background: `$!`.
     pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
         self.last_background_pid
@@ -570,6 +586,9 @@ impl Job {
         let mut result: Option<Result<ExecutionResult, error::Error>> = None;
 
         tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);
+        if self.tasks.is_empty() {
+            return Ok(None);
+        }
 
         if (self.processes.as_ref()).is_some_and(|programs| programs.stop_status().is_some()) {
             self.state = JobState::Stopped;

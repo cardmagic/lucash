@@ -131,7 +131,6 @@ cases:
       rm stopped.txt
 
   - name: "jobs in a pipeline lists the shell's jobs"
-    known_failure: true # TODO(jobs): a pipeline stage's copy of the shell has no jobs to list
     stdin: |
       sleep 0.3 &
       jobs | wc -l
