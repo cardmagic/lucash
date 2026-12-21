@@ -71,7 +71,7 @@ index 18f07858d46cc3c578cf2041614d29285d974083..5d30a0a9692a77cfc5eb002e3fc3b0ab
  
  fn pre_exec_take_foreground() -> Result<(), std::io::Error> {
 diff --git a/brush-shell/tests/cases/compat/background_jobs.yaml b/brush-shell/tests/cases/compat/background_jobs.yaml
-index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..0e63457af731433ae1b5f61a8404afeafcc47c7a 100644
+index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..da7719f6d021ac7bac3ee5a0167ecced408b6eeb 100644
 --- a/brush-shell/tests/cases/compat/background_jobs.yaml
 +++ b/brush-shell/tests/cases/compat/background_jobs.yaml
 @@ -110,7 +110,6 @@ cases:
@@ -82,3 +82,12 @@ index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..0e63457af731433ae1b5f61a8404afea
      pty: true
      ignore_stdout: true # Prompts and job notices don't line up
      stdin: |
+@@ -124,7 +123,7 @@ cases:
+       sleep 1
+       #send:Enter
+       #expect-prompt
+-      kill -9 %1; stty -tostop
++      kill -9 %1; wait; stty -tostop
+       #send:Enter
+       #expect-prompt
+       #send:Ctrl+D
