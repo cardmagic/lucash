@@ -77,3 +77,12 @@ fn an_operator_on_a_value_that_lsc_does_not_know_is_not_an_error() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn long_integer_expression_is_inferred_once_per_operand() {
+    let expression = (0..40).fold("1".to_owned(), |acc, _| format!("{acc} + 1"));
+    assert_eq!(
+        messages(&format!("const total: integer = {expression}\n")),
+        Vec::<String>::new()
+    );
+}

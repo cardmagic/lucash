@@ -82,7 +82,7 @@ pub fn remainder(left: Term, right: Term) -> Checked<Term> {
     let first = left.require(Sort::Real)?;
     let second = right.require(Sort::Real)?;
     let expression = format!(
-        "(let ((q (/ {first} {second}))) (- {first} (* {second} (to_real (ite (< q 0.0) (- (to_int (- q))) (to_int q))))))"
+        "(let ((a {first}) (b {second})) (let ((q (/ a b))) (- a (* b (to_real (ite (< q 0.0) (- (to_int (- q))) (to_int q)))))))"
     );
     Ok(Term {
         integer,
@@ -100,6 +100,15 @@ mod tests {
         for value in ["0.1", "9007199254740993", "-9007199254740993"] {
             assert!(!super::exact_literal(value), "{value}");
         }
+    }
+
+    #[test]
+    fn remainder_chains_have_bounded_encoding_growth() {
+        let mut term = super::Term::new(super::Sort::Real, "p0");
+        for _ in 0..100 {
+            term = super::remainder(term, super::number("1").unwrap()).unwrap();
+        }
+        assert!(term.text.len() < 20_000, "{}", term.text.len());
     }
 
     #[test]

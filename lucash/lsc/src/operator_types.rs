@@ -59,17 +59,20 @@ pub fn operator_type(expression: &Expression, names: &Names) -> Option<Type> {
     } = expression
         && ARITHMETIC.contains(operator)
     {
-        let value = arithmetic(*operator, known(left, names)?, known(right, names)?).ok()?;
+        let left_type = type_of(left, names)?;
+        let right_type = type_of(right, names)?;
+        let value = arithmetic(*operator, scalar(&left_type)?, scalar(&right_type)?).ok()?;
         return Some(match value {
             Arithmetic::Number(_) => {
-                crate::integer_types::arithmetic_type(*operator, left, right, names)
+                crate::integer_types::arithmetic_type(*operator, &left_type, &right_type)
             }
             Arithmetic::Text(_) => Type::String,
         });
     }
     if let Expression::Negate(operand) = expression {
-        return matches!(known(operand, names)?, Scalar::Number(_))
-            .then(|| crate::integer_types::negate_type(operand, names));
+        let operand_type = type_of(operand, names)?;
+        return matches!(scalar(&operand_type)?, Scalar::Number(_))
+            .then(|| crate::integer_types::negate_type(&operand_type));
     }
     if let Expression::TypeOf(_) = expression {
         return Some(Type::String);

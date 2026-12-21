@@ -13,25 +13,16 @@ pub fn known_integer(kind: &Type) -> bool {
     matches!(kind, Type::Integer | Type::Literal(_)) && assignable(kind, &Type::Integer)
 }
 
-fn integer(expression: &Expression, names: &Names) -> bool {
-    type_of(expression, names).is_some_and(|kind| known_integer(&kind))
-}
-
-pub fn arithmetic_type(
-    operator: Operator,
-    left: &Expression,
-    right: &Expression,
-    names: &Names,
-) -> Type {
-    if operator != Operator::Divide && integer(left, names) && integer(right, names) {
+pub fn arithmetic_type(operator: Operator, left: &Type, right: &Type) -> Type {
+    if operator != Operator::Divide && known_integer(left) && known_integer(right) {
         Type::Integer
     } else {
         Type::Number
     }
 }
 
-pub fn negate_type(operand: &Expression, names: &Names) -> Type {
-    if integer(operand, names) {
+pub fn negate_type(operand: &Type) -> Type {
+    if known_integer(operand) {
         Type::Integer
     } else {
         Type::Number

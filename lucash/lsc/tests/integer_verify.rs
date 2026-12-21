@@ -64,6 +64,27 @@ function check(): boolean
     }
 
     #[test]
+    fn remainder_bindings_do_not_capture_parameters_or_nested_terms() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r"# typed: strong
+function check(a: integer, b: integer, q: integer): boolean
+  requires a == 7 && b == 6 && q == 5
+  ensures (a % 3) % 2 == 1 && b == 6 && q == 5
+{
+  return 0
+}
+";
+        let (code, result) = check(source);
+        assert_eq!(code, Some(0), "{result}");
+        assert!(
+            result.contains("proven") && !result.contains("skipped"),
+            "{result}"
+        );
+    }
+
+    #[test]
     fn integer_parameter_is_integral_without_a_guard() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
