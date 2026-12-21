@@ -1162,7 +1162,6 @@ impl Execute for ast::CoprocessCommand {
         let (stdin_reader, stdin_writer) = sys::pipes::pipe()?;
         let (stdout_reader, stdout_writer) = sys::pipes::pipe()?;
 
-        // Crete a subshell that the coprocess will own and run in.
         let mut child_shell = shell.clone();
         child_shell.options_mut().interactive = false;
 

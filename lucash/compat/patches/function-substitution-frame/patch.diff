@@ -181,7 +181,7 @@ index 4af66edbbc34b8dfe48e9ecabb5b451fb4561762..d33f5453aa5545105d637d2da5aba5a7
  
      async fn assign_to_parameter<T: Into<String>>(
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f2aeb31a1f2d05de537d1a0045a1fb713b00a662..cc9241764eff2b1800d140b20d75876ea1e44f82 100644
+index 08047d9b4ec3e722fe5d1e4b79d54f8f7c9e1520..bb5fdeb54810ce37a18b317a70845ebafa76e9b0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -844,6 +844,28 @@ async fn spawn_pipeline_processes(
@@ -233,7 +233,7 @@ index f2aeb31a1f2d05de537d1a0045a1fb713b00a662..cc9241764eff2b1800d140b20d75876e
                              Err(e) if redirects.is_some() => {
                                  Err(e.report_on(shell, params.stderr(shell)))
                              }
-@@ -1505,6 +1529,9 @@ fn arithmetic_command_failure(
+@@ -1504,6 +1528,9 @@ fn arithmetic_command_failure(
      ) {
          return Err(error::Error::from(err).into_fatal());
      }

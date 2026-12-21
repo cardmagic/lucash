@@ -1,12 +1,11 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index f5e8ed183f9ce086b1c0259063580531c97a9c09..d568970698dcd78da8289061efedab5cbcbd4517 100644
+index f5e8ed183f9ce086b1c0259063580531c97a9c09..9f8554daf3a4bf1261ae41097b7f1aaf65a26498 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
-@@ -1124,15 +1124,15 @@ impl Execute for ast::CoprocessCommand {
+@@ -1124,15 +1124,14 @@ impl Execute for ast::CoprocessCommand {
          let (stdin_reader, stdin_writer) = sys::pipes::pipe()?;
          let (stdout_reader, stdout_writer) = sys::pipes::pipe()?;
  
-+        // Crete a subshell that the coprocess will own and run in.
 +        let mut child_shell = shell.clone();
 +        child_shell.options_mut().interactive = false;
 +
