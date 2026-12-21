@@ -14,7 +14,10 @@ cases:
       sleep 1
       #send:Enter
       #expect-prompt
-      kill -9 %1; wait; stty -tostop
+      kill -9 %1; stty -tostop
+      #send:Enter
+      #expect-prompt
+      sleep 1
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
@@ -33,7 +36,10 @@ cases:
       sleep 1
       #send:Enter
       #expect-prompt
-      kill -9 %1; wait; stty -tostop
+      kill -9 %1; stty -tostop
+      #send:Enter
+      #expect-prompt
+      sleep 1
       #send:Enter
       #expect-prompt
       #send:Ctrl+D
