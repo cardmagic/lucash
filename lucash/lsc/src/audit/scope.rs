@@ -25,12 +25,8 @@ pub(super) fn check(file: &str, program: &Program) -> Vec<Diagnostic> {
                 globals.extend(declarations(command, Scope::Script));
             }
             ScopeItem::Command(_) | ScopeItem::Loop(_) | ScopeItem::Arithmetic(..) => {
-                match writes(file, &item) {
-                    Ok(assignments) => {
-                        globals.extend(assignments.into_iter().map(|(name, _)| name));
-                    }
-                    Err(note) => errors.push(note),
-                }
+                let assignments = writes(file, &item, &mut errors);
+                globals.extend(assignments.into_iter().map(|(name, _)| name));
             }
         }
     }
@@ -58,11 +54,7 @@ fn missing_locals(
     known: &mut BTreeSet<String>,
 ) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
-    let assignments = match writes(file, item) {
-        Ok(assignments) => assignments,
-        Err(note) => return vec![note],
-    };
-    for (name, span) in assignments {
+    for (name, span) in writes(file, item, &mut errors) {
         if globals.contains(&name) || known.contains(&name) {
             continue;
         }
@@ -83,8 +75,9 @@ fn missing_locals(
 fn writes<'program>(
     file: &str,
     item: &ScopeItem<'program>,
-) -> Result<Vec<(String, &'program SourceSpan)>, Diagnostic> {
-    Ok(match item {
+    notes: &mut Vec<Diagnostic>,
+) -> Vec<(String, &'program SourceSpan)> {
+    match item {
         ScopeItem::Command(command) => strict::assignments(command)
             .map(|assignment| {
                 (
@@ -94,17 +87,23 @@ fn writes<'program>(
             })
             .collect(),
         ScopeItem::Loop(clause) => vec![(clause.variable_name.clone(), &clause.loc)],
-        ScopeItem::Arithmetic(expression, location) => arithmetic::writes(&expression.value)
-            .ok_or_else(|| {
+        ScopeItem::Arithmetic(expression, location) => {
+            let result = arithmetic::writes(&expression.value);
+            if result.incomplete {
                 let start = &location.start;
-                let message = "could not determine writes in this arithmetic expression";
-                Diagnostic::at(file, start.line, start.column, message.to_owned()).into_note()
-            })?
-            .into_iter()
-            .map(|name| (name, *location))
-            .collect(),
+                let message = "could not determine writes in part of this arithmetic expression";
+                notes.push(
+                    Diagnostic::at(file, start.line, start.column, message.to_owned()).into_note(),
+                );
+            }
+            result
+                .names
+                .into_iter()
+                .map(|name| (name, *location))
+                .collect()
+        }
         ScopeItem::Function(_) => Vec::new(),
-    })
+    }
 }
 
 #[derive(Clone, Copy)]

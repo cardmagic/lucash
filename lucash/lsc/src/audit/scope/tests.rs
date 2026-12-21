@@ -167,3 +167,51 @@ fn inspects_conditional_arithmetic_operands_including_quoted_nested_values() {
         "{output:?}"
     );
 }
+
+#[test]
+fn retains_known_writes_when_a_nested_operand_cannot_be_analyzed() {
+    let output = findings(
+        r#"((global += $(( "$variable" ))))
+f() {
+  ((global++))
+  ((total += ${fallback:-$(( "$dynamic" ))}))
+  ((direct += $(( ${prefix}name++ )) + $((sibling++))))
+}"#,
+    );
+    for name in ["total", "direct", "sibling"] {
+        assert!(
+            output
+                .iter()
+                .any(|line| line.contains(&format!("[missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+    assert_eq!(
+        output.iter().filter(|line| line.contains("note:")).count(),
+        3,
+        "{output:?}"
+    );
+    assert_eq!(output.len(), 6, "{output:?}");
+}
+
+#[test]
+fn recognizes_direct_parameter_assignments_in_arithmetic_operands() {
+    let output = findings(
+        r"((shared=${global:=0}))
+f() {
+  local total known
+  ((total += ${count:=1} + ${items[index++]=2}))
+  ((total += ${known:=${inner:=1}} + ${global=1}))
+  ((total += ${read_only:-1} + ${!indirect:=2}))
+}",
+    );
+    for name in ["count", "items", "index", "inner"] {
+        assert!(
+            output
+                .iter()
+                .any(|line| line.contains(&format!("[missing-local] `{name}`"))),
+            "{output:?}"
+        );
+    }
+    assert_eq!(output.len(), 4, "{output:?}");
+}
