@@ -58,3 +58,13 @@ cases:
       sleep 0.2
       kill "$p" 2>/dev/null; jobs >/dev/null
       wait "$p"; echo "wait=$?"
+
+  - name: "jobs -r and jobs -s keep a finished job for the next jobs"
+    stdin: |
+      (exit 5) &
+      sleep 0.2
+      jobs -r
+      jobs -s
+      jobs | wc -l | tr -d ' '
+      (exit 6) & p=$!; sleep 0.2; jobs -r; wait $p; echo "wait=$?"
+      (exit 7) & q=$!; sleep 0.2; jobs -s; jobs >/dev/null; wait $q; echo "wait=$?"

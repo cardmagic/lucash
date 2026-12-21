@@ -1,3 +1,29 @@
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 14c4ae45055d27fe1c052825e9bba3e7545e0492..389f1c0233f10b841ee5b91e4d635db675cc467d 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -51,13 +51,19 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+         if self.job_specs.is_empty() {
+             let mut ended = vec![];
+             for job in &mut context.shell.jobs_mut().jobs {
+-                if let Some(Ok(result)) = job.poll_done()? {
+-                    ended.push((job.id, result.exit_code));
++                if job.note_final_status().is_ok()
++                    && let Some(status) = job.final_status()
++                {
++                    ended.push((job.id, status));
+                 }
+             }
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
++            // A finished job that -r or -s leaves out stays for a later report.
++            if self.running_jobs_only || self.stopped_jobs_only {
++                return Ok(ExecutionResult::success());
++            }
+             for (id, exit_code) in ended {
+                 context.shell.jobs_mut().remove_ended(id, exit_code);
+             }
 diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
 index 5a33913b99477ad47042495abe496052d0ed81ee..52bcce982b35bff8306d99702718703e4b8516a7 100644
 --- a/brush-builtins/src/kill.rs
@@ -74,7 +100,7 @@ index 1a9b6b7e5ee2687f497e07d5bd0611ac88c633c6..956230f1b323ec5cf6cfb4465ddc7a56
          let job = shell.jobs_mut().add_background(job);
          let job_id = job.pid().unwrap_or_default();
 diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
-index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..cb380f4b63a21483ff26cb81584d30e153d456cd 100644
+index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..30ca5e82eec133ea8703de2e329d8575a7b8e8d2 100644
 --- a/brush-core/src/jobs.rs
 +++ b/brush-core/src/jobs.rs
 @@ -231,6 +231,7 @@ impl JobManager {
@@ -218,7 +244,7 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..cb380f4b63a21483ff26cb81584d30e1
              abort.abort();
              let number = i32::try_from(signal).unwrap_or_default();
              self.killed = u8::try_from(128 + number).ok();
-@@ -797,6 +822,22 @@ impl Job {
+@@ -797,6 +822,27 @@ impl Job {
          Ok(())
      }
  
@@ -231,6 +257,11 @@ index 48b33e17ab443b511a8aaa1d62d228c2858bbc31..cb380f4b63a21483ff26cb81584d30e1
 +            self.final_status = Some(result?.exit_code);
 +        }
 +        Ok(())
++    }
++
++    /// Returns the status of the job once its shell code ended, if a poll or `kill` saw it end.
++    pub const fn final_status(&self) -> Option<ExecutionExitCode> {
++        self.final_status
 +    }
 +
 +    /// Returns whether the job is a copy for listing, which this shell can't wait for.

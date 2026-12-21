@@ -833,6 +833,11 @@ impl Job {
         Ok(())
     }
 
+    /// Returns the status of the job once its shell code ended, if a poll or `kill` saw it end.
+    pub const fn final_status(&self) -> Option<ExecutionExitCode> {
+        self.final_status
+    }
+
     /// Returns whether the job is a copy for listing, which this shell can't wait for.
     pub const fn is_listing_copy(&self) -> bool {
         self.listing_copy

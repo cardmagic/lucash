@@ -51,12 +51,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
         if self.job_specs.is_empty() {
             let mut ended = vec![];
             for job in &mut context.shell.jobs_mut().jobs {
-                if let Some(Ok(result)) = job.poll_done()? {
-                    ended.push((job.id, result.exit_code));
+                if job.note_final_status().is_ok()
+                    && let Some(status) = job.final_status()
+                {
+                    ended.push((job.id, status));
                 }
             }
             for job in &context.shell.jobs().jobs {
                 self.display_job(&context, job)?;
+            }
+            // A finished job that -r or -s leaves out stays for a later report.
+            if self.running_jobs_only || self.stopped_jobs_only {
+                return Ok(ExecutionResult::success());
             }
             for (id, exit_code) in ended {
                 context.shell.jobs_mut().remove_ended(id, exit_code);
