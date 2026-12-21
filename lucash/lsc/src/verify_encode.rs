@@ -49,9 +49,32 @@ impl Term {
     }
 }
 
+fn exact_literal(value: &str) -> bool {
+    const MAX_BINARY64_DECIMAL_PLACES: usize = 1074;
+    if value.parse::<i128>().is_ok() {
+        return true;
+    }
+    let Ok(parsed) = value.parse::<f64>() else {
+        return false;
+    };
+    let magnitude = value.trim_start_matches(['+', '-']).trim_start_matches('0');
+    let decimal = magnitude.split_once('.').map_or(magnitude, |_| {
+        magnitude.trim_end_matches('0').trim_end_matches('.')
+    });
+    let expanded = format!("{:.MAX_BINARY64_DECIMAL_PLACES$}", parsed.abs());
+    decimal
+        == expanded
+            .trim_start_matches('0')
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+}
+
 pub fn number(value: &str) -> Checked<Term> {
     if !types::is_number(value) {
         return Err("unsupported number");
+    }
+    if !exact_literal(value) {
+        return Err("numeric literal requires runtime rounding");
     }
     let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
     let magnitude = if magnitude.contains('.') {

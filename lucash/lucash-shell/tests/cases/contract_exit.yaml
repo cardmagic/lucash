@@ -123,6 +123,7 @@ cases:
     expected_exit_code: 7
 
   - name: "A successful exec with a command replaces the shell before postconditions"
+    incompatible_platforms: ["windows", "wasi"]
     stdin: |
       function replace_shell(): boolean
         ensures false

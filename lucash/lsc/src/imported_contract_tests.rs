@@ -223,3 +223,52 @@ fn a_call_in_a_file_with_windows_line_endings_breaks_the_imported_contract() {
         )]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_uses_its_own_declaration_and_reports_the_real_module() {
+    let directory = directory_with(&[
+        ("module.lsh", DEPLOY),
+        ("link.d.lsh", DEPLOY.split_once('{').unwrap().0),
+        (
+            "main.lsh",
+            "# typed: strong\nimport { deploy } from \"./link.lsh\"\ndeploy host 0\n",
+        ),
+    ]);
+    let folder = directory.path();
+    std::os::unix::fs::symlink("module.lsh", folder.join("link.lsh")).unwrap();
+    assert_eq!(
+        messages_for(folder, "main.lsh"),
+        [format!(
+            "main.lsh:3:1: error: call of `deploy` breaks `requires replicas >= 1 && replicas <= 20` ({}:2)",
+            file_at(folder, "module.lsh")
+        )]
+    );
+}
+
+#[test]
+fn clauses_match_parameter_positions_without_renaming_strings_or_members() {
+    let module = r#"export function fits(first: string, second: string): boolean
+  requires first.length > 0 && second != "first"
+  ensures result == ("$first" == second)
+{
+  return 0
+}
+"#;
+    let declaration = r#"export function fits(second: string, length: string): boolean
+  requires second.length > 0 && length != "first"
+  ensures result == ("$second" == length)
+"#;
+    let directory = directory_with(&[("lib.lsh", module), ("lib.d.lsh", declaration)]);
+    let folder = directory.path();
+    let errors = messages_for(folder, "lib.d.lsh");
+    assert!(errors.is_empty(), "{errors:?}");
+    for changed in [
+        declaration.replace("second.length", "length.length"),
+        declaration.replace("\"first\"", "\"second\""),
+        declaration.replace("$second", "$length"),
+    ] {
+        fs::write(folder.join("lib.d.lsh"), changed).unwrap();
+        assert_eq!(messages_for(folder, "lib.d.lsh").len(), 1);
+    }
+}

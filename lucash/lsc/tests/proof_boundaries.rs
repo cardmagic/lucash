@@ -102,12 +102,24 @@ mod tests {
     }
 
     #[test]
+    fn a_rounded_literal_does_not_support_an_exact_proof() {
+        let (status, text) = run(
+            "function f(x: number): boolean\n  requires x == 0.1\n  ensures x + 0.2 == 0.3\n{\n  return 0\n}\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(
+            text.contains("rounding") && text.contains("skipped") && !text.contains("proven"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn distinguishes_the_real_model_and_orders_strings() {
         if Command::new("z3").arg("-version").output().is_err() {
             return;
         }
         let (status, text) = run(
-            "function f(x: number, text: string): boolean\n  requires x == 0.1 && text >= \"a\"\n  ensures x + 0.2 == 0.3 && \"a\" <= text && (text > \"a\" || text == \"a\")\n{\n  return 0\n}\n",
+            "function f(x: number, text: string): boolean\n  requires x == 0.5 && text >= \"a\"\n  ensures x + 0.25 == 0.75 && \"a\" <= text && (text > \"a\" || text == \"a\")\n{\n  return 0\n}\n",
         );
         assert_eq!(status, Some(0), "{text}");
         assert!(
