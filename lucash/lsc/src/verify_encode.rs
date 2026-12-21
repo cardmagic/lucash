@@ -79,15 +79,14 @@ pub fn number(value: &str) -> Checked<Term> {
         return Err("numeric literal requires runtime rounding");
     }
     let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
-    let magnitude = if magnitude.contains('.') {
-        magnitude.to_owned()
-    } else {
-        format!("{magnitude}.0")
-    };
+    let (whole, fraction) = magnitude.split_once('.').unwrap_or((magnitude, "0"));
+    let digits = whole.trim_start_matches('0');
+    let integer = if digits.is_empty() { "0" } else { digits };
+    let decimal = format!("{integer}.{fraction}");
     let text = if value.starts_with('-') {
-        format!("(- {magnitude})")
+        format!("(- {decimal})")
     } else {
-        magnitude
+        decimal
     };
     Ok(Term::new(Sort::Real, text))
 }
@@ -268,4 +267,14 @@ fn text_order(operator: Operator, left: String, right: String) -> Term {
         (left, right)
     };
     Term::new(Sort::Bool, format!("({symbol} {first} {second})"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn canonical_numbers() {
+        assert_eq!(super::number("-000.5").unwrap().text, "(- 0.5)");
+        assert_eq!(super::number("000").unwrap().text, "0.0");
+        assert_eq!(super::number("+0012").unwrap().text, "12.0");
+    }
 }

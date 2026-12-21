@@ -238,7 +238,7 @@ impl Import<'_> {
 
 /// Returns the contract with each parameter type resolved through the
 /// aliases of the module.
-fn in_aliases(aliases: &crate::aliases::Aliases, contract: Contract) -> Contract {
+pub fn in_aliases(aliases: &crate::aliases::Aliases, contract: Contract) -> Contract {
     let parameters = contract
         .parameters
         .into_iter()

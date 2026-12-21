@@ -127,4 +127,32 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn generated_blocks_do_not_shadow_helpers() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let (status, text) = run(
+            "function it(name: string, body: block): boolean {\n  \"$body\"\n}\nit first do\n  echo x\ndone\nfunction f(): boolean\n  ensures result\n{\n  return 0\n}\n",
+        );
+        assert_eq!(status, Some(0), "{text}");
+        assert!(text.contains("proven"), "{text}");
+    }
+
+    #[test]
+    fn aliases_resolve_for_primitive_and_literal_domains() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = "type Count = number\ntype Mode = 1 | 2\nfunction f(n: Count, mode: Mode): boolean\n  requires n >= 00.5\n  ensures result && n >= 0.5 && mode > 0\n{\n  if (n > 000) {\n    return 0\n  }\n  return 1\n}\n";
+        for script in [
+            source.to_owned(),
+            source.replace("return 0\n", "return 0\r\n"),
+        ] {
+            let (status, text) = run(&script);
+            assert_eq!(status, Some(0), "{text}");
+            assert!(text.contains("proven"), "{text}");
+        }
+    }
 }

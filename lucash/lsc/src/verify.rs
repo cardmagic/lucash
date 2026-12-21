@@ -27,6 +27,7 @@ fn shadowed(imports: &[lucash_syntax::TypedFunction], found: &Found<'_>) -> bool
         matches!(name, "return" | "local")
             || (name.starts_with("__lucash_")
                 && !name.starts_with(lucash_syntax::contract::BODY_PREFIX)
+                && !name.starts_with(lucash_syntax::BLOCK_PREFIX)
                 && !name.contains('.'))
     };
     found
@@ -88,12 +89,14 @@ fn functions(
     contracts: &[LocatedContract],
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
+    let (aliases, _) = crate::aliases::collect(script, found);
     let signatures = lucash_syntax::typed_functions(script.source);
     let mut diagnostics = Vec::new();
     for (contract, prefix_length) in verify_calls::callers(script.source) {
         if solver.unavailable {
             break;
         }
+        let contract = crate::modules::in_aliases(&aliases, contract);
         let extracted = verify_subset::body((&contract, prefix_length), found, &signatures)
             .and_then(|body| verify_paths::extract(&contract, &body));
         match extracted {
