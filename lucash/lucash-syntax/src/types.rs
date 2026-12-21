@@ -18,6 +18,8 @@ pub enum Type {
     String,
     /// A number.
     Number,
+    /// An exact signed 128-bit decimal integer.
+    Integer,
     /// `true` or `false`.
     Boolean,
     /// `null`: no value.
@@ -72,6 +74,7 @@ impl Type {
             Self::Union(members) => members,
             Self::String
             | Self::Number
+            | Self::Integer
             | Self::Boolean
             | Self::Null
             | Self::Any
@@ -98,6 +101,7 @@ impl Type {
             Self::Union(members) => members.iter().flat_map(Self::alias_names).collect(),
             Self::String
             | Self::Number
+            | Self::Integer
             | Self::Boolean
             | Self::Null
             | Self::Any
@@ -113,6 +117,7 @@ impl Type {
         match self {
             Self::String => String::from("a string"),
             Self::Number => String::from("a number"),
+            Self::Integer => String::from("an integer"),
             Self::Boolean => String::from("a boolean"),
             Self::Block => String::from("a block"),
             Self::Null | Self::Any | Self::Unknown | Self::Literal(_) | Self::Union(_) => {
@@ -146,6 +151,13 @@ pub fn is_number(text: &str) -> bool {
     let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
     let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, "0"));
     is_digits(whole) && is_digits(fraction)
+}
+
+/// Returns whether the text is a signed decimal integer in the exact i128 range.
+/// A fractional spelling such as `2.0` is not an integer literal.
+pub fn is_integer(text: &str) -> bool {
+    let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
+    is_digits(unsigned) && text.parse::<i128>().is_ok()
 }
 
 fn is_digits(text: &str) -> bool {

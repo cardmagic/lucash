@@ -1,0 +1,75 @@
+name: "integers"
+cases:
+  - name: "Integer parameters and variable declarations keep exact whole numbers"
+    stdin: |
+      function increment(days: integer) {
+        const next: integer = days + 1
+        echo "$next"
+      }
+      const days: integer = "$1"
+      echo "$days"
+      increment -3
+      increment 9007199254740993
+    args: ["-s", "5"]
+    expected_stdout: "5\n-2\n9007199254740994\n"
+
+  - name: "Fractional parameter input is rejected before the function body"
+    args: ["whole.lsh", "2.5"]
+    test_files:
+      - path: "whole.lsh"
+        contents: |
+          function check(days: integer) {
+            echo "not reached"
+          }
+          check "$1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "whole.lsh:4: error: argument 1 of `check` must be an integer, but \"2.5\" is not an integer\n"
+    expected_exit_code: 2
+
+  - name: "Fractional assignment is rejected"
+    args: ["assign.lsh"]
+    test_files:
+      - path: "assign.lsh"
+        contents: |
+          var days: integer = 2
+          days=2.5
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "assign.lsh:2: error: `days` must be an integer, but \"2.5\" is not an integer\n"
+    expected_exit_code: 2
+
+  - name: "Nested integer types and integer subtyping work in strong code"
+    stdin: |
+      # typed: strong
+      type Count = integer
+      const days: Count[] = [1, 2, -3]
+      const bounds: { lo: integer; hi: integer } = { lo: -170141183460469231731687303715884105728, hi: 170141183460469231731687303715884105727 }
+      const third: number = days[2]
+      const line: string = "${bounds.lo} ${bounds.hi} ${third}"
+      echo "$line"
+    expected_stdout: "-170141183460469231731687303715884105728 170141183460469231731687303715884105727 -3\n"
+
+  - name: "Integer positional input does not convert from a fraction"
+    args: ["argument.lsh", "2.0"]
+    test_files:
+      - path: "argument.lsh"
+        contents: |
+          # typed: strong
+          const days: integer = "$1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "argument.lsh:2: error: `days` must be an integer, but \"2.0\" is not an integer\n"
+    expected_exit_code: 2
+
+  - name: "Integer positional input does not round an out-of-range value"
+    args: ["argument.lsh", "170141183460469231731687303715884105728"]
+    test_files:
+      - path: "argument.lsh"
+        contents: |
+          # typed: strong
+          const days: integer = "$1"
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "argument.lsh:2: error: `days` must be an integer, but \"170141183460469231731687303715884105728\" is not an integer\n"
+    expected_exit_code: 2

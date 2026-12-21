@@ -122,7 +122,7 @@ pub fn may_convert(source: &Type, target: &Type) -> bool {
 fn member_converts(member: &Type, target: &Type) -> bool {
     match member {
         Type::Literal(literal) => mismatch(target, &literal_text(literal)).is_none(),
-        Type::Number => target.members().iter().any(takes_a_number),
+        Type::Number | Type::Integer => target.members().iter().any(takes_a_number),
         Type::Boolean => ["true", "false"]
             .iter()
             .any(|text| mismatch(target, text).is_none()),
@@ -146,6 +146,7 @@ fn takes_a_number(target: &Type) -> bool {
         | Type::Unknown
         | Type::Block
         | Type::Number
+        | Type::Integer
         | Type::Literal(Literal::Number(_)) => true,
         Type::Literal(Literal::Text(text)) => is_number(text.trim()),
         Type::Boolean

@@ -122,7 +122,9 @@ fn command_declarations<'program>(
 ) -> Vec<(&'program str, bool)> {
     let names = declared_names(command);
     if let Some(types) = parameter_types {
-        let are_numbers = types.iter().map(|type_name| type_name == "number");
+        let are_numbers = types
+            .iter()
+            .map(|type_name| matches!(type_name.as_str(), "number" | "integer"));
         return names.into_iter().zip(are_numbers).collect();
     }
     let Some(command_name) = &command.word_or_name else {
@@ -165,7 +167,10 @@ fn lucash_declaration(command: &SimpleCommand) -> Option<(&str, bool)> {
     let _keyword = words.next()?;
     let name = words.next()?;
     let type_text = brush_parser::unquote_str(&words.next()?.value);
-    Some((name.value.as_str(), type_text == "number"))
+    Some((
+        name.value.as_str(),
+        matches!(type_text.as_str(), "number" | "integer"),
+    ))
 }
 
 fn suffix_items(command: &SimpleCommand) -> impl Iterator<Item = &CommandPrefixOrSuffixItem> {

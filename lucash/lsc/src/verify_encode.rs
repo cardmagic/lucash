@@ -1,10 +1,10 @@
 //! Typed SMT terms. Only generated identifiers and validated literals reach the solver.
 
-use lucash_syntax::{
-    expression::{self, Expression, Operator},
-    types::{self, Literal, Type},
-};
+use lucash_syntax::expression::{self, Expression, Operator};
 use std::collections::BTreeMap;
+
+pub use crate::verify_numbers::number;
+use crate::verify_numbers::{negate, remainder};
 
 pub type Checked<T> = Result<T, &'static str>;
 pub type Names = BTreeMap<String, Term>;
@@ -32,6 +32,7 @@ pub struct Term {
     pub sort: Sort,
     pub text: String,
     pub literal: Option<String>,
+    pub integer: bool,
 }
 
 impl Term {
@@ -40,6 +41,7 @@ impl Term {
             sort,
             text: text.into(),
             literal: None,
+            integer: false,
         }
     }
 
@@ -49,48 +51,6 @@ impl Term {
         }
         Ok(self.text)
     }
-}
-
-fn decimal_parts(value: &str) -> (&str, &str) {
-    let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
-    let (whole, fraction) = magnitude.split_once('.').unwrap_or((magnitude, ""));
-    let digits = whole.trim_start_matches('0');
-    let integer = if digits.is_empty() { "0" } else { digits };
-    let significant = fraction.trim_end_matches('0');
-    (
-        integer,
-        if significant.is_empty() {
-            "0"
-        } else {
-            significant
-        },
-    )
-}
-
-fn exact_literal(value: &str) -> bool {
-    const MAX_BINARY64_DECIMAL_PLACES: usize = 1074;
-    let Ok(parsed) = value.parse::<f64>() else {
-        return false;
-    };
-    let expanded = format!("{:.MAX_BINARY64_DECIMAL_PLACES$}", parsed.abs());
-    parsed.is_finite() && decimal_parts(value) == decimal_parts(&expanded)
-}
-
-pub fn number(value: &str) -> Checked<Term> {
-    if !types::is_number(value) {
-        return Err("unsupported number");
-    }
-    if !exact_literal(value) {
-        return Err("numeric literal requires runtime rounding");
-    }
-    let (integer, fraction) = decimal_parts(value);
-    let decimal = format!("{integer}.{fraction}");
-    let text = if value.starts_with('-') {
-        format!("(- {decimal})")
-    } else {
-        decimal
-    };
-    Ok(Term::new(Sort::Real, text))
 }
 
 pub fn string(value: &str) -> Checked<Term> {
@@ -110,49 +70,8 @@ pub fn string(value: &str) -> Checked<Term> {
         sort: Sort::Text,
         text,
         literal: Some(value.to_owned()),
+        integer: false,
     })
-}
-
-pub fn domain(type_name: &str) -> Checked<(Sort, Vec<String>)> {
-    let kind = types::parse(type_name).map_err(|_| "unsupported parameter type")?;
-    match kind {
-        Type::Boolean => Ok((Sort::Bool, vec![])),
-        Type::Number => Ok((Sort::Real, vec![])),
-        Type::String => Ok((Sort::Text, vec![])),
-        Type::Null => Ok((Sort::Null, vec![String::from("false")])),
-        Type::Any
-        | Type::Unknown
-        | Type::Block
-        | Type::Literal(_)
-        | Type::Array(_)
-        | Type::Record(..)
-        | Type::Object(_)
-        | Type::Union(_)
-        | Type::Alias(_) => literals(kind.members()),
-    }
-}
-
-fn literals(members: &[Type]) -> Checked<(Sort, Vec<String>)> {
-    let mut sort = None;
-    let mut terms = Vec::new();
-    for member in members {
-        let Type::Literal(literal) = member else {
-            return Err("unsupported parameter type");
-        };
-        let term = match literal {
-            Literal::Text(value) => string(value)?,
-            Literal::Number(value) => number(value)?,
-            Literal::Boolean(value) => Term::new(Sort::Bool, value.to_string()),
-        };
-        if sort
-            .replace(term.sort)
-            .is_some_and(|prior| prior != term.sort)
-        {
-            return Err("mixed literal union");
-        }
-        terms.push(term.text);
-    }
-    Ok((sort.ok_or("empty union")?, terms))
 }
 
 pub fn parse(text: &str) -> Checked<Expression> {
@@ -171,10 +90,7 @@ pub fn encode(value: &Expression, names: &Names, assertions: &mut String) -> Che
             let operand = child(inner)?.require(Sort::Bool)?;
             Ok(Term::new(Sort::Bool, format!("(not {operand})")))
         }
-        Expression::Negate(inner) => {
-            let operand = child(inner)?.require(Sort::Real)?;
-            Ok(Term::new(Sort::Real, format!("(- {operand})")))
-        }
+        Expression::Negate(inner) => negate(child(inner)?),
         Expression::Binary {
             operator,
             left,
@@ -220,11 +136,12 @@ fn access(value: &Expression, names: &Names, assertions: &mut String) -> Checked
 
 fn conditional(condition: Term, yes: &Term, otherwise: Term) -> Checked<Term> {
     let test = condition.require(Sort::Bool)?;
+    let integer = yes.integer && otherwise.integer;
     let no = otherwise.require(yes.sort)?;
-    Ok(Term::new(
-        yes.sort,
-        format!("(ite {test} {} {no})", yes.text),
-    ))
+    Ok(Term {
+        integer,
+        ..Term::new(yes.sort, format!("(ite {test} {} {no})", yes.text))
+    })
 }
 
 fn binary(operator: Operator, left: Term, right: Term) -> Checked<Term> {
@@ -248,13 +165,18 @@ fn binary(operator: Operator, left: Term, right: Term) -> Checked<Term> {
             (operator.symbol(), Sort::Real, Sort::Bool)
         }
         Add | Subtract | Multiply => (operator.symbol(), Sort::Real, Sort::Real),
-        Operator::Coalesce | Operator::Divide | Operator::Remainder => {
+        Operator::Remainder => return remainder(left, right),
+        Operator::Coalesce | Operator::Divide => {
             return Err("unsupported operator");
         }
     };
+    let integer = output == Sort::Real && left.integer && right.integer;
     let first = left.require(input)?;
     let second = right.require(input)?;
-    Ok(Term::new(output, format!("({symbol} {first} {second})")))
+    Ok(Term {
+        integer,
+        ..Term::new(output, format!("({symbol} {first} {second})"))
+    })
 }
 
 fn text_order(operator: Operator, left: String, right: String) -> Term {
@@ -269,24 +191,4 @@ fn text_order(operator: Operator, left: String, right: String) -> Term {
         (left, right)
     };
     Term::new(Sort::Bool, format!("({symbol} {first} {second})"))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn exact_binary64_literals() {
-        for value in ["0", "10", "00.50", "0.25", "-0.0", "9007199254740992"] {
-            assert!(super::exact_literal(value), "{value}");
-        }
-        for value in ["0.1", "9007199254740993", "-9007199254740993"] {
-            assert!(!super::exact_literal(value), "{value}");
-        }
-    }
-
-    #[test]
-    fn canonical_numbers() {
-        assert_eq!(super::number("-000.5").unwrap().text, "(- 0.5)");
-        assert_eq!(super::number("000").unwrap().text, "0.0");
-        assert_eq!(super::number("+0012").unwrap().text, "12.0");
-    }
 }

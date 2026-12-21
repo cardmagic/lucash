@@ -1,0 +1,111 @@
+//! Numeric terms in the exact-reals model.
+
+use crate::verify_encode::{Checked, Sort, Term};
+use lucash_syntax::types;
+
+fn decimal_parts(value: &str) -> (&str, &str) {
+    let magnitude = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let (whole, fraction) = magnitude.split_once('.').unwrap_or((magnitude, ""));
+    let digits = whole.trim_start_matches('0');
+    let integer = if digits.is_empty() { "0" } else { digits };
+    let significant = fraction.trim_end_matches('0');
+    (
+        integer,
+        if significant.is_empty() {
+            "0"
+        } else {
+            significant
+        },
+    )
+}
+
+fn exact_literal(value: &str) -> bool {
+    const MAX_BINARY64_DECIMAL_PLACES: usize = 1074;
+    let Ok(parsed) = value.parse::<f64>() else {
+        return false;
+    };
+    let expanded = format!("{:.MAX_BINARY64_DECIMAL_PLACES$}", parsed.abs());
+    parsed.is_finite() && decimal_parts(value) == decimal_parts(&expanded)
+}
+
+pub fn number(value: &str) -> Checked<Term> {
+    if !types::is_number(value) {
+        return Err("unsupported number");
+    }
+    if !exact_literal(value) {
+        return Err("numeric literal requires runtime rounding");
+    }
+    let (integer, fraction) = decimal_parts(value);
+    let decimal = format!("{integer}.{fraction}");
+    let text = if value.starts_with('-') {
+        format!("(- {decimal})")
+    } else {
+        decimal
+    };
+    Ok(Term {
+        sort: Sort::Real,
+        text,
+        literal: Some(value.to_owned()),
+        integer: types::is_integer(value),
+    })
+}
+
+pub fn negate(term: Term) -> Checked<Term> {
+    let literal = term.literal.as_ref().map(|value| {
+        value.strip_prefix('-').map_or_else(
+            || format!("-{}", value.strip_prefix('+').unwrap_or(value)),
+            str::to_owned,
+        )
+    });
+    let integer = term.integer;
+    let operand = term.require(Sort::Real)?;
+    Ok(Term {
+        sort: Sort::Real,
+        text: format!("(- {operand})"),
+        literal,
+        integer,
+    })
+}
+
+pub fn remainder(left: Term, right: Term) -> Checked<Term> {
+    let divisor = right
+        .literal
+        .as_deref()
+        .ok_or("remainder divisor is not a literal")?;
+    if !divisor
+        .parse::<f64>()
+        .is_ok_and(|value| value.abs() >= f64::MIN_POSITIVE)
+    {
+        return Err("remainder divisor may be zero");
+    }
+    let integer = left.integer && right.integer;
+    let first = left.require(Sort::Real)?;
+    let second = right.require(Sort::Real)?;
+    let expression = format!(
+        "(let ((q (/ {first} {second}))) (- {first} (* {second} (to_real (ite (< q 0.0) (- (to_int (- q))) (to_int q))))))"
+    );
+    Ok(Term {
+        integer,
+        ..Term::new(Sort::Real, expression)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn exact_binary64_literals() {
+        for value in ["0", "10", "00.50", "0.25", "-0.0", "9007199254740992"] {
+            assert!(super::exact_literal(value), "{value}");
+        }
+        for value in ["0.1", "9007199254740993", "-9007199254740993"] {
+            assert!(!super::exact_literal(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn canonical_numbers() {
+        assert_eq!(super::number("-000.5").unwrap().text, "(- 0.5)");
+        assert_eq!(super::number("000").unwrap().text, "0.0");
+        assert_eq!(super::number("+0012").unwrap().text, "12.0");
+    }
+}

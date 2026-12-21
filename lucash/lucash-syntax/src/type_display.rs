@@ -12,6 +12,7 @@ impl Display for Type {
         match self {
             Self::String => formatter.write_str("string"),
             Self::Number => formatter.write_str("number"),
+            Self::Integer => formatter.write_str("integer"),
             Self::Boolean => formatter.write_str("boolean"),
             Self::Null => formatter.write_str("null"),
             Self::Any => formatter.write_str("any"),

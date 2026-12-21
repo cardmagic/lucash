@@ -35,7 +35,7 @@ fn scalar(found: &Type) -> Option<Scalar<'static>> {
     if let Type::String | Type::Literal(Literal::Text(_)) = found {
         return Some(Scalar::Text(""));
     }
-    if let Type::Number | Type::Literal(Literal::Number(_)) = found {
+    if let Type::Number | Type::Integer | Type::Literal(Literal::Number(_)) = found {
         return Some(Scalar::Number("1"));
     }
     if let Type::Boolean | Type::Literal(Literal::Boolean(_)) = found {
@@ -61,12 +61,15 @@ pub fn operator_type(expression: &Expression, names: &Names) -> Option<Type> {
     {
         let value = arithmetic(*operator, known(left, names)?, known(right, names)?).ok()?;
         return Some(match value {
-            Arithmetic::Number(_) => Type::Number,
+            Arithmetic::Number(_) => {
+                crate::integer_types::arithmetic_type(*operator, left, right, names)
+            }
             Arithmetic::Text(_) => Type::String,
         });
     }
     if let Expression::Negate(operand) = expression {
-        return matches!(known(operand, names)?, Scalar::Number(_)).then_some(Type::Number);
+        return matches!(known(operand, names)?, Scalar::Number(_))
+            .then(|| crate::integer_types::negate_type(operand, names));
     }
     if let Expression::TypeOf(_) = expression {
         return Some(Type::String);
@@ -74,6 +77,10 @@ pub fn operator_type(expression: &Expression, names: &Names) -> Option<Type> {
     if let Expression::Member { object, key } = expression {
         return member_type(&type_of(object, names)?, key);
     }
+    conditional_type(expression, names)
+}
+
+fn conditional_type(expression: &Expression, names: &Names) -> Option<Type> {
     let Expression::Conditional {
         then, otherwise, ..
     } = expression
@@ -81,6 +88,15 @@ pub fn operator_type(expression: &Expression, names: &Names) -> Option<Type> {
         return None;
     };
     let (then, otherwise) = (type_of(then, names)?, type_of(otherwise, names)?);
+    if crate::integer_types::known_integer(&then) && crate::integer_types::known_integer(&otherwise)
+    {
+        return Some(Type::Integer);
+    }
+    if matches!(scalar(&then), Some(Scalar::Number(_)))
+        && matches!(scalar(&otherwise), Some(Scalar::Number(_)))
+    {
+        return Some(Type::Number);
+    }
     let widened = crate::expression_types::widen(&then);
     (widened == crate::expression_types::widen(&otherwise)).then_some(widened)
 }

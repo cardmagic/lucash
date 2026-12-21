@@ -46,7 +46,7 @@ fn operators_on_values_of_the_right_kinds_are_not_errors() {
 fn the_type_of_an_operator_must_fit_the_declared_type() {
     assert_eq!(
         messages("const total: string = 1 + 2\n"),
-        ["deploy.lsh:1:1: error: `total` must be a string, but the value is a number"]
+        ["deploy.lsh:1:1: error: `total` must be a string, but the value is an integer"]
     );
     assert_eq!(
         messages("const kind: number = typeof 1\n"),

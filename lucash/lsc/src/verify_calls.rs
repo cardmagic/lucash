@@ -4,8 +4,9 @@ use crate::{
     Diagnostic,
     located_contract::LocatedContract,
     verify,
-    verify_encode::{Checked, Names, Sort, domain, encode},
-    verify_paths::{Path, argument, membership},
+    verify_domain::{Domain, domain},
+    verify_encode::{Checked, Names, Sort, encode},
+    verify_paths::{Path, argument},
     verify_solver::{Answer, Solver},
 };
 use lucash_syntax::contract::{Clause, ClauseKind, Contract, Opening, contracts};
@@ -233,25 +234,25 @@ impl Call {
             if parameter.rest || parameter.default.is_some() {
                 return Err("rest or default argument");
             }
-            let (sort, choices) = domain(&parameter.type_name)?;
-            let value = word.bind(path, sort)?;
-            check_domain(path, &value.text, &choices, solver)?;
+            let domain = domain(&parameter.type_name)?;
+            let value = word.bind(path, domain.sort)?;
+            if domain.integer && !value.integer {
+                return Err(domain.error());
+            }
+            check_domain(path, &value.text, &domain, solver)?;
             names.insert(parameter.name.clone(), value);
         }
         Ok(names)
     }
 }
 
-fn check_domain(path: &Path, term: &str, choices: &[String], solver: &mut Solver) -> Checked<()> {
-    if choices.iter().any(|choice| choice == term) {
-        return Ok(());
-    }
-    let Some(constraint) = membership(term, choices) else {
+fn check_domain(path: &Path, term: &str, domain: &Domain, solver: &mut Solver) -> Checked<()> {
+    let Some(constraint) = domain.constraint(term) else {
         return Ok(());
     };
     let query = format!("{}(assert (not {constraint}))", path.assertions);
     if solver.check(&query, &Names::new()) != Answer::Proven {
-        return Err("argument not proven to belong to literal domain");
+        return Err(domain.error());
     }
     Ok(())
 }
