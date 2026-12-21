@@ -214,8 +214,9 @@ fn get_var_value<'a>(
     Ok("".into())
 }
 
-/// Returns the subscript of an element of the array `name`: for an associative array, the
-/// text of `index_expr`, as bash takes it; otherwise its value.
+/// Returns the subscript of an element of the array `name`: for an associative array, also
+/// one that is declared and empty, the expression as the parser shows it, which is the text
+/// for a name or a number; otherwise its value.
 fn subscript(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     name: &str,
@@ -225,7 +226,7 @@ fn subscript(
     if shell
         .env()
         .get(name)
-        .is_some_and(|(_, var)| matches!(var.value(), variables::ShellValue::AssociativeArray(_)))
+        .is_some_and(|(_, var)| var.value().is_associative_array())
     {
         return Ok(index_expr.to_string());
     }

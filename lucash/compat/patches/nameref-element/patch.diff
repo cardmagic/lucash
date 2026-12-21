@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 8f3593d01f9aa822d6958050d3fd20f085c77d99..58f86f2348f17cb76a8f3bbef7518db158952e2d 100644
+index 17d6abeec3d0ef8cc2dd01f157d697155eb8a07a..33461a021154d4808dce3af1d214caaacf3cee44 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
-@@ -396,6 +396,17 @@ fn assign(
+@@ -397,6 +397,17 @@ fn assign(
  ) -> Result<i64, EvalError> {
      match lvalue {
          ast::ArithmeticTarget::Variable(name) => {

@@ -1598,3 +1598,11 @@ cases:
       echo $(( r ))
       (( r += 10 ))
       declare -p a
+
+  - name: "Arithmetic reads the subscript of an empty associative array as a key"
+    stdin: |
+      declare -A a
+      key=0
+      (( a[key] = 5 ))
+      (( a[key] += 1 ))
+      declare -p a

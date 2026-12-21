@@ -103,7 +103,7 @@ index c02d8da2f80f30c30c4728dc4858b7f67110f223..774878168d3ae63061ee5b43806943e8
      fn declaration_to_name_and_value(
          declaration: &brush_core::CommandArg,
 diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
-index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f085c77d99 100644
+index 6b03b8e450de3069a248f92798c7839c19ede419..17d6abeec3d0ef8cc2dd01f157d697155eb8a07a 100644
 --- a/brush-core/src/arithmetic.rs
 +++ b/brush-core/src/arithmetic.rs
 @@ -177,6 +177,15 @@ fn get_var_value<'a>(
@@ -122,12 +122,13 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f0
      let value = shell.env_var(name).map(|var| var.resolve_value(shell));
  
      if let Some(value) = value
-@@ -192,6 +201,24 @@ fn get_var_value<'a>(
+@@ -192,6 +201,25 @@ fn get_var_value<'a>(
      Ok("".into())
  }
  
-+/// Returns the subscript of an element of the array `name`: for an associative array, the
-+/// text of `index_expr`, as bash takes it; otherwise its value.
++/// Returns the subscript of an element of the array `name`: for an associative array, also
++/// one that is declared and empty, the expression as the parser shows it, which is the text
++/// for a name or a number; otherwise its value.
 +fn subscript(
 +    shell: &mut Shell<impl extensions::ShellExtensions>,
 +    name: &str,
@@ -137,7 +138,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f0
 +    if shell
 +        .env()
 +        .get(name)
-+        .is_some_and(|(_, var)| matches!(var.value(), variables::ShellValue::AssociativeArray(_)))
++        .is_some_and(|(_, var)| var.value().is_associative_array())
 +    {
 +        return Ok(index_expr.to_string());
 +    }
@@ -147,7 +148,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f0
  fn deref_lvalue(
      shell: &mut Shell<impl extensions::ShellExtensions>,
      lvalue: &ast::ArithmeticTarget,
-@@ -200,7 +227,7 @@ fn deref_lvalue(
+@@ -200,7 +228,7 @@ fn deref_lvalue(
      let value_str: Cow<'_, str> = match lvalue {
          ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
          ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
@@ -156,7 +157,7 @@ index 6b03b8e450de3069a248f92798c7839c19ede419..8f3593d01f9aa822d6958050d3fd20f0
  
              shell
                  .env()
-@@ -381,7 +408,7 @@ fn assign(
+@@ -381,7 +409,7 @@ fn assign(
                  .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
          }
          ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
