@@ -37,7 +37,7 @@ index 1ddce162f5257f497c1e3861e948c13032800e70..ac217d5410abc80cb3173f51e896cd40
      };
      let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index 621cdce537d09a33357f9cc256009ed3b32a311d..b8a501b473876936c55ff62eaa54eee3dc84d952 100644
+index 11f8e813642b10b7f8fc9883c9042b5543c2b4d3..2ebbc44cc7090b02605791d826e858cfc2589b1c 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};

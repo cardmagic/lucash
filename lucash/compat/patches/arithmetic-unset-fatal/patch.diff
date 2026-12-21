@@ -28,7 +28,7 @@ index af3b6ca1983c554d9509163a279ad7417ef20be5..33bc47466a3ce2d5e2184e1c10e3c1f2
              if evaluated == 0 {
                  result = ExecutionResult::general_error();
 diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
-index b8a501b473876936c55ff62eaa54eee3dc84d952..4e6cf5e95f6aecc114e8d2a68e52fe7f397a0ef9 100644
+index 2ebbc44cc7090b02605791d826e858cfc2589b1c..9eb6bc231c76669f452a5fab6c85841bdbb295f7 100644
 --- a/brush-core/src/expansion.rs
 +++ b/brush-core/src/expansion.rs
 @@ -2762,7 +2762,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {

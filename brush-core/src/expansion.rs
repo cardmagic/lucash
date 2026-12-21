@@ -2862,7 +2862,6 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     {
         if let Some(pattern) = pattern {
             if !pattern.is_empty() {
-                // As in bash, the pattern is matched against each character alone.
                 let regex = pattern.to_regex(true, true)?;
                 let mut result = String::with_capacity(s.len());
                 let mut text = String::with_capacity(4);
