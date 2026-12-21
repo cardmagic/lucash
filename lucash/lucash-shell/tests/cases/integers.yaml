@@ -73,3 +73,14 @@ cases:
     expected_stdout: ""
     expected_stderr: "argument.lsh:2: error: `days` must be an integer, but \"170141183460469231731687303715884105728\" is not an integer\n"
     expected_exit_code: 2
+
+  - name: "Strong alias and exact division support integers"
+    stdin: |
+      # typed: strong
+      type Count = integer
+      const days: Count = 4 / 2
+      function show(n: Count) {
+        echo $n
+      }
+      show $days
+    expected_stdout: "2\n"

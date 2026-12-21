@@ -67,6 +67,16 @@ pub fn negate(term: Term) -> Checked<Term> {
     })
 }
 
+pub fn divide(left: &Term, right: &Term) -> Checked<Term> {
+    let quotient = left
+        .literal
+        .as_deref()
+        .zip(right.literal.as_deref())
+        .and_then(|(left, right)| crate::integer_types::exact_quotient(left, right))
+        .ok_or("unsupported operator")?;
+    number(&quotient.to_string())
+}
+
 pub fn remainder(left: Term, right: Term) -> Checked<Term> {
     let divisor = right
         .literal

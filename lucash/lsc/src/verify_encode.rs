@@ -4,7 +4,7 @@ use lucash_syntax::expression::{self, Expression, Operator};
 use std::collections::BTreeMap;
 
 pub use crate::verify_numbers::number;
-use crate::verify_numbers::{negate, remainder};
+use crate::verify_numbers::{divide, negate, remainder};
 
 pub type Checked<T> = Result<T, &'static str>;
 pub type Names = BTreeMap<String, Term>;
@@ -166,7 +166,8 @@ fn binary(operator: Operator, left: Term, right: Term) -> Checked<Term> {
         }
         Add | Subtract | Multiply => (operator.symbol(), Sort::Real, Sort::Real),
         Operator::Remainder => return remainder(left, right),
-        Operator::Coalesce | Operator::Divide => {
+        Operator::Divide => return divide(&left, &right),
+        Operator::Coalesce => {
             return Err("unsupported operator");
         }
     };

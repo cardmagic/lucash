@@ -20,7 +20,7 @@ fn field(name: &str, value: Type) -> Field {
 fn a_primitive_type_name_parses_to_that_type() {
     assert_eq!(parse("string"), Ok(Type::String));
     assert_eq!(parse("number"), Ok(Type::Number));
-    assert_eq!(parse("integer").unwrap().to_string(), "integer");
+    assert_eq!(parse("integer"), Ok(Type::Integer));
     assert_eq!(parse("boolean"), Ok(Type::Boolean));
     assert_eq!(parse("null"), Ok(Type::Null));
     assert_eq!(parse("any"), Ok(Type::Any));

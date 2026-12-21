@@ -23,7 +23,7 @@ impl Domain {
     }
 
     pub const fn error(&self) -> &'static str {
-        if self.integer {
+        if self.integer && self.choices.is_empty() {
             "argument not proven to belong to integer domain"
         } else {
             "argument not proven to belong to literal domain"
@@ -31,7 +31,7 @@ impl Domain {
     }
 
     pub fn constraint(&self, term: &str) -> Option<String> {
-        if self.integer {
+        if self.integer && self.choices.is_empty() {
             return Some(format!(
                 "(and (is_int {term}) (<= (- {}.0) {term}) (<= {term} {}.0))",
                 i128::MIN.unsigned_abs(),
@@ -76,6 +76,7 @@ pub fn domain(type_name: &str) -> Checked<Domain> {
 fn literals(members: &[Type]) -> Checked<Domain> {
     let mut sort = None;
     let mut terms = Vec::new();
+    let mut integer = true;
     for member in members {
         let Type::Literal(literal) = member else {
             return Err("unsupported parameter type");
@@ -91,7 +92,11 @@ fn literals(members: &[Type]) -> Checked<Domain> {
         {
             return Err("mixed literal union");
         }
+        integer &= term.integer;
         terms.push(term.text);
     }
-    Ok(Domain::literals(sort.ok_or("empty union")?, terms))
+    Ok(Domain {
+        integer,
+        ..Domain::literals(sort.ok_or("empty union")?, terms)
+    })
 }

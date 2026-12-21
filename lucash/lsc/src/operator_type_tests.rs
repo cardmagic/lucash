@@ -86,3 +86,33 @@ fn long_integer_expression_is_inferred_once_per_operand() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn untyped_var_widens_integer_members_at_every_depth() {
+    for source in [
+        "var xs = [1 + 1]\nconst result: integer[] = xs\n",
+        "var xs = { nested: { value: 2 + 3 } }\nconst result: { nested: { value: integer } } = xs\n",
+        "var xs = [[1 + 1]]\nconst result: integer[][] = xs\n",
+    ] {
+        let errors = messages(source);
+        assert!(!errors.is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn exact_literal_division_is_integer_but_non_exact_division_is_number() {
+    assert_eq!(
+        messages("const days: integer = 4 / 2\nconst neg: integer = -4 / 2\n"),
+        Vec::<String>::new()
+    );
+    for value in [
+        "5 / 2",
+        "2 / 0",
+        "170141183460469231731687303715884105728 / 1",
+    ] {
+        assert!(
+            !messages(&format!("const days: integer = {value}\n")).is_empty(),
+            "{value}"
+        );
+    }
+}

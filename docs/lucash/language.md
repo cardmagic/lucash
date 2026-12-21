@@ -643,7 +643,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
 | `any` | Each value, with no checks |
 | `unknown` | Each value. A use of the value needs a check first. |
 
-- An `integer` is assignable to `number`, but a general `number` is not assignable to `integer`. An integer literal or arithmetic on integers using `+`, `-`, `*` or `%` is an integer (overflow and division by zero remain runtime errors). Ordinary division has type `number` even when the result is exact. At a shell boundary, text converts only if it is a valid integer. The runtime kind reported by `typeof` is still `"number"`.
+- An `integer` is assignable to `number`, but a general `number` is not assignable to `integer`. An integer literal or arithmetic on integers using `+`, `-`, `*` or `%` is an integer (overflow and division by zero remain runtime errors). Division of known integer literals has type `integer` when the quotient is exactly representable as an integer; other division has type `number`. At a shell boundary, text converts only if it is a valid integer. The runtime kind reported by `typeof` is still `"number"`.
 - `[]` binds closer than `|`. Thus `string | number[]` is a string or an array of numbers.
 - A union can start with `|`, as in TypeScript.
 - In an object type, `;` or `,` separates the fields. A separator after the last field is allowed.

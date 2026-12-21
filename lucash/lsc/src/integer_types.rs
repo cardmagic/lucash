@@ -14,14 +14,73 @@ pub fn known_integer(kind: &Type) -> bool {
 }
 
 pub fn arithmetic_type(operator: Operator, left: &Type, right: &Type) -> Type {
-    if operator != Operator::Divide && known_integer(left) && known_integer(right) {
+    if operator == Operator::Divide {
+        return if exact_literal_quotient(left, right).is_some() {
+            Type::Integer
+        } else {
+            Type::Number
+        };
+    }
+    if known_integer(left) && known_integer(right) {
         Type::Integer
     } else {
         Type::Number
     }
 }
 
+fn exact_literal_quotient(left: &Type, right: &Type) -> Option<i128> {
+    let Type::Literal(lucash_syntax::types::Literal::Number(left)) = left else {
+        return None;
+    };
+    let Type::Literal(lucash_syntax::types::Literal::Number(right)) = right else {
+        return None;
+    };
+    exact_quotient(left, right)
+}
+
+pub fn exact_quotient(left: &str, right: &str) -> Option<i128> {
+    let left = left.parse::<i128>().ok()?;
+    let right = right.parse::<i128>().ok()?;
+    (left.checked_rem(right) == Some(0))
+        .then(|| left.checked_div(right))
+        .flatten()
+}
+
+pub fn widen_mutable(found: &Type) -> Type {
+    match found {
+        Type::Integer => Type::Number,
+        Type::Array(element) => Type::Array(Box::new(widen_mutable(element))),
+        Type::Record(key, value) => Type::Record(key.clone(), Box::new(widen_mutable(value))),
+        Type::Object(fields) => Type::Object(
+            fields
+                .iter()
+                .map(|field| Field {
+                    value: widen_mutable(&field.value),
+                    ..field.clone()
+                })
+                .collect(),
+        ),
+        Type::Union(members) => {
+            crate::expression_types::widen(&union(members.iter().map(widen_mutable).collect()))
+        }
+        Type::String
+        | Type::Number
+        | Type::Boolean
+        | Type::Null
+        | Type::Any
+        | Type::Unknown
+        | Type::Block
+        | Type::Literal(_)
+        | Type::Alias(_) => crate::expression_types::widen(found),
+    }
+}
+
 pub fn negate_type(operand: &Type) -> Type {
+    if let Type::Literal(lucash_syntax::types::Literal::Number(value)) = operand
+        && let Some(negated) = value.parse::<i128>().ok().and_then(i128::checked_neg)
+    {
+        return Type::Literal(lucash_syntax::types::Literal::Number(negated.to_string()));
+    }
     if known_integer(operand) {
         Type::Integer
     } else {

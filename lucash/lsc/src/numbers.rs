@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use brush_parser::ast::{
     Command, CommandPrefixOrSuffixItem, CompoundCommand, CompoundListItem, SimpleCommand,
 };
-use lucash_syntax::TypedFunction;
+use lucash_syntax::{TypedFunction, types::Type};
 
 use crate::{
+    aliases::Aliases,
     calls::Found,
     strict::{DECLARATION_COMMANDS, assigned_name},
 };
@@ -17,9 +18,10 @@ use crate::{
 pub fn number_names<'program>(
     found: &Found<'program>,
     functions: &[TypedFunction],
+    aliases: &Aliases,
 ) -> BTreeSet<&'program str> {
     let mut only_numbers: BTreeMap<&str, bool> = BTreeMap::new();
-    for (name, is_number) in declarations(found, functions) {
+    for (name, is_number) in declarations(found, functions, aliases) {
         let entry = only_numbers.entry(name).or_insert(true);
         *entry = *entry && is_number;
     }
@@ -45,6 +47,7 @@ pub fn block_names<'program>(
 fn declarations<'program>(
     found: &Found<'program>,
     functions: &[TypedFunction],
+    aliases: &Aliases,
 ) -> Vec<(&'program str, bool)> {
     let bindings = parameter_bindings(found, functions);
     let typed = crate::typed_names::typed_names(found);
@@ -54,7 +57,7 @@ fn declarations<'program>(
             .find(|(binding, _types)| std::ptr::eq(*binding, *command))
             .map(|(_binding, types)| *types);
         let typed_here = typed_on_line(command, &typed);
-        command_declarations(command, parameter_types)
+        command_declarations(command, parameter_types, aliases)
             .into_iter()
             .filter(move |(name, _is_number)| !typed_here.contains(name))
     });
@@ -119,19 +122,18 @@ fn first_command(body: &CompoundCommand) -> Option<&SimpleCommand> {
 fn command_declarations<'program>(
     command: &'program SimpleCommand,
     parameter_types: Option<&[String]>,
+    aliases: &Aliases,
 ) -> Vec<(&'program str, bool)> {
     let names = declared_names(command);
     if let Some(types) = parameter_types {
-        let are_numbers = types
-            .iter()
-            .map(|type_name| matches!(type_name.as_str(), "number" | "integer"));
+        let are_numbers = types.iter().map(|type_name| is_numeric(type_name, aliases));
         return names.into_iter().zip(are_numbers).collect();
     }
     let Some(command_name) = &command.word_or_name else {
         return Vec::new();
     };
     if command_name.value == "__lucash_declare" || command_name.value == "__lucash_type" {
-        return lucash_declaration(command).into_iter().collect();
+        return lucash_declaration(command, aliases).into_iter().collect();
     }
     if DECLARATION_COMMANDS.contains(&command_name.value.as_str()) {
         return names.into_iter().map(|name| (name, false)).collect();
@@ -157,7 +159,10 @@ fn declared_names(command: &SimpleCommand) -> Vec<&str> {
 
 /// Returns the name of a `const` or `var` declaration, and whether its type
 /// is `number`. The words are: keyword, name, type, expression.
-fn lucash_declaration(command: &SimpleCommand) -> Option<(&str, bool)> {
+fn lucash_declaration<'program>(
+    command: &'program SimpleCommand,
+    aliases: &Aliases,
+) -> Option<(&'program str, bool)> {
     let mut words = suffix_items(command).filter_map(|item| match item {
         CommandPrefixOrSuffixItem::Word(word) => Some(word),
         CommandPrefixOrSuffixItem::AssignmentWord(..)
@@ -167,10 +172,14 @@ fn lucash_declaration(command: &SimpleCommand) -> Option<(&str, bool)> {
     let _keyword = words.next()?;
     let name = words.next()?;
     let type_text = brush_parser::unquote_str(&words.next()?.value);
-    Some((
-        name.value.as_str(),
-        matches!(type_text.as_str(), "number" | "integer"),
-    ))
+    Some((name.value.as_str(), is_numeric(&type_text, aliases)))
+}
+
+fn is_numeric(type_name: &str, aliases: &Aliases) -> bool {
+    matches!(
+        aliases.type_of(type_name),
+        Some(Type::Number | Type::Integer)
+    )
 }
 
 fn suffix_items(command: &SimpleCommand) -> impl Iterator<Item = &CommandPrefixOrSuffixItem> {

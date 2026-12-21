@@ -110,7 +110,13 @@ function check(days: integer): boolean
 
     #[test]
     fn zero_or_symbolic_remainder_is_not_reported_as_proven() {
-        for divisor in ["0", "d"] {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        for (divisor, reason) in [
+            ("0", "remainder divisor may be zero"),
+            ("d", "remainder divisor is not a literal"),
+        ] {
             let source = format!(
                 "# typed: strong
 function check(d: number): boolean
@@ -123,7 +129,7 @@ function check(d: number): boolean
             let (code, result) = check(&source);
             assert_eq!(code, Some(0), "{result}");
             assert!(
-                result.contains("skipped") && !result.contains("proven"),
+                result.contains(reason) && result.contains("skipped") && !result.contains("proven"),
                 "{result}"
             );
         }
@@ -143,6 +149,58 @@ const count: number = days
                 "const days: integer = {value}
 "
             ));
+            assert_eq!(failed, Some(1), "{failure}");
+            assert!(failure.contains("an integer"), "{failure}");
+        }
+    }
+
+    #[test]
+    fn finite_integer_domains_preserve_their_choices() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r#"# typed: strong
+function need(days: integer): boolean
+  requires days == 1 || days == 2
+{
+  return 0
+}
+function caller(n: 1 | 2): boolean {
+  need "$n"
+}
+"#;
+        let (code, result) = check(source);
+        assert_eq!(code, Some(0), "{result}");
+        assert!(
+            result.contains("proven") && !result.contains("skipped"),
+            "{result}"
+        );
+        let (failed, failure) = check(&source.replace("n: 1 | 2", "n: 1 | 3"));
+        assert_eq!(failed, Some(1), "{failure}");
+        assert!(failure.contains("counterexample"), "{failure}");
+    }
+
+    #[test]
+    fn exact_literal_division_stays_inside_integer_domain() {
+        if Command::new("z3").arg("-version").output().is_err() {
+            return;
+        }
+        let source = r"# typed: strong
+function check(): boolean
+  ensures 4 / 2 == 2 && -6 / 2 == -3
+{
+  const days: integer = 4 / 2
+  return 0
+}
+";
+        let (code, result) = check(source);
+        assert_eq!(code, Some(0), "{result}");
+        assert!(
+            result.contains("proven") && !result.contains("skipped"),
+            "{result}"
+        );
+        for value in ["7 / 2", "4 / 0"] {
+            let (failed, failure) = check(&format!("const days: integer = {value}\n"));
             assert_eq!(failed, Some(1), "{failure}");
             assert!(failure.contains("an integer"), "{failure}");
         }

@@ -273,11 +273,7 @@ impl<'program> Declaration<'program> {
     /// literal type, and a `var` widens it.
     fn untyped(&self, found: &Type) -> Type {
         if self.kind == "var" {
-            return if *found == Type::Integer {
-                Type::Number
-            } else {
-                widen(found)
-            };
+            return crate::integer_types::widen_mutable(found);
         }
         found.clone()
     }

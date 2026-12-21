@@ -249,7 +249,7 @@ fn simple_call(program: &Program) -> Option<&SimpleCommand> {
 
 fn output_error(file: &str, name: &str, expected: &str, aliases: &Aliases) -> Option<Diagnostic> {
     let expected = aliases.type_of(expected)?;
-    (!crate::inference::may_convert(&Type::Number, &expected)).then(|| {
+    (!crate::inference::may_convert(&Type::Integer, &expected)).then(|| {
         Diagnostic::in_file(
             file,
             format!(

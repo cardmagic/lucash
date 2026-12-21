@@ -232,7 +232,7 @@ fn strong_errors(
     functions: &[TypedFunction],
 ) -> Vec<Diagnostic> {
     let names = strong::Names {
-        numbers: numbers::number_names(found, functions),
+        numbers: numbers::number_names(found, functions, &aliases::collect(script, found).0),
         blocks: numbers::block_names(found, functions),
     };
     let mut diagnostics = strong::check(script.name, found, &names);
