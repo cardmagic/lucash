@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index fb613782e8982903126c60acc1dd94182d6b6c4a..8bb3cf797cc997ff7c24f2b47a0827d05c53c706 100644
+index 446fc14266bc4f030245ff2adc41164b8462d566..184fd87499d52e698f2a103ad09f58aa2c157f1b 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
-@@ -232,10 +232,7 @@ impl Pattern {
+@@ -234,10 +234,7 @@ impl Pattern {
  
          // Similarly, if we're *confident* the pattern doesn't require expansion, then we
          // know there's a single expansion (before filtering).
@@ -14,7 +14,7 @@ index fb613782e8982903126c60acc1dd94182d6b6c4a..8bb3cf797cc997ff7c24f2b47a0827d0
              let concatenated: String = self.pieces.iter().map(|piece| piece.as_str()).collect();
  
              if let Some(filter) = path_filter
-@@ -336,10 +333,7 @@ impl Pattern {
+@@ -338,10 +335,7 @@ impl Pattern {
                  continue;
              }
  
@@ -26,7 +26,7 @@ index fb613782e8982903126c60acc1dd94182d6b6c4a..8bb3cf797cc997ff7c24f2b47a0827d0
                  let flattened = component
                      .iter()
                      .map(PatternPiece::to_unescaped_str)
-@@ -561,6 +555,26 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
+@@ -563,6 +557,26 @@ fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
      brush_parser::pattern::pattern_has_glob_metacharacters(s, enable_extended_globbing)
  }
  
@@ -53,7 +53,7 @@ index fb613782e8982903126c60acc1dd94182d6b6c4a..8bb3cf797cc997ff7c24f2b47a0827d0
  fn pattern_to_regex_str(
      pattern: &str,
      enable_extended_globbing: bool,
-@@ -740,6 +754,20 @@ mod tests {
+@@ -742,6 +756,20 @@ mod tests {
          Ok(())
      }
  

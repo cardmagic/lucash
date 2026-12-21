@@ -11,7 +11,7 @@ index 95978a7a8bab7c1f0833348c855fd3341d9de493..402dbb3cbd3483bdc88f719e2ba4ffc2
  
          // On error (e.g. malformed pattern), default to NoGlob so the field
 diff --git a/brush-core/src/patterns.rs b/brush-core/src/patterns.rs
-index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd94182d6b6c4a 100644
+index bb2ae2abefe636e67dd35493725ca686960c19cc..446fc14266bc4f030245ff2adc41164b8462d566 100644
 --- a/brush-core/src/patterns.rs
 +++ b/brush-core/src/patterns.rs
 @@ -1,7 +1,11 @@
@@ -27,7 +27,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
  
  /// Represents a piece of a shell pattern.
  #[derive(Clone, Debug)]
-@@ -39,6 +43,41 @@ pub(crate) struct FilenameExpansionOptions {
+@@ -39,6 +43,43 @@ pub(crate) struct FilenameExpansionOptions {
      /// Patterns (from `GLOBIGNORE`) that remove a matching path from the results. Each one
      /// matches a whole path, one component at a time, so a `*` stops at a `/`.
      pub ignore_patterns: Vec<String>,
@@ -43,9 +43,11 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
 +    skip_dot_files: bool,
 +}
 +
-+/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning.
++/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning, also
++/// after an expansion that gave nothing in the component, as in `"$dir"**`.
 +fn is_globstar(component: &PatternWord) -> bool {
-+    matches!(component.as_slice(), [PatternPiece::Pattern(s)] if s == "**")
++    let mut pieces = component.iter().filter(|piece| !piece.as_str().is_empty());
++    matches!((pieces.next(), pieces.next()), (Some(PatternPiece::Pattern(s)), None) if s == "**")
 +}
 +
 +/// Adds each entry below `dir` that `listing` asks for. It descends into directories, but not
@@ -69,7 +71,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
  }
  
  /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
-@@ -268,7 +307,35 @@ impl Pattern {
+@@ -268,7 +309,35 @@ impl Pattern {
              vec![working_dir.to_path_buf()]
          };
  
@@ -106,7 +108,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
              if !component.iter().any(|piece| {
                  matches!(piece, PatternPiece::Pattern(_))
                      && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-@@ -292,6 +359,7 @@ impl Pattern {
+@@ -292,6 +361,7 @@ impl Pattern {
                  continue;
              }
  
@@ -114,7 +116,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
              let current_paths = std::mem::take(&mut paths_so_far);
              for current_path in current_paths {
                  let subpattern = Self::from(&component)
-@@ -336,7 +404,7 @@ impl Pattern {
+@@ -336,7 +406,7 @@ impl Pattern {
              }
          }
  
@@ -123,7 +125,7 @@ index bb2ae2abefe636e67dd35493725ca686960c19cc..fb613782e8982903126c60acc1dd9418
              .into_iter()
              .filter_map(|path| {
                  if let Some(filter) = path_filter
-@@ -364,6 +432,11 @@ impl Pattern {
+@@ -364,6 +434,11 @@ impl Pattern {
              .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
              .collect();
  

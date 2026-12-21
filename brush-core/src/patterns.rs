@@ -55,9 +55,11 @@ struct GlobstarListing {
     skip_dot_files: bool,
 }
 
-/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning.
+/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning, also
+/// after an expansion that gave nothing in the component, as in `"$dir"**`.
 fn is_globstar(component: &PatternWord) -> bool {
-    matches!(component.as_slice(), [PatternPiece::Pattern(s)] if s == "**")
+    let mut pieces = component.iter().filter(|piece| !piece.as_str().is_empty());
+    matches!((pieces.next(), pieces.next()), (Some(PatternPiece::Pattern(s)), None) if s == "**")
 }
 
 /// Adds each entry below `dir` that `listing` asks for. It descends into directories, but not
