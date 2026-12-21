@@ -73,7 +73,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
         );
 
         if context.shell.is_subshell() {
-            // Like bash, exec in a subshell ends the subshell, also when the program can't start.
             context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
             let mut child = match context.shell.process_launcher().spawn(request) {
                 Ok(child) => child,
