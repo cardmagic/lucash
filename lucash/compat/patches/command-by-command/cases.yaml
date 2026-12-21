@@ -77,3 +77,10 @@ cases:
       shopt -s expand_aliases
       echo "$(alias greet='echo hi'
       greet)"
+
+  - name: "An alias of several lines that defines an alias runs each command once"
+    stdin: |
+      shopt -s expand_aliases
+      alias a=$'echo A\nalias b=echo\necho B'
+      eval a
+      a

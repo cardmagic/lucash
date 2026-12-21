@@ -253,6 +253,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let mut commands = program.complete_commands.into_iter().peekable();
         while let Some(command) = commands.next() {
             let state = self.parse_state();
+            let end_line = command.location().map(|location| location.end.line);
             let program = Program {
                 complete_commands: vec![command],
             };
@@ -264,6 +265,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             }
             if self.parse_state() != state
                 && let Some(next) = commands.peek().and_then(SourceLocation::location)
+                && end_line.is_none_or(|end| next.start.line > end)
             {
                 return Ok((result, Some(next.start.line.saturating_sub(1))));
             }

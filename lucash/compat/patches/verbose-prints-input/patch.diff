@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
-index ec2479b656f68547cdbf2f2f12d941a86aa0a663..fd0d67c187b3a32d2977931d03876861cd522309 100644
+index c5fc1bbf0e2499f6f8e48ead01877429f17ab5ff..9ea405db52e51c511cbcf1948f004378195d9d96 100644
 --- a/brush-core/src/shell/execution.rs
 +++ b/brush-core/src/shell/execution.rs
 @@ -211,6 +211,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
@@ -14,7 +14,7 @@ index ec2479b656f68547cdbf2f2f12d941a86aa0a663..fd0d67c187b3a32d2977931d03876861
              let (program, end) = match self.parse_input(rest, line_offset) {
                  Ok(program) => (program, None),
                  Err(error) => match self.parse_before_error(rest, line_offset, &error) {
-@@ -264,10 +269,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -266,10 +271,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          Ok((result, None))
      }
  
@@ -35,7 +35,7 @@ index ec2479b656f68547cdbf2f2f12d941a86aa0a663..fd0d67c187b3a32d2977931d03876861
      }
  
      /// Parses the lines of `rest` before the line of its syntax error, if they hold only
-@@ -312,6 +324,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -314,6 +326,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
          let mut input = String::new();
          let mut lines = rest.split_inclusive('\n').peekable();
          while let Some(line) = lines.next() {
