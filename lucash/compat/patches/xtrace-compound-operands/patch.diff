@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 218959d896722d5f42b9beabaf8df1bd6850f2ab..fd6c1096c36ed2efd464ce0c06f7e961efe0d0c0 100644
+index dfda4b8ee4267f0356f9f549422aed6c628caed5..4bb115f10070c6d7aa1632a54d6f1309c9aedfc4 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -163,9 +163,35 @@ impl From<CommandArg> for String {

@@ -912,8 +912,6 @@ pub(crate) async fn invoke_shell_function(
     // Leave the function: pop its frame and its local variables.
     drop(shell);
 
-    // Get the actual execution result from the body of the function. An error is shown on
-    // the standard error of the function's redirections.
     let shell = &context.shell;
     let mut result = result.map_err(|e| match redirects {
         Some(_) => e.report_on(shell, context.params.stderr(shell)),
