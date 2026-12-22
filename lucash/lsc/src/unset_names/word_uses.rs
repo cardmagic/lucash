@@ -117,7 +117,10 @@ fn piece_uses(piece: &WordPiece, located: Located<'_>, uses: &mut Uses) {
 /// in a subshell, so its sets count only for its own reads.
 pub fn substitution_uses(text: &str, place: Place, uses: &mut Uses) {
     match crate::parse(text) {
-        Ok(program) => uses.extend(program_uses(&program, place).closed()),
+        Ok(program) => {
+            let inner = program_uses(&program, place, uses.pipeline);
+            uses.extend(inner.closed());
+        }
         Err(_error) => uses.unreadable = true,
     }
 }

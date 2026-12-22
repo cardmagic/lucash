@@ -114,7 +114,7 @@ fn statement_sets(command: &SimpleCommand, uses: &mut Uses) {
 /// input of the file. The value is the prefix assignment of
 /// `__lucash_type`.
 fn typed_inputs(command: &SimpleCommand, uses: &mut Uses) {
-    let mut value = Uses::default();
+    let mut value = Uses::with(uses.pipeline);
     for item in command.prefix.iter().flat_map(|prefix| prefix.0.iter()) {
         if let CommandPrefixOrSuffixItem::AssignmentWord(_assignment, word) = item {
             text_uses(&word.value, Place::START, TextKind::Word, &mut value);

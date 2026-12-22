@@ -27,11 +27,12 @@ pub fn check(
     script: &crate::Script<'_>,
     found: &Found<'_>,
     functions: &[TypedFunction],
-    imported: Option<&BTreeSet<String>>,
+    imported: Option<&crate::unset_names::Imported>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
-    diagnostics.extend(new_names(file, found, imported));
+    let names = imported.map(|imported| &imported.names);
+    diagnostics.extend(new_names(file, found, names));
     diagnostics.extend(untyped_declarations(file, found, functions));
     diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,

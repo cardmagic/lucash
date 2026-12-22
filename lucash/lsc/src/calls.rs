@@ -43,31 +43,9 @@ pub struct Found<'program> {
     pub subshells: Vec<Subshell<'program>>,
 }
 
-/// A part of a program that runs in a subshell, so its assignments do not
-/// reach the shell around it.
-#[derive(Clone, Copy)]
-pub enum Subshell<'program> {
-    /// `( … )` or the list of a process substitution.
-    List(&'program CompoundList),
-    /// A command of a pipeline with two or more commands.
-    Command(&'program Command),
-}
+mod scoped;
 
-/// Returns the parts of a program, as `walk` does, but without the
-/// subshells, which go into `Found::subshells`.
-pub fn walk_scoped(program: &Program) -> Found<'_> {
-    Walker::apart().program(program).found
-}
-
-/// Returns the parts of a subshell, without the subshells in it.
-pub fn walk_subshell<'program>(subshell: &Subshell<'program>) -> Found<'program> {
-    let mut walker = Walker::apart();
-    match subshell {
-        Subshell::List(list) => walker.list(list),
-        Subshell::Command(command) => walker.command(command),
-    }
-    walker.found
-}
+pub use scoped::{LastPipe, Subshell, walk_scoped, walk_subshell};
 
 #[derive(Default)]
 struct Walker<'program> {
@@ -75,6 +53,8 @@ struct Walker<'program> {
     current_scope_only: bool,
     /// `true` to keep each subshell apart, in `Found::subshells`.
     apart: bool,
+    /// Where the last command of a pipeline runs, when subshells are apart.
+    last: LastPipe,
     scope: Vec<ScopeItem<'program>>,
 }
 
@@ -101,9 +81,10 @@ impl<'program> Walker<'program> {
         }
     }
 
-    fn apart() -> Self {
+    fn apart(last: LastPipe) -> Self {
         Self {
             apart: true,
+            last,
             ..Self::default()
         }
     }
@@ -143,8 +124,18 @@ impl<'program> Walker<'program> {
             return;
         }
         if self.apart && pipeline.seq.len() > 1 {
-            let commands = pipeline.seq.iter().map(Subshell::Command);
-            self.found.subshells.extend(commands);
+            let (subshells, in_shell) = match (self.last, pipeline.seq.split_last()) {
+                (LastPipe::Shell, Some((last, others))) => (others, Some(last)),
+                (LastPipe::Subshell, _) | (LastPipe::Shell, None) => {
+                    (pipeline.seq.as_slice(), None)
+                }
+            };
+            self.found
+                .subshells
+                .extend(subshells.iter().map(Subshell::Command));
+            if let Some(last) = in_shell {
+                self.command(last);
+            }
             return;
         }
         for command in &pipeline.seq {

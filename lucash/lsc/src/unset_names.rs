@@ -7,12 +7,16 @@
 
 use std::collections::BTreeSet;
 
-use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
+use crate::{
+    Diagnostic, Level, Script,
+    calls::{Found, LastPipe},
+    shell_variables::is_preset,
+};
 
 use brush_parser::ast::Program;
 use expression_uses::expression_uses;
 pub use input_commands::sets_mapfile;
-pub use module_names::import_names;
+pub use module_names::{Imported, import_names};
 use name_uses::{Place, Read, program_uses};
 use near_names::near_name;
 use read_places::{Lines, locate};
@@ -50,7 +54,7 @@ pub fn check(
     script: &Script<'_>,
     (program, found, translated): (&Program, &Found<'_>, &str),
     level: Level,
-    imported: Option<&BTreeSet<String>>,
+    imported: Option<&Imported>,
 ) -> Vec<Diagnostic> {
     if level < Level::Strict {
         return Vec::new();
@@ -58,13 +62,18 @@ pub fn check(
     let Some(imported) = imported else {
         return Vec::new();
     };
-    let mut uses = program_uses(program, Place::START);
-    uses.extend(expression_uses(found, script.source));
+    let pipeline = if sets_lastpipe(found) {
+        LastPipe::Shell
+    } else {
+        imported.pipeline
+    };
+    let mut uses = program_uses(program, Place::START, pipeline);
+    uses.extend(expression_uses(found, script.source, pipeline));
     if uses.unreadable || (level == Level::Strict && uses.unseen) {
         return Vec::new();
     }
     let mut known = uses.sets;
-    known.extend(imported.iter().cloned());
+    known.extend(imported.names.iter().cloned());
     let lines = Lines {
         source: script.source.lines().collect(),
         translated: translated.lines().collect(),
@@ -85,6 +94,23 @@ pub fn runs_unseen_code(found: &Found<'_>) -> bool {
         crate::words::invocation(command).is_some_and(|(name, _arguments)| {
             let name = brush_parser::unquote_str(&name.value);
             matches!(name.as_str(), "source" | "." | "eval")
+        })
+    })
+}
+
+/// Returns `true` if a file runs `shopt` with `lastpipe`, or with an
+/// argument that an expansion builds, in any place. lsc does not follow
+/// the order of the lines, so the last command of each pipeline of such a
+/// file runs in the shell. This can hide an error, but it gives no false
+/// error.
+pub fn sets_lastpipe(found: &Found<'_>) -> bool {
+    found.commands.iter().any(|command| {
+        crate::words::invocation(command).is_some_and(|(name, mut arguments)| {
+            brush_parser::unquote_str(&name.value) == "shopt"
+                && arguments.any(|word| {
+                    let text = brush_parser::unquote_str(&word.value);
+                    text == "lastpipe" || text.contains(['$', '`'])
+                })
         })
     })
 }

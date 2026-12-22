@@ -12,7 +12,7 @@ use brush_parser::{
 
 use super::word_uses::{TextKind, text_uses};
 use crate::{
-    calls::{self, Found},
+    calls::{self, Found, LastPipe},
     words::all_words,
 };
 
@@ -100,9 +100,21 @@ pub struct Uses {
     /// `true` if the code runs `source`, `.`, or `eval`, also in a command
     /// substitution. That code can set names that lsc cannot see.
     pub unseen: bool,
+    /// Where the last command of a pipeline runs. It is a setting, not a
+    /// result: the uses of a command substitution take it from the uses
+    /// around it.
+    pub pipeline: LastPipe,
 }
 
 impl Uses {
+    /// Returns empty uses with a setting for the last command of a pipeline.
+    pub fn with(pipeline: LastPipe) -> Self {
+        Self {
+            pipeline,
+            ..Self::default()
+        }
+    }
+
     /// Adds a read of a name.
     pub fn read(&mut self, name: &str, place: Place, form: Form) {
         self.reads.push(Read {
@@ -146,16 +158,19 @@ impl Uses {
 
 /// Returns the uses of a program whose text starts at `origin`. A set in a
 /// subshell counts only for the reads in that subshell.
-pub fn program_uses(program: &Program, origin: Place) -> Uses {
-    scoped_uses(&calls::walk_scoped(program), origin)
+pub fn program_uses(program: &Program, origin: Place, pipeline: LastPipe) -> Uses {
+    scoped_uses(&calls::walk_scoped(program, pipeline), (origin, pipeline))
 }
 
 /// Returns the uses of the parts of a program without its subshells, and
 /// the closed uses of each subshell.
-fn scoped_uses(found: &Found<'_>, origin: Place) -> Uses {
-    let mut uses = found_uses(found, origin);
+fn scoped_uses(found: &Found<'_>, (origin, pipeline): (Place, LastPipe)) -> Uses {
+    let mut uses = found_uses(found, origin, pipeline);
     for subshell in &found.subshells {
-        let inner = scoped_uses(&calls::walk_subshell(subshell), origin);
+        let inner = scoped_uses(
+            &calls::walk_subshell(subshell, pipeline),
+            (origin, pipeline),
+        );
         uses.extend(inner.closed());
     }
     uses
@@ -163,10 +178,10 @@ fn scoped_uses(found: &Found<'_>, origin: Place) -> Uses {
 
 /// Returns the uses in the parts of a program whose text starts at
 /// `origin`.
-pub fn found_uses(found: &Found<'_>, origin: Place) -> Uses {
+pub fn found_uses(found: &Found<'_>, origin: Place, pipeline: LastPipe) -> Uses {
     let mut uses = Uses {
         unseen: super::runs_unseen_code(found),
-        ..Uses::default()
+        ..Uses::with(pipeline)
     };
     for word in all_words(found) {
         if let Some(span) = &word.loc {

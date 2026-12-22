@@ -14,7 +14,7 @@ use lucash_lv::{resolve::ResolvedModule, std_library};
 
 use crate::{
     Script,
-    calls::{self, Found},
+    calls::{self, Found, LastPipe},
     commands::is_declaration_file,
     modules::{Import, imports, resolved_module},
 };
@@ -22,6 +22,7 @@ use crate::{
 use super::{
     expression_uses::expression_uses,
     name_uses::{Place, program_uses},
+    sets_lastpipe,
 };
 
 /// Returns each name that the imports of a program bind or that their
@@ -29,10 +30,24 @@ use super::{
 /// of a module: it cannot read the module, it cannot parse the module or a
 /// word, a command substitution, or an arithmetic expression of it, or the
 /// module runs `source`, `.`, or `eval`.
-pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<BTreeSet<String>> {
+pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<Imported> {
     let mut walk = ModuleWalk::default();
     walk.imports(script, found)?;
-    Some(walk.names)
+    Some(Imported {
+        names: walk.names,
+        pipeline: walk.pipeline,
+    })
+}
+
+/// The names that the imports of a script give it, and where the last
+/// command of a pipeline runs because of its modules.
+pub struct Imported {
+    /// Each name that an import binds or that a module sets.
+    pub names: BTreeSet<String>,
+    /// `Shell` if a module runs `shopt` with `lastpipe`, or with an
+    /// argument that an expansion builds. The option is global, so it can
+    /// change the pipelines of the file that imports the module.
+    pub pipeline: LastPipe,
 }
 
 /// The names that the walk found, and the modules that it read.
@@ -40,6 +55,7 @@ pub fn import_names(script: &Script<'_>, found: &Found<'_>) -> Option<BTreeSet<S
 struct ModuleWalk {
     names: BTreeSet<String>,
     visited: BTreeSet<PathBuf>,
+    pipeline: LastPipe,
 }
 
 impl ModuleWalk {
@@ -103,10 +119,16 @@ impl ModuleWalk {
 
     /// Adds the names that the parts of a module set, the environment
     /// variables that its typed values read, and the names that its
-    /// imports bind. `source` is the text of the module.
+    /// imports bind. `source` is the text of the module. The last command
+    /// of each pipeline of a module counts as a command of the module,
+    /// because the module can set `lastpipe`, and an extra name gives no
+    /// false error.
     fn add(&mut self, (program, found): (&Program, &Found<'_>), source: &str) -> Option<()> {
-        let mut uses = program_uses(program, Place::START);
-        uses.extend(expression_uses(found, source));
+        if sets_lastpipe(found) {
+            self.pipeline = LastPipe::Shell;
+        }
+        let mut uses = program_uses(program, Place::START, LastPipe::Shell);
+        uses.extend(expression_uses(found, source, LastPipe::Shell));
         if uses.unreadable || uses.unseen {
             return None;
         }

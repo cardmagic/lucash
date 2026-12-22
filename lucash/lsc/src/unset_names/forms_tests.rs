@@ -262,3 +262,21 @@ fn a_typed_read_of_an_environment_variable_in_a_module_declares_it() {
         none()
     );
 }
+
+#[test]
+fn lastpipe_in_a_module_counts_for_the_file_that_imports_it() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("lib.lsh"),
+        "# typed: strong\nshopt -s lastpipe\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        strong_in(
+            directory.path(),
+            "import \"./lib.lsh\"\nprintf 'a\\n' | read -r first\necho \"$first\"\n"
+        ),
+        none()
+    );
+}

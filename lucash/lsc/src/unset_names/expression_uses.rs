@@ -11,16 +11,20 @@ use super::{
     name_uses::{Form, Place, Read, Uses},
     word_uses::substitution_uses,
 };
-use crate::{calls::Found, contract_names::free_names, strict_reads::is_environment_name};
+use crate::{
+    calls::{Found, LastPipe},
+    contract_names::free_names,
+    strict_reads::is_environment_name,
+};
 
 /// Returns the reads in the lucash expressions of a script, each at the
 /// place of its name in the source. The value of a `const` or `var` with a
 /// type declares each environment variable that it reads, as the value of
 /// a typed `local` does. A value or a condition that lsc cannot parse makes
 /// the uses unreadable.
-pub fn expression_uses(found: &Found<'_>, source: &str) -> Uses {
+pub fn expression_uses(found: &Found<'_>, source: &str, pipeline: LastPipe) -> Uses {
     let lines: Vec<&str> = source.lines().collect();
-    let mut uses = Uses::default();
+    let mut uses = Uses::with(pipeline);
     for value in declared_values(found) {
         let Ok(parsed) = expression::parse(&value.text) else {
             uses.unreadable = true;
@@ -161,7 +165,7 @@ fn command_reads(expression: &Expression, (text, start): (&str, Start), uses: &m
             from = index + command.len();
             place.after(text.get(..index).unwrap_or_default())
         });
-        let mut inner = Uses::default();
+        let mut inner = Uses::with(uses.pipeline);
         substitution_uses(command, place, &mut inner);
         for read in &mut inner.reads {
             read.form = Form::Expression;

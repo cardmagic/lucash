@@ -1,7 +1,6 @@
 //! The lucash type checker: finds type errors before a script runs.
 
 use std::{
-    collections::BTreeSet,
     io::{BufReader, Write},
     path::Path,
 };
@@ -225,7 +224,7 @@ fn normal_checks(
     script: &Script<'_>,
     (program, found, functions, translated): Parts<'_, '_>,
     level: Level,
-    imported: Option<&BTreeSet<String>>,
+    imported: Option<&unset_names::Imported>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let source = script.source;
