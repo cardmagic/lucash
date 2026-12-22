@@ -5,7 +5,8 @@
 use brush_parser::ast::SimpleCommand;
 
 /// The options of `read` that take a value. `-a` takes the name of an
-/// array, which `read` sets. With `-a`, `read` sets no other name.
+/// array, which `read` sets. With `-a`, `read` sets no other name, and
+/// only the last `-a` counts.
 const READ_VALUES: [char; 8] = ['a', 'd', 'i', 'n', 'N', 'p', 't', 'u'];
 
 /// The options of `mapfile` and `readarray` that take a value.
@@ -20,15 +21,13 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
     let names = match command {
         "read" => {
             let parsed = options(words, &READ_VALUES);
-            let arrays: Vec<String> = parsed.values_of('a').collect();
-            if arrays.is_empty() {
-                parsed
+            match parsed.last_value_of('a') {
+                Some(array) => vec![array],
+                None => parsed
                     .operands
                     .iter()
                     .map(|operand| (*operand).to_owned())
-                    .collect()
-            } else {
-                arrays
+                    .collect(),
             }
         }
         "mapfile" | "readarray" => {
@@ -36,7 +35,10 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
             let array = parsed.operands.into_iter().next();
             vec![array.unwrap_or(MAPFILE).to_owned()]
         }
-        "printf" => options(words, &['v']).values_of('v').collect(),
+        "printf" => options(words, &['v'])
+            .last_value_of('v')
+            .into_iter()
+            .collect(),
         _ => return None,
     };
     Some(names)
@@ -71,10 +73,12 @@ struct Options<'word> {
 }
 
 impl<'word> Options<'word> {
-    fn values_of(&self, option: char) -> impl Iterator<Item = String> + '_ {
+    /// Returns the value of the last use of an option. Bash keeps only the
+    /// last one, so `read -a first -a second` sets only `second`.
+    fn last_value_of(&self, option: char) -> Option<String> {
         self.values
             .iter()
-            .filter(move |(name, _value)| *name == option)
+            .rfind(|(name, _value)| *name == option)
             .map(|(_name, value)| (*value).to_owned())
     }
 

@@ -12,9 +12,7 @@ use super::{
     name_uses::{Place, Uses},
     word_uses::{TextKind, text_uses},
 };
-use crate::{
-    calls::Found, strict::assigned_name, strict_reads::is_environment_name, words::call_arguments,
-};
+use crate::{calls::Found, strict::assigned_name, strict_reads::is_environment_name};
 
 /// The commands that declare the names of their arguments.
 const DECLARATIONS: [&str; 5] = ["local", "declare", "typeset", "readonly", "export"];
@@ -41,38 +39,62 @@ pub fn collect(found: &Found<'_>, origin: Place, uses: &mut Uses) {
 /// a statement with no command, such as `count=1`. Before a command, as in
 /// `count=1 env`, it sets the name only for that command.
 fn command_sets(command: &SimpleCommand, origin: Place, uses: &mut Uses) {
-    let Some(command_name) = command.word_or_name.as_ref() else {
+    if command.word_or_name.is_none() {
         statement_sets(command, uses);
         return;
+    }
+    let Some((invoked, arguments)) = crate::words::invocation(command) else {
+        return;
     };
-    let command_name = brush_parser::unquote_str(&command_name.value);
+    let command_name = brush_parser::unquote_str(&invoked.value);
     if command_name == "__lucash_type" {
         typed_inputs(command, uses);
     }
-    let arguments: Vec<&Word> = call_arguments(command).flatten().collect();
+    let arguments: Vec<&Word> = arguments.collect();
     let unquoted: Vec<String> = arguments
         .iter()
         .map(|word| brush_parser::unquote_str(&word.value))
         .collect();
     if let Some(names) = input_names(&command_name, &unquoted) {
-        for name in &names {
-            set_identifier(name, uses);
+        for target in &names {
+            set_target(target, uses);
         }
         return;
     }
+    let targets = other_targets(
+        &command_name,
+        command,
+        (&arguments, &unquoted),
+        (origin, uses),
+    );
+    for target in targets {
+        set_target(target, uses);
+    }
+}
+
+/// Returns the targets of a command that is not a command of input, and
+/// adds the uses of `let` and of `-v` tests.
+fn other_targets<'command>(
+    command_name: &str,
+    command: &'command SimpleCommand,
+    (arguments, unquoted): (&[&Word], &'command [String]),
+    (origin, uses): (Place, &mut Uses),
+) -> Vec<&'command str> {
     let words = unquoted.iter().map(String::as_str);
-    let names: Vec<&str> = match command_name.as_str() {
+    match command_name {
         keyword if DECLARATIONS.contains(&keyword) => declared(command),
         "__lucash_declare" | "__lucash_type" | "getopts" => words.skip(1).take(1).collect(),
-        "[" | "test" => after_flag(words, "-v"),
+        "[" | "test" => {
+            for tested in after_flag(words, "-v") {
+                set_identifier(tested, uses);
+            }
+            Vec::new()
+        }
         "let" => {
-            let_uses(&arguments, origin, uses);
+            let_uses(arguments, origin, uses);
             Vec::new()
         }
         _ => Vec::new(),
-    };
-    for name in names {
-        set_identifier(name, uses);
     }
 }
 
@@ -170,6 +192,23 @@ fn test_sets(expression: &ExtendedTestExpr, uses: &mut Uses) {
         }
         ExtendedTestExpr::UnaryTest(..) | ExtendedTestExpr::BinaryTest(..) => {}
     }
+}
+
+/// Sets the name that a command sets, such as `name` in `read name` or
+/// `name[0]` in `read "name[0]"`. A name that an expansion builds, such as
+/// `"$target"`, is chosen at runtime, so it makes the uses unreadable.
+fn set_target(word: &str, uses: &mut Uses) {
+    let text = brush_parser::unquote_str(word);
+    let end = text
+        .find(|character: char| character != '_' && !character.is_ascii_alphanumeric())
+        .unwrap_or(text.len());
+    let rest = text.get(end..).unwrap_or_default();
+    let named = end > 0 && (rest.is_empty() || rest.starts_with(['[', '=', '+']));
+    if !named && text.contains(['$', '`']) {
+        uses.unreadable = true;
+        return;
+    }
+    set_identifier(word, uses);
 }
 
 /// Sets the name at the start of a word, such as `name` in `name`,

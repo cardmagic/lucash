@@ -38,12 +38,43 @@ pub struct Found<'program> {
     /// The expression of each `(( … ))` command and each part of a
     /// `for (( … ))` loop, with the place of its command.
     pub arithmetic: Vec<(&'program UnexpandedArithmeticExpr, &'program SourceSpan)>,
+    /// Each subshell that the walk did not enter. Only `walk_scoped` and
+    /// `walk_subshell` keep subshells apart.
+    pub subshells: Vec<Subshell<'program>>,
+}
+
+/// A part of a program that runs in a subshell, so its assignments do not
+/// reach the shell around it.
+#[derive(Clone, Copy)]
+pub enum Subshell<'program> {
+    /// `( … )` or the list of a process substitution.
+    List(&'program CompoundList),
+    /// A command of a pipeline with two or more commands.
+    Command(&'program Command),
+}
+
+/// Returns the parts of a program, as `walk` does, but without the
+/// subshells, which go into `Found::subshells`.
+pub fn walk_scoped(program: &Program) -> Found<'_> {
+    Walker::apart().program(program).found
+}
+
+/// Returns the parts of a subshell, without the subshells in it.
+pub fn walk_subshell<'program>(subshell: &Subshell<'program>) -> Found<'program> {
+    let mut walker = Walker::apart();
+    match subshell {
+        Subshell::List(list) => walker.list(list),
+        Subshell::Command(command) => walker.command(command),
+    }
+    walker.found
 }
 
 #[derive(Default)]
 struct Walker<'program> {
     found: Found<'program>,
     current_scope_only: bool,
+    /// `true` to keep each subshell apart, in `Found::subshells`.
+    apart: bool,
     scope: Vec<ScopeItem<'program>>,
 }
 
@@ -66,6 +97,13 @@ impl<'program> Walker<'program> {
     fn single_scope() -> Self {
         Self {
             current_scope_only: true,
+            ..Self::default()
+        }
+    }
+
+    fn apart() -> Self {
+        Self {
+            apart: true,
             ..Self::default()
         }
     }
@@ -104,15 +142,24 @@ impl<'program> Walker<'program> {
         if self.current_scope_only && pipeline.seq.len() > 1 {
             return;
         }
+        if self.apart && pipeline.seq.len() > 1 {
+            let commands = pipeline.seq.iter().map(Subshell::Command);
+            self.found.subshells.extend(commands);
+            return;
+        }
         for command in &pipeline.seq {
-            match command {
-                Command::Simple(simple) => self.simple(simple),
-                Command::Compound(compound, redirects) => {
-                    self.compound(compound);
-                    self.redirect_list(redirects.as_ref());
-                }
-                Command::Function(definition) => self.function(definition),
+            self.command(command);
+        }
+    }
+
+    fn command(&mut self, command: &'program Command) {
+        match command {
+            Command::Simple(simple) => self.simple(simple),
+            Command::Compound(compound, redirects) => {
+                self.compound(compound);
+                self.redirect_list(redirects.as_ref());
             }
+            Command::Function(definition) => self.function(definition),
         }
     }
 
@@ -147,7 +194,9 @@ impl<'program> Walker<'program> {
     }
 
     fn subshell(&mut self, list: &'program CompoundList) {
-        if !self.current_scope_only {
+        if self.apart {
+            self.found.subshells.push(Subshell::List(list));
+        } else if !self.current_scope_only {
             self.list(list);
         }
     }

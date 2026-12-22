@@ -118,6 +118,23 @@ impl Uses {
         self.sets.insert(name.to_owned());
     }
 
+    /// Returns the uses of a subshell as the shell around it sees them: the
+    /// reads that the sets of the subshell do not satisfy, and no sets,
+    /// because an assignment in a subshell does not reach its parent.
+    #[must_use]
+    pub fn closed(self) -> Self {
+        let sets = self.sets;
+        Self {
+            reads: self
+                .reads
+                .into_iter()
+                .filter(|read| !sets.contains(&read.name))
+                .collect(),
+            sets: BTreeSet::new(),
+            ..self
+        }
+    }
+
     /// Adds the reads and the names of other uses.
     pub fn extend(&mut self, other: Self) {
         self.reads.extend(other.reads);
@@ -127,9 +144,21 @@ impl Uses {
     }
 }
 
-/// Returns the uses of a program whose text starts at `origin`.
+/// Returns the uses of a program whose text starts at `origin`. A set in a
+/// subshell counts only for the reads in that subshell.
 pub fn program_uses(program: &Program, origin: Place) -> Uses {
-    found_uses(&calls::walk(program), origin)
+    scoped_uses(&calls::walk_scoped(program), origin)
+}
+
+/// Returns the uses of the parts of a program without its subshells, and
+/// the closed uses of each subshell.
+fn scoped_uses(found: &Found<'_>, origin: Place) -> Uses {
+    let mut uses = found_uses(found, origin);
+    for subshell in &found.subshells {
+        let inner = scoped_uses(&calls::walk_subshell(subshell), origin);
+        uses.extend(inner.closed());
+    }
+    uses
 }
 
 /// Returns the uses in the parts of a program whose text starts at

@@ -9,10 +9,11 @@ use std::collections::BTreeSet;
 
 use crate::{Diagnostic, Level, Script, calls::Found, shell_variables::is_preset};
 
+use brush_parser::ast::Program;
 use expression_uses::expression_uses;
 pub use input_commands::sets_mapfile;
 pub use module_names::import_names;
-use name_uses::{Place, Read, found_uses};
+use name_uses::{Place, Read, program_uses};
 use near_names::near_name;
 use read_places::{Lines, locate};
 
@@ -34,6 +35,8 @@ mod place_tests;
 mod read_places;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod scope_tests;
 mod set_commands;
 #[cfg(test)]
 mod tests;
@@ -45,7 +48,7 @@ mod word_uses;
 /// cannot see them.
 pub fn check(
     script: &Script<'_>,
-    (found, translated): (&Found<'_>, &str),
+    (program, found, translated): (&Program, &Found<'_>, &str),
     level: Level,
     imported: Option<&BTreeSet<String>>,
 ) -> Vec<Diagnostic> {
@@ -55,7 +58,7 @@ pub fn check(
     let Some(imported) = imported else {
         return Vec::new();
     };
-    let mut uses = found_uses(found, Place::START);
+    let mut uses = program_uses(program, Place::START);
     uses.extend(expression_uses(found, script.source));
     if uses.unreadable || (level == Level::Strict && uses.unseen) {
         return Vec::new();

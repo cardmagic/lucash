@@ -16,12 +16,17 @@ use crate::{calls::Found, contract_names::free_names, strict_reads::is_environme
 /// Returns the reads in the lucash expressions of a script, each at the
 /// place of its name in the source. The value of a `const` or `var` with a
 /// type declares each environment variable that it reads, as the value of
-/// a typed `local` does.
+/// a typed `local` does. A value or a condition that lsc cannot parse makes
+/// the uses unreadable.
 pub fn expression_uses(found: &Found<'_>, source: &str) -> Uses {
     let lines: Vec<&str> = source.lines().collect();
     let mut uses = Uses::default();
     for value in declared_values(found) {
-        if let Ok(parsed) = expression::parse(&value.text) {
+        let Ok(parsed) = expression::parse(&value.text) else {
+            uses.unreadable = true;
+            continue;
+        };
+        {
             let start = value_start(&lines, &value);
             expression_reads(&parsed, (&value.text, start), &mut uses);
             let inputs = free_names(&parsed, &[])
@@ -33,13 +38,15 @@ pub fn expression_uses(found: &Found<'_>, source: &str) -> Uses {
         }
     }
     for site in lucash_syntax::conditions(source) {
-        if let Ok(parsed) = expression::parse(&site.expression) {
-            let start = Start::Exact(Place {
-                line: site.line,
-                column: site.column,
-            });
-            expression_reads(&parsed, (&site.expression, start), &mut uses);
-        }
+        let Ok(parsed) = expression::parse(&site.expression) else {
+            uses.unreadable = true;
+            continue;
+        };
+        let start = Start::Exact(Place {
+            line: site.line,
+            column: site.column,
+        });
+        expression_reads(&parsed, (&site.expression, start), &mut uses);
     }
     uses
 }

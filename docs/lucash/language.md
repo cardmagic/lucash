@@ -187,7 +187,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
 - The cache keeps only a check that passed. A file with errors gets a check on each run.
-- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, also through another module, the declaration file of each module, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, also through another module, the declaration file of each module, the module, the declaration file, and the manifest of each WebAssembly extension, and `lucash.lock` for a package import. A missing file counts as `missing`.
 - An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
 - The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.
@@ -215,7 +215,7 @@ The exit status is 0 for a clean scan, 1 for findings or file errors (including 
 
 #### 2.4.7 Names that are not set
 
-Bash reads a name that is not set as empty text, and arithmetic reads it as 0. Thus a typo such as `$hots` for `$host` runs with an empty value. In a script that deletes files, an empty path is dangerous. `lsc` reports such a read before the first line runs.
+Without `set -u`, bash reads a name that is not set as empty text, and arithmetic reads it as 0. With `set -u`, bash stops at the read, but only when the line runs. Thus a typo such as `$hots` for `$host` runs with an empty value. In a script that deletes files, an empty path is dangerous. `lsc` reports such a read before the first line runs.
 
 ```bash
 # typed: strict
@@ -230,14 +230,15 @@ deploy.lsh:3:20: error: `$hots` is not set in this file; did you mean `$host`?
 
 - A name is set in the file when a line of the file sets or declares it, in a function or at the top level. Bash has dynamic scope, so `lsc` does not follow the order of the lines. These forms set a name:
   - An assignment, `name=…` or `name+=…`, in a statement with no command. Before a command, as in `count=1 env`, an assignment sets the name only for that command, so it does not set the name for the file.
+  - A set in a subshell counts only for the reads in that subshell, because bash does not give it to the shell around the subshell. A subshell is `( … )`, `$( … )`, a pair of backquotes, a process substitution such as `<( … )`, and each command of a pipeline with two or more commands. Thus after `echo x | read -r value`, a read of `value` is an error. A command in the background (`&`) is not a subshell for this rule yet.
   - `local`, `declare`, `typeset`, `readonly`, and `export`, with or without a value. `local -a files` declares `files`. A query, such as `declare -p name`, `declare -f name`, or `export -p`, declares no name.
   - `const`, `var`, a parameter of a typed function, and each name that `import` binds.
   - A quoted command name is the same command, so `'read' -r token` sets `token`.
-  - `read` (each name, or with `-a` only its array, because `read -a values extra` sets no `extra`), `mapfile` and `readarray` (the array name, or `MAPFILE` when no name follows), `for name in`, `getopts SPEC name`, and `printf -v name`. The value of an option is not a name: in `read -p 'host: ' value`, `read` sets only `value`. `printf` takes `-v` only before its format, as its first option.
+  - `read` (each name, or with `-a` only its array, because `read -a values extra` sets no `extra`), `mapfile` and `readarray` (the array name, or `MAPFILE` when no name follows), `for name in`, `getopts SPEC name`, and `printf -v name`, also after `builtin` or `command`. The value of an option is not a name: in `read -p 'host: ' value`, `read` sets only `value`. `printf` takes `-v` only before its format, as its first option. With two `-a` or two `-v` options, only the last name is set.
   - `${name:=…}`, `${name=…}`, and a plain assignment in arithmetic, such as `(( count = 1 ))` or `let "count = 1"`. An increment, such as `(( count++ ))`, and a compound assignment, such as `(( count += 1 ))`, read the old value first. Thus they do not set a name, and an unset `count` is an error.
   - A module that the file imports, and each module that this module imports, also the files that a standard module imports, such as `cli/state.lsh` of `std:cli`. At runtime, the lines of a module set their names for the file that imports it. A typed read of an environment variable in a module (next items) declares the variable for the file too.
 - A read that handles the unset case also declares the name for the whole file: `${name:-…}`, `${name-…}`, `${name:?…}`, `${name?…}`, `${name:+…}`, `${name+…}`, `[[ -v name ]]`, `[ -v name ]`, and `test -v name`. Thus `declare target: string = "${TARGET:?set TARGET}"` reads an input from the environment, and the script stops when the input is not set.
-- A typed read of an environment variable also declares it, because the strict rule asks for this read (section 2.4.2): `local no_color: string = "$NO_COLOR"` or `const token: string = "$API_TOKEN"`. This read gives empty text when the variable is not set. To stop the script instead, use `${NAME:?}`.
+- A typed read of an environment variable also declares it, because the strict rule asks for this read (section 2.4.2): `local no_color: string = "$NO_COLOR"` or `const token: string = "$API_TOKEN"`. Without `set -u`, this read gives empty text when the variable is not set. To stop the script instead, use `${NAME:?}`.
 - `lsc` never reports these names:
   - The positional and special parameters: `$1`, `$#`, `$@`, `$*`, `$?`, `$$`, `$!`, `$-`, and `$0`.
   - A shell variable: a name that bash sets or reads, such as `HOME`, `PATH`, `PWD`, `IFS`, `RANDOM`, `LINENO`, `LANG`, `TMPDIR`, `REPLY`, `OPTARG`, `BASH_REMATCH`, and `BRUSH_VERSION`.
@@ -253,7 +254,8 @@ deploy.lsh:3:20: error: `$hots` is not set in this file; did you mean `$host`?
 - At `strong`, `lsc` reports each read of a name that is not set. When no name is near, the error tells how to read an input: `` `$BRANCH` is not set in this file; read an input from the environment with `${BRANCH:?}` or `${BRANCH:-default}` ``.
 - At `strict` and `strong`, a file gets no error from this rule in these cases:
   - `lsc` cannot see the names of a module that the file imports: `lsc` cannot read or parse the module, or the module has `source`, `.`, or `eval`.
-  - `lsc` cannot parse a word, a command substitution, or an arithmetic expression of the file or of a module. For example, the word parser of lucash ends `$(case a in a) …)` at the first `)`.
+  - `lsc` cannot parse a word, a command substitution, an arithmetic expression, the value of a `const` or `var`, or a condition of the file or of a module. For example, the word parser of lucash ends `$(case a in a) …)` at the first `)`.
+  - A command sets a name that the run chooses, such as `read "$target"`, `printf -v "$target" x`, or `declare "$target=1"`.
   - An expansion in arithmetic builds a name, as in `$(( total_$i + 1 ))`. Bash then reads a name, such as `total_0`, that `lsc` cannot know.
 - `basic` and `off` do not have this rule.
 - The rule does not read a bare name in the index of an array, such as `${files[i]}`. The index of an indexed array is arithmetic, but the index of an associative array or of a record is a key, such as `name` in `${parameter[name]}`. `lsc` does not know the kind of each array before a run.

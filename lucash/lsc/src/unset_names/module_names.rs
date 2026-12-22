@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use brush_parser::ast::Program;
 use lucash_lv::{resolve::ResolvedModule, std_library};
 
 use crate::{
@@ -20,7 +21,7 @@ use crate::{
 
 use super::{
     expression_uses::expression_uses,
-    name_uses::{Place, found_uses},
+    name_uses::{Place, program_uses},
 };
 
 /// Returns each name that the imports of a program bind or that their
@@ -71,7 +72,7 @@ impl ModuleWalk {
         let text = std::fs::read_to_string(&path).ok()?;
         let program = parse_module(&text)?;
         let found = calls::walk(&program);
-        self.add(&found, &text)?;
+        self.add((&program, &found), &text)?;
         let module = Script {
             name: script.name,
             path: &path,
@@ -93,7 +94,7 @@ impl ModuleWalk {
         let text = std_library::text(file.strip_suffix(".lsh")?)?;
         let program = parse_module(text)?;
         let found = calls::walk(&program);
-        self.add(&found, text)?;
+        self.add((&program, &found), text)?;
         for import in imports(&found) {
             self.std_module(&std_file(file, &import.specifier)?)?;
         }
@@ -103,8 +104,8 @@ impl ModuleWalk {
     /// Adds the names that the parts of a module set, the environment
     /// variables that its typed values read, and the names that its
     /// imports bind. `source` is the text of the module.
-    fn add(&mut self, found: &Found<'_>, source: &str) -> Option<()> {
-        let mut uses = found_uses(found, Place::START);
+    fn add(&mut self, (program, found): (&Program, &Found<'_>), source: &str) -> Option<()> {
+        let mut uses = program_uses(program, Place::START);
         uses.extend(expression_uses(found, source));
         if uses.unreadable || uses.unseen {
             return None;
@@ -139,6 +140,6 @@ fn std_file(file: &str, specifier: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn parse_module(text: &str) -> Option<brush_parser::ast::Program> {
+fn parse_module(text: &str) -> Option<Program> {
     crate::parse(&lucash_syntax::translate(text)).ok()
 }

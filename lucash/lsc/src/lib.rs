@@ -196,7 +196,7 @@ fn check_with_solver(
     let imported = (level >= Level::Strict)
         .then(|| unset_names::import_names(script, &found))
         .flatten();
-    let parts = (&found, functions.as_slice(), translated.as_str());
+    let parts = (&program, &found, functions.as_slice(), translated.as_str());
     let checked = normal_checks(script, parts, level, imported.as_ref());
     let mut diagnostics = block_columns::restore(source, &translated, checked);
     diagnostics.extend(contract_errors);
@@ -210,12 +210,20 @@ fn check_with_solver(
     diagnostics
 }
 
+/// A program, its parts, its typed functions, and its translated bash.
+type Parts<'parts, 'program> = (
+    &'parts brush_parser::ast::Program,
+    &'parts calls::Found<'program>,
+    &'parts [TypedFunction],
+    &'parts str,
+);
+
 /// Returns the errors of the checks of each level. `translated` is the
 /// bash of the script, and `imported` holds the names that the imports of
 /// the script give it, or `None` if lsc cannot see them.
 fn normal_checks(
     script: &Script<'_>,
-    (found, functions, translated): (&calls::Found<'_>, &[TypedFunction], &str),
+    (program, found, functions, translated): Parts<'_, '_>,
     level: Level,
     imported: Option<&BTreeSet<String>>,
 ) -> Vec<Diagnostic> {
@@ -230,7 +238,7 @@ fn normal_checks(
     diagnostics.extend(missing_exports::check(script, found));
     if level >= Level::Strict {
         diagnostics.extend(strict::check(script, found, functions, imported));
-        let parts = (found, translated);
+        let parts = (program, found, translated);
         diagnostics.extend(unset_names::check(script, parts, level, imported));
     }
     if level >= Level::Strong {

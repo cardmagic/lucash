@@ -113,10 +113,11 @@ fn piece_uses(piece: &WordPiece, located: Located<'_>, uses: &mut Uses) {
 }
 
 /// Adds the uses in the text of a command substitution. The parser keeps
-/// the text as a string, so lsc parses it by itself.
+/// the text as a string, so lsc parses it by itself. The substitution runs
+/// in a subshell, so its sets count only for its own reads.
 pub fn substitution_uses(text: &str, place: Place, uses: &mut Uses) {
     match crate::parse(text) {
-        Ok(program) => uses.extend(program_uses(&program, place)),
+        Ok(program) => uses.extend(program_uses(&program, place).closed()),
         Err(_error) => uses.unreadable = true,
     }
 }

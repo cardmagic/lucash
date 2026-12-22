@@ -71,8 +71,8 @@ fn shell_and_login_variables_are_allowed() {
 }
 
 #[test]
-fn a_name_set_in_another_function_or_in_a_subshell_is_set() {
-    let source = "function load(): boolean {\n  zone=west\n}\nfunction show(): boolean {\n  echo \"$zone\"\n}\n( inner=1 )\nresult=\"$(deep=2; echo \"$deep\")\"\necho \"$inner $result $deep\"\n";
+fn a_name_set_in_another_function_is_set() {
+    let source = "function load(): boolean {\n  zone=west\n}\nfunction show(): boolean {\n  echo \"$zone\"\n}\n";
 
     assert_eq!(unset(source), none());
 }
