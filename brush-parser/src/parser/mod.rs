@@ -192,7 +192,8 @@ impl<R: std::io::BufRead> Parser<R> {
 
     /// Parses a program with the supplied aliases in scope. Aliases are substituted
     /// before parsing the resulting shell syntax. The line offset is added to source
-    /// locations when parsing a chunk from a larger input.
+    /// locations when parsing a chunk from a larger input. Input with aliases uses the PEG
+    /// grammar, whatever `parser_impl` selects, because only that grammar substitutes aliases.
     pub fn parse_program_with_aliases(
         &mut self,
         aliases: &HashMap<String, String>,
