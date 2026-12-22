@@ -68,6 +68,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return lexical;
         }
         let cwd = self.working_dir();
+        let cwd = std::fs::read_link(cwd).map_or_else(
+            |_| cwd.to_path_buf(),
+            |link| cwd.parent().unwrap_or(cwd).join(link),
+        );
         let after_parent = target
             .strip_prefix(".")
             .unwrap_or(target)

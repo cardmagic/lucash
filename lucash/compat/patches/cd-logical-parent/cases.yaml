@@ -35,3 +35,12 @@ cases:
       mkdir g; cd g; rmdir "$start/g"; cd "$start/g/.."; echo "e: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; cd ../missing/..; echo "f: $? ${PWD#"$start"}"; cd "$start"
       mkdir g; cd g; rmdir "$start/g"; pushd .. >/dev/null; echo "g: $? ${PWD#"$start"}"
+
+  - name: "cd .. from a deleted directory that a symlink named goes to its physical parent"
+    stdin: |
+      base=$PWD
+      mkdir -p real/sub
+      ln -s "${base}/real/sub" link
+      cd link
+      rmdir "${base}/real/sub"
+      cd ..; echo "rc=$? ${PWD##*/}"
