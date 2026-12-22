@@ -1,6 +1,4 @@
-# Lucash
-
-**Gradual typing for Bash.**
+# Lucash: Gradual typing for Bash
 
 Lucash adds types to Bash the same way TypeScript adds types to JavaScript. Start with a Bash script and add types one function at a time.
 
