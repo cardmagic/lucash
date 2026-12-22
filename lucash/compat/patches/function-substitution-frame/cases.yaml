@@ -53,3 +53,10 @@ cases:
   - name: "continue in a function substitution acts on the loop of the caller"
     stdin: |
       for i in 1 2; do x=${ continue; }; echo "in $i"; done; echo "out $i"
+
+  - name: "break or exit in a function substitution of $(<file) acts on its command"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do x=$(< "${ break; }"); echo "loop $i $?"; done; echo "after"
+      x=$(< "${ exit 7; }"); echo "s=$?"
+      echo "last line"

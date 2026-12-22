@@ -61,6 +61,21 @@ index fe63fa5a6a592a27f2ef42b50ca87e246074622b..7d18e4f78d1474b52f1c01f6c6473941
      }
  
      /// Returns the current depth of the call stack.
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 7ee20a44e53706a1f751388d0d1a4453d3ae4a95..adf0e39ee64130d567ef8f52c2b333391e4de10e 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -1011,7 +1011,9 @@ async fn run_substitution_command(
+     if let Ok(program) = &parse_result {
+         if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
+             if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
+-                if err.is_fatal() {
++                if err.is_fatal()
++                    || matches!(err.kind(), error::ErrorKind::FunctionSubstitutionFlow(..))
++                {
+                     return Err(err);
+                 }
+                 let _ = shell.display_error(&mut params.stderr(&shell), &err);
 diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
 index cf058979a94a4306b500eb1524a244b7468a5b7a..af69f799211394af739c274ff1b2ecde5b5daa42 100644
 --- a/brush-core/src/error.rs
