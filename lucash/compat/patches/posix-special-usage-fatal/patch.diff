@@ -55,7 +55,7 @@ index eb7bf44c168849e9fb19c1da6f958f7888d92d69..678d44db09043afc6182e3b6ee4241d8
          };
  
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index a28614703cfea93b515347d7f2498610332a6403..f3eb07fe0155441d0ca431758d7a86c8ed65ff3f 100644
+index 02e5abbc957b08b74b9833afd513b70ab51caa63..da3e4aeac13f694cb7de28e7e624ca827b5732a1 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -386,7 +386,19 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {

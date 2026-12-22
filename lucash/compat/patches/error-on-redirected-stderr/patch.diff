@@ -13,7 +13,7 @@ index b8d785843463a050209f2177a7ea82a7042a63af..2d302b148f3df695f3a53c2aeb60d9e8
  
      if count < 1 {
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index a1455a184c62ad929b970857b43a166b7e6e7449..a28614703cfea93b515347d7f2498610332a6403 100644
+index a1455a184c62ad929b970857b43a166b7e6e7449..02e5abbc957b08b74b9833afd513b70ab51caa63 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -766,6 +766,11 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
@@ -28,16 +28,19 @@ index a1455a184c62ad929b970857b43a166b7e6e7449..a28614703cfea93b515347d7f2498610
              Err(if fatal { e.into_fatal() } else { e })
          }
      }
-@@ -848,8 +853,11 @@ pub(crate) async fn invoke_shell_function(
+@@ -848,8 +853,14 @@ pub(crate) async fn invoke_shell_function(
      // Leave the function: pop its frame and its local variables.
      drop(shell);
  
 -    // Get the actual execution result from the body of the function.
 -    let mut result = result?;
 +    let shell = &context.shell;
-+    let mut result = result.map_err(|e| match redirects {
-+        Some(_) => e.report_on(shell, context.params.stderr(shell)),
-+        None => e,
++    let mut result = result.map_err(|e| {
++        if redirects.is_some() || holds_fatal_error(&e) || holds_line_abandoning_error(&e) {
++            e.report_on(shell, context.params.stderr(shell))
++        } else {
++            e
++        }
 +    })?;
  
      // Handle control-flow.

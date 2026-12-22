@@ -909,9 +909,12 @@ pub(crate) async fn invoke_shell_function(
     drop(shell);
 
     let shell = &context.shell;
-    let mut result = result.map_err(|e| match redirects {
-        Some(_) => e.report_on(shell, context.params.stderr(shell)),
-        None => e,
+    let mut result = result.map_err(|e| {
+        if redirects.is_some() || holds_fatal_error(&e) || holds_line_abandoning_error(&e) {
+            e.report_on(shell, context.params.stderr(shell))
+        } else {
+            e
+        }
     })?;
 
     // Handle control-flow.

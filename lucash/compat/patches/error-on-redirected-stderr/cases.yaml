@@ -46,3 +46,15 @@ cases:
       ( for i in 1 2; do echo "i$i"; break 1 2; echo no; done; echo "after break" ); echo "status $?"
       false; for i in 1; do continue 1 2; done; echo "same line"
       echo "next line: $?"
+
+  - name: "An error that drops the line shows on the standard error of the function call"
+    stdin: |
+      f() { y=$((1/0)); }; f 2>/dev/null; echo "same line"
+      g() { x=$((1/0)) true; }; g 2>/dev/null; echo "same line"
+      readonly r=1; h() { r=2; }; h 2>/dev/null; echo "same line"
+      echo "last line"
+
+  - name: "A fatal error in a function shows on the standard error of the function call"
+    stdin: |
+      f() { : ${u?gone}; }; f 2>/dev/null; echo "same line"
+      echo "next line"

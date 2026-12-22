@@ -1,8 +1,8 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 84504267d1ca14c34acd87469745a9549865185f..03340d93c6fd4179c5b43c9766ea04da14d7028d 100644
+index edaa708b38a4872c73e4751f2b20936b42d94db7..8021815fad9e354cb6015ec73ae4483f29da3794 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
-@@ -970,9 +970,10 @@ async fn run_substitution_command(
+@@ -973,9 +973,10 @@ async fn run_substitution_command(
      mut params: ExecutionParameters,
      command: String,
  ) -> Result<ExecutionResult, error::Error> {
@@ -14,7 +14,7 @@ index 84504267d1ca14c34acd87469745a9549865185f..03340d93c6fd4179c5b43c9766ea04da
          Err(err)
              if !matches!(
                  err,
-@@ -1010,10 +1011,14 @@ async fn run_substitution_command(
+@@ -1013,10 +1014,14 @@ async fn run_substitution_command(
      // TODO(source-info): review this
      let source_info = crate::SourceInfo::from("main");
  
