@@ -1,6 +1,6 @@
 # typed: strong
 import { it, expect, run } from "gh:lucash-org/lest@^0"
-import { measure, profile } from "../prof.lsh"
+import { measure, profile, profile as timed } from "../prof.lsh"
 
 it "runs the block once in the caller's shell and keeps its streams and status" do
   run -37 do
@@ -73,6 +73,17 @@ it "rejects a measurement outside a profile before running the block" do
   expect "$stderr" to-be "measure: use measure inside profile"
 done
 
+function prof-session(): boolean {
+  local __prof_children: number = 17
+  measure stray { echo unexpected }
+}
+
+it "ignores caller variables and an unrelated function with the same name" do
+  run -2 { prof-session }
+  expect "$output" to-be-empty
+  expect "$stderr" to-be "measure: use measure inside profile"
+done
+
 it "treats names as literal text including shell patterns, quotes and spaces" do
   run -0 do
     local EPOCHREALTIME=1700000000.000000
@@ -138,6 +149,7 @@ it "does not suppress errexit inside a measured block" do
   run -1 do
     set -e
     profile do
+      measure completed { true }
       measure build do
         false
         echo unexpected
@@ -145,6 +157,7 @@ it "does not suppress errexit inside a measured block" do
     done
   done
   expect "$output" to-be-empty
+  expect "$stderr" to-be-empty
 done
 
 it "isolates nested profiles and keeps completion order for equal self times" do
@@ -161,4 +174,14 @@ it "isolates nested profiles and keeps completion order for equal self times" do
     done
   done
   expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\ninner\t1\t0.500\t0.500\nname\tcalls\ttotal_ms\tself_ms\nfirst\t1\t0.500\t0.500\nsecond\t1\t0.500\t0.500'
+done
+
+it "recognizes a session opened through an import alias" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    timed do
+      measure work { EPOCHREALTIME=1700000000.002000 }
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nwork\t1\t2.000\t2.000'
 done

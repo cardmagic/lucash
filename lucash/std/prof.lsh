@@ -1,6 +1,10 @@
 # typed: strong
 
 export function profile(__prof_body: block): boolean {
+  prof-session "$__prof_body"
+}
+
+function prof-session(__prof_body: block): boolean {
   local -a __prof_names=()
   local -A __prof_counts=() __prof_totals=() __prof_self=()
   local __prof_children: number = 0
@@ -12,8 +16,18 @@ export function profile(__prof_body: block): boolean {
   return "$__prof_status"
 }
 
+function prof-active(): boolean {
+  local -i frame
+  for ((frame = 1; frame < ${#FUNCNAME[@]}; frame++)); do
+    if [[ "${FUNCNAME[frame]}" == prof-session && "${BASH_SOURCE[frame]}" == "${BASH_SOURCE[0]}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 export function measure(__prof_name: string, __prof_body: block): boolean {
-  if [[ -z "${__prof_children-}" ]]; then
+  if ! prof-active; then
     echo "measure: use measure inside profile" >&2
     return 2
   fi
