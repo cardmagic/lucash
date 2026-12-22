@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
-index f1a99a9d42eb034468bafda3f5c3cb0f9c8e283c..5df4c8e96d3b0c2a5d0893683a40e38f63a50a1a 100644
+index 04ee4edac8339d97e92f10d419d9c796dddb5709..7c7c320a95f73c76a85c1837277dccd01d493adb 100644
 --- a/brush-builtins/src/exec.rs
 +++ b/brush-builtins/src/exec.rs
 @@ -57,6 +57,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {

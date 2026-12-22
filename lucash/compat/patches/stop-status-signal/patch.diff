@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
-index 5df4c8e96d3b0c2a5d0893683a40e38f63a50a1a..9c36abf1531ca909276beb34ec2a8de0f57ebb33 100644
+index 7c7c320a95f73c76a85c1837277dccd01d493adb..4cc389b241bf475e80c71235fd495162b728d4c4 100644
 --- a/brush-builtins/src/exec.rs
 +++ b/brush-builtins/src/exec.rs
-@@ -82,7 +82,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+@@ -84,7 +84,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
                  }
              };
              let ProcessWaitResult::Completed(mut result) = child.wait().await? else {

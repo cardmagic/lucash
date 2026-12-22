@@ -61,3 +61,8 @@ cases:
       trap 'echo trap' EXIT
       exec ./missing-program
       echo "kept=$?"
+
+  - name: "A failed exec in a subshell reports its error on the standard error of the subshell"
+    stdin: |
+      (exec ./missing-program 2>/dev/null); echo "s=$?"
+      (exec 2>/dev/null; exec ./missing-program); echo "s=$?"

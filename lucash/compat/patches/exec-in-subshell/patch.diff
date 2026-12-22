@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
-index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..f1a99a9d42eb034468bafda3f5c3cb0f9c8e283c 100644
+index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..04ee4edac8339d97e92f10d419d9c796dddb5709 100644
 --- a/brush-builtins/src/exec.rs
 +++ b/brush-builtins/src/exec.rs
 @@ -2,7 +2,7 @@ use std::borrow::Cow;
@@ -42,7 +42,7 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..f1a99a9d42eb034468bafda3f5c3cb0f
          let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
  
          if self.exec_as_login {
-@@ -94,14 +70,38 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+@@ -94,14 +70,40 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
              },
          );
  
@@ -51,8 +51,10 @@ index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..f1a99a9d42eb034468bafda3f5c3cb0f
 +            let mut child = match context.shell.process_launcher().spawn(request) {
 +                Ok(child) => child,
 +                Err(error) => {
-+                    let error = launch_error(program, &self.args[0], error);
-+                    return Err(brush_core::Error::from(error).into_fatal());
++                    let error =
++                        brush_core::Error::from(launch_error(program, &self.args[0], error));
++                    let _ = context.shell.display_error(&mut context.stderr(), &error);
++                    return Err(error.into_fatal().into_reported());
 +                }
 +            };
 +            let ProcessWaitResult::Completed(mut result) = child.wait().await? else {

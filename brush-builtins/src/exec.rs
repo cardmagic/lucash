@@ -77,8 +77,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
             let mut child = match context.shell.process_launcher().spawn(request) {
                 Ok(child) => child,
                 Err(error) => {
-                    let error = launch_error(program, &self.args[0], error);
-                    return Err(brush_core::Error::from(error).into_fatal());
+                    let error =
+                        brush_core::Error::from(launch_error(program, &self.args[0], error));
+                    let _ = context.shell.display_error(&mut context.stderr(), &error);
+                    return Err(error.into_fatal().into_reported());
                 }
             };
             let ProcessWaitResult::Completed(mut result) = child.wait().await? else {
