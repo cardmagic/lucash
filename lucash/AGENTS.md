@@ -1,16 +1,17 @@
 # Agent guide for lucash
 
-Lucash is **Provably Safe Bash for Agents**: a bash shell with gradual typing and contracts. Plain bash is valid lucash. A user or an agent adds type annotations step by step, the same way TypeScript adds types to JavaScript.
+Lucash is **a regular old Bash shell with modern gradual typing**. Start with a Bash script and add types one function at a time, the same way TypeScript adds types to JavaScript.
 
 This file adds to the root `AGENTS.md`, which comes from brush. Where the two files disagree, this file wins.
 
 ## Product rules
 
-- Lead with "Lucash: Provably Safe Bash for Agents": automated guardrails against AI hallucinations in the bash that agents run, the same role that `tsc` has for TypeScript. Back each safety claim with the check that makes it true: the gate of `lucash`, which runs the `lsc` checks before a strict or strong file runs; `lsc --verify`; or the runtime. Name the limits too, such as `# lsc-expect-error` and the clauses that Z3 cannot model. Never claim that lucash makes a command safe: a contract limits values, not the effects of a command. Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
+- Lead with "Gradual typing for Bash". Show how to add types to an existing function before introducing contracts or agent-written scripts.
+- Back each safety claim with the check that enforces it. The shell runs `lsc` before a strict or strong file runs. `lsc --verify` uses Z3 to check supported contracts. The runtime checks incoming values. Name the limits too, such as `# lsc-expect-error` and the clauses that Z3 cannot model. A contract limits values. It cannot make a command safe. Brush is the bash engine and an implementation detail. Do not describe lucash as "brush plus ...".
 - Gradual typing comes first. The new data syntax (arrays, records, iteration) comes after it.
 - Syntax mode: lucash syntax starts only after a lucash keyword (`var`, `const`, `type`, a typed `function`, `for (… of …)`), on a name that `var` or `const` declared, or on a call with a block (`name … do` or `name … {`) where `import` bound `name` or `name` is a typed function of the file with a `block` parameter last. All other text is bash. The `--posix-bash` flag turns the keywords off.
 - Type model: `lsc`, the lucash type checker, finds type errors before a script runs. The runtime checks a declared type where outside data comes in. Code with no annotations runs as plain bash.
-- The language spec is `docs/lucash/language.md`. The README shows the keywords at the top.
+- The language spec is `docs/lucash/language.md`. The README shows the typing steps before the keyword table.
 
 ## How lucash works
 
