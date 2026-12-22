@@ -30,3 +30,13 @@ cases:
       echo "rc=$?"
       x="a ${y!} b"
       echo "rc=$? x=$x"
+
+  - name: "Malformed parameter expansions in prompts"
+    stdin: |
+      # (Only whether an error is reported is checked; its wording differs between shells.)
+      x=XVAL
+      for prompt in '${bad name} $x' '${x!} $x' '${x:+"a} $x' '${x $x'; do
+        { echo "Prompt: [${prompt@P}]"; } 2>err.txt
+        [[ -s err.txt ]] && echo "reported"
+      done
+      rm err.txt

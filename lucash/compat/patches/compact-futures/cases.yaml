@@ -1,4 +1,5 @@
 name: "Compat patch compact-futures"
+incompatible_platforms: ["windows", "wasi"]
 cases:
   - name: "INT trap runs though the program handled SIGINT"
     stdin: |
