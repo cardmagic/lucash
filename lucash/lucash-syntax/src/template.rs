@@ -55,8 +55,12 @@ impl Template {
             self.push_part(part);
             return Ok(());
         }
+        let place = parser.name_place();
         match variable(&mut parser.characters) {
-            Some(name) => self.push_part(TemplatePart::Name(name)),
+            Some(name) => {
+                parser.record_name(place);
+                self.push_part(TemplatePart::Name(name));
+            }
             None => self.text.push('$'),
         }
         Ok(())
@@ -88,6 +92,8 @@ fn braced(parser: &mut Parser<'_>) -> Result<TemplatePart, ParseError> {
     let mut positional = parser.characters.clone();
     let digits: String = std::iter::from_fn(|| positional.next_if(char::is_ascii_digit)).collect();
     if !digits.is_empty() && positional.next_if_eq(&'}').is_some() {
+        let place = parser.name_place();
+        parser.record_name(place);
         parser.characters = positional;
         return Ok(TemplatePart::Name(digits));
     }

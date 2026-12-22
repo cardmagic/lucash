@@ -1,4 +1,4 @@
-use crate::expression::{Expression, member_offsets, parse};
+use crate::expression::{Expression, member_offsets, name_offsets, parse};
 
 #[test]
 fn an_array_of_strings_parses_to_an_array_of_text() {
@@ -140,4 +140,15 @@ fn member_offsets_reads_quotes_and_commands_as_the_parser_does() {
         member_offsets("'a.b' + \"c.d ${ {k: a.b}.k } $(echo ${v%)} ${v%.z} `echo )`)\" + e.f"),
         Ok(vec![22, 25, 66])
     );
+}
+
+#[test]
+fn name_offsets_gives_the_place_of_each_name_that_the_expression_reads() {
+    assert_eq!(name_offsets("hots + hots"), Ok(vec![0, 7]));
+    assert_eq!(name_offsets("\"hots: \" + hots"), Ok(vec![11]));
+    assert_eq!(name_offsets("\"x$tag${other}y\""), Ok(vec![3, 8]));
+    assert_eq!(name_offsets("\"${1} $2\""), Ok(vec![3, 7]));
+    assert_eq!(name_offsets("ping(host)"), Ok(vec![5]));
+    assert_eq!(name_offsets("xs.map(x => x + limit)"), Ok(vec![0, 12, 16]));
+    assert_eq!(name_offsets("true || null"), Ok(vec![]));
 }

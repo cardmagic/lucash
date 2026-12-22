@@ -21,14 +21,18 @@ pub const DECLARATION_COMMANDS: [&str; 6] = [
 ];
 
 /// Returns the errors of the strict rules in a program.
+/// `imported` holds the names that the imports of the script give it, or
+/// `None` if lsc cannot see them.
 pub fn check(
     script: &crate::Script<'_>,
     found: &Found<'_>,
     functions: &[TypedFunction],
+    imported: Option<&crate::unset_names::Imported>,
 ) -> Vec<Diagnostic> {
     let file = script.name;
     let mut diagnostics = untyped_functions(file, found, functions);
-    diagnostics.extend(new_names(file, found));
+    let names = imported.map(|imported| &imported.names);
+    diagnostics.extend(new_names(file, found, names));
     diagnostics.extend(untyped_declarations(file, found, functions));
     diagnostics.extend(crate::strict_positionals::positional_errors(
         file, found, functions,
@@ -135,9 +139,19 @@ fn untyped_functions(
         .collect()
 }
 
-fn new_names(file: &str, found: &Found<'_>) -> Vec<Diagnostic> {
+/// Returns an error for each assignment to a new name. A name that the
+/// file declares, a shell variable, and a name that an imported module sets
+/// are not new. If lsc cannot see the names of a module (`imported` is
+/// `None`), each name that the file does not declare is new, as for a file
+/// without imports.
+fn new_names(
+    file: &str,
+    found: &Found<'_>,
+    imported: Option<&BTreeSet<String>>,
+) -> Vec<Diagnostic> {
     let mut known = declared_names(found);
     known.extend(SHELL_VARIABLES);
+    known.extend(imported.into_iter().flatten().map(String::as_str));
     let statements = found
         .commands
         .iter()

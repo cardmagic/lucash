@@ -15,6 +15,24 @@ pub struct Names<'program> {
     pub blocks: BTreeSet<&'program str>,
 }
 
+/// Returns the errors of the strong rules in a script: in its commands, in
+/// its command substitutions, and at its imports.
+pub fn errors(
+    script: &crate::Script<'_>,
+    found: &Found<'_>,
+    functions: &[lucash_syntax::TypedFunction],
+) -> Vec<Diagnostic> {
+    let aliases = crate::aliases::collect(script, found).0;
+    let names = Names {
+        numbers: crate::numbers::number_names(found, functions, &aliases),
+        blocks: crate::numbers::block_names(found, functions),
+    };
+    let mut diagnostics = check(script.name, found, &names);
+    diagnostics.extend(crate::substitutions::check(script.name, found, &names));
+    diagnostics.extend(crate::imports::check(script, found));
+    diagnostics
+}
+
 /// Returns the errors of the strong rules in a program.
 pub fn check(file: &str, found: &Found<'_>, names: &Names<'_>) -> Vec<Diagnostic> {
     let numbers = &names.numbers;

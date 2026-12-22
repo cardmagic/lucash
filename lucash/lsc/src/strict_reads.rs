@@ -73,14 +73,15 @@ pub fn environment_errors(script: &crate::Script<'_>, found: &Found<'_>) -> Vec<
 /// Returns `true` for a name in the form of an environment variable:
 /// uppercase letters, digits, and `_`. A lowercase name that the file does
 /// not declare is a variable of a caller or of sourced code.
-fn is_environment_name(name: &str) -> bool {
+pub fn is_environment_name(name: &str) -> bool {
     name.starts_with(|character: char| character == '_' || character.is_ascii_uppercase())
         && name.chars().all(|character| {
             character == '_' || character.is_ascii_uppercase() || character.is_ascii_digit()
         })
 }
 
-/// Returns each name that the file declares or sets.
+/// Returns each name that the file declares or sets. A `mapfile` or
+/// `readarray` with no array name sets `MAPFILE`.
 fn declared<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
     let mut names = declared_names(found);
     names.extend(
@@ -97,6 +98,9 @@ fn declared<'program>(found: &Found<'program>) -> BTreeSet<&'program str> {
             .is_some_and(|name| READ_COMMANDS.contains(&name.value.as_str()))
         {
             names.extend(crate::arguments(command).map(|word| word.value.as_str()));
+        }
+        if crate::unset_names::sets_mapfile(command) {
+            names.insert("MAPFILE");
         }
     }
     names

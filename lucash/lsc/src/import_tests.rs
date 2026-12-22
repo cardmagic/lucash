@@ -88,3 +88,29 @@ fn a_relative_import_starts_from_the_real_path_of_a_symlinked_script() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn an_assignment_to_a_name_that_a_module_declares_is_not_a_new_name() {
+    let directory = with_module("# typed: strict\nvar count: number = 0\n");
+
+    assert_eq!(
+        messages_in(
+            directory.path(),
+            "# typed: strict\nimport \"./lib.lsh\"\ncount=2\necho \"$count\"\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_assignment_to_a_name_of_a_module_that_lsc_cannot_see_is_a_new_name() {
+    let directory = with_module("# typed: strict\nsource ./settings.sh\n");
+
+    assert_eq!(
+        messages_in(
+            directory.path(),
+            "# typed: strict\nimport \"./lib.lsh\"\ncount=2\necho \"$count\"\n"
+        ),
+        ["main.lsh:3:1: error: `count` has no declared type; declare it with var or const"]
+    );
+}

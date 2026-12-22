@@ -1,10 +1,11 @@
-//! The variables that the shell sets or reads itself. A strict file reads
-//! them without a type, because they do not come from the environment of the
-//! caller: bash sets `LINENO`, `BASH_SOURCE`, and `RANDOM`, and it reads
-//! settings such as `HOME`, `PATH`, and `IFS`.
+//! The variables that the shell sets or reads itself, and the variables
+//! that a normal login sets. Each list of known variables of lsc is here.
 
-/// The shell variables, in sorted order.
-pub const SHELL_VARIABLES: [&str; 108] = [
+/// The shell variables, in sorted order. A strict file reads them without
+/// a type, because they do not come from the environment of the caller:
+/// bash sets `LINENO`, `BASH_SOURCE`, and `RANDOM`, and it reads settings
+/// such as `HOME`, `PATH`, and `IFS`.
+pub const SHELL_VARIABLES: [&str; 110] = [
     "BASH",
     "BASHOPTS",
     "BASHPID",
@@ -27,6 +28,7 @@ pub const SHELL_VARIABLES: [&str; 108] = [
     "BASH_VERSINFO",
     "BASH_VERSION",
     "BASH_XTRACEFD",
+    "BRUSH_VERSION",
     "CDPATH",
     "CHILD_MAX",
     "COLUMNS",
@@ -113,4 +115,32 @@ pub const SHELL_VARIABLES: [&str; 108] = [
     "TMPDIR",
     "UID",
     "VISUAL",
+    "_",
 ];
+
+/// The variables that a normal login sets, in sorted order. They come
+/// from the environment, so a strict file gives them a type where it reads
+/// them first. But a read of one of them is not a read of a name that is
+/// not set.
+pub const LOGIN_VARIABLES: [&str; 10] = [
+    "LC_ADDRESS",
+    "LC_IDENTIFICATION",
+    "LC_MEASUREMENT",
+    "LC_MONETARY",
+    "LC_NAME",
+    "LC_PAPER",
+    "LC_TELEPHONE",
+    "LOGNAME",
+    "TZ",
+    "USER",
+];
+
+/// Returns `true` for a shell variable.
+pub fn is_shell_variable(name: &str) -> bool {
+    SHELL_VARIABLES.binary_search(&name).is_ok()
+}
+
+/// Returns `true` for a variable that the shell or a normal login sets.
+pub fn is_preset(name: &str) -> bool {
+    is_shell_variable(name) || LOGIN_VARIABLES.binary_search(&name).is_ok()
+}

@@ -1,6 +1,6 @@
 //! Finds the commands, the function definitions, the loops, the tests, the
-//! `case` commands, and the redirects of a bash program, at any depth. It
-//! also looks inside process substitutions.
+//! `case` commands, the redirects, and the arithmetic commands of a bash
+//! program, at any depth. It also looks inside process substitutions.
 
 use brush_parser::SourceSpan;
 use brush_parser::ast::{
@@ -35,12 +35,26 @@ pub struct Found<'program> {
     pub cases: Vec<&'program CaseClauseCommand>,
     /// Each redirect, in source order.
     pub redirects: Vec<&'program IoRedirect>,
+    /// The expression of each `(( … ))` command and each part of a
+    /// `for (( … ))` loop, with the place of its command.
+    pub arithmetic: Vec<(&'program UnexpandedArithmeticExpr, &'program SourceSpan)>,
+    /// Each subshell that the walk did not enter. Only `walk_scoped` and
+    /// `walk_subshell` keep subshells apart.
+    pub subshells: Vec<Subshell<'program>>,
 }
+
+mod scoped;
+
+pub use scoped::{LastPipe, Subshell, walk_scoped, walk_subshell};
 
 #[derive(Default)]
 struct Walker<'program> {
     found: Found<'program>,
     current_scope_only: bool,
+    /// `true` to keep each subshell apart, in `Found::subshells`.
+    apart: bool,
+    /// Where the last command of a pipeline runs, when subshells are apart.
+    last: LastPipe,
     scope: Vec<ScopeItem<'program>>,
 }
 
@@ -63,6 +77,14 @@ impl<'program> Walker<'program> {
     fn single_scope() -> Self {
         Self {
             current_scope_only: true,
+            ..Self::default()
+        }
+    }
+
+    fn apart(last: LastPipe) -> Self {
+        Self {
+            apart: true,
+            last,
             ..Self::default()
         }
     }
@@ -101,15 +123,34 @@ impl<'program> Walker<'program> {
         if self.current_scope_only && pipeline.seq.len() > 1 {
             return;
         }
-        for command in &pipeline.seq {
-            match command {
-                Command::Simple(simple) => self.simple(simple),
-                Command::Compound(compound, redirects) => {
-                    self.compound(compound);
-                    self.redirect_list(redirects.as_ref());
+        if self.apart && pipeline.seq.len() > 1 {
+            let (subshells, in_shell) = match (self.last, pipeline.seq.split_last()) {
+                (LastPipe::Shell, Some((last, others))) => (others, Some(last)),
+                (LastPipe::Subshell, _) | (LastPipe::Shell, None) => {
+                    (pipeline.seq.as_slice(), None)
                 }
-                Command::Function(definition) => self.function(definition),
+            };
+            self.found
+                .subshells
+                .extend(subshells.iter().map(Subshell::Command));
+            if let Some(last) = in_shell {
+                self.command(last);
             }
+            return;
+        }
+        for command in &pipeline.seq {
+            self.command(command);
+        }
+    }
+
+    fn command(&mut self, command: &'program Command) {
+        match command {
+            Command::Simple(simple) => self.simple(simple),
+            Command::Compound(compound, redirects) => {
+                self.compound(compound);
+                self.redirect_list(redirects.as_ref());
+            }
+            Command::Function(definition) => self.function(definition),
         }
     }
 
@@ -144,7 +185,9 @@ impl<'program> Walker<'program> {
     }
 
     fn subshell(&mut self, list: &'program CompoundList) {
-        if !self.current_scope_only {
+        if self.apart {
+            self.found.subshells.push(Subshell::List(list));
+        } else if !self.current_scope_only {
             self.list(list);
         }
     }
@@ -209,10 +252,13 @@ impl<'program> Walker<'program> {
         expression: Option<&'program UnexpandedArithmeticExpr>,
         location: &'program SourceSpan,
     ) {
-        if self.current_scope_only
-            && let Some(expression) = expression
-        {
+        let Some(expression) = expression else {
+            return;
+        };
+        if self.current_scope_only {
             self.scope.push(ScopeItem::Arithmetic(expression, location));
+        } else {
+            self.found.arithmetic.push((expression, location));
         }
     }
 

@@ -137,7 +137,7 @@ impl Expression {
 
 /// Parses the text of one expression.
 pub fn parse(text: &str) -> Result<Expression, ParseError> {
-    read(text, None).map(|(expression, _members)| expression)
+    read(text, Places::default()).map(|(expression, _places)| expression)
 }
 
 /// Returns the offset in characters of the name of each access and each
@@ -146,30 +146,70 @@ pub fn parse(text: &str) -> Result<Expression, ParseError> {
 /// The parser finds them, so text in quotes and the text of a command hold
 /// no member, but `${ … }` in a string can.
 pub fn member_offsets(text: &str) -> Result<Vec<usize>, ParseError> {
-    let (_expression, members) = read(text, Some(Vec::new()))?;
-    let length = text.chars().count();
-    Ok(members
-        .into_iter()
-        .map(|after| length.saturating_sub(after))
-        .collect())
+    let places = Places {
+        members: Some(Vec::new()),
+        names: None,
+    };
+    let (_expression, places) = read(text, places)?;
+    Ok(offsets(text, places.members))
 }
 
-/// Parses the text of one expression. With `Some` list, the parser adds
-/// the place of each member name to it.
-fn read(text: &str, members: Option<Vec<usize>>) -> Result<(Expression, Vec<usize>), ParseError> {
+/// Returns the offset in characters of each name that the expression
+/// reads, in source order: a bare name such as `host`, and the name after
+/// `$` or `${` in a string, such as `host` in `"$host"`.
+///
+/// A name in a call of a function, such as `ping` in `ping(host)`, is not
+/// a read. The name of an arrow parameter in its body is a read, so a
+/// caller that wants the free names must match them by name.
+pub fn name_offsets(text: &str) -> Result<Vec<usize>, ParseError> {
+    let places = Places {
+        members: None,
+        names: Some(Vec::new()),
+    };
+    let (_expression, places) = read(text, places)?;
+    Ok(offsets(text, places.names))
+}
+
+fn offsets(text: &str, places: Option<Vec<usize>>) -> Vec<usize> {
+    let length = text.chars().count();
+    places
+        .unwrap_or_default()
+        .into_iter()
+        .map(|after| length.saturating_sub(after))
+        .collect()
+}
+
+/// The places that the parser records, each as the number of characters
+/// from its start to the end of the text. A `None` list records nothing.
+#[derive(Default)]
+pub(crate) struct Places {
+    /// The start of each member name.
+    pub(crate) members: Option<Vec<usize>>,
+    /// The start of each name that the expression reads.
+    pub(crate) names: Option<Vec<usize>>,
+}
+
+/// Parses the text of one expression, and records the places that
+/// `places` asks for.
+fn read(text: &str, places: Places) -> Result<(Expression, Places), ParseError> {
     if let Some(command) = text.trim_start().strip_prefix("$(") {
-        return Ok((bare_command(command)?, Vec::new()));
+        return Ok((bare_command(command)?, Places::default()));
     }
     let mut parser = Parser {
         characters: text.chars().peekable(),
-        members,
+        members: places.members,
+        names: places.names,
     };
     let expression = parser.expression()?;
     parser.skip_space();
     if let Some(character) = parser.characters.next() {
         return Err(ParseError::unexpected(character));
     }
-    Ok((expression, parser.members.unwrap_or_default()))
+    let recorded = Places {
+        members: parser.members,
+        names: parser.names,
+    };
+    Ok((expression, recorded))
 }
 
 /// A standalone command substitution has the same text result as a template.
@@ -192,9 +232,28 @@ pub(crate) struct Parser<'text> {
     /// the end of the text, when the caller asks for the places of the
     /// members.
     pub(crate) members: Option<Vec<usize>>,
+    /// For each name that the expression reads, the number of characters
+    /// from its start to the end of the text, when the caller asks for the
+    /// places of the names.
+    pub(crate) names: Option<Vec<usize>>,
 }
 
 impl Parser<'_> {
+    /// Returns the number of characters from the next character to the end
+    /// of the text, when the caller asks for the places of the names.
+    pub(crate) fn name_place(&self) -> Option<usize> {
+        self.names
+            .is_some()
+            .then(|| self.characters.clone().count())
+    }
+
+    /// Records the place of a name that the expression reads.
+    pub(crate) fn record_name(&mut self, place: Option<usize>) {
+        if let (Some(names), Some(place)) = (self.names.as_mut(), place) {
+            names.push(place);
+        }
+    }
+
     /// Reads a whole expression.
     pub(crate) fn expression(&mut self) -> Result<Expression, ParseError> {
         self.conditional()

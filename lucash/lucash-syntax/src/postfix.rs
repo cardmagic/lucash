@@ -13,6 +13,9 @@ impl Parser<'_> {
         if let Expression::Name(name) = &value
             && self.operator_follows("(")
         {
+            if let Some(names) = self.names.as_mut() {
+                names.pop();
+            }
             value = Expression::FunctionCall {
                 name: name.clone(),
                 arguments: self.arguments()?,

@@ -34,7 +34,7 @@ lucash: rollout.lsh is strong and has 4 type errors. No line ran.
 
 ## Three checks
 
-1. **Before execution.** `lsc` catches type errors and broken contracts it can evaluate from the script. Lucash checks strict and strong files before running the first line. Strong mode also rejects `eval` and unquoted expansions that can split into words.
+1. **Before execution.** `lsc` catches type errors and broken contracts it can evaluate from the script. Lucash checks strict and strong files before running the first line. Strong mode also rejects `eval`, unquoted expansions that can split into words, and reads of names that the file never sets.
 2. **With proofs.** `lsc --verify` asks Z3 to prove supported contracts or show a counterexample. A skipped check leaves the contract unproven.
 3. **At runtime.** Lucash checks types and contracts when a function receives values from user input or command output.
 
@@ -513,8 +513,8 @@ A `# typed:` line sets the level of a file. Put it on line 1, or on line 2 after
 
 | Level | What `lsc` also reports |
 |---|---|
-| `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a type on `local` or `declare`. `$1` or `$@` in a typed function. An environment variable without a type where the file reads it first. |
-| `# typed: strong` | All the strict errors. Also `eval` and `source`, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. |
+| `# typed: strict` | Each function without a typed signature. Each new name without `var`, `const`, or a type on `local` or `declare`. `$1` or `$@` in a typed function. An environment variable without a type where the file reads it first. A read of a name that the file does not set when it is near a set name, such as `$hots` for `$host`. |
+| `# typed: strong` | All the strict errors. Also each read of a name that the file does not set, `eval` and `source`, an unquoted expansion that can split into words, a command name from an expansion, an indirect name such as `${!name}`, and an import of a module that is not strict or strong. Read an input from the environment with `${NAME:?}` or `${NAME:-default}`. |
 
 At both levels, lucash checks the whole file before it runs. If `lsc` finds an error, lucash prints the errors, runs no line of the file, and exits with status 2.
 

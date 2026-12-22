@@ -127,8 +127,8 @@ A level tells `lsc` which rules to check. At `strict` and `strong`, lucash also 
 |---|---|---|
 | `off` | Nothing. The runtime checks still run. | Yes |
 | `basic` (default) | Type errors in typed code. An untyped value has the type `any`. | Yes. A runtime check still stops bad data at a typed boundary. |
-| `strict` | Also each declaration without a type (section 2.4.2). | No |
-| `strong` | Also each value of an unknown type (section 2.4.3). | No |
+| `strict` | Also each declaration without a type (section 2.4.2), and a read of a name that the file does not set when it is near a name that the file sets (section 2.4.7). | No |
+| `strong` | Also each value of an unknown type (section 2.4.3), and each read of a name that the file does not set (section 2.4.7). | No |
 
 Each level keeps all the rules of the levels below it.
 
@@ -147,12 +147,13 @@ The floors of `lucash` apply only to script files: the script, a file that `sour
 #### 2.4.2 Strict rules
 
 - A function needs a typed signature. The functions that lucash makes for a block on a call (section 3.2.1) need none.
-- A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed.
+- A new name needs `var`, `const`, or a type on `local`, `declare`, or `typeset`. An assignment to a name that `var` declared is allowed. An assignment to a name that an imported module sets is also allowed.
 - A flag can give the type instead: `-i` (`number`), `-a` and `-A` (arrays, section 2.3), and `-r` (a constant). `readonly`, an indirect name (`-n`), and an environment variable (`export`, `-x`) need no type.
 - A typed function uses its parameter names, not `$1` to `$9`, `${N}`, `$@`, or `$*`. `$0` and `$#` are allowed. The code that lucash generates for a signature or a contract is allowed.
 - An environment variable gets a type where the file reads it first, for example `const token: string = "$API_TOKEN"` or `local region: string = $REGION`. Later reads need no type. Shell variables have types already: the variables that bash sets, such as `LINENO`, `BASH_SOURCE`, `FUNCNAME`, `RANDOM`, and `EPOCHREALTIME`, and the settings that bash reads, such as `HOME`, `PATH`, and `IFS`.
-  - An environment variable is a name in uppercase letters, digits, and `_` that the file does not declare or set. A lowercase name that the file does not declare comes from a caller or from sourced code, and it has the type `any`.
+  - An environment variable is a name in uppercase letters, digits, and `_` that the file does not declare or set. A lowercase name that the file does not declare comes from a caller or from sourced code, and it has the type `any`. At `strong`, a read of such a name is an error (section 2.4.7).
   - `read`, `mapfile`, `readarray`, `printf -v`, and `getopts` set the names that they take, and a `for` loop sets its name.
+- A read of a name that the file does not set is an error when a name that the file sets is near it, such as `$hots` for `$host` (section 2.4.7).
 
 Code that the file calls without types, such as a function from a sourced file, is allowed. Its values have the type `any`.
 
@@ -166,6 +167,7 @@ Code that the file calls without types, such as a function from a sourced file, 
 - No unquoted expansion in a pattern: the right side of `==`, `=`, or `!=` in `[[ … ]]`, and a `case` pattern. Bash does not split these words, but it matches the expansion as a pattern. The right side of `=~` is a regular expression, so it is allowed.
 - No command name from an expansion, such as `"$cmd" args` or `"$dir/tool"`. A command name with `~` is allowed. The expansion of a `block` parameter alone, such as `"$body"`, `$body`, or `${body}`, is allowed, because the runtime checked that it names a function.
 - No indirect names: `${!name}`, `declare -n`, `local -n`, and `typeset -n`. `${!array[@]}`, the list of the keys of an array, is allowed.
+- No read of a name that the file does not set (section 2.4.7).
 - The rules apply at each depth: in functions, loops, tests, `case` commands, process substitutions such as `<( … )`, and command substitutions such as `$( … )`. An error in a command substitution is at the start of the word that holds it.
 - An import comes from a `strict` or `strong` module, or from a module with a declaration file that has no errors (section 9.6). `lsc` and the gate find the module from the path of the file that imports it, before the first line runs.
 
@@ -185,7 +187,7 @@ A comment `# lsc-expect-error: <reason>` on its own line allows each type error 
 
 - lucash checks the file and each module that it imports before the first line runs. A cache, keyed by the sha256 of each file, keeps the result, so a second run of the same files costs only the hashes.
 - The cache keeps only a check that passed. A file with errors gets a check on each run.
-- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, the declaration file of each module, and `lucash.lock` for a package import. A missing file counts as `missing`.
+- The key of an entry is the lucash version, the level, the path of the file, and the sha256 of its text. The entry holds the sha256 of each other file that the check read: each module that the file imports, also through another module, the declaration file of each module, the module, the declaration file, and the manifest of each WebAssembly extension, and `lucash.lock` for a package import. A missing file counts as `missing`.
 - An entry counts only if each of these files has the same sha256 now. Thus a change to the file, to a module, or to a declaration file checks the file again.
 - The entries are in the folder `gate` of the cache folder (section 10.3.1). Without a cache folder, or with a cache folder that lucash cannot write, the gate checks each run.
 - Without a lockfile, a new version of a package in the cache does not check the files that import it again.
@@ -210,6 +212,54 @@ The check does not track writes made by `read`, `mapfile`, `readarray`, `getopts
 Most findings point to the start of a word. Loop headers and arithmetic commands point to the start of `for` or `((`. Findings inside a command substitution point to the enclosing word. File and parse errors identify the file without a separate word location.
 
 The exit status is 0 for a clean scan, 1 for findings or file errors (including parse errors), and 2 for invalid usage.
+
+#### 2.4.7 Names that are not set
+
+Without `set -u`, bash reads a name that is not set as empty text, and arithmetic reads it as 0. With `set -u`, bash stops at the read, but only when the line runs. Thus a typo such as `$hots` for `$host` runs with an empty value. In a script that deletes files, an empty path is dangerous. `lsc` reports such a read before the first line runs.
+
+```bash
+# typed: strict
+const host: string = "web1"
+echo "deploying to $hots"
+```
+
+```console
+$ lsc deploy.lsh
+deploy.lsh:3:20: error: `$hots` is not set in this file; did you mean `$host`?
+```
+
+- A name is set in the file when a line of the file sets or declares it, in a function or at the top level. Bash has dynamic scope, so `lsc` does not follow the order of the lines. These forms set a name:
+  - An assignment, `name=…` or `name+=…`, in a statement with no command. Before a command, as in `count=1 env`, an assignment sets the name only for that command, so it does not set the name for the file.
+  - A set in a subshell counts only for the reads in that subshell, because bash does not give it to the shell around the subshell. A subshell is `( … )`, `$( … )`, a pair of backquotes, a process substitution such as `<( … )`, and each command of a pipeline with two or more commands. Thus after `echo x | read -r value`, a read of `value` is an error. A command in the background (`&`) is not a subshell for this rule yet.
+  - After `shopt -s lastpipe`, bash runs the last command of a pipeline in the shell, so its sets reach the file. If the file or a module that it imports runs `shopt` with `lastpipe`, or with an argument that an expansion builds, `lsc` treats the last command of each pipeline as a command of the shell. This is true for the whole file, also with `shopt -u lastpipe` or with the `shopt` in a function, because `lsc` does not follow the order of the lines. Thus this case can hide an error, but it gives no false error.
+  - `local`, `declare`, `typeset`, `readonly`, and `export`, with or without a value. `local -a files` declares `files`. A query, such as `declare -p name`, `declare -f name`, or `export -p`, declares no name.
+  - `const`, `var`, a parameter of a typed function, and each name that `import` binds.
+  - A quoted command name is the same command, so `'read' -r token` sets `token`.
+  - `read` (each name, or with `-a` only its array, because `read -a values extra` sets no `extra`), `mapfile` and `readarray` (the array name, or `MAPFILE` when no name follows), `for name in`, `getopts SPEC name`, and `printf -v name`, also after `builtin` or `command`. The value of an option is not a name: in `read -p 'host: ' value`, `read` sets only `value`. `printf` takes `-v` only before its format, as its first option. With two `-a` or two `-v` options, only the last name is set.
+  - `${name:=…}`, `${name=…}`, and a plain assignment in arithmetic, such as `(( count = 1 ))` or `let "count = 1"`. An increment, such as `(( count++ ))`, and a compound assignment, such as `(( count += 1 ))`, read the old value first. Thus they do not set a name, and an unset `count` is an error.
+  - A module that the file imports, and each module that this module imports, also the files that a standard module imports, such as `cli/state.lsh` of `std:cli`. At runtime, the lines of a module set their names for the file that imports it. A typed read of an environment variable in a module (next items) declares the variable for the file too.
+- A read that handles the unset case also declares the name for the whole file: `${name:-…}`, `${name-…}`, `${name:?…}`, `${name?…}`, `${name:+…}`, `${name+…}`, `[[ -v name ]]`, `[ -v name ]`, and `test -v name`. Thus `declare target: string = "${TARGET:?set TARGET}"` reads an input from the environment, and the script stops when the input is not set.
+- A typed read of an environment variable also declares it, because the strict rule asks for this read (section 2.4.2): `local no_color: string = "$NO_COLOR"` or `const token: string = "$API_TOKEN"`. Without `set -u`, this read gives empty text when the variable is not set. To stop the script instead, use `${NAME:?}`.
+- `lsc` never reports these names:
+  - The positional and special parameters: `$1`, `$#`, `$@`, `$*`, `$?`, `$$`, `$!`, `$-`, and `$0`.
+  - A shell variable: a name that bash sets or reads, such as `HOME`, `PATH`, `PWD`, `IFS`, `RANDOM`, `LINENO`, `LANG`, `TMPDIR`, `REPLY`, `OPTARG`, `BASH_REMATCH`, and `BRUSH_VERSION`.
+  - A variable that a normal login sets: `USER`, `LOGNAME`, `TZ`, and the `LC_` names that bash does not read, such as `LC_PAPER`. These variables come from the environment, so the strict rule still asks for a type where the file reads them first (section 2.4.2).
+  - The lists are in `lucash/lsc/src/shell_variables.rs`.
+- An indirect read, `${!name}`, reads `name`, so an unset `name` is an error. The strong rules also report the indirect name (section 2.4.3).
+- `lsc` looks for reads in each word that bash expands: in commands, double quotes, here-strings, the bodies of heredocs, `[[ … ]]`, `case`, redirects, `$( … )`, and backquotes. It also reads each bare name in arithmetic, also in double quotes: `$(( count + 1 ))`, `(( i < limit ))`, `for (( … ))`, `let`, the offset and the length in `${name:offset:length}`, and each operand of a number test in `[[ … ]]`, such as `limit` in `[[ $count -gt limit ]]`. Each read is an error at its own column, so `(( missing + missing ))` gets two errors. Text in single quotes is not a read. The body of a heredoc with a quoted delimiter, such as `<<'EOF'`, is not a read.
+- `lsc` also reads the names in the value of each `const` and `var`, and in each `if`, `else if`, and `while` condition, such as `"http://$hots"` or `hots == "web1"`. A contract clause has its own check of names (section 2.6), so this rule does not read it.
+- At `strict`, `lsc` reports a read only when a name that the file sets is near it:
+  - The near name has the same letters in another case, or it is 1 edit away. For a name of 5 characters or more, 2 edits are near too. An edit adds, removes, or changes a character, or it swaps two characters. The two characters of a swap can have other edits between them, so `caxyz` is 2 edits from `abcxyz`.
+  - A name in uppercase is not near the same name in lowercase, because `declare region: string = "$REGION"` is not a typo.
+  - A file with `source`, `.`, or `eval` gets no error from this rule, because that code can set names that `lsc` cannot see. This is also true with quotes, such as `'source'`, and in a command substitution, such as `"$(eval "$code")"`.
+- At `strong`, `lsc` reports each read of a name that is not set. When no name is near, the error tells how to read an input: `` `$BRANCH` is not set in this file; read an input from the environment with `${BRANCH:?}` or `${BRANCH:-default}` ``.
+- At `strict` and `strong`, a file gets no error from this rule in these cases:
+  - `lsc` cannot see the names of a module that the file imports: `lsc` cannot read or parse the module, or the module has `source`, `.`, or `eval`.
+  - `lsc` cannot parse a word, a command substitution, an arithmetic expression, the value of a `const` or `var`, or a condition of the file or of a module. For example, the word parser of lucash ends `$(case a in a) …)` at the first `)`.
+  - A command sets a name that the run chooses, such as `read "$target"`, `printf -v "$target" x`, or `declare "$target=1"`.
+  - An expansion in arithmetic builds a name, as in `$(( total_$i + 1 ))`. Bash then reads a name, such as `total_0`, that `lsc` cannot know.
+- `basic` and `off` do not have this rule.
+- The rule does not read a bare name in the index of an array, such as `${files[i]}`. The index of an indexed array is arithmetic, but the index of an associative array or of a record is a key, such as `name` in `${parameter[name]}`. `lsc` does not know the kind of each array before a run.
 
 ### 2.5 Command output and exit status
 

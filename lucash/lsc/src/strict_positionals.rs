@@ -104,6 +104,8 @@ fn user_words<'program>(
         tests: body.tests.clone(),
         cases: body.cases.clone(),
         redirects: body.redirects.clone(),
+        arithmetic: Vec::new(),
+        subshells: Vec::new(),
     };
     let mut words = all_words(&user);
     words.extend(
