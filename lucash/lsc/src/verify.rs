@@ -1,4 +1,4 @@
-//! Opt-in proof obligations for strong files.
+//! Opt-in checks for Bash validators and strong contracts.
 
 use crate::{
     Diagnostic, Level, Script, basic,
@@ -22,8 +22,11 @@ pub fn below_strong(file: &str, solver: Option<&mut Solver>) -> Vec<Diagnostic> 
         .collect()
 }
 
-fn shadowed(imports: &[lucash_syntax::TypedFunction], found: &Found<'_>) -> bool {
+fn shadowed(imports: &[lucash_syntax::TypedFunction], found: &Found<'_>, level: Level) -> bool {
     let helper = |name: &str| {
+        if level != Level::Strong {
+            return matches!(name, "[" | "test" | "return");
+        }
         matches!(name, "return" | "local")
             || (name.starts_with("__lucash_")
                 && !name.starts_with(lucash_syntax::contract::BODY_PREFIX)
@@ -43,11 +46,9 @@ pub fn check(
     level: Level,
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
-    if level != Level::Strong {
-        return below_strong(script.name, Some(solver));
-    }
-    let imported = crate::modules::imported_functions(script, found);
-    if shadowed(&imported, found) {
+    let mut imported = crate::modules::imported_functions(script, found);
+    imported.extend(crate::wasm_imports::collect(script, found).functions);
+    if shadowed(&imported, found, level) {
         return vec![
             Diagnostic::in_file(
                 script.name,
@@ -55,6 +56,9 @@ pub fn check(
             )
             .into_note(),
         ];
+    }
+    if level != Level::Strong {
+        return crate::verify_bash::check(script, found, solver);
     }
     if solver.unavailable {
         return Vec::new();

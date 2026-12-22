@@ -137,3 +137,16 @@ fn conditions_lists_each_condition_with_its_line_and_column() {
         ]
     );
 }
+
+#[test]
+fn conditions_skip_quoted_programs_and_heredocs_but_keep_source_positions() {
+    let source =
+        "awk '\n  if ($1 !~ /x/) {\n  }\n'\ncat <<TEXT\nwhile (bad) {\nTEXT\nif (ok) {\n}\n";
+    let sites = conditions(source);
+    assert_eq!(sites.len(), 1);
+    assert!(
+        sites
+            .iter()
+            .any(|site| site.line == 8 && site.expression == "ok")
+    );
+}

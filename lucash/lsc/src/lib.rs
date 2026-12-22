@@ -63,6 +63,7 @@ mod strong;
 mod substitutions;
 mod typed_names;
 mod verify;
+mod verify_bash;
 mod verify_calls;
 mod verify_domain;
 mod verify_encode;

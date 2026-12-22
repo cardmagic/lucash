@@ -82,7 +82,7 @@ fn statements(list: &CompoundList, opening: usize, prefix_length: usize) -> Vec<
         .collect()
 }
 
-const fn command(item: &CompoundListItem) -> Checked<&Command> {
+pub const fn command(item: &CompoundListItem) -> Checked<&Command> {
     let CompoundListItem(list, SeparatorOperator::Sequence) = item else {
         return Err("background command");
     };
@@ -168,7 +168,7 @@ fn condition(list: &CompoundList) -> Checked<Expression> {
     parse(&brush_parser::unquote_str(test))
 }
 
-fn words(simple: &SimpleCommand) -> Checked<(&str, Vec<&str>)> {
+pub fn words(simple: &SimpleCommand) -> Checked<(&str, Vec<&str>)> {
     if simple.prefix.is_some() {
         return Err("command prefix");
     }
