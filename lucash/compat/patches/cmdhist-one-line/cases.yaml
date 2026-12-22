@@ -74,3 +74,27 @@ cases:
       echo "$(echo 'a\
       b')"
       history
+
+  - name: "Without cmdhist each line of a multi-line command is an entry"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      shopt -u cmdhist
+      for x in 1; do
+        : inside
+      done
+      history
+
+  - name: "cmdhist keeps the newlines of a here document"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      cat <<EOF
+      first
+      second
+      EOF
+      history

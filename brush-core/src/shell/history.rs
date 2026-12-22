@@ -82,6 +82,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     /// - `ignoreboth`: both of those.
     /// - `erasedups`: first remove any earlier entries the same as it.
     pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
+        if !self.options.save_multiline_cmds_in_history && command.contains('\n') {
+            for line in command.lines().filter(|line| !line.trim().is_empty()) {
+                self.add_to_history(line)?;
+            }
+            return Ok(());
+        }
         let options = &self.options;
         let joined = (options.save_multiline_cmds_in_history
             && !options.embed_newlines_in_multiline_cmds_in_history)
@@ -155,7 +161,7 @@ fn join_command_lines(command: &str) -> String {
     for (index, token) in tokens.iter().enumerate() {
         match token {
             Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
-                return command.to_owned();
+                return format!("{}\n", command.trim_end_matches('\n'));
             }
             Token::Operator(op, span) if op == "\n" => {
                 let at = span.start.byte_offset;

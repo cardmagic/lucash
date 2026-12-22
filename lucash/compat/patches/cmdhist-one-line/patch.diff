@@ -1,11 +1,17 @@
 diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
-index 36046365ffe2ffac339cba24866de1688b018836..7789c2f1c56caee913b933001863c910bb530c34 100644
+index 36046365ffe2ffac339cba24866de1688b018836..b00c8cacf4b4c2f1654cf41c5dbfc50ca047297a 100644
 --- a/brush-core/src/shell/history.rs
 +++ b/brush-core/src/shell/history.rs
-@@ -82,6 +82,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -82,6 +82,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      /// - `ignoreboth`: both of those.
      /// - `erasedups`: first remove any earlier entries the same as it.
      pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
++        if !self.options.save_multiline_cmds_in_history && command.contains('\n') {
++            for line in command.lines().filter(|line| !line.trim().is_empty()) {
++                self.add_to_history(line)?;
++            }
++            return Ok(());
++        }
 +        let options = &self.options;
 +        let joined = (options.save_multiline_cmds_in_history
 +            && !options.embed_newlines_in_multiline_cmds_in_history)
@@ -14,7 +20,7 @@ index 36046365ffe2ffac339cba24866de1688b018836..7789c2f1c56caee913b933001863c910
          let controls = if self.options.interactive {
              self.env_str("HISTCONTROL")
                  .map(|value| HistoryControl::parse_list(&value))
-@@ -140,6 +145,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+@@ -140,6 +151,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
      }
  }
  
@@ -28,7 +34,7 @@ index 36046365ffe2ffac339cba24866de1688b018836..7789c2f1c56caee913b933001863c910
 +    for (index, token) in tokens.iter().enumerate() {
 +        match token {
 +            Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
-+                return command.to_owned();
++                return format!("{}\n", command.trim_end_matches('\n'));
 +            }
 +            Token::Operator(op, span) if op == "\n" => {
 +                let at = span.start.byte_offset;
