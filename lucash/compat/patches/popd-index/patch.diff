@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/popd.rs b/brush-builtins/src/popd.rs
-index c6bab903bb55c8b3669a444e6e22e6c76c7b9a2e..b81c1ffeeac12cc25f8a49e32e63b0d4c5e992a9 100644
+index c6bab903bb55c8b3669a444e6e22e6c76c7b9a2e..97318b9a62cc3c053122b50bc706e26b4229f2a2 100644
 --- a/brush-builtins/src/popd.rs
 +++ b/brush-builtins/src/popd.rs
 @@ -1,4 +1,5 @@
@@ -21,7 +21,7 @@ index c6bab903bb55c8b3669a444e6e22e6c76c7b9a2e..b81c1ffeeac12cc25f8a49e32e63b0d4
  }
  
  brush_winnow_args_adapter::impl_parse_args!(PopdCommand);
-@@ -19,19 +24,24 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
+@@ -19,19 +24,26 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
          self,
          context: brush_core::ExecutionContext<'_, SE>,
      ) -> Result<brush_core::ExecutionResult, Self::Error> {
@@ -37,10 +37,12 @@ index c6bab903bb55c8b3669a444e6e22e6c76c7b9a2e..b81c1ffeeac12cc25f8a49e32e63b0d4
 +        let Some(i) = crate::dirs::resolve(index, len + 1) else {
 +            return Ok(crate::dirs::report_out_of_range(&context, index)?);
 +        };
-+        let popped = context.shell.directory_stack_mut().remove(len - i.max(1));
++        let position = len - i.max(1);
 +        if i == 0 && !self.no_directory_change {
-+            context.shell.set_working_dir(&popped)?;
++            let target = context.shell.directory_stack().get(position).cloned();
++            context.shell.set_working_dir(target.unwrap_or_default())?;
 +        }
++        context.shell.directory_stack_mut().remove(position);
  
 -            // Display dirs.
 -            let dirs_cmd = crate::dirs::DirsCommand::default();

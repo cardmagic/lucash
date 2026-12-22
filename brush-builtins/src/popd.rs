@@ -32,10 +32,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
         let Some(i) = crate::dirs::resolve(index, len + 1) else {
             return Ok(crate::dirs::report_out_of_range(&context, index)?);
         };
-        let popped = context.shell.directory_stack_mut().remove(len - i.max(1));
+        let position = len - i.max(1);
         if i == 0 && !self.no_directory_change {
-            context.shell.set_working_dir(&popped)?;
+            let target = context.shell.directory_stack().get(position).cloned();
+            context.shell.set_working_dir(target.unwrap_or_default())?;
         }
+        context.shell.directory_stack_mut().remove(position);
 
         crate::dirs::list_changed_stack(context).await
     }

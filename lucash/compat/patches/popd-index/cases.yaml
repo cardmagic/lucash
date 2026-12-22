@@ -20,3 +20,14 @@ cases:
       s; popd +1 +2; echo "rc=$? $PWD"
       s; popd +x; echo "rc=$? $PWD"
       cd /; dirs -c; popd +0; echo "rc=$?"
+
+  - name: "A popd that cannot change the directory keeps the stack"
+    ignore_stderr: true
+    stdin: |
+      mkdir a b
+      pushd a >/dev/null; pushd ../b >/dev/null
+      rmdir ../a
+      popd >/dev/null; echo "popd: $?"
+      dirs -p | sed 's|.*/||' | head -2; dirs -p | wc -l
+      popd +0 >/dev/null; echo "popd +0: $?"
+      dirs -p | sed 's|.*/||' | head -2; dirs -p | wc -l
