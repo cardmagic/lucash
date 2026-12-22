@@ -433,6 +433,25 @@ options:
 
 To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
+Use `time` to time a whole command. Use `std:prof` to see which parts of a script take the most time. Try this from the root of this repository.
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+import { profile, measure } from "std:prof"
+
+const files: string[] = ["README.md", "CONTRIBUTING.md"]
+profile do
+  measure batch do
+    for (const file of files) {
+      measure count { grep -c '^#' "$file" }
+    }
+  done
+done
+```
+
+The counts of lines that start with `#` go to stdout. The [profile report](docs/lucash/language.md#122-stdprof) goes to stderr. It combines both calls to `count` in one row. The total for `batch` includes both calls. Its self time excludes them.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:

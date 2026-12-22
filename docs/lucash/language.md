@@ -1432,3 +1432,37 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
+
+### 12.2 std:prof
+
+Use `time` for the elapsed time of a command or pipeline. Use `hyperfine` to compare repeated command runs. `std:prof` measures named blocks in the current shell during one run. It uses only Lucash and shell builtins.
+
+```bash
+# typed: strong
+import { profile, measure } from "std:prof"
+
+profile do
+  measure build do
+    measure compile { sleep 0.02 }
+    measure compile { sleep 0.01 }
+    echo ready
+  done
+done
+```
+
+- `profile` runs its block once with a fresh set of measurements. When the block returns, `profile` writes a tab-separated table to stderr if it recorded any calls. A nested `profile` has its own table.
+- `measure NAME` runs its block once and adds the duration to the row for `NAME`, even if the block fails. Outside a profile, or with an empty name or one containing a tab, carriage return or newline, it reports an error and returns 2 without running the block.
+- Both functions leave the block's output on its original streams and return its exit status. A block runs in the current shell and takes no arguments. Save script arguments before entering it. A subshell has a separate copy of the measurements. If `exit` or `set -e` ends the shell before the block returns, there is no final report.
+
+Rows are ordered by decreasing self time. Equal times keep the order in which the names first finished.
+
+| Column | Meaning |
+|---|---|
+| `name` | The label passed to `measure` |
+| `calls` | Number of completed calls with that name |
+| `total_ms` | Sum of elapsed milliseconds across those calls, including children |
+| `self_ms` | Sum after subtracting each call's directly measured children |
+
+In this example, `compile` has two calls. If `build` takes 35 ms and the two calls take 30 ms together, `build` has 5 ms of self time. A recursive call with the same label contributes to both call totals. Adding total times across calls can count the same interval twice.
+
+Only explicit `measure` blocks get rows. The clock is `EPOCHREALTIME`, so waits and time in external commands count. A backward clock adjustment cannot reduce a call's total below the sum of its children. Values show three decimal places in milliseconds. Clock resolution and the overhead of profiling can affect short measurements.

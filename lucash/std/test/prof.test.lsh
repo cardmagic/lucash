@@ -1,0 +1,164 @@
+# typed: strong
+import { it, expect, run } from "gh:lucash-org/lest@^0"
+import { measure, profile } from "../prof.lsh"
+
+it "runs the block once in the caller's shell and keeps its streams and status" do
+  run -37 do
+    local count: number = 0
+    profile do
+      count=$((count + 1))
+      echo data
+      echo warning >&2
+      return 37
+    done
+    local result: number = "$?"
+    echo "$count"
+    return "$result"
+  done
+  expect "$output" to-be $'data\n1'
+  expect "$stderr" to-be warning
+done
+
+it "reports elapsed milliseconds on stderr even when a measured block fails" do
+  run -23 do
+    local EPOCHREALTIME=1700000000.999500
+    profile do
+      measure "read data" do
+        echo contents
+        EPOCHREALTIME=1700000001.000750
+        return 23
+      done
+    done
+  done
+  expect "$output" to-be contents
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nread data\t1\t1.250\t1.250'
+done
+
+it "combines repeated labels in one session and starts fresh in the next" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    profile do
+      measure parse { EPOCHREALTIME=1700000000.000100 }
+      measure parse { EPOCHREALTIME=1700000000.003000 }
+    done
+    profile do
+      measure parse { EPOCHREALTIME=1700000000.003025 }
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nparse\t2\t3.000\t3.000\nname\tcalls\ttotal_ms\tself_ms\nparse\t1\t0.025\t0.025'
+done
+
+it "subtracts direct children once across three levels and orders rows by self time" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    profile do
+      measure build do
+        EPOCHREALTIME=1700000000.001000
+        measure compile do
+          measure parse { EPOCHREALTIME=1700000000.011000 }
+          EPOCHREALTIME=1700000000.041000
+        done
+        measure compile { EPOCHREALTIME=1700000000.081000 }
+        measure package { EPOCHREALTIME=1700000000.096000 }
+        EPOCHREALTIME=1700000000.100000
+      done
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\ncompile\t2\t80.000\t70.000\npackage\t1\t15.000\t15.000\nparse\t1\t10.000\t10.000\nbuild\t1\t100.000\t5.000'
+done
+
+it "rejects a measurement outside a profile before running the block" do
+  run -2 { measure stray { echo unexpected } }
+  expect "$output" to-be-empty
+  expect "$stderr" to-be "measure: use measure inside profile"
+done
+
+it "treats names as literal text including shell patterns, quotes and spaces" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    profile do
+      measure 'read "file" *' { EPOCHREALTIME=1700000000.002250 }
+      measure '@' { EPOCHREALTIME=1700000000.002350 }
+      measure '*' { EPOCHREALTIME=1700000000.002375 }
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nread "file" *\t1\t2.250\t2.250\n@\t1\t0.100\t0.100\n*\t1\t0.025\t0.025'
+done
+
+it "rejects empty names and names that would split a report row" do
+  local label: string = ""
+  for label in "" $'tab\there' $'line\nbreak' $'line\rbreak'; do
+    run -2 do
+      profile do
+        measure "$label" { echo unexpected }
+      done
+    done
+    expect "$output" to-be-empty
+    expect "$stderr" to-be "measure: supply a nonempty name without tabs or line breaks"
+  done
+done
+
+it "keeps measured child time when the wall clock moves backwards" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    profile do
+      measure outer do
+        measure child { EPOCHREALTIME=1700000000.000400 }
+        EPOCHREALTIME=1699999999.999000
+      done
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nchild\t1\t0.400\t0.400\nouter\t1\t0.400\t0.000'
+done
+
+it "accounts for recursive labels and keeps caller variables visible" do
+  run -0 do
+    local EPOCHREALTIME=1700000000.000000
+    local name: string = "original"
+    local total: number = 2
+    profile do
+      measure visit do
+        EPOCHREALTIME=1700000000.000600
+        measure visit do
+          name=visited
+          total=$((total + 1))
+          EPOCHREALTIME=1700000000.002000
+        done
+        echo "$name $total"
+        EPOCHREALTIME=1700000000.003000
+      done
+    done
+    echo "$name $total"
+  done
+  expect "$output" to-be $'visited 3\nvisited 3'
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\nvisit\t2\t4.400\t3.000'
+done
+
+it "does not suppress errexit inside a measured block" do
+  run -1 do
+    set -e
+    profile do
+      measure build do
+        false
+        echo unexpected
+      done
+    done
+  done
+  expect "$output" to-be-empty
+done
+
+it "isolates nested profiles and keeps completion order for equal self times" do
+  run -0 do
+    set -u
+    local EPOCHREALTIME=1700000000.000000
+    profile do
+      measure first do
+        profile do
+          measure inner { EPOCHREALTIME=1700000000.000500 }
+        done
+      done
+      measure second { EPOCHREALTIME=1700000000.001000 }
+    done
+  done
+  expect "$stderr" to-be $'name\tcalls\ttotal_ms\tself_ms\ninner\t1\t0.500\t0.500\nname\tcalls\ttotal_ms\tself_ms\nfirst\t1\t0.500\t0.500\nsecond\t1\t0.500\t0.500'
+done
