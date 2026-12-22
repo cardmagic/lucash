@@ -47,7 +47,10 @@ fn eval_in_a_command_substitution_turns_the_rule_off_at_strict() {
 #[test]
 fn a_name_that_an_expansion_builds_in_arithmetic_turns_the_rule_off() {
     assert_eq!(
-        at("strong", "read -r i\necho $(( total_$i + 1 ))\n"),
+        at(
+            "strong",
+            "read -r i\necho $(( total_$i + 1 ))\necho \"$unset_value\"\n"
+        ),
         Vec::<String>::new()
     );
 }
