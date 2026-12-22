@@ -64,8 +64,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
             .and_then(|n| frames.get(n))
         else {
             let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
-            if let (None, [_], Some(top)) = (operand, frames.as_slice(), top) {
-                let line = top.current_line().unwrap_or(1);
+            if let (None, [_]) = (operand, frames.as_slice()) {
+                let line = top.map_or(0, |top| top.current_line().unwrap_or(1));
                 writeln!(context.stdout(), "{line} NULL")?;
                 return Ok(ExecutionResult::success());
             }

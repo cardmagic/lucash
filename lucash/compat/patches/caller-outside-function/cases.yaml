@@ -44,3 +44,17 @@ cases:
       }
       f
       caller -x; echo "outside: $?"
+
+  - name: "caller at the top of a script file or a sourced file checks its operand"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          caller x; echo "x: $?"
+          caller; echo "none: $?"
+          source ./sourced.sh
+      - path: sourced.sh
+        contents: |
+          caller x; echo "sourced x: $?"
+          caller; echo "sourced none: $?"
