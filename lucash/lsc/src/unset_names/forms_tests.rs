@@ -23,7 +23,7 @@ fn none() -> Vec<String> {
 
 #[test]
 fn assignments_and_declaration_commands_set_names() {
-    let source = "first=1\nsecond+=x\nthird=3 env\nfunction scan(): boolean {\n  local -a files\n  local one=1\n  echo \"$first $second $third ${files[@]} $one\"\n}\ndeclare plain\ntypeset typed=1\nreadonly fixed=1\nexport shared\necho \"$plain $typed $fixed $shared\"\n";
+    let source = "first=1\nsecond+=x\nfunction scan(): boolean {\n  local -a files\n  local one=1\n  echo \"$first $second ${files[@]} $one\"\n}\ndeclare plain\ntypeset typed=1\nreadonly fixed=1\nexport shared\necho \"$plain $typed $fixed $shared\"\n";
 
     assert_eq!(unset(source), none());
 }
@@ -57,8 +57,8 @@ fn a_read_that_handles_an_unset_name_declares_it() {
 }
 
 #[test]
-fn special_parameters_and_indirect_reads_are_allowed() {
-    let source = "echo \"$1 $# $@ $* $? $$ $! $- $0 ${10}\"\necho \"${!ref}\"\nconst first: string = \"$1 ${2}\"\n";
+fn special_parameters_and_an_indirect_read_of_a_set_reference_are_allowed() {
+    let source = "echo \"$1 $# $@ $* $? $$ $! $- $0 ${10}\"\nread -r ref\necho \"${!ref}\"\nconst first: string = \"$1 ${2}\"\n";
 
     assert_eq!(unset(source), none());
 }

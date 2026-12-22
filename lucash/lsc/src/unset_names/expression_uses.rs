@@ -131,9 +131,35 @@ fn expression_reads(expression: &Expression, (text, start): (&str, Start), uses:
         *skip += 1;
         uses.reads.push(read);
     }
-    let (Start::Exact(place) | Start::Near(place)) = start;
+    command_reads(expression, (text, start), uses);
+}
+
+/// Adds the uses of each command in the templates of an expression, at the
+/// place of the command text. Each command starts after the command before
+/// it, so two commands with the same text get two places. The places are in
+/// the source, not in the translated bash, so each read has the form of a
+/// read in an expression.
+fn command_reads(expression: &Expression, (text, start): (&str, Start), uses: &mut Uses) {
+    let mut from = 0;
     for command in commands(expression) {
-        substitution_uses(command, place, uses);
+        let found = match start {
+            Start::Exact(place) => text
+                .get(from..)
+                .and_then(|rest| rest.find(command))
+                .map(|found| (place, from + found)),
+            Start::Near(_) => None,
+        };
+        let (Start::Exact(near) | Start::Near(near)) = start;
+        let place = found.map_or(near, |(place, index)| {
+            from = index + command.len();
+            place.after(text.get(..index).unwrap_or_default())
+        });
+        let mut inner = Uses::default();
+        substitution_uses(command, place, &mut inner);
+        for read in &mut inner.reads {
+            read.form = Form::Expression;
+        }
+        uses.extend(inner);
     }
 }
 
@@ -168,15 +194,22 @@ fn name_at(characters: &[char], offset: usize) -> String {
         .collect()
 }
 
-/// Returns the text of each command in the templates of an expression.
+/// Returns the text of each command in the templates of an expression, in
+/// source order.
 fn commands(expression: &Expression) -> Vec<&str> {
-    let mut found: Vec<&str> = Vec::new();
-    if let Expression::Template(parts) = expression {
-        found.extend(parts.iter().filter_map(|part| match part {
-            TemplatePart::Command(command) => Some(command.as_str()),
-            TemplatePart::Text(_) | TemplatePart::Name(_) | TemplatePart::Expression(_) => None,
-        }));
-    }
-    found.extend(expression.children().into_iter().flat_map(commands));
-    found
+    let Expression::Template(parts) = expression else {
+        return expression
+            .children()
+            .into_iter()
+            .flat_map(commands)
+            .collect();
+    };
+    parts
+        .iter()
+        .flat_map(|part| match part {
+            TemplatePart::Command(command) => vec![command.as_str()],
+            TemplatePart::Expression(inner) => commands(inner),
+            TemplatePart::Text(_) | TemplatePart::Name(_) => Vec::new(),
+        })
+        .collect()
 }

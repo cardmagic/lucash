@@ -4,7 +4,10 @@
 //! so does each module that it imports. Thus lsc reads the names that each
 //! of these modules sets.
 
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use lucash_lv::{resolve::ResolvedModule, std_library};
 
@@ -18,7 +21,6 @@ use crate::{
 use super::{
     expression_uses::expression_uses,
     name_uses::{Place, found_uses},
-    runs_unseen_code,
 };
 
 /// Returns each name that the imports of a program bind or that their
@@ -50,17 +52,14 @@ impl ModuleWalk {
     }
 
     /// Adds the names of a module. A declaration file and a WebAssembly
-    /// extension set no names. A standard module imports only parts of the
-    /// standard library, so the walk does not follow its imports.
+    /// extension set no names.
     fn module(&mut self, script: &Script<'_>, import: &Import<'_>) -> Option<()> {
         if is_declaration_file(&import.specifier) {
             return Some(());
         }
         if std_library::is_std(&import.specifier) {
             let name = std_library::module_name(&import.specifier).ok()?;
-            let text = std_library::text(name)?;
-            let program = parse_module(text)?;
-            return self.add(&calls::walk(&program), text);
+            return self.std_module(&format!("{name}.lsh"));
         }
         let path = match resolved_module(script, &import.specifier).ok()? {
             ResolvedModule::Script(path) => std::fs::canonicalize(&path).unwrap_or(path),
@@ -83,16 +82,31 @@ impl ModuleWalk {
         self.imports(&module, &found)
     }
 
+    /// Adds the names of a file of the standard library, such as
+    /// `cli.lsh`, and of each file that it imports. lsc reads these files
+    /// from its binary, so an import in one of them names another file of
+    /// the standard library, such as `./cli/state.lsh`.
+    fn std_module(&mut self, file: &str) -> Option<()> {
+        if !self.visited.insert(Path::new("std:").join(file)) {
+            return Some(());
+        }
+        let text = std_library::text(file.strip_suffix(".lsh")?)?;
+        let program = parse_module(text)?;
+        let found = calls::walk(&program);
+        self.add(&found, text)?;
+        for import in imports(&found) {
+            self.std_module(&std_file(file, &import.specifier)?)?;
+        }
+        Some(())
+    }
+
     /// Adds the names that the parts of a module set, the environment
     /// variables that its typed values read, and the names that its
     /// imports bind. `source` is the text of the module.
     fn add(&mut self, found: &Found<'_>, source: &str) -> Option<()> {
-        if runs_unseen_code(found) {
-            return None;
-        }
         let mut uses = found_uses(found, Place::START);
         uses.extend(expression_uses(found, source));
-        if uses.unreadable {
+        if uses.unreadable || uses.unseen {
             return None;
         }
         self.names.extend(uses.sets);
@@ -102,6 +116,27 @@ impl ModuleWalk {
         }
         Some(())
     }
+}
+
+/// Returns the file of the standard library that an import in `file`
+/// names: a `std:` module, or a path relative to the folder of `file`.
+fn std_file(file: &str, specifier: &str) -> Option<String> {
+    if std_library::is_std(specifier) {
+        let name = std_library::module_name(specifier).ok()?;
+        return Some(format!("{name}.lsh"));
+    }
+    let mut parts: Vec<&str> = file.split('/').collect();
+    parts.pop();
+    for part in specifier.split('/') {
+        match part {
+            "." | "" => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 fn parse_module(text: &str) -> Option<brush_parser::ast::Program> {

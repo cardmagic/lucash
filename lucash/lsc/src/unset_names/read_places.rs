@@ -6,6 +6,9 @@
 
 use super::name_uses::{Form, Read};
 
+#[cfg(test)]
+mod tests;
+
 /// The lines of a script and of its translated bash.
 pub struct Lines<'text> {
     /// The lines of the script.
@@ -83,7 +86,8 @@ impl Word {
     }
 
     /// Returns the column in the source line of the place of the name at a
-    /// column of the translated line: the place with the same number.
+    /// column of the translated line: the place with the same number, or
+    /// `None` if the source line has no such place.
     fn in_source(&self, translated: &[char], source: &[char], column: usize) -> Option<usize> {
         if translated == source {
             return Some(column);
@@ -93,8 +97,7 @@ impl Word {
             .into_iter()
             .filter(|start| *start < column)
             .count();
-        let found = self.places(source);
-        found.get(before).or_else(|| found.first()).copied()
+        self.places(source).get(before).copied()
     }
 }
 

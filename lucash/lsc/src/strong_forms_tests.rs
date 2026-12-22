@@ -81,15 +81,17 @@ fn a_strong_test_allows_unquoted_operands_a_regex_and_a_number_pattern() {
 #[test]
 fn a_strong_indirect_name_in_a_test_is_an_error() {
     assert_eq!(
-        strong("[[ -n \"${!name}\" ]]\n"),
-        [error(2, 7, "`${!name}` is an indirect name; use a record")]
+        strong("read -r name\n[[ -n \"${!name}\" ]]\n"),
+        [error(3, 7, "`${!name}` is an indirect name; use a record")]
     );
 }
 
 #[test]
 fn a_strong_unquoted_case_pattern_and_an_indirect_case_word_are_errors() {
     assert_eq!(
-        strong("read -r b c\ncase \"${!name}\" in\n  $b) echo b ;;\n  \"$c\") echo c ;;\nesac\n"),
+        strong(
+            "read -r b c name\ncase \"${!name}\" in\n  $b) echo b ;;\n  \"$c\") echo c ;;\nesac\n"
+        ),
         [
             error(3, 6, "`${!name}` is an indirect name; use a record"),
             pattern_error(4, 3, "$b"),

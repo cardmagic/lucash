@@ -54,14 +54,40 @@ impl<'text> Located<'text> {
         Self { text, at }
     }
 
-    /// Returns the place of a part of the piece, such as the default value
-    /// of `${name:-$other}`, or the start of the piece if the part is not
-    /// in its text.
-    fn place_of(self, part: &str) -> Place {
-        self.text
-            .find(part)
-            .and_then(|start| self.text.get(..start))
-            .map_or(self.at, |before| self.at.after(before))
+    /// Returns a cursor after the name of the expansion, so that a part
+    /// with the letters of the name does not take the place of the name.
+    fn cursor(self, name: &str) -> Cursor<'text> {
+        let from = self.text.find(name).map_or(0, |start| start + name.len());
+        Cursor {
+            located: self,
+            from,
+        }
+    }
+}
+
+/// The parts of an expansion, in source order, such as the index, the
+/// pattern, and the replacement of `${name[$i]/$old/$new}`.
+struct Cursor<'text> {
+    located: Located<'text>,
+    /// The byte offset in the text of the piece after the last part.
+    from: usize,
+}
+
+impl Cursor<'_> {
+    /// Returns the place of the next part, or the start of the piece if
+    /// the part is not in its text. Each part starts after the part before
+    /// it, so two parts with the same text get two places.
+    fn place_of(&mut self, part: &str) -> Place {
+        let Located { text, at } = self.located;
+        let Some(start) = text
+            .get(self.from..)
+            .and_then(|rest| rest.find(part))
+            .map(|found| self.from + found)
+        else {
+            return at;
+        };
+        self.from = start + part.len();
+        text.get(..start).map_or(at, |before| at.after(before))
     }
 }
 
@@ -105,16 +131,17 @@ fn parameter_uses(expression: &ParameterExpr, located: Located<'_>, uses: &mut U
         return;
     };
     let (name, index) = named(parts.parameter);
-    if let Some(name) = name.filter(|_name| !parts.indirect) {
-        match parts.effect {
-            Effect::Read => uses.read(name, at, Form::Expansion),
-            Effect::Set => uses.set(name),
+    if let Some(name) = name {
+        match (parts.indirect, parts.effect) {
+            (true, _) | (false, Effect::Read) => uses.read(name, at, Form::Expansion),
+            (false, Effect::Set) => uses.set(name),
         }
     }
-    for word in parts.words.into_iter().chain(index) {
-        text_uses(word, located.place_of(word), TextKind::Word, uses);
+    let mut cursor = located.cursor(name.unwrap_or_default());
+    for word in index.into_iter().chain(parts.words) {
+        text_uses(word, cursor.place_of(word), TextKind::Word, uses);
     }
     for text in parts.arithmetic {
-        arithmetic_uses(text, located.place_of(text), uses);
+        arithmetic_uses(text, cursor.place_of(text), uses);
     }
 }

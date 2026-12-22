@@ -32,6 +32,8 @@ mod near_tests;
 #[cfg(test)]
 mod place_tests;
 mod read_places;
+#[cfg(test)]
+mod review_tests;
 mod set_commands;
 #[cfg(test)]
 mod tests;
@@ -47,7 +49,7 @@ pub fn check(
     level: Level,
     imported: Option<&BTreeSet<String>>,
 ) -> Vec<Diagnostic> {
-    if level < Level::Strict || (level == Level::Strict && runs_unseen_code(found)) {
+    if level < Level::Strict {
         return Vec::new();
     }
     let Some(imported) = imported else {
@@ -55,7 +57,7 @@ pub fn check(
     };
     let mut uses = found_uses(found, Place::START);
     uses.extend(expression_uses(found, script.source));
-    if uses.unreadable {
+    if uses.unreadable || (level == Level::Strict && uses.unseen) {
         return Vec::new();
     }
     let mut known = uses.sets;
@@ -78,7 +80,8 @@ pub fn check(
 pub fn runs_unseen_code(found: &Found<'_>) -> bool {
     found.commands.iter().any(|command| {
         crate::words::invocation(command).is_some_and(|(name, _arguments)| {
-            matches!(name.value.as_str(), "source" | "." | "eval")
+            let name = brush_parser::unquote_str(&name.value);
+            matches!(name.as_str(), "source" | "." | "eval")
         })
     })
 }

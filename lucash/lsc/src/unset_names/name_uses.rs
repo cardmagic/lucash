@@ -97,6 +97,9 @@ pub struct Uses {
     /// `true` if lsc cannot parse a word, a command substitution, or an
     /// arithmetic expression. Its names are then not known.
     pub unreadable: bool,
+    /// `true` if the code runs `source`, `.`, or `eval`, also in a command
+    /// substitution. That code can set names that lsc cannot see.
+    pub unseen: bool,
 }
 
 impl Uses {
@@ -120,6 +123,7 @@ impl Uses {
         self.reads.extend(other.reads);
         self.sets.extend(other.sets);
         self.unreadable |= other.unreadable;
+        self.unseen |= other.unseen;
     }
 }
 
@@ -131,7 +135,10 @@ pub fn program_uses(program: &Program, origin: Place) -> Uses {
 /// Returns the uses in the parts of a program whose text starts at
 /// `origin`.
 pub fn found_uses(found: &Found<'_>, origin: Place) -> Uses {
-    let mut uses = Uses::default();
+    let mut uses = Uses {
+        unseen: super::runs_unseen_code(found),
+        ..Uses::default()
+    };
     for word in all_words(found) {
         if let Some(span) = &word.loc {
             text_uses(
@@ -151,6 +158,9 @@ pub fn found_uses(found: &Found<'_>, origin: Place) -> Uses {
             let place = origin.inner(&span.start);
             text_uses(&document.doc.value, place, TextKind::HereDoc, &mut uses);
         }
+    }
+    for test in &found.tests {
+        super::arithmetic_uses::test_uses(&test.expr, origin, &mut uses);
     }
     for (expression, span) in &found.arithmetic {
         let place = origin.inner(&span.start);

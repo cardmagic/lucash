@@ -37,16 +37,16 @@ pub fn collect(found: &Found<'_>, origin: Place, uses: &mut Uses) {
     }
 }
 
+/// Adds the names that a command sets. An assignment sets its name only in
+/// a statement with no command, such as `count=1`. Before a command, as in
+/// `count=1 env`, it sets the name only for that command.
 fn command_sets(command: &SimpleCommand, origin: Place, uses: &mut Uses) {
-    for item in command.prefix.iter().flat_map(|prefix| prefix.0.iter()) {
-        if let CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) = item {
-            uses.set(assigned_name(assignment));
-        }
-    }
     let Some(command_name) = command.word_or_name.as_ref() else {
+        statement_sets(command, uses);
         return;
     };
-    if command_name.value == "__lucash_type" {
+    let command_name = brush_parser::unquote_str(&command_name.value);
+    if command_name == "__lucash_type" {
         typed_inputs(command, uses);
     }
     let arguments: Vec<&Word> = call_arguments(command).flatten().collect();
@@ -54,14 +54,14 @@ fn command_sets(command: &SimpleCommand, origin: Place, uses: &mut Uses) {
         .iter()
         .map(|word| brush_parser::unquote_str(&word.value))
         .collect();
-    if let Some(names) = input_names(&command_name.value, &unquoted) {
+    if let Some(names) = input_names(&command_name, &unquoted) {
         for name in &names {
             set_identifier(name, uses);
         }
         return;
     }
     let words = unquoted.iter().map(String::as_str);
-    let names: Vec<&str> = match command_name.value.as_str() {
+    let names: Vec<&str> = match command_name.as_str() {
         keyword if DECLARATIONS.contains(&keyword) => declared(command),
         "__lucash_declare" | "__lucash_type" | "getopts" => words.skip(1).take(1).collect(),
         "[" | "test" => after_flag(words, "-v"),
@@ -73,6 +73,15 @@ fn command_sets(command: &SimpleCommand, origin: Place, uses: &mut Uses) {
     };
     for name in names {
         set_identifier(name, uses);
+    }
+}
+
+/// Adds the names of the assignments of a statement with no command.
+fn statement_sets(command: &SimpleCommand, uses: &mut Uses) {
+    for item in command.prefix.iter().flat_map(|prefix| prefix.0.iter()) {
+        if let CommandPrefixOrSuffixItem::AssignmentWord(assignment, _word) = item {
+            uses.set(assigned_name(assignment));
+        }
     }
 }
 

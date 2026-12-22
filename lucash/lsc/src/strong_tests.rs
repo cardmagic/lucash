@@ -167,10 +167,12 @@ fn indirect_error(line: usize, column: usize, form: &str) -> String {
 #[test]
 fn a_strong_indirect_expansion_is_an_error_also_in_quotes_and_assignments() {
     assert_eq!(
-        strong("echo \"${!target}\"\nvar copy: string = \"\"\ncopy=\"${!target:-none}\"\n"),
+        strong(
+            "read -r target\necho \"${!target}\"\nvar copy: string = \"\"\ncopy=\"${!target:-none}\"\n"
+        ),
         [
-            indirect_error(2, 6, "${!target}"),
-            indirect_error(4, 1, "${!target:-none}"),
+            indirect_error(3, 6, "${!target}"),
+            indirect_error(5, 1, "${!target:-none}"),
         ]
     );
 }

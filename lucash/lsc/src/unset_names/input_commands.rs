@@ -46,15 +46,19 @@ pub fn input_names(command: &str, words: &[String]) -> Option<Vec<String>> {
 /// sets `MAPFILE`. The words are the same as for the rule for names that
 /// are not set, also a `name=value` word such as the delimiter `x=y`.
 pub fn sets_mapfile(command: &SimpleCommand) -> bool {
-    let Some(name) = command.word_or_name.as_ref() else {
+    let Some(name) = command
+        .word_or_name
+        .as_ref()
+        .map(|word| brush_parser::unquote_str(&word.value))
+        .filter(|name| matches!(name.as_str(), "mapfile" | "readarray"))
+    else {
         return false;
     };
     let words: Vec<String> = crate::words::call_arguments(command)
         .flatten()
         .map(|word| brush_parser::unquote_str(&word.value))
         .collect();
-    matches!(name.value.as_str(), "mapfile" | "readarray")
-        && input_names(&name.value, &words).is_some_and(|names| names == [MAPFILE])
+    input_names(&name, &words).is_some_and(|names| names == [MAPFILE])
 }
 
 /// The options and the operands of a command.
