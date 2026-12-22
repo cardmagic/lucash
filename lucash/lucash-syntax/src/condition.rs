@@ -124,9 +124,11 @@ impl ConditionLine<'_> {
 /// Returns each condition that lucash translates in a program, in source
 /// order.
 pub fn conditions(source: &str) -> Vec<ConditionSite> {
+    let quoted = crate::quoted_lines::inside_words(source);
     source
         .lines()
         .zip(1..)
+        .filter(|(_, number)| !quoted.contains(&(number - 1)))
         .flat_map(|(text, number)| {
             parse(text).map_or_else(Vec::new, |line| {
                 line.conditions()

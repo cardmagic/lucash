@@ -330,6 +330,26 @@ function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, ar
 
 Save the example as `bracket.lsh` and run `lsc --verify bracket.lsh`. Change just the last comparison to `area - left <= h * (y1 - y0)` to get a counterexample at line 5. For example, with width 1, heights 0, 0 and 1, and area 1, the shorter bound is zero and the error is one.
 
+#### 2.6.6 Checking decimal validators in plain Bash
+
+Run `lsc --verify tool.sh` at the default level with Z3 on `PATH`. For a supported numeric validator, the checker asks whether prepending one zero to a rejected decimal string can make the function succeed. The checker reads the function without executing the script. No type annotations are needed.
+
+```bash
+valid_count() {
+  case "$1" in
+    0) return 1 ;;
+    *[!0-9]*) return 2 ;;
+    *) [ "$1" -eq "$1" ] ;;
+  esac
+}
+```
+
+Here the literal arm rejects `0`. The numeric self-comparison accepts `00`. The diagnostic shows both spellings and the command that accepts the second one. If the intent is to accept positive counts, replace the comparison with `[ "$1" -gt 0 ]` and remove the literal arm.
+
+The check covers decimal strings of one to eight ASCII digits and their padded forms, so both fit in a signed 32-bit integer. It assumes ordinary Bash builtin behavior. The function must use a quoted positional parameter (`"$1"` through `"$9"`) in a final `case`, optionally preceded by an empty-input rejection. The earlier arms must return nonzero, reject non-digits and use supported literal or sign patterns. The final `*` arm must run one numeric `[` or `test` comparison of that parameter with itself or a decimal literal. A trailing `2>/dev/null` is allowed.
+
+This is an inferred consistency check. A counterexample demonstrates a difference in behavior. Decide whether that difference is intentional for the input format. A proof covers only the stated property and input range. Unsupported functions receive no proof. The usual strong-level rules still apply to explicit contracts.
+
 ## 3. Keywords and entry points
 
 Lucash syntax starts only at these points. All other text is bash.

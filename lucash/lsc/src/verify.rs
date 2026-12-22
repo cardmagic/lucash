@@ -44,7 +44,7 @@ pub fn check(
     solver: &mut Solver,
 ) -> Vec<Diagnostic> {
     if level != Level::Strong {
-        return below_strong(script.name, Some(solver));
+        return crate::verify_bash::check(script, found, solver);
     }
     let imported = crate::modules::imported_functions(script, found);
     if shadowed(&imported, found) {
