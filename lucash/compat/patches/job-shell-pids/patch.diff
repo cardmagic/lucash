@@ -1,8 +1,8 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 363d3c217541e17d47f44d95d828fc0d759e8989..018d79da2c83618649335f7d44f31939ded9f938 100644
+index 363d3c217541e17d47f44d95d828fc0d759e8989..5895ae9061be7bce25d3e1bc317cea74a1744f56 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
-@@ -49,22 +49,41 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+@@ -49,22 +49,44 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
          }
  
          if self.job_specs.is_empty() {
@@ -43,14 +43,17 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..018d79da2c83618649335f7d44f31939
 -                None => None,
 +            let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
 +                Some(job) => {
-+                    let ended = job.poll_done()?.and_then(Result::ok);
-+                    (Some(job.id), ended.map(|result| result.exit_code))
++                    let ended = job
++                        .note_final_status()
++                        .ok()
++                        .and_then(|()| job.final_status());
++                    (Some(job.id), ended)
 +                }
 +                None => (None, None),
              };
              let Some(job) = context
                  .shell
-@@ -82,6 +101,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+@@ -82,6 +104,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
                  continue;
              };
              self.display_job(&context, job)?;
@@ -60,7 +63,7 @@ index 363d3c217541e17d47f44d95d828fc0d759e8989..018d79da2c83618649335f7d44f31939
          }
          Ok(result)
      }
-@@ -101,7 +123,7 @@ impl JobsCommand {
+@@ -101,7 +126,7 @@ impl JobsCommand {
          }
  
          if self.show_pids_only {

@@ -154,3 +154,10 @@ cases:
     stdin: |
       echo "${!-none}:${!+set}"
       sleep .2 & [ "$(jobs -p %1)" = "$!" ]; echo $?; wait
+
+  - name: "jobs %N drops an ended job that jobs -r saw end"
+    stdin: |
+      (exit 4) & sleep 0.2
+      jobs -r
+      jobs %1 >/dev/null; echo "first: $?"
+      jobs %1 2>/dev/null; echo "again: $?"

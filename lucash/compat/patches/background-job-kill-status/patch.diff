@@ -1,5 +1,5 @@
 diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
-index 018d79da2c83618649335f7d44f31939ded9f938..483cb5783db94a47d9fe80fd7f0f252c79403938 100644
+index 5895ae9061be7bce25d3e1bc317cea74a1744f56..a08d7691c7f9b7ae343a9117586256c1922414ee 100644
 --- a/brush-builtins/src/jobs.rs
 +++ b/brush-builtins/src/jobs.rs
 @@ -51,13 +51,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
