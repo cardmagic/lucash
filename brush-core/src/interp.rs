@@ -1939,7 +1939,11 @@ async fn execute_command(
             Some(EnvironmentScope::Command),
             EnvironmentScope::Command,
         )
-        .await?;
+        .await
+        .map_err(|err| match err.kind() {
+            error::ErrorKind::ReadonlyVariable => err,
+            _ => err.into_line_abandoning(),
+        })?;
     }
 
     if shell.options().print_commands_and_arguments {

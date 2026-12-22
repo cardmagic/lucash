@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index dda383282a3a34c5ff4d73e29f16fb66a151a358..0c45767b7768ce261965e9571b428b8309162fad 100644
+index 5ee23a3090ce560336b7e0645614400c6ebc0feb..7b039d55e3079093af1235ac33a37bb88ffc28ab 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -30,7 +30,7 @@ index dda383282a3a34c5ff4d73e29f16fb66a151a358..0c45767b7768ce261965e9571b428b83
                                  let mut alias_pieces =
                                      expand_words(&mut context.shell, &params, alias_words).await?;
  
-@@ -1775,6 +1768,37 @@ async fn execute_command(
+@@ -1779,6 +1772,37 @@ async fn execute_command(
      cmd.execute().await
  }
  
@@ -68,7 +68,7 @@ index dda383282a3a34c5ff4d73e29f16fb66a151a358..0c45767b7768ce261965e9571b428b83
  /// Returns the text of `command` for `BASH_COMMAND`. An alias of the command word shows as the
  /// words of its body.
  fn simple_command_text(
-@@ -1795,8 +1819,8 @@ fn simple_command_text(
+@@ -1799,8 +1823,8 @@ fn simple_command_text(
  /// name.
  ///
  /// This only handles alias bodies that amount to a simple sequence of words; bodies containing

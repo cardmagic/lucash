@@ -24,3 +24,13 @@ cases:
       x=$(f; echo "in substitution"); echo "x=$x"
       h() { y=$(( 2 + )); echo "in h"; }; h; echo "same line after h"
       echo "last line: $?"
+
+  - name: "An expansion error in a prefix assignment drops the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      f() { x=$((1/0)) true; echo "in f"; }; f; echo "same line after f"
+      echo "next line"
+      x=$((1/0)) /bin/echo hi; echo "same line"
+      readonly r=1
+      r=2 true; echo "readonly prefix: $?"
+      echo "last line"

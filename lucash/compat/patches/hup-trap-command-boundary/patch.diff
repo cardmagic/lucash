@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 70063c3b352b76e3d25e57f37c143833b6984e8c..564d21b2dbd43a3bcbe0d8b0da71bd690bd4b910 100644
+index 6cd0604da00d48cb17d02350917f24952683b8bb..f85f137791ac005124cc7833cee434131f0a0a8a 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -405,6 +405,11 @@ impl Execute for ast::Pipeline {

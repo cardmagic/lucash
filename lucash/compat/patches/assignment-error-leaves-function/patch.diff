@@ -71,7 +71,7 @@ index bca4c33c72617f10183b7af905d91ba6ac38e10a..320eb52c282f02d46927388b864a0557
      pub fn kind(&self) -> &ErrorKind {
          &self.kind
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index b78ebd76440c7c75b8bbe549e753d80905580e0e..c42608c237e97b39d6200e5bad7cd8c80976f123 100644
+index b78ebd76440c7c75b8bbe549e753d80905580e0e..46e8e48931efd947e737a88bf00667ce64b69cb0 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1476,7 +1476,12 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
@@ -98,6 +98,19 @@ index b78ebd76440c7c75b8bbe549e753d80905580e0e..c42608c237e97b39d6200e5bad7cd8c8
              }
  
              // Assignment-only statements clear $_ (set to empty string).
+@@ -1553,7 +1559,11 @@ async fn execute_command(
+             Some(EnvironmentScope::Command),
+             EnvironmentScope::Command,
+         )
+-        .await?;
++        .await
++        .map_err(|err| match err.kind() {
++            error::ErrorKind::ReadonlyVariable => err,
++            _ => err.into_line_abandoning(),
++        })?;
+     }
+ 
+     if shell.options().print_commands_and_arguments {
 diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
 index 8b18421290e66472f5f7aaeb85380f43aa4afa85..a7c5eb19f9412dd2390cdba091358a43cba8fa00 100644
 --- a/brush-shell/tests/cases/compat/errors.yaml

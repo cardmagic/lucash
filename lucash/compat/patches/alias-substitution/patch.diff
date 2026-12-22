@@ -19,7 +19,7 @@ index 2bc9015e65a71d45704cdd71620f8fafd7116281..a75bb712cc46d3065f046e4e99cc2114
      let mut here_documents = vec![];
      let mut words: Vec<String> = prefix
 diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
-index 13d9ac663806720c1994b16b392dfff606a80374..7a0f5194855695a83d48d23a5940ebbcb071a027 100644
+index 84e9af4e8d55c6a277e3b8526f697b98a871ee29..b3b43cf0aea29a1855e9824763a304de46441bdd 100644
 --- a/brush-core/src/interp.rs
 +++ b/brush-core/src/interp.rs
 @@ -1,7 +1,7 @@
@@ -80,7 +80,7 @@ index 13d9ac663806720c1994b16b392dfff606a80374..7a0f5194855695a83d48d23a5940ebbc
                      // Like bash, only a command name written as a plain word that names a
                      // declaration builtin, also after `command` in POSIX mode, declares.
                      let plain = declaration_name
-@@ -1799,78 +1780,6 @@ async fn execute_command(
+@@ -1803,78 +1784,6 @@ async fn execute_command(
      cmd.execute().await
  }
  
