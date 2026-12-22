@@ -132,14 +132,46 @@ exit; the final replay was measured with `time`. These jobs started at
 different times with concurrent work, so report absolute times rather than
 a controlled comparative timing claim. Peak RSS in this larger native run
 is higher than pure shell: the shell views remain, alongside native rows.
-The final-source release executable SHA-256 is
+The pre-review final-source release executable SHA-256 is
 `576aff6405ddc1a4d40b28c0f1453ad5a35e02ce7d8f44e9f50b8e8a65dfe4d7`.
-The final native replay processed roughly 79 source records per second on
+The pre-review native replay processed roughly 79 source records per second on
 this particular supported prefix, which is only 0.0274% of the 94.9 million
 input records. This is not a completion ETA; later proof/representation
 costs and unsupported constructions are unmeasured.
 
-Final-source mixed differential also reproduced all 16,121 metadata rows,
+### Recursion-bound review replay
+
+Review found that an exact structural cache key also needs to enforce the
+recursion budget on a memo hit. The hardened implementation retains the
+required relative traversal depth with each result, including nested hits.
+With the original caller's conservative shared shell/native ceiling
+(`124 - shell frame count`), the hardened binary rejected the definition
+`Char.ofNatAux` at source record 11,428 after 106.345 s; the 315 completed
+declaration records were byte-identical to the historical trace.
+
+The native implementation does not allocate shell frames. A separate
+experimental caller keeps the existing shell-side guard (fewer than 124
+frames) and explicitly requests the existing host hard limit of 100
+structural traversal steps in each native call. Neither host's maximum
+recursion depth nor fuel/row limits were raised. Under these independently
+bounded stacks the hardened executable (SHA-256
+`497d8265497882698fd6a1814cf51738c7fadbbd9506cb19475abda77d7342ca`)
+accepted all 25,982 input records with exactly the same complete trace hash,
+626 declarations, 177 dependency theorems, two standard axioms, and
+1,442,235 fuel as above. The run took 312.397 s elapsed (310.395 s user,
+1.160 s system; max RSS 325,648,384 B). This is an absolute measurement,
+not a controlled timing comparison; shell views are still duplicated.
+The independent-stack experiment is not a release or a proof of the
+entire mathematical target.
+
+The hardened host's full `just check` passed (1,318 Cargo test results,
+369 shell cases, 63 standard library tests, format/lint/guardrails).
+Sixteen small fixture/budget cases also matched the original reference
+across pure, native, and independently checked native modes, including
+forged axioms, malformed projections, insufficient fuel and unsupported
+nested recursors. The checked-in tiny workload runs as an example unit test.
+
+Pre-review mixed differential also reproduced all 16,121 metadata rows,
 1,500 structural results, 11,422 generated rows and 33,469 charged visits
 in 0.007016 s directly in Rust. The sequential shell interface performed
 all source appends, metadata and generated row reads and lift/substitute
