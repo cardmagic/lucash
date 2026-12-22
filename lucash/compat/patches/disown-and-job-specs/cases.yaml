@@ -71,5 +71,5 @@ cases:
   - name: "disown -r keeps a job that ended"
     stdin: |
       (exit 0) & sleep 0.2
-      sleep 3 & disown -r
+      sleep 3 >/dev/null 2>&1 & disown -r
       jobs >listing; wc -l <listing | tr -d ' '; rm listing
