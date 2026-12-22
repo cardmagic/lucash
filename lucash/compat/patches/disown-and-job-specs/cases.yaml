@@ -67,3 +67,9 @@ cases:
       sleep 2 &
       disown %+ %-; echo "disown: $?"
       jobs | wc -l | tr -d ' '
+
+  - name: "disown -r keeps a job that ended"
+    stdin: |
+      (exit 0) & sleep 0.2
+      sleep 3 & disown -r
+      jobs >listing; wc -l <listing | tr -d ' '; rm listing

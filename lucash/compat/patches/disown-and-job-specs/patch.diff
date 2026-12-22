@@ -1,9 +1,9 @@
 diff --git a/brush-builtins/src/disown.rs b/brush-builtins/src/disown.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bf105980cde353208d2ed85179e4b8581d1a2d1d
+index 0000000000000000000000000000000000000000..6fb37e9b3f275522ec1c2ae2fa056dcb33bcb46a
 --- /dev/null
 +++ b/brush-builtins/src/disown.rs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,75 @@
 +use std::io::Write;
 +
 +use brush_core::{ExecutionResult, builtins, jobs};
@@ -39,6 +39,9 @@ index 0000000000000000000000000000000000000000..bf105980cde353208d2ed85179e4b858
 +        context: brush_core::ExecutionContext<'_, SE>,
 +    ) -> Result<ExecutionResult, Self::Error> {
 +        if self.job_specs.is_empty() && (self.all_jobs || self.running_jobs_only) {
++            for job in &mut context.shell.jobs_mut().jobs {
++                let _ = job.note_final_status();
++            }
 +            let kept = |job: &jobs::Job| {
 +                self.keep_in_table
 +                    || (self.running_jobs_only && !matches!(job.state, jobs::JobState::Running))

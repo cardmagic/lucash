@@ -33,6 +33,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DisownCommand {
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, Self::Error> {
         if self.job_specs.is_empty() && (self.all_jobs || self.running_jobs_only) {
+            for job in &mut context.shell.jobs_mut().jobs {
+                let _ = job.note_final_status();
+            }
             let kept = |job: &jobs::Job| {
                 self.keep_in_table
                     || (self.running_jobs_only && !matches!(job.state, jobs::JobState::Running))
