@@ -154,8 +154,12 @@ cases:
       set -a
       packed_fold row depth flags 0 0 2 4
       packed_get field "$row" 1
-      printenv row && printenv depth && printenv flags && printenv field
+      declare -p row depth flags field
       packed_close
       set +a
-    expected_stdout: "0\n2\n4\n4\n"
+    expected_stdout: |
+      declare -x row="0"
+      declare -x depth="2"
+      declare -x flags="4"
+      declare -x field="4"
     expected_exit_code: 0

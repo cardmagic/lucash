@@ -99,16 +99,39 @@ fn external_generated_keys_and_epochs_stay_synchronized() {
 #[test]
 fn external_rewrites_share_bounded_epoch_with_native_entries() {
     use super::ExternalKey;
-    let mut arena = PackedTerms::new(10).unwrap();
-    for _ in 0..16_384 {
+    let mut arena = PackedTerms::new(30).unwrap();
+    let free = arena.append(variable(0), 0).unwrap();
+    let replacement = arena.append(variable(2), 0).unwrap();
+    let body = arena.append(compound(free, free, 0), 0).unwrap();
+    let mut fuel = 100;
+    let lifted = arena.lift(body, [0, 1], &mut fuel).unwrap();
+    arena.substitute(body, replacement, &mut fuel).unwrap();
+    assert_eq!(arena.rewrites.len(), 2);
+    let nodes = arena.generated_count();
+    refresh_at_combined_threshold(&mut arena, nodes);
+    let before = fuel;
+    assert_eq!(arena.lift(body, [0, 1], &mut fuel), Ok(lifted));
+    assert_eq!(before - fuel, 3);
+    assert_eq!(arena.rewrites.len(), 1);
+    arena.external_rewrite(ExternalKey::New);
+    assert_eq!(arena.counts(), (nodes, 2, 0, 1));
+}
+
+fn refresh_at_combined_threshold(arena: &mut PackedTerms, nodes: usize) {
+    use super::{ExternalKey, REWRITE_CACHE};
+    let half = REWRITE_CACHE / 2;
+    for _ in 0..half - 3 {
         arena.external_rewrite(ExternalKey::New);
     }
     arena.external_rewrite(ExternalKey::Existing);
-    assert_eq!(arena.counts(), (0, 16_384, 0, 0));
+    assert_eq!(arena.counts(), (nodes, half - 1, 0, 0));
     arena.refresh();
-    assert_eq!(arena.counts(), (0, 0, 0, 1));
+    assert_eq!(arena.counts(), (nodes, half - 1, 0, 0));
     arena.external_rewrite(ExternalKey::New);
-    assert_eq!(arena.counts(), (0, 1, 0, 1));
+    assert_eq!(arena.counts(), (nodes, half, 0, 0));
+    arena.refresh();
+    assert_eq!(arena.counts(), (nodes, 0, 0, 1));
+    assert!(arena.rewrites.is_empty());
 }
 
 #[test]
