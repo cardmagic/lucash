@@ -1466,3 +1466,71 @@ Rows are ordered by decreasing self time. Equal times keep the order in which th
 In this example, `compile` has two calls. If `build` takes 35 ms and the two calls take 30 ms together, `build` has 5 ms of self time. A recursive call with the same label contributes to both call totals. Adding total times across calls can count the same interval twice.
 
 Only explicit `measure` blocks get rows. The clock is `EPOCHREALTIME`, so waits and time in external commands count. A backward clock adjustment cannot reduce a call's total below the sum of its children. Values show three decimal places in milliseconds. Clock resolution and the overhead of profiling can affect short measurements.
+
+### 12.3 std:terms (experimental)
+
+`std:terms` is a bounded structural expression arena for tools that build or
+rewrite terms with de Bruijn variables. It uses the built-in packed term store,
+not an external process. The public module hides the numeric representation
+and the experimental raw `packed_terms_*` commands. It does not implement type
+checking, evaluation, or a proof verdict.
+
+```bash
+# typed: strong
+import * as terms from "std:terms"
+
+terms.open 10000
+const free: terms.TermId = terms.variable(1)
+const bound = terms.variable(0)
+const fn = terms.lambda(free, bound)
+const result: terms.RewriteResult = terms.lift(fn, 2, 100, 50)
+const row: terms.TermRow = terms.read(result.term)
+const domain = terms.read(row.left)
+const body = terms.read(row.right)
+const report = "${row.kind} ${domain.left} ${body.left} ${result.remainingFuel}"
+echo "$report" # lambda 3 0 97
+terms.close
+```
+
+The module exports the following functions and types. A `TermId` is an exact
+integer, not a portable handle or a type-checking certificate. The public
+functions check declared argument types at their runtime boundary. Currently
+`lsc` catches literal type mismatches in command-style calls, but not all
+argument or return-type errors in expression calls. Such mismatches can be
+rejected at runtime instead of before the script starts.
+
+| Function | Effect |
+|---|---|
+| `open(maxTerms)` | Open a fresh arena with a maximum row count, including generated terms. |
+| `close()` | Release the arena and invalidate all its IDs. |
+| `count()` | Return the number of rows currently retained. |
+| `variable(index)` | Add a variable with de Bruijn index (0 is the innermost binder). |
+| `opaque(value)` | Add an uninterpreted leaf carrying an unsigned integer payload. |
+| `lambda(domain, body)` | Add a binder; the body is under one new binder, the domain is not. |
+| `application(callee, argument)` | Add a two-child node without binding a variable. |
+| `lift(term, amount, fuel, maxDepth=100, cutoff=0)` | Raise free indices at or above the cutoff by a nonnegative amount, preserving binders. |
+| `substitute(term, replacement, fuel, maxDepth=100)` | Replace index 0, adjusting under binders and lowering higher free indices. |
+| `read(term)` | Return a `TermRow` with `kind`, `left`, `right`, and `freeDepth`. |
+
+`lift` and `substitute` return `RewriteResult`, a record whose `term` is a
+new or reused ID and whose `remainingFuel` is the unused budget. The caller
+chooses the fuel budget and can impose a stricter depth bound (the native
+ceiling is 100). Both are separate from the maximum row count. The host also
+applies integer and platform allocation limits; exhaustion or invalid inputs
+fail with status 2. Errors from the native arena commands invalidate the
+open arena rather than giving a partial result. A zero-amount lift validates
+the ID and returns it unchanged without spending fuel.
+
+A variable row's `left` is its index; an opaque row's `left` is its payload.
+Their `right` is zero. For a lambda, `left` is the domain and `right` the body;
+for an application they are the callee and argument. `freeDepth` is one plus
+the largest free de Bruijn index, or zero if there are none. It is structural
+metadata, not a judgment about a term's type or validity as a proof.
+
+There is only one terms arena in a shell. Open it before using the other
+functions, close it when finished, and do not mix the module with raw packed
+term commands. Do not reuse numeric IDs after reopening. In particular,
+Lucash expression calls (`const value = terms.variable(1)`) execute in the
+current shell; command substitutions (`$(…)`), pipelines and subshells are
+not a way to call back into the original arena. Use the module namespace
+for commands such as `terms.open 10000` and `terms.close`.

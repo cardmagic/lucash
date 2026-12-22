@@ -380,3 +380,23 @@ cases:
         contents: "# Three\n"
     expected_stdout: "2\n1\n"
     expected_exit_code: 0
+
+  - name: "README std:terms: substitution returns a readable typed term"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      LUCASH_OFFLINE: "1"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import * as terms from "std:terms"
+          terms.open 10000
+          const x = terms.variable(0)
+          const atom = terms.opaque(42)
+          const result: terms.RewriteResult = terms.substitute(x, atom, 100)
+          const row = terms.read(result.term)
+          const value = row.left
+          echo "$value" # 42
+          terms.close
+    expected_stdout: "42\n"

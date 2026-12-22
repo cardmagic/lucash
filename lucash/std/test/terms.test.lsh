@@ -1,0 +1,143 @@
+# typed: strong
+import { it, expect, run } from "gh:lucash-org/lest@^0"
+import * as terms from "../terms.lsh"
+
+it "constructs typed terms and lifts free variables under a binder in the current shell" do
+  run -0 do
+    terms.open 10000
+    const free: terms.TermId = terms.variable(1)
+    const bound: terms.TermId = terms.variable(0)
+    const abstraction: terms.TermId = terms.lambda(free, bound)
+    const result: terms.RewriteResult = terms.lift(abstraction, 2, 100, 50)
+    const node = terms.read(result.term)
+    const domain = terms.read(node.left)
+    const body = terms.read(node.right)
+    const report = "${node.kind} ${domain.left} ${body.left} ${result.remainingFuel}"
+    echo "$report"
+    terms.close
+  done
+  expect "$output" to-be "lambda 3 0 97"
+  expect "$stderr" to-be-empty
+done
+
+it "substitutes a replacement into a bound-variable expression and preserves application shape" do
+  run -0 do
+    terms.open 100
+    const v = terms.variable(0)
+    const atom = terms.opaque(7)
+    const call = terms.application(v, atom)
+    const result = terms.substitute(call, atom, 100)
+    const node = terms.read(result.term)
+    const callee = terms.read(node.left)
+    const arg = terms.read(node.right)
+    const report = "${node.kind} ${callee.kind} ${callee.left} ${arg.left} ${node.freeDepth}"
+    echo "$report"
+    terms.close
+  done
+  expect "$output" to-be "application opaque 7 7 0"
+  expect "$stderr" to-be-empty
+done
+
+it "fails closed on an exhausted rewrite fuel budget" do
+  run -2 do
+    terms.open 5
+    const variable = terms.variable(0)
+    const result = terms.lift(variable, 1, 0)
+    echo "not reached ${result.term}"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "structural fuel exhausted"
+done
+
+it "fails closed on an exhausted arena capacity" do
+  run -2 do
+    terms.open 1
+    const x = terms.variable(0)
+    const y = terms.variable(1)
+    echo "not reached $x $y"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "limit"
+done
+
+it "does not create a second arena before closing the first" do
+  run -2 do
+    terms.open 10
+    terms.open 10
+    echo "not reached"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "arena already open"
+done
+
+it "reopens after closing and returns a fresh count" do
+  run -0 do
+    terms.open 10
+    const first = terms.variable(5)
+    const count = terms.count()
+    terms.close
+    terms.open 10
+    const empty = terms.count()
+    const fresh = terms.opaque(42)
+    echo "$first $count $empty $fresh"
+    terms.close
+  done
+  expect "$output" to-be "0 1 0 0"
+  expect "$stderr" to-be-empty
+done
+
+it "honors the explicit lift cutoff" do
+  run -0 do
+    terms.open 10
+    const x = terms.variable(1)
+    const shifted = terms.lift(x, 3, 100, 50, 2)
+    const row = terms.read(shifted.term)
+    const report = "${row.left} ${shifted.remainingFuel}"
+    echo "$report"
+    terms.close
+  done
+  expect "$output" to-be "1 99"
+done
+
+it "fails closed when the recursion ceiling is too small" do
+  run -2 do
+    terms.open 10
+    const x = terms.variable(0)
+    const call = terms.application(x, x)
+    const shifted = terms.lift(call, 1, 100, 1)
+    echo "not reached"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "structural recursion limit exceeded"
+done
+
+it "fails closed when an ID does not belong to the open arena" do
+  run -2 do
+    terms.open 10
+    const invalid = terms.read(1)
+    echo "not reached"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "out of range"
+done
+
+it "rejects a negative variable index without coercing it to unsigned" do
+  run -2 do
+    terms.open 10
+    const invalid = terms.variable(-1)
+    echo "not reached"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "expected an unsigned packed integer"
+done
+
+it "checks expression call arguments at the typed runtime boundary" do
+  run -2 do
+    terms.open 10
+    local supplied: string = "$(printf wrong)"
+    const invalid = terms.variable("$supplied")
+    echo "not reached"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain 'argument 1 of `variable` must be an integer'
+done

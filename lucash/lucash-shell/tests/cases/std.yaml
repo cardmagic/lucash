@@ -233,3 +233,41 @@ cases:
     expected_stdout: "artifact\n"
     expected_stderr: "name\tcalls\ttotal_ms\tself_ms\ncompile\t1\t4.000\t4.000\nbuild\t1\t5.000\t1.000\n"
     expected_exit_code: 17
+
+  - name: "Strong scripts construct and rewrite terms offline using the embedded module"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      LUCASH_OFFLINE: "1"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import * as terms from "std:terms"
+          terms.open 10000
+          const free: terms.TermId = terms.variable(1)
+          const bound = terms.variable(0)
+          const fn = terms.lambda(free, bound)
+          const result: terms.RewriteResult = terms.lift(fn, 2, 100, 50)
+          const row: terms.TermRow = terms.read(result.term)
+          const domain = terms.read(row.left)
+          const body = terms.read(row.right)
+          const report = "${row.kind} ${domain.left} ${body.left} ${result.remainingFuel}"
+          echo "$report"
+          terms.close
+    expected_stdout: "lambda 3 0 97\n"
+
+  - name: "Strong command-style calls to std:terms reject wrong argument types before executing"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      LUCASH_OFFLINE: "1"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import * as terms from "std:terms"
+          terms.variable wrong
+    expected_stdout: ""
+    expected_stderr: "main.lsh:3:16: error: argument 1 of `terms.variable` must be an integer, but \"wrong\" is not an integer\nlucash: main.lsh is strong and has 1 type error. No line ran.\n"
+    expected_exit_code: 2
