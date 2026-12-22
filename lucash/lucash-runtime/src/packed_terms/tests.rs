@@ -110,3 +110,86 @@ fn external_rewrites_share_bounded_epoch_with_native_entries() {
     arena.external_rewrite(ExternalKey::New);
     assert_eq!(arena.counts(), (0, 1, 0, 1));
 }
+
+#[test]
+fn cached_rewrites_never_bypass_a_tighter_recursion_limit() {
+    let mut arena = PackedTerms::new(100).unwrap();
+    let free = arena.append(variable(3), 0).unwrap();
+    let child = arena.append(compound(free, free, 0), 0).unwrap();
+    let parent = arena.append(compound(child, child, 0), 0).unwrap();
+    let mut fuel = 200;
+    let shifted = arena.lift_bounded(parent, [0, 1, 3], &mut fuel).unwrap();
+    assert_eq!(
+        arena.lift_bounded(parent, [0, 1, 3], &mut fuel),
+        Ok(shifted)
+    );
+    assert!(arena.lift_bounded(parent, [0, 1, 2], &mut fuel).is_err());
+    let replacement = arena.append(variable(0), 0).unwrap();
+    let substituted = arena
+        .substitute_bounded(parent, [replacement, 3], &mut fuel)
+        .unwrap();
+    assert_eq!(
+        arena.substitute_bounded(parent, [replacement, 3], &mut fuel),
+        Ok(substituted)
+    );
+    assert!(
+        arena
+            .substitute_bounded(parent, [replacement, 2], &mut fuel)
+            .is_err()
+    );
+}
+
+#[test]
+fn saturated_external_cache_does_not_register_a_phantom_key() {
+    use super::ExternalKey;
+    let mut arena = PackedTerms::new(10).unwrap();
+    for _ in 0..32_768 {
+        arena.external_rewrite(ExternalKey::New);
+    }
+    arena.external_rewrite(ExternalKey::Existing);
+    assert_eq!(arena.counts(), (0, 0, 0, 1));
+    arena.external_rewrite(ExternalKey::New);
+    assert_eq!(arena.counts(), (0, 1, 0, 1));
+}
+
+#[test]
+fn nested_substitution_accounts_for_replacement_lift_depth() {
+    let mut arena = PackedTerms::new(100).unwrap();
+    let bound = arena.append(variable(1), 0).unwrap();
+    let free = arena.append(variable(3), 0).unwrap();
+    let replacement = arena.append(compound(free, free, 0), 0).unwrap();
+    let parent = arena.append(compound(bound, bound, 2), 0).unwrap();
+    let mut fuel = 200;
+    let result = arena
+        .substitute_bounded(parent, [replacement, 4], &mut fuel)
+        .unwrap();
+    assert_eq!(
+        arena.substitute_bounded(parent, [replacement, 4], &mut fuel),
+        Ok(result)
+    );
+    assert!(
+        arena
+            .substitute_bounded(parent, [replacement, 3], &mut fuel)
+            .is_err()
+    );
+}
+
+#[test]
+fn warmed_dag_never_weakens_depth_limits() {
+    for depth in 1..=12 {
+        let mut arena = PackedTerms::new(1000).unwrap();
+        let mut id = arena.append(variable(20), 0).unwrap();
+        for _ in 1..depth {
+            id = arena.append(compound(id, id, 2), 0).unwrap();
+        }
+        let mut fuel = 100_000;
+        let shifted = arena.lift_bounded(id, [0, 1, depth], &mut fuel).unwrap();
+        for limit in 0..depth {
+            assert!(arena.lift_bounded(id, [0, 1, limit], &mut fuel).is_err());
+        }
+        assert_eq!(
+            arena.lift_bounded(id, [0, 1, depth], &mut fuel),
+            Ok(shifted)
+        );
+    }
+}

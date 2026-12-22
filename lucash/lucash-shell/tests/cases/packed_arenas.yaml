@@ -31,7 +31,7 @@ cases:
           packed_append row 1 0
           echo "not reached"
     expected_stdout: ""
-    expected_stderr: "bad.lsh:1: error: packed DAG edge is not a prior row\n"
+    expected_stderr: "bad.lsh:2: error: packed DAG edge is not a prior row\n"
     expected_exit_code: 2
 
   - name: "Strong source performs bounded native structural rewrite with exact fuel"
@@ -76,5 +76,71 @@ cases:
           packed_terms_lift row fuel 0 0 1 0 50
           echo "not reached"
     expected_stdout: ""
-    expected_stderr: "bad.lsh:1: error: structural fuel exhausted\n"
+    expected_stderr: "bad.lsh:3: error: structural fuel exhausted\n"
+    expected_exit_code: 2
+
+  - name: "Packed fold output assignment is atomic on a later readonly destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          row=original
+          readonly depth=old
+          flags=unchanged
+          trap 'echo "$row $depth $flags"' EXIT
+          packed_open 2 2
+          packed_fold row depth flags 0 0 2 4
+    expected_stdout: "original old unchanged\n"
+    expected_stderr: "bad.lsh:6: error: cannot mutate readonly variable\n"
+    expected_exit_code: 2
+
+  - name: "Packed term rewrite output assignment is atomic on a later readonly destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          row=original
+          readonly fuel=old
+          trap 'echo "$row $fuel"' EXIT
+          packed_terms_open 4
+          packed_terms_append source 0 0 0 0 0 0 0 0
+          packed_terms_lift row fuel 0 0 1 20
+    expected_stdout: "original old\n"
+    expected_stderr: "bad.lsh:6: error: cannot mutate readonly variable\n"
+    expected_exit_code: 2
+
+  - name: "Packed append rejects oversized tail before parsing fields"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_open 1 2
+          packed_append row 0 bad 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:2: error: packed row field limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Packed row output fails atomically on an incompatible typed destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          tag=old
+          var first: boolean = false
+          trap 'echo "$tag $first ${second-unset}"' EXIT
+          packed_terms_open 2
+          packed_terms_append row 1 1 0 0 42 0 0 0
+          packed_terms_row 0 tag first second third depth flags
+    expected_stdout: "old false unset\n"
+    expected_exit_code: 2
+
+  - name: "Packed fold rejects oversized child tail before parsing fields"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_open 2 2
+          packed_fold row depth flags 0 0 0 0 bad 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:2: error: packed row field limit exceeded\n"
     expected_exit_code: 2

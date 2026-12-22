@@ -4,9 +4,8 @@ mod values;
 use values::{counts, row};
 
 use crate::{
-    packed_command::{number, store_outputs, usize_of, variable},
+    packed_command::{fail_at_command, number, store_outputs, usize_of, variable},
     packed_terms::{CacheAdmission, ExternalKey, PackedTerms, Shape, TermKey},
-    place::{Place, fail},
 };
 use brush_core::{
     ExecutionContext, ExecutionResult, ShellExtensions,
@@ -213,14 +212,7 @@ fn poison<SE: ShellExtensions>(
     message: &str,
 ) -> Result<ExecutionResult, brush_core::Error> {
     context.state_mut::<Terms>().0 = None;
-    fail(
-        context,
-        &Place {
-            file: crate::modules::current_file(context.shell),
-            line: "1",
-        },
-        message,
-    )
+    fail_at_command(context, message)
 }
 
 /// Registers the experimental local structural term commands.

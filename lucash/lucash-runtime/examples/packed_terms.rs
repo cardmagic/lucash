@@ -160,3 +160,15 @@ fn main() -> Result<(), String> {
         .ok_or("expected differential workload folder")?;
     run(Path::new(&argument))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::run;
+    use std::path::Path;
+
+    #[test]
+    fn checked_in_reference_workload_matches() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/packed-host/sample");
+        run(&folder).unwrap();
+    }
+}

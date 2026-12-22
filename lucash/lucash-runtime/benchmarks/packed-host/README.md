@@ -10,13 +10,45 @@ file/network/process import or additional runtime dependency.
 
 The generic de Bruijn term wrapper defines only variable/opaque/composite
 shapes, caller-owned numeric tags, child and binder masks, and bound-checked
-lift/substitution with exact-key bounded memoization and fuel per visit. The
+lift/substitution with exact-key bounded memoization and fuel per visit. A memoized result records its required
+relative recursion depth, including nested memo hits; tighter limits reject
+results that would exceed the current traversal budget. The
 row width is seven words (28 bytes); the descriptor is separate from the tag.
 Errors must abort a verification attempt; partially computed rows after fuel
 or allocation failures are not proof evidence. The host implementation is
 explicit trusted code when used by a checker for structural semantics; an
 untrusted plugin's result cannot substitute for it without independent
 semantic validation. All proof rules remain in the checker.
+
+## Reproducible bounded differential
+
+From the repository root, run the checked-in three-source-row fixture. Its
+expected bytes are computed directly: a free variable with index 1, an opaque
+leaf with flags 4, and their application; lifting by one and substituting the
+leaf produces four additional immutable rows. The reference expectations are
+checked before the example prints its row and fuel counts.
+
+```sh
+cargo run --release -p lucash-runtime --example packed_terms -- lucash/lucash-runtime/benchmarks/packed-host/sample
+```
+
+The example uses the following fixed schema codes (unlike the host API, which
+accepts independently declared tags and shapes):
+
+| Tag | Shape | Child mask | Binder mask |
+|---|---|---:|---:|
+| 0 | Variable | 0 | 0 |
+| 1–4 | Opaque | 0 | 0 |
+| 5 | Composite | 3 | 0 |
+| 6–7 | Composite | 3 | 2 |
+| 8 | Composite | 7 | 2 |
+| 9 | Composite | 1 | 0 |
+
+Every other tag is rejected. Bit zero denotes the first field, bit one the
+second and bit two the third. The row limits and hex format are described
+below. The small fixture is reproducible without downloading a Lean export;
+the larger measurements below are historical experiments on separately
+prepared workload files.
 
 ## Preliminary differential
 
@@ -119,16 +151,18 @@ retains its pure 0.6 default (201 tests and guards passed); native parity
 was checked in pure, native and debug modes across 16 real fixture/budget
 cases, including bad axioms, malformed projection and insufficient fuel.
 
-The shell commands are experimental. `packed_terms_open`/`reset` selects the
-explicit row limit; `append` handles source identities, `generated` registers
-caller-created immutable rows and exact cache admission, `lift`/`substitute`
-return a result and budget through distinct variable names, `row` reads a
-validated row, `count`/`counts` expose sizes and memo generations, `refresh`
-leaves declaration headroom, and `external_rewrite` accounts for a caller's
-completed opaque memo key. `close` or any failed command removes the current
-shell state. A declaration file describes numeric arguments for the strong
+The shell commands are experimental. `packed_terms_open`/`packed_terms_reset` selects the
+explicit row limit; `packed_terms_append` handles source identities, `packed_terms_generated` registers
+caller-created immutable rows and exact cache admission, `packed_terms_lift`/`packed_terms_substitute`
+return a result and budget through distinct variable names, `packed_terms_row` reads a
+validated row, `packed_terms_count`/`packed_terms_counts` expose sizes and memo generations, `packed_terms_refresh`
+leaves declaration headroom, and `packed_terms_external_rewrite` accounts for a caller's
+completed opaque memo key. If an existing key is reported when the cache is
+full, the new epoch starts empty; a caller that re-adds the key must report
+it as new after observing that epoch. `packed_terms_close` or any failed
+command removes the current shell state. A declaration file describes numeric arguments for the strong
 checker; output variables must also be declared with compatible types and
-are checked when assigned. No command evaluates output names as shell
+are checked in staged assignments before any output is committed. No command evaluates output names as shell
 expressions or imports file/network/process capabilities. All user-visible
 syntax and limits would need a separate review before release.
 

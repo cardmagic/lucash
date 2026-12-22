@@ -1,6 +1,6 @@
 //! Fixed-width, immutable unsigned records with dense, exact row identities.
 
-const MAX_WIDTH: usize = 16;
+pub(crate) const MAX_WIDTH: usize = 16;
 const MAX_ROWS: usize = 100_000_000;
 const MAX_BYTES: usize = if cfg!(target_pointer_width = "64") {
     2_147_483_648

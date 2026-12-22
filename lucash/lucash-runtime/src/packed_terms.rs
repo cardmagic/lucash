@@ -101,7 +101,7 @@ pub enum ExternalKey {
 pub struct PackedTerms {
     records: PackedArena,
     generated: HashMap<TermKey, u32>,
-    rewrites: HashMap<(u32, Operation, u32), u32>,
+    rewrites: HashMap<(u32, Operation, u32), (u32, u32)>,
     external_nodes: usize,
     external_rewrites: usize,
     node_epoch: u32,
@@ -215,20 +215,17 @@ impl PackedTerms {
             self.rewrite_epoch,
         )
     }
-
     fn generated_count(&self) -> usize {
         self.generated.len() + self.external_nodes
     }
     fn rewrite_count(&self) -> usize {
         self.rewrites.len() + self.external_rewrites
     }
-
     fn clear_nodes(&mut self) {
         self.generated.clear();
         self.external_nodes = 0;
         self.node_epoch = self.node_epoch.wrapping_add(1);
     }
-
     fn clear_rewrites(&mut self) {
         self.rewrites.clear();
         self.external_rewrites = 0;
@@ -261,20 +258,24 @@ impl PackedTerms {
         }
         let id = self.append(key, flags)?;
         if cache == CacheAdmission::Cache {
-            self.remember_node(key, id);
+            self.remember_node(key, id)?;
         }
         Ok(id)
     }
 
-    fn remember_node(&mut self, key: TermKey, id: u32) {
+    fn remember_node(&mut self, key: TermKey, id: u32) -> Result<(), String> {
         if self.generated_count() >= NODE_CACHE {
             self.clear_nodes();
         }
         if key.shape == Shape::Opaque {
             self.external_nodes += 1;
         } else {
+            self.generated
+                .try_reserve(1)
+                .map_err(|_| "packed node cache allocation failed")?;
             self.generated.insert(key, id);
         }
+        Ok(())
     }
 
     /// Account for caller-managed completed rewrites in the same cache budget.
@@ -282,12 +283,11 @@ impl PackedTerms {
     pub fn external_rewrite(&mut self, new_key: ExternalKey) {
         if self.rewrite_count() >= REWRITE_CACHE {
             self.clear_rewrites();
-            self.external_rewrites += 1;
-        } else if new_key == ExternalKey::New {
+        }
+        if new_key == ExternalKey::New {
             self.external_rewrites += 1;
         }
     }
-
     fn intern(&mut self, key: TermKey) -> Result<u32, String> {
         if let Some(id) = self.generated.get(&key) {
             return Ok(*id);

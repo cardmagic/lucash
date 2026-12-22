@@ -5,12 +5,12 @@ use brush_core::{
     builtins::{
         Builtin, ContentOptions, ContentType, Invocation, ParseArgs, Registration, UsageError,
     },
-    env::{EnvironmentLookup, EnvironmentScope},
-    variables::ShellValueLiteral,
+    env::EnvironmentScope,
+    variables::{ShellValue, ShellValueLiteral, ShellValueUnsetType, ShellVariable},
 };
 
 use crate::{
-    packed_arena::PackedArena,
+    packed_arena::{MAX_WIDTH, PackedArena},
     place::{Place, fail},
 };
 
@@ -88,6 +88,9 @@ pub fn usize_of(text: &str) -> Result<usize, String> {
 }
 
 fn numbers(words: &[String]) -> Result<Vec<u32>, String> {
+    if words.len() > MAX_WIDTH {
+        return Err(String::from("packed row field limit exceeded"));
+    }
     words.iter().map(|word| number(word)).collect()
 }
 
@@ -176,14 +179,22 @@ pub fn store_outputs<SE: ShellExtensions, V: ToString>(
     context: &mut ExecutionContext<'_, SE>,
     values: &[(&str, V)],
 ) -> Result<(), brush_core::Error> {
+    let mut staged = Vec::with_capacity(values.len());
+    let env = context.shell.env_mut();
     for (name, value) in values {
-        context.shell.env_mut().update_or_add(
-            *name,
-            ShellValueLiteral::Scalar(value.to_string()),
-            |_| Ok(()),
-            EnvironmentLookup::Anywhere,
-            EnvironmentScope::Global,
-        )?;
+        let mut variable = env.get(name).map_or_else(
+            || ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped)),
+            |(_, variable)| variable.clone(),
+        );
+        variable.assign(ShellValueLiteral::Scalar(value.to_string()), false)?;
+        staged.push((*name, variable));
+    }
+    for (name, variable) in staged {
+        if let Some((_, target)) = env.get_mut(name) {
+            *target = variable;
+        } else {
+            env.add(name, variable, EnvironmentScope::Global)?;
+        }
     }
     Ok(())
 }
@@ -193,11 +204,21 @@ fn poison<SE: ShellExtensions>(
     message: &str,
 ) -> Result<ExecutionResult, brush_core::Error> {
     context.state_mut::<CurrentArena>().0 = None;
+    fail_at_command(context, message)
+}
+
+/// Report an error at the executing command's real source location.
+pub fn fail_at_command<SE: ShellExtensions>(
+    context: &ExecutionContext<'_, SE>,
+    message: &str,
+) -> Result<ExecutionResult, brush_core::Error> {
+    let source = context.shell.call_stack().current_pos_as_source_info();
+    let line = source.start.as_ref().map_or(1, |pos| pos.line).to_string();
     fail(
         context,
         &Place {
-            file: crate::modules::current_file(context.shell),
-            line: "1",
+            file: &source.source,
+            line: &line,
         },
         message,
     )
