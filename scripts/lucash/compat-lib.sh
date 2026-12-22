@@ -149,14 +149,22 @@ compat_build() {
   echo "${out}/debug/brush"
 }
 
+# Prints the target folder of cargo builds: CARGO_TARGET_DIR when it is set, or the target
+# folder of this tree.
+compat_target_dir() {
+  echo "${CARGO_TARGET_DIR:-${PWD}/target}"
+}
+
 compat_tree_shell() {
   if [[ -n "${COMPAT_BUILD:-}" ]]; then
     "${COMPAT_BUILD}" "${PWD}" "${PWD}/${compat_work}/tree"
     return
   fi
-  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${PWD}/target" cargo build -q -p brush-shell -p lucash-shell >&2 ||
+  local target
+  target=$(compat_target_dir)
+  env -u RUSTUP_TOOLCHAIN CARGO_TARGET_DIR="${target}" cargo build -q -p brush-shell -p lucash-shell >&2 ||
     return 1
-  echo "${PWD}/target/debug/brush"
+  echo "${target}/debug/brush"
 }
 
 compat_pristine() {

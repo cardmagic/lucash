@@ -328,6 +328,14 @@ test_check_fails_for_a_retired_patch_with_no_cases() {
   assert_contains "${output}" "the retired patch gone has no cases.yaml"
 }
 
+test_target_dir_is_cargo_target_dir_or_the_target_of_the_tree() {
+  local dir
+  dir=$(cd "${repo_root}" && unset CARGO_TARGET_DIR && source scripts/lucash/compat-lib.sh && compat_target_dir)
+  assert_eq "${repo_root}/target" "${dir}" "the target of the tree"
+  dir=$(cd "${repo_root}" && export CARGO_TARGET_DIR=/elsewhere && source scripts/lucash/compat-lib.sh && compat_target_dir)
+  assert_eq "/elsewhere" "${dir}" "CARGO_TARGET_DIR"
+}
+
 test_record_amends_the_last_patch_of_the_series() {
   add_patch alpha 20
   add_patch beta 10

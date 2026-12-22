@@ -144,9 +144,9 @@ shell_label() {
 set_shell_arguments() {
   case "$1" in
     pristine) shell_arguments=(--brush-path "${pristine_shell}") ;;
-    brush) shell_arguments=(--brush-path "${PWD}/target/debug/brush") ;;
-    lucash) shell_arguments=(--brush-path "${PWD}/target/debug/lucash") ;;
-    lucash-posix) shell_arguments=(--brush-path "${PWD}/target/debug/lucash" --brush-args=--posix-bash) ;;
+    brush) shell_arguments=(--brush-path "$(compat_target_dir)/debug/brush") ;;
+    lucash) shell_arguments=(--brush-path "$(compat_target_dir)/debug/lucash") ;;
+    lucash-posix) shell_arguments=(--brush-path "$(compat_target_dir)/debug/lucash" --brush-args=--posix-bash) ;;
   esac
 }
 
@@ -313,7 +313,7 @@ check_patch_cases() {
       while IFS=$'\t' read -r set_name case_name; do
         names+=("${set_name}::${case_name}")
       done <<<"${remaining}"
-      command_show_failures "${PWD}/${queue_dir}" "${PWD}/target/debug/brush" "${names[@]}" >&2
+      command_show_failures "${PWD}/${queue_dir}" "$(compat_target_dir)/debug/brush" "${names[@]}" >&2
     fi
     report_failing "${remaining}" "$(shell_label "${shell}") fails the cases above of the compat patches"
   done
