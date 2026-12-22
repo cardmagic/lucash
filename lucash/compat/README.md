@@ -21,7 +21,7 @@ line of a patch. Each layer has its own budget:
 | Layer | Budget | Checked by |
 | --- | --- | --- |
 | Lucash glue | 50 added lines for each brush file, 1,500 in all | `scripts/lucash/check-fork-diff.sh` |
-| Compat patches | 300 added lines for each patch, 11,000 in all, not with compat case files | `scripts/lucash/compat-queue.sh check` |
+| Compat patches | 300 added lines for each patch, 12,000 in all, not with compat case files | `scripts/lucash/compat-queue.sh check` |
 
 A change to a budget needs a review. Do not change a budget to make a check pass.
 

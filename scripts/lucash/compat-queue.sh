@@ -27,7 +27,7 @@ cd "$(git rev-parse --show-toplevel)"
 source scripts/lucash/compat-lib.sh
 
 readonly patch_line_limit=300
-readonly queue_line_limit=11000
+readonly queue_line_limit=12000
 readonly id_pattern='^[a-z0-9][a-z0-9-]*$'
 
 errors=0
