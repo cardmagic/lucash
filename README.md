@@ -460,6 +460,27 @@ done
 
 The counts of lines that start with `#` go to stdout. The [profile report](docs/lucash/language.md#122-stdprof) goes to stderr. It combines both calls to `count` in one row. The total for `batch` includes both calls. Its self time excludes them.
 
+For tools that construct and structurally rewrite expression trees, the
+experimental `std:terms` module provides a bounded, typed arena in the current
+shell. Use familiar named operations instead of packed row flags:
+
+```bash
+# typed: strong
+import * as terms from "std:terms"
+terms.open 10000
+const x = terms.variable(0)
+const atom = terms.opaque(42)
+const result: terms.RewriteResult = terms.substitute(x, atom, 100)
+const row = terms.read(result.term)
+const value = row.left
+echo "$value" # 42
+terms.close
+```
+
+The [terms module](docs/lucash/language.md#123-stdterms-experimental) describes
+its fuel, capacity, recursion limits and single-shell lifetime. These are
+structural rewrites, not a proof checker.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:

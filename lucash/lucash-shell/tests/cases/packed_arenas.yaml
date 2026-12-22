@@ -1,0 +1,165 @@
+name: "packed_arenas"
+cases:
+  - name: "Packed rows and folds preserve exact dense integer fields"
+    stdin: |
+      packed_open 2 3
+      packed_append row 0 2 4
+      packed_append row 0 1 8
+      packed_fold row depth flags 3 1 0 0 0 1
+      packed_get field "$row" 1
+      echo "$row $depth $flags $field"
+      packed_close
+    expected_stdout: "2 1 12 12\n"
+
+  - name: "Subshells do not retain the current shell's packed arena"
+    stdin: |
+      packed_open 1 2
+      packed_append row 0 7
+      ( packed_get value 0 0 ) 2>/dev/null
+      echo "$?"
+      packed_get value 0 0
+      echo "$value"
+      packed_close
+    expected_stdout: "2\n7\n"
+
+  - name: "Packed arena rejects forward edge before any later command"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_open 1 2
+          packed_append row 1 0
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:2: error: packed DAG edge is not a prior row\n"
+    expected_exit_code: 2
+
+  - name: "Strong source performs bounded native structural rewrite with exact fuel"
+    args: ["main.lsh"]
+    test_files:
+      - path: "packed.d.lsh"
+        contents: |
+          command packed_terms_open(maximum: number): boolean
+          command packed_terms_append(output: string, tag: number, kind: number, edges: number, binders: number, first: number, second: number, third: number, flags: number): boolean
+          command packed_terms_lift(output: string, balance: string, id: number, cutoff: number, value: number, fuel: number, limit: number): boolean
+          command packed_terms_row(id: number, tag: string, first: string, second: string, third: string, depth: string, flags: string): boolean
+          command packed_terms_close(): boolean
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import "./packed.d.lsh"
+          var row: number = 0
+          var fuel: number = 0
+          var tag: number = 0
+          var first: number = 0
+          var second: number = 0
+          var third: number = 0
+          var depth: number = 0
+          var flags: number = 0
+          packed_terms_open 10
+          packed_terms_append row 0 0 0 0 1 0 0 0
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append row 6 2 3 2 0 1 0 0
+          packed_terms_lift row fuel 2 0 2 100 50
+          packed_terms_row "$row" tag first second third depth flags
+          echo "$row $fuel $tag $first $second $depth $flags"
+          packed_terms_close
+    expected_stdout: "4 97 6 3 1 4 0\n"
+
+  - name: "Packed term fuel exhaustion stops the script"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_terms_open 2
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_lift row fuel 0 0 1 0 50
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:3: error: structural fuel exhausted\n"
+    expected_exit_code: 2
+
+  - name: "Packed fold output assignment is atomic on a later readonly destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          row=original
+          readonly depth=old
+          flags=unchanged
+          trap 'echo "$row $depth $flags"' EXIT
+          packed_open 2 2
+          packed_fold row depth flags 0 0 2 4
+    expected_stdout: "original old unchanged\n"
+    expected_stderr: "bad.lsh:6: error: cannot mutate readonly variable\n"
+    expected_exit_code: 2
+
+  - name: "Packed term rewrite output assignment is atomic on a later readonly destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          row=original
+          readonly fuel=old
+          trap 'echo "$row $fuel"' EXIT
+          packed_terms_open 4
+          packed_terms_append source 0 0 0 0 0 0 0 0
+          packed_terms_lift row fuel 0 0 1 20
+    expected_stdout: "original old\n"
+    expected_stderr: "bad.lsh:6: error: cannot mutate readonly variable\n"
+    expected_exit_code: 2
+
+  - name: "Packed append rejects oversized tail before parsing fields"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_open 1 2
+          packed_append row 0 bad 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:2: error: packed row field limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Packed row output fails atomically on an incompatible typed destination"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          tag=old
+          var first: boolean = false
+          trap 'echo "$tag $first ${second-unset}"' EXIT
+          packed_terms_open 2
+          packed_terms_append row 1 1 0 0 42 0 0 0
+          packed_terms_row 0 tag first second third depth flags
+    expected_stdout: "old false unset\n"
+    expected_exit_code: 2
+
+  - name: "Packed fold rejects oversized child tail before parsing fields"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_open 2 2
+          packed_fold row depth flags 0 0 0 0 bad 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:2: error: packed row field limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Packed assignments auto-export existing and new outputs under set -a"
+    stdin: |
+      row=old
+      depth=old
+      flags=old
+      packed_open 2 2
+      set -a
+      packed_fold row depth flags 0 0 2 4
+      packed_get field "$row" 1
+      declare -p row depth flags field
+      packed_close
+      set +a
+    expected_stdout: |
+      declare -x row="0"
+      declare -x depth="2"
+      declare -x flags="4"
+      declare -x field="4"
+    expected_exit_code: 0

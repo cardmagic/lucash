@@ -34,7 +34,8 @@ fn each_lucash_file_of_the_std_folder_is_in_the_binary_with_its_text() {
 
 #[test]
 fn the_names_are_the_files_at_the_top_of_the_folder() {
-    assert_eq!(names(), ["cli", "prof"]);
+    assert_eq!(names(), ["cli", "prof", "terms"]);
+    assert!(text("terms").is_some());
     assert!(text("cli").is_some());
     assert!(text("cli/help").is_some());
 }
@@ -42,6 +43,7 @@ fn the_names_are_the_files_at_the_top_of_the_folder() {
 #[test]
 fn a_name_has_lowercase_letters_digits_and_hyphens_and_names_a_module() {
     assert_eq!(module_name("std:cli"), Ok("cli"));
+    assert_eq!(module_name("std:terms"), Ok("terms"));
     for specifier in [
         "std:nope",
         "std:CLI",

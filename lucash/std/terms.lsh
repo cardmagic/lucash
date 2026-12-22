@@ -1,0 +1,78 @@
+# typed: strong
+
+# IDs are valid only until the current shell's arena is closed.
+# The expression return types are spelled structurally for namespace imports.
+export type TermId = integer
+export type RewriteResult = { term: TermId; remainingFuel: integer }
+export type TermRow = { kind: "variable" | "opaque" | "lambda" | "application"; left: integer; right: integer; freeDepth: integer }
+
+export function open(maxTerms: integer): boolean {
+  packed_terms_open "$maxTerms"
+}
+
+export function close(): boolean {
+  packed_terms_close
+}
+
+export function count(): integer {
+  local count: integer = 0
+  packed_terms_count count || return 2
+  printf '%s\n' "$count"
+}
+
+export function variable(index: integer): integer {
+  local result: integer = 0
+  packed_terms_append result 0 0 0 0 "$index" 0 0 0 || return 2
+  printf '%s\n' "$result"
+}
+
+export function opaque(value: integer): integer {
+  local result: integer = 0
+  packed_terms_append result 1 1 0 0 "$value" 0 0 0 || return 2
+  printf '%s\n' "$result"
+}
+
+export function lambda(domain: TermId, body: TermId): integer {
+  local result: integer = 0
+  packed_terms_append result 2 2 3 2 "$domain" "$body" 0 0 || return 2
+  printf '%s\n' "$result"
+}
+
+export function application(callee: TermId, argument: TermId): integer {
+  local result: integer = 0
+  packed_terms_append result 3 2 3 0 "$callee" "$argument" 0 0 || return 2
+  printf '%s\n' "$result"
+}
+
+export function lift(term: TermId, amount: integer, fuel: integer, maxDepth: integer = 100, cutoff: integer = 0): { term: integer; remainingFuel: integer } {
+  local result: integer = 0
+  local balance: integer = 0
+  packed_terms_lift result balance "$term" "$cutoff" "$amount" "$fuel" "$maxDepth" || return 2
+  printf '{"term":%s,"remainingFuel":%s}\n' "$result" "$balance"
+}
+
+export function substitute(term: TermId, replacement: TermId, fuel: integer, maxDepth: integer = 100): { term: integer; remainingFuel: integer } {
+  local result: integer = 0
+  local balance: integer = 0
+  packed_terms_substitute result balance "$term" 0 "$replacement" "$fuel" "$maxDepth" || return 2
+  printf '{"term":%s,"remainingFuel":%s}\n' "$result" "$balance"
+}
+
+export function read(term: TermId): { kind: "variable" | "opaque" | "lambda" | "application"; left: integer; right: integer; freeDepth: integer } {
+  local tag: integer = 0
+  local left: integer = 0
+  local right: integer = 0
+  local unused: integer = 0
+  local depth: integer = 0
+  local flags: integer = 0
+  local kind: string = ""
+  packed_terms_row "$term" tag left right unused depth flags || return 2
+  case "$tag" in
+    0) kind=variable ;;
+    1) kind=opaque ;;
+    2) kind=lambda ;;
+    3) kind=application ;;
+    *) echo "terms: unknown term tag" >&2; return 2 ;;
+  esac
+  printf '{"kind":"%s","left":%s,"right":%s,"freeDepth":%s}\n' "$kind" "$left" "$right" "$depth"
+}

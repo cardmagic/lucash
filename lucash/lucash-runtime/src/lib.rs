@@ -34,6 +34,10 @@ mod modules;
 mod needs;
 mod operators;
 mod packages;
+pub mod packed_arena;
+mod packed_command;
+mod packed_term_command;
+pub mod packed_terms;
 mod place;
 mod quiet_check;
 mod require;
@@ -150,6 +154,8 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
     ]
     .into_iter()
     .chain(platform_builtins())
+    .chain(packed_command::builtins())
+    .chain(packed_term_command::builtins())
     .map(|(name, registration)| (String::from(name), registration))
     .collect()
 }
