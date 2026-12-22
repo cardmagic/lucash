@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index 5e3b4098297c1df1d45267af89245cf4be4beb17..53869cd8e17576c241c68210711d867d801b05c3 100644
+index 268e24dd6a54e27206d6a48ce22baa15f3acf2e6..a1455a184c62ad929b970857b43a166b7e6e7449 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -713,7 +713,9 @@ pub(crate) fn execute_external_command(

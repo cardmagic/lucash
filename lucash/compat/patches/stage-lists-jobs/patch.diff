@@ -1,5 +1,5 @@
 diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
-index a6ad7c0071ecf25a3ad43e517ffb165a657b91f4..460a4effbca0bf89e074c69faa78ef82288132ba 100644
+index 772843550cac2267fd2ed829313a7859303ea686..0844536adf370fe0f6675d85753b56695968a9b3 100644
 --- a/brush-core/src/commands.rs
 +++ b/brush-core/src/commands.rs
 @@ -487,7 +487,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {

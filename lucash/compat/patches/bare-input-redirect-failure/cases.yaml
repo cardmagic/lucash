@@ -22,3 +22,10 @@ cases:
       echo "[$(<nope)] rc=$?"
       w=$(< file.txt); echo "rc=$? [$w]"
       f() { local v=$(<nope); echo "in f $?"; }; f
+
+  - name: "An unset name in $(<file) under set -u still ends the shell"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      x=$(< "$nope")
+      echo "after $?"
