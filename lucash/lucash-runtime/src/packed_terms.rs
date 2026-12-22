@@ -242,42 +242,6 @@ impl PackedTerms {
         }
     }
 
-    /// Append a caller-created row and account for an exact external intern key.
-    /// Opaque keys are managed by the caller; structural keys are shared.
-    pub fn generated_row(
-        &mut self,
-        key: TermKey,
-        flags: u32,
-        cache: CacheAdmission,
-    ) -> Result<u32, String> {
-        if cache == CacheAdmission::Cache
-            && key.shape != Shape::Opaque
-            && self.generated.contains_key(&key)
-        {
-            return Err(String::from("duplicate external structural intern key"));
-        }
-        let id = self.append(key, flags)?;
-        if cache == CacheAdmission::Cache {
-            self.remember_node(key, id)?;
-        }
-        Ok(id)
-    }
-
-    fn remember_node(&mut self, key: TermKey, id: u32) -> Result<(), String> {
-        if self.generated_count() >= NODE_CACHE {
-            self.clear_nodes();
-        }
-        if key.shape == Shape::Opaque {
-            self.external_nodes += 1;
-        } else {
-            self.generated
-                .try_reserve(1)
-                .map_err(|_| "packed node cache allocation failed")?;
-            self.generated.insert(key, id);
-        }
-        Ok(())
-    }
-
     /// Account for caller-managed completed rewrites in the same cache budget.
     /// The epoch reports when the caller must discard its external keys.
     pub fn external_rewrite(&mut self, new_key: ExternalKey) {
@@ -288,13 +252,8 @@ impl PackedTerms {
             self.external_rewrites += 1;
         }
     }
-    fn intern(&mut self, key: TermKey) -> Result<u32, String> {
-        if let Some(id) = self.generated.get(&key) {
-            return Ok(*id);
-        }
-        self.generated_row(key, 0, CacheAdmission::Cache)
-    }
 }
+mod admission;
 mod rewrite;
 #[cfg(test)]
 mod tests;

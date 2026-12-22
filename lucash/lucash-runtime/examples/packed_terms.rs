@@ -1,9 +1,23 @@
 //! Local differential on a prepacked set of structural operations, not proof checking.
 use lucash_runtime::packed_terms::{PackedTerms, Shape, TermKey};
-use std::{fs, io::Write as _, path::Path, time::Instant};
+use std::{
+    fs,
+    io::{Read as _, Write as _},
+    path::Path,
+    time::Instant,
+};
+
+const FILE_LIMIT: u64 = 8 * 1024 * 1024;
+const HEX_LIMIT: usize = 524_288;
+const WORD_LIMIT: usize = HEX_LIMIT / 8;
+const ROW_LIMIT: usize = 131_072;
+const FUEL_LIMIT: u64 = 10_000_000;
 
 fn words(hex: &str) -> Result<Vec<u32>, String> {
-    if !hex.len().is_multiple_of(8) || hex.len() > 524_288 {
+    if !hex.len().is_multiple_of(8)
+        || hex.len() > HEX_LIMIT
+        || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
         return Err(String::from("invalid bounded packed data"));
     }
     hex.as_bytes()
@@ -82,6 +96,11 @@ fn dump(arena: &PackedTerms, data: &[u32]) -> Result<Vec<u32>, String> {
         return Err(String::from("invalid dump request"));
     };
     let end = start.checked_add(*count).ok_or("dump range overflow")?;
+    if usize::try_from(*count).map_err(|_| "dump size overflow")? > WORD_LIMIT / 6
+        || usize::try_from(end).map_err(|_| "dump range overflow")? > arena.len()
+    {
+        return Err(String::from("dump exceeds bounded output or arena size"));
+    }
     let mut output = vec![];
     for id in *start..end {
         let row = arena.row(id)?;
@@ -93,10 +112,21 @@ fn dump(arena: &PackedTerms, data: &[u32]) -> Result<Vec<u32>, String> {
 }
 
 fn bounded_text(path: &Path) -> Result<String, String> {
-    if fs::metadata(path).map_err(|error| error.to_string())?.len() > 8 * 1024 * 1024 {
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() || metadata.len() > FILE_LIMIT {
+        return Err(String::from(
+            "differential input is not a bounded regular file",
+        ));
+    }
+    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut text = String::new();
+    file.take(FILE_LIMIT + 1)
+        .read_to_string(&mut text)
+        .map_err(|error| error.to_string())?;
+    if u64::try_from(text.len()).map_err(|_| "input size overflow")? > FILE_LIMIT {
         return Err(String::from("differential input exceeds size limit"));
     }
-    fs::read_to_string(path).map_err(|error| error.to_string())
+    Ok(text)
 }
 
 fn compare_batch(
@@ -112,18 +142,20 @@ fn compare_batch(
         return Err(String::from("invalid batch line"));
     };
     let data = words(hex)?;
+    let expected = words(want)?;
+    let capacity = capacity
+        .parse::<usize>()
+        .map_err(|error| error.to_string())?;
+    if capacity != expected.len() * 4 {
+        return Err(String::from("invalid bounded output capacity"));
+    }
     let result = match op {
         "1" => append(arena, &data)?,
         "2" => rewrite(arena, &data, fuel)?,
         "3" => dump(arena, &data)?,
         _ => return Err(String::from("invalid batch operation")),
     };
-    if result != words(want)?
-        || result.len() * 4
-            != capacity
-                .parse::<usize>()
-                .map_err(|error| error.to_string())?
-    {
+    if result != expected {
         return Err(String::from(
             "native output differs from independent reference",
         ));
@@ -137,8 +169,8 @@ fn run(folder: &Path) -> Result<(), String> {
     if input.lines().count() != expected.lines().count() {
         return Err(String::from("invalid bounded differential workload"));
     }
-    let mut arena = PackedTerms::new(131_072)?;
-    let mut fuel = 10_000_000;
+    let mut arena = PackedTerms::new(ROW_LIMIT)?;
+    let mut fuel = FUEL_LIMIT;
     let started = Instant::now();
     for (line, want) in input.lines().zip(expected.lines()) {
         compare_batch(&mut arena, &mut fuel, line, want)?;
@@ -147,7 +179,7 @@ fn run(folder: &Path) -> Result<(), String> {
         std::io::stdout().lock(),
         "nodes={} fuel-used={} elapsed={:.6}s",
         arena.len(),
-        10_000_000 - fuel,
+        FUEL_LIMIT - fuel,
         started.elapsed().as_secs_f64()
     )
     .map_err(|error| error.to_string())?;
@@ -163,12 +195,27 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::run;
+    use super::{HEX_LIMIT, bounded_text, dump, run, words};
+    use lucash_runtime::packed_terms::PackedTerms;
     use std::path::Path;
+
+    #[test]
+    fn words_and_dump_reject_excess_and_malformed_data() {
+        assert!(words("+0000001").is_err());
+        assert!(words("123").is_err());
+        assert!(words(&"0".repeat(HEX_LIMIT + 8)).is_err());
+        assert_eq!(words("00000001FFFFFFFF").unwrap(), vec![1, u32::MAX]);
+        let arena = PackedTerms::new(1).unwrap();
+        assert!(dump(&arena, &[0, u32::MAX]).is_err());
+        assert!(dump(&arena, &[0, 1]).is_err());
+        assert!(dump(&arena, &[u32::MAX, 1]).is_err());
+        assert!(dump(&arena, &[0, 0]).unwrap().is_empty());
+    }
 
     #[test]
     fn checked_in_reference_workload_matches() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/packed-host/sample");
+        assert!(bounded_text(&folder).is_err());
         run(&folder).unwrap();
     }
 }

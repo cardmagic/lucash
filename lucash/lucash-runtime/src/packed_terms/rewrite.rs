@@ -97,12 +97,12 @@ impl PackedTerms {
         } else {
             self.intern(key)?
         };
-        if self.rewrite_count() >= REWRITE_CACHE {
-            self.clear_rewrites();
-        }
         self.rewrites
             .try_reserve(1)
             .map_err(|_| "packed rewrite cache allocation failed")?;
+        if self.rewrite_count() >= REWRITE_CACHE {
+            self.clear_rewrites();
+        }
         self.rewrites.insert(cache, (result, depth));
         Ok((result, depth))
     }

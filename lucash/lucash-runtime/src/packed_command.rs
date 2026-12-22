@@ -180,6 +180,7 @@ pub fn store_outputs<SE: ShellExtensions, V: ToString>(
     values: &[(&str, V)],
 ) -> Result<(), brush_core::Error> {
     let mut staged = Vec::with_capacity(values.len());
+    let auto_export = context.shell.options().export_variables_on_modification;
     let env = context.shell.env_mut();
     for (name, value) in values {
         let mut variable = env.get(name).map_or_else(
@@ -187,6 +188,9 @@ pub fn store_outputs<SE: ShellExtensions, V: ToString>(
             |(_, variable)| variable.clone(),
         );
         variable.assign(ShellValueLiteral::Scalar(value.to_string()), false)?;
+        if auto_export {
+            variable.export();
+        }
         staged.push((*name, variable));
     }
     for (name, variable) in staged {

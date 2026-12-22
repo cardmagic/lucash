@@ -46,7 +46,17 @@ accepts independently declared tags and shapes):
 
 Every other tag is rejected. Bit zero denotes the first field, bit one the
 second and bit two the third. The row limits and hex format are described
-below. The small fixture is reproducible without downloading a Lean export;
+below. Each payload and expected output is a contiguous sequence of exactly
+eight ASCII hexadecimal digits per big-endian u32 word (no sign, prefix or
+separators inside the payload). The byte capacity field is a decimal count
+of decoded expected output bytes. Both files must be regular files of at most
+8 MiB; a single input/expected hex payload is at most 524,288 characters
+(65,536 words, 256 KiB decoded), and dump requests cannot exceed that output
+limit or the actual arena length. The differential uses at most 131,072 total
+immutable arena rows (source plus generated), and 10,000,000 structural
+fuel units across a workload. These are enforced by the example, not the
+larger optional host arena API.
+The small fixture is reproducible without downloading a Lean export;
 the larger measurements below are historical experiments on separately
 prepared workload files.
 

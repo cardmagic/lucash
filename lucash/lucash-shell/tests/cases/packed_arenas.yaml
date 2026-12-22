@@ -144,3 +144,18 @@ cases:
     expected_stdout: ""
     expected_stderr: "bad.lsh:2: error: packed row field limit exceeded\n"
     expected_exit_code: 2
+
+  - name: "Packed assignments auto-export existing and new outputs under set -a"
+    stdin: |
+      row=old
+      depth=old
+      flags=old
+      packed_open 2 2
+      set -a
+      packed_fold row depth flags 0 0 2 4
+      packed_get field "$row" 1
+      printenv row && printenv depth && printenv flags && printenv field
+      packed_close
+      set +a
+    expected_stdout: "0\n2\n4\n4\n"
+    expected_exit_code: 0

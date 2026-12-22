@@ -400,3 +400,4 @@ cases:
           echo "$value" # 42
           terms.close
     expected_stdout: "42\n"
+    expected_exit_code: 0
