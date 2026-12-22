@@ -22,13 +22,6 @@ pub fn check(script: &Script<'_>, found: &Found<'_>, solver: &mut Solver) -> Vec
 
 fn validators(file: &str, found: &Found<'_>, solver: &mut Solver) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    if found
-        .functions
-        .iter()
-        .any(|function| matches!(function.fname.value.as_str(), "[" | "test" | "return"))
-    {
-        return diagnostics;
-    }
     for function in &found.functions {
         if solver.unavailable {
             break;

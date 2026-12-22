@@ -15,9 +15,13 @@ valid_count() {
 
 fn check(script: &str, flags: &[&str]) -> (Option<i32>, String) {
     let directory = tempfile::tempdir().unwrap();
-    fs::write(directory.path().join("tool.sh"), script).unwrap();
+    check_in(directory.path(), script, flags)
+}
+
+fn check_in(directory: &std::path::Path, script: &str, flags: &[&str]) -> (Option<i32>, String) {
+    fs::write(directory.join("tool.sh"), script).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_lsc"))
-        .current_dir(directory.path())
+        .current_dir(directory)
         .env_remove("LUCASH_LEVEL")
         .args(flags)
         .arg("tool.sh")
@@ -27,6 +31,54 @@ fn check(script: &str, flags: &[&str]) -> (Option<i32>, String) {
         output.status.code(),
         String::from_utf8(output.stdout).unwrap(),
     )
+}
+
+fn check_import(binding: &str) -> (Option<i32>, String) {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("helpers.lsh"),
+        "export function test(value: string, operator: string, limit: string): boolean { return 0; }
+export function accept(status: string): boolean { return 0; }
+",
+    )
+    .unwrap();
+    let source = format!(
+        r#"import {binding} from "./helpers.lsh"
+valid_count() {{
+    case "$1" in
+        0|*[!0-9]*) return 1 ;;
+        *) test "$1" -gt 0 ;;
+    esac
+}}
+"#,
+    );
+    check_in(directory.path(), &source, &["--verify"])
+}
+
+#[test]
+fn skips_validators_when_an_import_shadows_a_builtin() {
+    for binding in ["{ test }", "{ accept as return }"] {
+        let (status, output) = check_import(binding);
+        assert_eq!(status, Some(0), "{binding}: {output}");
+        assert!(
+            output.contains("verification skipped"),
+            "{binding}: {output}"
+        );
+        assert!(output.contains("shadow"), "{binding}: {output}");
+        assert!(!output.contains("proven"), "{binding}: {output}");
+    }
+}
+
+#[test]
+fn still_verifies_when_the_imported_name_is_qualified_or_renamed() {
+    if Command::new("z3").arg("-version").output().is_err() {
+        return;
+    }
+    for binding in ["* as helpers", "{ test as custom_test }"] {
+        let (status, output) = check_import(binding);
+        assert_eq!(status, Some(0), "{binding}: {output}");
+        assert!(output.contains("proven"), "{binding}: {output}");
+    }
 }
 
 #[test]
@@ -143,6 +195,7 @@ fn skips_ambiguous_control_flow_and_unmodeled_shell_operations() {
         COUNTS.replace("-z", "-n"),
         COUNTS.replace("$1", "$RANDOM"),
         format!("test() {{ return 1; }}\n{COUNTS}"),
+        format!("function [ {{ return 0; }}\n{COUNTS}"),
         format!("cat <<'END'\n{COUNTS}END\n"),
         format!("# typed: off\n{COUNTS}"),
     ] {
