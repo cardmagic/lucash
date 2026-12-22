@@ -352,3 +352,31 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy: --replicas must be a number, but \"three\" is not a number\nusage: deploy HOST [--replicas NUMBER] [--dry-run]\n"
     expected_exit_code: 2
+
+  - name: "README std:prof: the two counts still go to stdout"
+    incompatible_platforms: ["windows"]
+    args: ["counts.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      PATH: "/usr/bin:/bin"
+    test_files:
+      - path: "counts.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          import { profile, measure } from "std:prof"
+
+          const files: string[] = ["README.md", "CONTRIBUTING.md"]
+          profile do
+            measure batch do
+              for (const file of files) {
+                measure count { grep -c '^#' "$file" }
+              }
+            done
+          done
+      - path: "README.md"
+        contents: "# One\ntext\n## Two\n"
+      - path: "CONTRIBUTING.md"
+        contents: "# Three\n"
+    expected_stdout: "2\n1\n"
+    expected_exit_code: 0

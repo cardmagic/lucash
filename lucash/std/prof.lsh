@@ -1,0 +1,98 @@
+# typed: strong
+
+export function profile(__prof_body: block): boolean {
+  prof-session "$__prof_body"
+}
+
+function prof-session(__prof_body: block): boolean {
+  local -a __prof_names=()
+  local -A __prof_counts=() __prof_totals=() __prof_self=()
+  local __prof_children: number = 0
+  "$__prof_body"
+  local __prof_status: number = "$?"
+  if ((${#__prof_names[@]})); then
+    prof-report >&2
+  fi
+  return "$__prof_status"
+}
+
+function prof-active(): boolean {
+  local -i frame
+  for ((frame = 1; frame < ${#FUNCNAME[@]}; frame++)); do
+    if [[ "${FUNCNAME[frame]}" == prof-session && "${BASH_SOURCE[frame]}" == "${BASH_SOURCE[0]}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+export function measure(__prof_name: string, __prof_body: block): boolean {
+  if ! prof-active; then
+    echo "measure: use measure inside profile" >&2
+    return 2
+  fi
+  case "$__prof_name" in
+    "" | *$'\t'* | *$'\n'* | *$'\r'*)
+      echo "measure: supply a nonempty name without tabs or line breaks" >&2
+      return 2
+      ;;
+  esac
+  local __prof_siblings: number = "$__prof_children"
+  __prof_children=0
+  local __prof_start: number = "${EPOCHREALTIME/./}"
+  "$__prof_body"
+  local __prof_status: number = "$?"
+  local __prof_end: number = "${EPOCHREALTIME/./}"
+  local __prof_elapsed: number = "$((__prof_end - __prof_start))"
+  if ((__prof_elapsed < __prof_children)); then
+    __prof_elapsed=$__prof_children
+  fi
+  prof-record "$__prof_name" "$__prof_elapsed" "$((__prof_elapsed - __prof_children))"
+  __prof_children=$((__prof_siblings + __prof_elapsed))
+  return "$__prof_status"
+}
+
+function prof-record(name: string, elapsed: number, own: number): boolean {
+  local count: number = "${__prof_counts[$name]:-0}"
+  local total: number = "${__prof_totals[$name]:-0}"
+  local self: number = "${__prof_self[$name]:-0}"
+  if ((count == 0)); then
+    __prof_names+=("$name")
+  fi
+  __prof_counts["$name"]=$((count + 1))
+  __prof_totals["$name"]=$((total + elapsed))
+  __prof_self["$name"]=$((self + own))
+}
+
+function prof-sort(): boolean {
+  local -i index position self
+  local name: string = ""
+  local previous: string = ""
+  for ((index = 1; index < ${#__prof_names[@]}; index++)); do
+    name="${__prof_names[index]}"
+    self="${__prof_self[$name]}"
+    position=$index
+    while ((position > 0)); do
+      previous="${__prof_names[position - 1]}"
+      if ((${__prof_self[$previous]} >= self)); then
+        break
+      fi
+      __prof_names[position]="$previous"
+      position=$((position - 1))
+    done
+    __prof_names[position]="$name"
+  done
+}
+
+function prof-report(): boolean {
+  prof-sort
+  printf 'name\tcalls\ttotal_ms\tself_ms\n'
+  local name: string = ""
+  local -i total self
+  for name in "${__prof_names[@]}"; do
+    total="${__prof_totals[$name]}"
+    self="${__prof_self[$name]}"
+    printf '%s\t%d\t%d.%03d\t%d.%03d\n' "$name" "${__prof_counts[$name]}" \
+      "$((total / 1000))" "$((total % 1000))" "$((self / 1000))" "$((self % 1000))"
+  done
+}

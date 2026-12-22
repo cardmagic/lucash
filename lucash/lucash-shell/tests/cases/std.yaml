@@ -207,3 +207,29 @@ cases:
           echo "status $?"
     expected_stdout: "status 2\n"
     expected_stderr: "unknown type `Missing`\n"
+
+  - name: "A strong script can profile nested blocks with std:prof offline"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      LUCASH_OFFLINE: "1"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import { profile, measure } from "std:prof"
+          function build(): boolean {
+            local EPOCHREALTIME=1700000000.000000
+            profile do
+              measure build do
+                measure compile { EPOCHREALTIME=1700000000.004000 }
+                EPOCHREALTIME=1700000000.005000
+                echo artifact
+                return 17
+              done
+            done
+          }
+          build
+    expected_stdout: "artifact\n"
+    expected_stderr: "name\tcalls\ttotal_ms\tself_ms\ncompile\t1\t4.000\t4.000\nbuild\t1\t5.000\t1.000\n"
+    expected_exit_code: 17

@@ -34,7 +34,7 @@ fn each_lucash_file_of_the_std_folder_is_in_the_binary_with_its_text() {
 
 #[test]
 fn the_names_are_the_files_at_the_top_of_the_folder() {
-    assert_eq!(names(), ["cli"]);
+    assert_eq!(names(), ["cli", "prof"]);
     assert!(text("cli").is_some());
     assert!(text("cli/help").is_some());
 }
