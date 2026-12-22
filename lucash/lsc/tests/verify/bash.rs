@@ -91,6 +91,43 @@ fn solves_for_other_exclusions_and_checks_the_actual_fallback() {
 }
 
 #[test]
+fn the_same_rejection_can_be_consistent_or_inconsistent_depending_on_the_comparison() {
+    if Command::new("z3").arg("-version").output().is_err() {
+        return;
+    }
+    for (test, expected) in [("-ne 0", 0), ("-lt 1", 1), ("-le 0", 1), ("-lt 0", 0)] {
+        let script = COUNTS.replace(r#"-eq "$1""#, test);
+        let (status, output) = check(&script, &["--verify"]);
+        assert_eq!(status, Some(expected), "{test}: {output}");
+        assert_eq!(output.contains("proven"), expected == 0, "{output}");
+    }
+}
+
+#[test]
+fn only_a_single_unconditional_comparison_can_determine_the_return_status() {
+    for source in [
+        COUNTS.replace("*) [", "*) echo ok; ["),
+        COUNTS.replace("*) [", "*) A=1 ["),
+        COUNTS.replace("*) [", "*) custom ["),
+        COUNTS.replace("*) [", "00|*) ["),
+        COUNTS.replace("*) [", "00) ["),
+        COUNTS.replace("0) return 1", "0) return"),
+        COUNTS.replace(r#""$1" -eq"#, r#""$2" -eq"#),
+        COUNTS
+            .replace("valid_count() {", "valid_count() (")
+            .replace("esac\n}", "esac\n)"),
+        COUNTS.replace("esac\n}", "esac\n} >file"),
+    ] {
+        let (status, output) = check(&source, &["--verify"]);
+        assert_eq!(status, Some(0), "{source}\n{output}");
+        assert!(
+            output.contains("verification skipped"),
+            "{source}\n{output}"
+        );
+    }
+}
+
+#[test]
 fn skips_ambiguous_control_flow_and_unmodeled_shell_operations() {
     for source in [
         COUNTS.replace("-eq \"$1\"", "-eq \"$2\""),
