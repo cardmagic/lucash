@@ -1,0 +1,38 @@
+diff --git a/brush-builtins/src/shift.rs b/brush-builtins/src/shift.rs
+index f74dbf4a4bcae0e99acd6e71b81d2cdc66459cf0..a3a9ce9c64802b59cd143763f5b05772761f5210 100644
+--- a/brush-builtins/src/shift.rs
++++ b/brush-builtins/src/shift.rs
+@@ -9,6 +9,10 @@ pub(crate) struct ShiftCommand {
+     /// Number of positions to shift the arguments by (defaults to 1).
+     #[arg(positional, allow_negative_numbers)]
+     n: Option<String>,
++
++    /// Words after the count, which are too many.
++    #[arg(positional)]
++    extra: Vec<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(
+@@ -39,6 +43,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
+             writeln!(stderr, "{name}: {text}: numeric argument required")?;
+             return Ok(ExecutionExitCode::InvalidUsage.into());
+         };
++        if !self.extra.is_empty() {
++            let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
++            return Err(error.into_line_abandoning());
++        }
+ 
+         if n < 0 {
+             writeln!(
+diff --git a/brush-shell/tests/cases/compat/builtins/shift.yaml b/brush-shell/tests/cases/compat/builtins/shift.yaml
+index c8938265e8bc5fafd3796eee275c11859aa3090a..81f80b422953dc2c46f57bf36a27f4fc45c93008 100644
+--- a/brush-shell/tests/cases/compat/builtins/shift.yaml
++++ b/brush-shell/tests/cases/compat/builtins/shift.yaml
+@@ -30,7 +30,6 @@ cases:
+       shift -- 2; echo "$? $*"
+ 
+   - name: "shift with too many arguments abandons the rest of the line"
+-    known_failure: true # TODO(shift): a usage error with status 2, and the line goes on
+     ignore_stderr: true
+     stdin: |
+       set -- a b

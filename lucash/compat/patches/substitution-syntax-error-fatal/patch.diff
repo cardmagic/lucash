@@ -1,0 +1,40 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index da3e4aeac13f694cb7de28e7e624ca827b5732a1..fb4e1aaa9cc5d33bf2ca7e0629cc5a487249b225 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -953,7 +953,10 @@ async fn run_substitution_command(
+                 }
+             ) =>
+         {
+-            return Err(error::ErrorKind::CommandSubstitutionParseError(err).into());
++            return Err(
++                error::Error::from(error::ErrorKind::CommandSubstitutionParseError(err))
++                    .into_fatal(),
++            );
+         }
+         result => result,
+     };
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index e3f15585a6040a5b6444048110712235b5eea41c..cf058979a94a4306b500eb1524a244b7468a5b7a 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -409,6 +409,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
+             ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
+             ErrorKind::Unimplemented(..) => Self::Unimplemented,
+             ErrorKind::ParseError(..) => Self::InvalidUsage,
++            ErrorKind::CommandSubstitutionParseError(..) => Self::InvalidUsage,
+             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
+             ErrorKind::TestCommandParseError(..) => Self::InvalidUsage,
+             ErrorKind::IntegerExpressionExpected(..) => Self::InvalidUsage,
+diff --git a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+index 85b2f49bad070fdf2e2b25ba55d2ee13271ddded..f2250db214ccf3c910bab485589c25b4eda4261e 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/command_substitution.yaml
+@@ -292,7 +292,6 @@ cases:
+       echo "exit code: $?"
+ 
+   - name: "Syntax error inside command substitution"
+-    known_failure: true # TODO(parser): the substituted command isn't parsed until it runs, so bash's syntax error (which ends the script) becomes a failed substitution
+     ignore_stderr: true
+     stdin: |
+       x="[$(if)]"

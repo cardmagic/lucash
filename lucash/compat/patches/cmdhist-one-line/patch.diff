@@ -1,0 +1,134 @@
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index 36046365ffe2ffac339cba24866de1688b018836..b00c8cacf4b4c2f1654cf41c5dbfc50ca047297a 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -82,6 +82,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     /// - `ignoreboth`: both of those.
+     /// - `erasedups`: first remove any earlier entries the same as it.
+     pub fn add_to_history(&mut self, command: &str) -> Result<(), error::Error> {
++        if !self.options.save_multiline_cmds_in_history && command.contains('\n') {
++            for line in command.lines().filter(|line| !line.trim().is_empty()) {
++                self.add_to_history(line)?;
++            }
++            return Ok(());
++        }
++        let options = &self.options;
++        let joined = (options.save_multiline_cmds_in_history
++            && !options.embed_newlines_in_multiline_cmds_in_history)
++            .then(|| join_command_lines(command));
++        let command = joined.as_deref().unwrap_or(command);
+         let controls = if self.options.interactive {
+             self.env_str("HISTCONTROL")
+                 .map(|value| HistoryControl::parse_list(&value))
+@@ -140,6 +151,85 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     }
+ }
+ 
++/// Joins the lines of a command as `cmdhist` does: a newline that ends a command becomes
++/// `; `, and one after a word or an operator that needs more of the command becomes a space.
++/// A command with a here doc keeps its newlines.
++fn join_command_lines(command: &str) -> String {
++    use brush_parser::Token;
++    let tokens = brush_parser::tokenize_str(command).unwrap_or_default();
++    let (mut joined, mut copied) = (String::new(), 0);
++    for (index, token) in tokens.iter().enumerate() {
++        match token {
++            Token::Operator(op, _) if op.starts_with("<<") && op != "<<<" => {
++                return format!("{}\n", command.trim_end_matches('\n'));
++            }
++            Token::Operator(op, span) if op == "\n" => {
++                let at = span.start.byte_offset;
++                let before: Vec<&Token> = tokens.iter().take(index).rev().take(3).collect();
++                joined.push_str(&drop_continuations(
++                    command.get(copied..at).unwrap_or_default(),
++                ));
++                let rest = command.get(at..).unwrap_or_default();
++                if rest.starts_with('#') {
++                    let end = at + rest.find('\n').map_or(rest.len(), |newline| newline + 1);
++                    joined.push_str(command.get(at..end).unwrap_or_default());
++                    copied = end;
++                    continue;
++                }
++                joined.push_str(if needs_more(&before) { " " } else { "; " });
++                copied = at + 1;
++            }
++            _ => (),
++        }
++    }
++    joined + &drop_continuations(command.get(copied..).unwrap_or_default())
++}
++
++/// Removes each backslash newline outside quotes, as bash's history does.
++fn drop_continuations(text: &str) -> String {
++    let (mut kept, mut quote) = (String::with_capacity(text.len()), None);
++    let mut chars = text.chars().peekable();
++    while let Some(c) = chars.next() {
++        match (quote, c) {
++            (None, '\\') if chars.peek() == Some(&'\n') => {
++                chars.next();
++                continue;
++            }
++            (None | Some('"'), '\\') => {
++                kept.push(c);
++                kept.extend(chars.next());
++                continue;
++            }
++            (None, '\'' | '"') => quote = Some(c),
++            (Some(open), _) if c == open => quote = None,
++            _ => (),
++        }
++        kept.push(c);
++    }
++    kept
++}
++
++/// Returns whether a command needs more after the given tokens, the last first.
++fn needs_more(before: &[&brush_parser::Token]) -> bool {
++    use brush_parser::Token;
++    const OPENERS: [&str; 9] = [
++        "do", "then", "else", "elif", "if", "while", "until", "{", "!",
++    ];
++    match before {
++        [Token::Operator(op, _), rest @ ..] => {
++            op != ")" || matches!(rest.first(), Some(Token::Operator(open, _)) if open == "(")
++        }
++        [Token::Word(word, _), _, Token::Word(keyword, _), ..] if word == "in" => {
++            matches!(keyword.as_str(), "case" | "for" | "select")
++        }
++        [Token::Word(word, _), rest @ ..] => {
++            OPENERS.contains(&word.as_str())
++                && !matches!(rest.first(), Some(Token::Word(prev, _)) if !OPENERS.contains(&prev.as_str()))
++        }
++        [] => false,
++    }
++}
++
+ /// Returns whether one of the colon-separated patterns of `HISTIGNORE` matches all of
+ /// `command`. `&` matches the newest entry. A colon in brackets, or after `\`, is part of
+ /// a pattern.
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index e772d884a10f43a6bd798603246d7eb9b60888ce..a7cb722c72ec35f43b377ce9bd895ea0f1feae80 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -633,7 +633,6 @@ cases:
+       history
+ 
+   - name: "cmdhist saves a multi-line command as one line"
+-    known_failure: true # brush saves the command's newlines as typed
+     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+     args: ["-i"]
+     env:
+diff --git a/e2e/fzf/xfail-list.txt b/e2e/fzf/xfail-list.txt
+index cdac3092fc3e486e1e2e473f3057494f4c6ca2d0..152850e490eb2341241b4f53ab313acd06628ba8 100644
+--- a/e2e/fzf/xfail-list.txt
++++ b/e2e/fzf/xfail-list.txt
+@@ -10,9 +10,6 @@ test_alt_c_absolute_cmd
+ test_alt_c_command
+ test_alt_c_symlink
+ 
+-# Ctrl-R recall of a multi-line entry comes back empty:
+-# https://github.com/reubeno/brush/issues/738
+-test_ctrl_r_multiline
+ 
+ # Completion does not trigger for the second command of a `;` sequence.
+ test_completion_in_command_sequence

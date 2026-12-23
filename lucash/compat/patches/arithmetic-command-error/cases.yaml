@@ -1,0 +1,40 @@
+name: "Compat patch arithmetic-command-error"
+cases:
+  - name: "Division by zero in an arithmetic command fails the command alone"
+    ignore_stderr: true # error wording differs
+    stdin: |
+      (( 1 / 0 )); echo "status: $?"
+
+  - name: "Arithmetic assignment to a readonly variable fails the command alone"
+    ignore_stderr: true # error wording differs
+    stdin: |
+      a=(one); readonly a; (( a[0] = 9 )); echo "status: $?"
+
+  - name: "The list goes on after an arithmetic command fails to parse"
+    ignore_stderr: true # error wording differs
+    stdin: |
+      (( 1 + )) || echo "or-ran"
+      let "1 +"; echo "rc=$?"
+
+  - name: "A failed arithmetic command does not end its function or loop"
+    ignore_stderr: true
+    stdin: |
+      f() { (( 1/0 )); echo "in $?"; }
+      f; echo "f: $?"
+      x=1; while (( x/0 )); do :; done; echo "while $?"
+      (( 2**-1 )); echo "neg $?"
+      (( x++ y )); echo "syn $?"
+      declare -r r=1; (( r++ )); echo "ro $?"
+
+  - name: "A failed arithmetic for clause fails the loop alone"
+    ignore_stderr: true
+    stdin: |
+      for ((i=0; i<1/0; i++)); do :; done; echo "condition: $?"
+      for ((i=1/0; i<1; i++)); do :; done; echo "init: $?"
+      for ((i=0; i<2; i+=1/0)); do echo body; done; echo "update: $?"
+
+  - name: "A failed arithmetic command still stops a shell with errexit"
+    ignore_stderr: true
+    stdin: |
+      set -e
+      (( 1/0 )); echo "next $?"

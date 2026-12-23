@@ -1,0 +1,13 @@
+name: "Compat patch compgen-signal-order"
+cases:
+  - name: "compgen -A signal lists signals by number, with DEBUG, ERR, and RETURN last"
+    stdin: |
+      compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
+
+  - name: "compgen -A signal puts EXIT first and the shell's own traps last"
+    stdin: |
+      compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGQUIT|SIGALRM|SIGCHLD|SIGWINCH|DEBUG|ERR|RETURN)$'
+      echo ---
+      compgen -A signal E
+      echo ---
+      compgen -A signal R; echo "rc=$?"

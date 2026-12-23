@@ -1,0 +1,62 @@
+name: "Compat patch debug-trap-function-entry"
+cases:
+  - name: "DEBUG trap - fires in function with set -T"
+    stdin: |
+      set -T
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      myfunc() {
+        echo "in func"
+      }
+      echo "before func"
+      myfunc
+      echo "after func"
+
+  - name: "set +T disables inheritance mid-script"
+    stdin: |
+      set -T
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      func1() { echo "in func1"; }
+      func2() { echo "in func2"; }
+      echo "calling func1 with -T"
+      func1
+      set +T
+      echo "calling func2 without -T"
+      func2
+      echo "done"
+
+  - name: "BASH_COMMAND in function with set -T"
+    stdin: |
+      set -T
+      trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+      myfunc() {
+        local v=10
+        echo "v=$v"
+      }
+      myfunc
+
+  - name: "DEBUG trap - count in deeply nested function calls with set -T"
+    stdin: |
+      set -T
+      count=0
+      trap 'count=$((count + 1))' DEBUG
+      a() { b; }
+      b() { c; }
+      c() { echo "deep"; }
+      a
+      echo "debug count: $count"
+
+  - name: "The DEBUG trap on function entry sees the function's arguments"
+    stdin: |
+      set -T
+      trap 'echo "debug: $BASH_COMMAND [${1-}] ${FUNCNAME[0]:-main}"' DEBUG
+      f() { :; }
+      f one two
+      trap - DEBUG
+
+  - name: "An exit in the DEBUG trap as a function starts ends the shell"
+    stdin: |
+      set -T
+      f() { echo ran; }
+      trap '[[ $FUNCNAME == f && $BASH_COMMAND == f ]] && exit 9' DEBUG
+      f
+      echo after

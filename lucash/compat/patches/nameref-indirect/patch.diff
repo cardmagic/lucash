@@ -1,0 +1,61 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 9af92415efc60889945338e56fb9177da9a6edee..0d4c90e01beffe62f0a0affd1ce83dabfd8c8e53 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2140,6 +2140,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         allow_unset_vars: bool,
+         context: WordContext,
+     ) -> Result<Expansion, error::Error> {
++        if indirect
++            && let brush_parser::word::Parameter::Named(name) = parameter
++            && let Some(target) = self
++                .shell
++                .env()
++                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?
++        {
++            return Ok(Expansion::from(target));
++        }
++
+         let expansion = self
+             .expand_parameter_without_indirect(parameter, allow_unset_vars, context)
+             .await?;
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index 7959282f96857cc78538beedf5bbd1942c6df2cb..b28340b53c7eceb4e057b17bf4a148d70bc02d6b 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -941,7 +941,6 @@ cases:
+   #
+ 
+   - name: "Nameref indirection on chain"
+-    known_failure: true
+     stdin: |
+       ultimate="deep_value"
+       declare -n middle=ultimate
+@@ -951,7 +950,6 @@ cases:
+       echo "top: $top"
+ 
+   - name: "Nameref indirection - ${!ref} on non-nameref"
+-    known_failure: true
+     stdin: |
+       target="value"
+       ref=target
+@@ -966,7 +964,6 @@ cases:
+       echo "!ref[@]: ${!ref[@]}"
+ 
+   - name: "Nameref indirection on nameref to array element"
+-    known_failure: true
+     stdin: |
+       arr=(x y z)
+       declare -n ref='arr[1]'
+diff --git a/brush-shell/tests/cases/compat/word_expansion/vars.yaml b/brush-shell/tests/cases/compat/word_expansion/vars.yaml
+index 14ffbb7277891dd7348b1a73914db4063ac46374..8c999cb09ec111bf181d43c58e390f55a5293966 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/vars.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/vars.yaml
+@@ -24,7 +24,6 @@ cases:
+       echo "Param: ${99}"
+ 
+   - name: "Nameref indirect expansion returns target name"
+-    known_failure: true
+     stdin: |
+       target="the_value"
+       declare -n ref=target

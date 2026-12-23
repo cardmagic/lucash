@@ -1,0 +1,343 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index 4b7a163861dd7cb0c554e66b5aabba97e7bd8300..e0763b929a51633187451c4af2168cb66003f3ed 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -54,6 +54,7 @@ pub(crate) struct HistoryCommand {
+ struct HistoryConfig {
+     default_history_file_path: Option<PathBuf>,
+     time_format: Option<String>,
++    time_zone: Option<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
+@@ -69,6 +70,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
+         let config = HistoryConfig {
+             default_history_file_path: context.shell.history_file_path(),
+             time_format: context.shell.history_time_format(),
++            time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
+         };
+ 
+         let stdout = context.stdout();
+@@ -264,7 +266,8 @@ fn display_history(
+ 
+         if let Some(timestamp) = item.timestamp {
+             if let Some(time_format) = &config.time_format {
+-                formatted_timestamp = timestamp.format_local(time_format);
++                formatted_timestamp =
++                    timestamp.format_local(time_format, config.time_zone.as_deref());
+             }
+         }
+ 
+@@ -301,6 +304,7 @@ mod tests {
+         let config = HistoryConfig {
+             default_history_file_path: Some(PathBuf::from("default")),
+             time_format: None,
++            time_zone: None,
+         };
+ 
+         let cmd = parse(&["5"])?;
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index 2844276c2c5d8bc872492e57894000cb958cdcbf..c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -382,15 +382,15 @@ impl ItemTimestamp {
+         }
+     }
+ 
+-    /// Formats the timestamp in local time (the system time zone), using a `strftime`-style
+-    /// format string, as the C library does in the POSIX locale. A directive that can't be
+-    /// rendered is left as written.
++    /// Formats the timestamp in local time, using a `strftime`-style format string, as the C
++    /// library does in the POSIX locale. A directive that can't be rendered is left as written.
+     ///
+     /// # Arguments
+     ///
+     /// * `format` - The `strftime`-style format string.
+-    pub fn format_local(self, format: &str) -> String {
+-        crate::timing::strftime(&crate::timing::to_local(self.0), format)
++    /// * `tz` - The value of the shell's `TZ`, which names the local time zone.
++    pub fn format_local(self, format: &str, tz: Option<&str>) -> String {
++        crate::timing::strftime(&crate::timing::to_local(self.0, tz), format)
+     }
+ 
+     /// Converts from whole seconds since the Unix epoch (as history files record them),
+@@ -1195,7 +1195,7 @@ mod tests {
+     fn format_local_renders_the_format() {
+         let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
+         assert_eq!(
+-            timestamp.map(|ts| ts.format_local("at %s.")),
++            timestamp.map(|ts| ts.format_local("at %s.", None)),
+             Some("at 1700000000.".to_owned())
+         );
+     }
+diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
+index b36190831180a3c75c947e043d0e2b4209b5c6ff..0c419973266b827b5a168132d6f6c9beb0ea0d24 100644
+--- a/brush-core/src/prompt.rs
++++ b/brush-core/src/prompt.rs
+@@ -94,9 +94,7 @@ fn format_prompt_piece(
+             tilde_replaced,
+             basename,
+         } => format_current_working_directory(shell, tilde_replaced, basename),
+-        brush_parser::prompt::PromptPiece::Date(format) => {
+-            format_date(&crate::timing::to_local(jiff::Timestamp::now()), &format)
+-        }
++        brush_parser::prompt::PromptPiece::Date(format) => format_date(&now(shell), &format),
+         brush_parser::prompt::PromptPiece::DollarOrPound => {
+             if users::is_root() {
+                 "#".to_owned()
+@@ -162,14 +160,17 @@ fn format_prompt_piece(
+                 .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
+                 .unwrap_or_default()
+         }
+-        brush_parser::prompt::PromptPiece::Time(time_fmt) => {
+-            format_time(&crate::timing::to_local(jiff::Timestamp::now()), &time_fmt)
+-        }
++        brush_parser::prompt::PromptPiece::Time(time_fmt) => format_time(&now(shell), &time_fmt),
+     };
+ 
+     Ok(formatted)
+ }
+ 
++/// Returns the time now, in the zone of the shell's `TZ`.
++fn now(shell: &Shell<impl extensions::ShellExtensions>) -> jiff::ZonedDateTime {
++    crate::timing::to_local(jiff::Timestamp::now(), shell.env_str("TZ").as_deref())
++}
++
+ fn format_current_working_directory(
+     shell: &Shell<impl extensions::ShellExtensions>,
+     tilde_replaced: bool,
+diff --git a/brush-core/src/sys/unix/env.rs b/brush-core/src/sys/unix/env.rs
+index 33c85242f08a22111c528e98dc95766da886db7c..a515a65536f7cc8436e810834abe0956a662f76b 100644
+--- a/brush-core/src/sys/unix/env.rs
++++ b/brush-core/src/sys/unix/env.rs
+@@ -6,3 +6,44 @@
+ pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
+     std::env::vars()
+ }
++
++/// The value that the C library reads for an empty `TZ`: glibc reads `Universal`. Another C
++/// library, such as that of macOS, reads none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = if cfg!(target_env = "gnu") {
++    "Universal"
++} else {
++    ""
++};
++
++/// Returns the name of the zone at offset 0 that the C library takes for a `TZ` that names no
++/// zone that it knows, or `None` for UTC. glibc takes the letters at the start of the value,
++/// after one optional `:`, when there are at least three of them, and else no name. Another C
++/// library, such as that of macOS, takes UTC.
++pub(crate) fn unknown_time_zone_name(tz: &str) -> Option<String> {
++    if !cfg!(target_env = "gnu") {
++        return None;
++    }
++    let name: String = tz
++        .strip_prefix(':')
++        .unwrap_or(tz)
++        .chars()
++        .take_while(char::is_ascii_alphabetic)
++        .collect();
++    Some(if name.len() < 3 { String::new() } else { name })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_glibc_names_an_unknown_or_empty_zone() {
++        let glibc = cfg!(target_env = "gnu");
++        assert_eq!(EMPTY_TIME_ZONE, if glibc { "Universal" } else { "" });
++        assert_eq!(
++            unknown_time_zone_name(":Faraway/Town"),
++            glibc.then(|| "Faraway".to_string())
++        );
++        assert_eq!(unknown_time_zone_name("AB"), glibc.then(String::new));
++    }
++}
+diff --git a/brush-core/src/sys/wasm/env.rs b/brush-core/src/sys/wasm/env.rs
+index aad0ebf0ddb97326a3478fcffb325ef5bddc5ce1..4e1ba9357be76faf87e682732de1a765e9e50bb4 100644
+--- a/brush-core/src/sys/wasm/env.rs
++++ b/brush-core/src/sys/wasm/env.rs
+@@ -8,3 +8,12 @@
+ pub(crate) fn get_host_env_vars() -> impl Iterator<Item = (String, String)> {
+     std::env::vars()
+ }
++
++/// The value that an empty `TZ` stands for: none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = "";
++
++/// Returns the name of the zone at offset 0 for a `TZ` that names no known zone: `None`, for
++/// UTC.
++pub(crate) const fn unknown_time_zone_name(_tz: &str) -> Option<String> {
++    None
++}
+diff --git a/brush-core/src/sys/windows/env.rs b/brush-core/src/sys/windows/env.rs
+index 900da98d7bd532a02c0d2cc2e914df536bd0315d..060b375a052bae0dcb58ff23751e7297504a9bb7 100644
+--- a/brush-core/src/sys/windows/env.rs
++++ b/brush-core/src/sys/windows/env.rs
+@@ -96,6 +96,15 @@ fn normalize_env_name(name: &str) -> String {
+     name.to_string()
+ }
+ 
++/// The value that an empty `TZ` stands for: none, so the zone is UTC.
++pub(crate) const EMPTY_TIME_ZONE: &str = "";
++
++/// Returns the name of the zone at offset 0 for a `TZ` that names no known zone: `None`, for
++/// UTC.
++pub(crate) const fn unknown_time_zone_name(_tz: &str) -> Option<String> {
++    None
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/brush-core/src/timing.rs b/brush-core/src/timing.rs
+index d0a5bb4b37af8fcb4f547605090b80a6b68778ea..7f8a34974fef0bf4a3e4ba13e00bd3bcd6ca7e76 100644
+--- a/brush-core/src/timing.rs
++++ b/brush-core/src/timing.rs
+@@ -86,12 +86,39 @@ pub fn format_duration_posixly(duration: &std::time::Duration) -> String {
+ }
+ 
+ /// Converts an instant to local time: the one place that decides what "local" means. That's
+-/// currently the system time zone, from brush's own `TZ` environment variable or else the
+-/// platform's configuration; it doesn't (yet) follow `TZ` set in the shell. A `TZ` that
+-/// can't be resolved means UTC; that includes the `posix/` and `right/` prefixed names and
+-/// POSIX strings that name a DST zone without giving its rules (e.g. `CET-1CEST`).
+-pub(crate) fn to_local(timestamp: jiff::Timestamp) -> jiff::ZonedDateTime {
+-    timestamp.to_zoned_datetime(jiff::tz::TimeZone::system())
++/// the zone that `tz`, the value of the shell's `TZ`, names, or else the platform's
++/// configuration. A POSIX string that names a DST zone without its rules (e.g. `CET-1CEST`)
++/// takes the default rules of the C library, `M3.2.0,M11.1.0`. An empty `TZ`, and a `TZ` that
++/// can't be resolved, take what the platform's C library takes (see `sys::env`).
++pub(crate) fn to_local(timestamp: jiff::Timestamp, tz: Option<&str>) -> jiff::ZonedDateTime {
++    let tz = tz.map(|tz| match tz {
++        "" => crate::sys::env::EMPTY_TIME_ZONE,
++        tz => tz,
++    });
++    let default_rules = || format!("{},M3.2.0,M11.1.0", tz.unwrap_or_default());
++    let zone = jiff::tz::TimeZone::try_system_with_tz_env(tz.map(str::as_bytes))
++        .or_else(|_| jiff::tz::TimeZone::posix(&default_rules()))
++        .unwrap_or_else(|_| {
++            crate::sys::env::unknown_time_zone_name(tz.unwrap_or_default())
++                .map_or(jiff::tz::TimeZone::UTC, |name| named_zone(&name))
++        });
++    timestamp.to_zoned_datetime(zone)
++}
++
++/// Returns a zone at offset 0 whose abbreviation is `name`, which may be empty. Its `TZif` data
++/// has a version 1 part and a version 2 part, each with one local time type, and no rule after
++/// them.
++fn named_zone(name: &str) -> jiff::tz::TimeZone {
++    let mut part = b"TZif2".to_vec();
++    part.extend_from_slice(&[0; 15]);
++    for count in [0, 0, 0, 0, 1, name.len() + 1] {
++        part.extend_from_slice(&u32::try_from(count).unwrap_or_default().to_be_bytes());
++    }
++    part.extend_from_slice(&[0; 6]);
++    part.extend_from_slice(name.as_bytes());
++    part.push(0);
++    let data = [part.as_slice(), part.as_slice(), b"\n\n"].concat();
++    jiff::tz::TimeZone::tzif(name, &data).unwrap_or(jiff::tz::TimeZone::UTC)
+ }
+ 
+ /// Formats a date/time with a `strftime`-style format string, as the C library does in
+@@ -105,15 +132,65 @@ pub(crate) fn strftime(datetime: &jiff::ZonedDateTime, format: &str) -> String {
+ 
+     // In lenient mode, formatting only fails if writing to the string does, which it can't.
+     jiff::fmt::strtime::BrokenDownTime::from(datetime)
+-        .to_string_with_config(&config, format)
++        .to_string_with_config(&config, with_zone_abbreviation(datetime, format).as_ref())
+         .unwrap_or_default()
+ }
+ 
++/// Returns `format` with each `%Z`, also with a `-`, `_`, or `0` flag, replaced by the
++/// abbreviation of the zone as the zone has it, such as the `Asia` that glibc takes from an
++/// unknown `TZ=Asia/Tokyo`; jiff writes it in upper case.
++fn with_zone_abbreviation<'a>(
++    datetime: &jiff::ZonedDateTime,
++    format: &'a str,
++) -> std::borrow::Cow<'a, str> {
++    if !format.contains('Z') {
++        return std::borrow::Cow::Borrowed(format);
++    }
++    let info = datetime.time_zone().to_offset_info(datetime.timestamp());
++    let abbreviation = info.abbreviation().replace('%', "%%");
++    let mut replaced = String::with_capacity(format.len());
++    let mut rest = format;
++    while let Some(at) = rest.find('%') {
++        let (before, directive) = rest.split_at(at);
++        replaced.push_str(before);
++        let after = directive.get(1..).unwrap_or_default();
++        let flags = after.len() - after.trim_start_matches(['-', '_', '0']).len();
++        let (flag_text, tail) = after.split_at(flags);
++        let mut tail_chars = tail.chars();
++        match tail_chars.next() {
++            Some('Z') => replaced.push_str(&abbreviation),
++            next => {
++                replaced.push('%');
++                replaced.push_str(flag_text);
++                replaced.extend(next);
++            }
++        }
++        rest = tail_chars.as_str();
++    }
++    replaced.push_str(rest);
++    std::borrow::Cow::Owned(replaced)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+     use std::time::Duration;
+ 
++    #[test]
++    fn a_named_zone_has_offset_0_and_its_name() {
++        let at = |name| jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(named_zone(name));
++        assert_eq!(strftime(&at(""), "[%Z] %z"), "[] +0000");
++        assert_eq!(strftime(&at("Asia"), "[%Z] %z"), "[Asia] +0000");
++    }
++
++    #[test]
++    fn strftime_writes_the_zone_abbreviation_as_it_is() {
++        let zone = jiff::tz::TimeZone::posix("Asia0").unwrap();
++        let dt = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(zone);
++        assert_eq!(strftime(&dt, "%Z %%Z %z"), "Asia %Z +0000");
++        assert_eq!(strftime(&dt, "%-Z %_Z %0Z"), "Asia Asia Asia");
++    }
++
+     #[test]
+     fn test_strftime() {
+         let dt: jiff::ZonedDateTime = "2024-12-05T13:04:05.789Z[UTC]".parse().unwrap();
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 8dfe16527c71825d6f912cd4fadcf8cba30ef2c7..84acd1c8164b4edfa63197cd453a5e6d8a572970 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -195,7 +195,6 @@ cases:
+       history
+ 
+   - name: "HISTTIMEFORMAT with TZ set in the shell"
+-    known_failure: true # TODO(history): brush uses the time zone it started with, not the shell's TZ
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 8a80a971240c5f7c5ad16cc263a9fe67a5e836f9..8c610d60bb260858cace3aa7f8239ce1dc9a88dd 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -588,7 +588,6 @@ cases:
+       echo "Widths and padding: '${prompt@P}'"
+ 
+   - name: "Date format: POSIX TZ string without DST rules"
+-    known_failure: true # TODO(prompt): jiff can't resolve a DST zone with no rules, so brush uses UTC
+     env:
+       TZ: "CET-1CEST"
+     stdin: |
+@@ -596,7 +595,6 @@ cases:
+       echo "Offset and zone: '${prompt@P}'"
+ 
+   - name: "Date format: TZ set in the shell"
+-    known_failure: true # TODO(prompt): brush uses the time zone it started with, not the shell's TZ
+     env:
+       TZ: "UTC"
+     stdin: |

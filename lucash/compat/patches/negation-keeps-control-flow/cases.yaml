@@ -1,0 +1,14 @@
+name: "Compat patch negation-keeps-control-flow"
+cases:
+  - name: "Negation preserves an explicit exit and function return"
+    stdin: |
+      f() { ! return 7; }
+      f
+      printf 'return=%s\n' "$?"
+      ! exit 9
+      echo unexpected-continuation
+
+  - name: "! negates the status of break and continue"
+    stdin: |
+      for i in 1; do ! break; done; echo $?
+      for i in 1; do ! continue; done; echo $?

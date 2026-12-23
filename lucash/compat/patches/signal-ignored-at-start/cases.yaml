@@ -1,0 +1,12 @@
+name: "Compat patch signal-ignored-at-start"
+cases:
+  # The inner shell starts with SIGUSR1 ignored, as programs of a shell that ignores it do.
+  - name: "a signal ignored when a non-interactive shell started can't be trapped"
+    stdin: |
+      trap '' USR1
+      "$BASH" -c 'trap "echo trapped" USR1; trap -p USR1; trap - USR1; kill -USR1 $$; echo after'
+
+  - name: "a signal ignored at the start is listed as ignored, and other signals can be trapped"
+    stdin: |
+      trap '' QUIT
+      "$BASH" -c 'trap -p QUIT; trap "echo t" QUIT; echo "status=$?"; trap -p QUIT; trap "echo u" USR2; kill -USR2 $$; kill -QUIT $$; echo after'

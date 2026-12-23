@@ -1,0 +1,59 @@
+name: "Compat patch shell-tz"
+cases:
+  - name: "Date format: POSIX TZ string without DST rules"
+    env:
+      TZ: "CET-1CEST"
+    stdin: |
+      prompt='\D{%z %Z}'
+      echo "Offset and zone: '${prompt@P}'"
+
+  - name: "Date format: TZ set in the shell"
+    env:
+      TZ: "UTC"
+    stdin: |
+      prompt='\D{%Z}'
+      TZ=Asia/Tokyo
+      echo "assigned: ${prompt@P}"
+      export TZ=:Europe/Paris
+      echo "exported with colon: ${prompt@P}"
+      TZ=EST5EDT
+      echo "POSIX string: ${prompt@P}"
+      TZ=Asia/Kolkata eval 'echo "prefix assignment: ${prompt@P}"'
+
+  - name: "HISTTIMEFORMAT with TZ set in the shell"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+      HISTTIMEFORMAT: "%Z "
+      TZ: "UTC"
+    stdin: |
+      : cmd1
+      history 1
+      TZ=Asia/Tokyo
+      history 1
+      # Keep the history file, which brush writes timestamps to, out of the comparison.
+      unset HISTFILE
+
+  - name: "Date format: an empty TZ is UTC and an unset TZ is the system zone"
+    env:
+      TZ: "Asia/Tokyo"
+    stdin: |
+      prompt='\D{%Z}'
+      TZ=
+      echo "empty: ${prompt@P}"
+      unset TZ
+      [[ ${prompt@P} == "$(date +%Z)" ]] && echo "unset: system zone"
+
+  - name: "Date format: a TZ that names no known zone takes the fallback of the C library"
+    env:
+      TZ: "UTC"
+    stdin: |
+      prompt='\D{%Z}'
+      TZ=Nowhere/City
+      echo "unknown: ${prompt@P}"
+      export TZ=:Faraway/Town
+      echo "unknown with colon: ${prompt@P}"
+      TZ=::Faraway/Town
+      echo "two colons: [${prompt@P}]"
+      TZ=AB
+      echo "short name: [${prompt@P}]"

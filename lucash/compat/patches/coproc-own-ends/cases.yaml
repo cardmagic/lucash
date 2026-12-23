@@ -1,0 +1,9 @@
+name: "Compat patch coproc-own-ends"
+cases:
+  - name: "A coprocess reads the end of its input once the shell closes it"
+    timeout_in_seconds: 5
+    stdin: |
+      coproc { read -r a; read -r b; echo "a=$a b=${b-none} status=$?"; }
+      echo one >&"${COPROC[1]}"
+      eval "exec ${COPROC[1]}>&-"
+      read -r line <&"${COPROC[0]}"; echo "$line"

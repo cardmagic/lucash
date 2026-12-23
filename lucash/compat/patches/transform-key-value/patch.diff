@@ -1,0 +1,91 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index bb0b8e3d1cf87a92ea5968ddfd4fb1989b891ce1..f9a71e76fcbb84efa685e8ef630efc0b82a3ad79 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1817,6 +1817,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 indirect,
+                 op,
+             } => {
++                if let Some(expansion) = self
++                    .key_value_expansion(&parameter, indirect, &op, context)
++                    .await?
++                {
++                    return Ok(expansion);
++                }
++
+                 let expanded_parameter =
+                     self.expand_parameter(&parameter, indirect, context).await?;
+                 let came_from_undefined = expanded_parameter.undefined;
+@@ -2106,6 +2113,72 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         }
+     }
+ 
++    /// Expands `${name[@]@K}` or `${name[@]@k}` of an array to its keys and values: one word
++    /// with each value quoted, or for `k` a word for each key and each value. It yields `None`
++    /// for another parameter, another transformation, or a variable that is not an array.
++    async fn key_value_expansion(
++        &mut self,
++        parameter: &brush_parser::word::Parameter,
++        indirect: bool,
++        op: &ParameterTransformOp,
++        context: WordContext,
++    ) -> Result<Option<Expansion>, error::Error> {
++        let (
++            ParameterTransformOp::PossiblyQuoteWithArraysExpanded { separate_words },
++            brush_parser::word::Parameter::NamedWithAllIndices { concatenate, .. },
++        ) = (op, parameter)
++        else {
++            return Ok(None);
++        };
++        let (_, _, Some(var)) = self
++            .try_resolve_parameter_to_variable(parameter, indirect, context)
++            .await?
++        else {
++            return Ok(None);
++        };
++        let (pairs, trailer) = match var.value() {
++            ShellValue::IndexedArray(values) => (
++                values.iter().map(|(k, v)| (k.to_string(), v)).collect_vec(),
++                "",
++            ),
++            ShellValue::AssociativeArray(values) => (
++                values.iter().map(|(k, v)| (k.clone(), v)).collect_vec(),
++                " ",
++            ),
++            _ => return Ok(None),
++        };
++        let fields = if *separate_words {
++            pairs
++                .into_iter()
++                .flat_map(|(key, value)| [key, value.clone()])
++                .map(WordField::from)
++                .collect()
++        } else {
++            let mut text = pairs
++                .into_iter()
++                .map(|(key, value)| {
++                    let key = escape::quote_if_needed(&key, escape::QuoteMode::DoubleQuote);
++                    let value = escape::force_quote(value, escape::QuoteMode::DoubleQuote);
++                    std::format!("{key} {value}")
++                })
++                .join(" ");
++            if !text.is_empty() {
++                text.push_str(trailer);
++            }
++            if text.is_empty() && !*concatenate {
++                vec![]
++            } else {
++                vec![WordField::from(text)]
++            }
++        };
++        Ok(Some(Expansion {
++            fields,
++            concatenate: *concatenate,
++            kind: ExpansionKind::ElementList,
++            undefined: false,
++        }))
++    }
++
+     async fn try_resolve_parameter_to_variable(
+         &mut self,
+         parameter: &brush_parser::word::Parameter,

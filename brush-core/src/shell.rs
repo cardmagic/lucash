@@ -117,6 +117,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
     /// interactive loop has run.
     command_number: usize,
 
+    /// The process ID of a subshell, and the signals that `kill` sent to it.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    subshell_process: Option<crate::subshells::SubshellProcess>,
+
     /// Shell name
     name: Option<String>,
 
@@ -151,6 +155,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
     /// Last "SECONDS" offset requested.
     last_stopwatch_offset: u32,
 
+    /// The value of `GLOBIGNORE` at its last check, so that a change can set `dotglob`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    globignore_seen: Option<String>,
+
     /// Parser implementation to use.
     #[cfg_attr(feature = "serde", serde(skip))]
     parser_impl: crate::parser::ParserImpl,
@@ -165,18 +173,25 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
 
 impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
     fn clone(&self) -> Self {
-        Self {
+        let mut subshell = Self {
             error_formatter: self.error_formatter.clone(),
             process_launcher: self.process_launcher.clone(),
             task_spawner: self.task_spawner.clone(),
             builtin_states: self.builtin_states.clone(),
-            traps: self.traps.clone(),
+            traps: {
+                let mut traps = self.traps.clone();
+                crate::traps::uninherited_traps(&self.options)
+                    .for_each(|signal| traps.deactivate(signal));
+                traps.deactivate(crate::traps::TrapSignal::Exit);
+                traps.deactivate_caught_signals();
+                traps
+            },
             open_files: self.open_files.clone(),
             working_dir: self.working_dir.clone(),
             env: self.env.clone(),
             funcs: self.funcs.clone(),
             options: self.options.clone(),
-            jobs: jobs::JobManager::new(),
+            jobs: self.jobs.for_subshell(),
             aliases: self.aliases.clone(),
             last_exit_status: self.last_exit_status,
             last_exit_status_change_count: self.last_exit_status_change_count,
@@ -202,12 +217,16 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
             program_location_cache: self.program_location_cache.clone(),
             last_stopwatch_time: self.last_stopwatch_time,
             last_stopwatch_offset: self.last_stopwatch_offset,
+            globignore_seen: self.globignore_seen.clone(),
             parser_impl: self.parser_impl,
             key_bindings: self.key_bindings.clone(),
             history: self.history.clone(),
             depth: self.depth + 1,
             command_number: self.command_number,
-        }
+            subshell_process: Some(crate::subshells::SubshellProcess::new()),
+        };
+        subshell.update_bash_pid();
+        subshell
     }
 }
 
@@ -230,10 +249,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// # Arguments
     ///
     /// * `options` - The options to use when creating the shell.
-    pub(crate) fn new(options: CreateOptions<SE>) -> Result<Self, error::Error> {
-        // Compute runtime options before moving fields out of `options`.
-        let runtime_options = RuntimeOptions::defaults_from(&options);
-
+    /// * `runtime_options` - The initial shell option state.
+    pub(crate) fn new(
+        options: CreateOptions<SE>,
+        runtime_options: RuntimeOptions,
+    ) -> Result<Self, error::Error> {
         // Instantiate the shell with some defaults.
         let mut shell = Self {
             error_formatter: options.error_formatter,
@@ -256,10 +276,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         // Add in any open files provided.
         shell.open_files.update_from(options.fds.into_iter());
 
-        // TODO(patterns): Without this a script that sets extglob will fail because we
-        // parse the entire script with the same settings.
-        shell.options.extended_globbing = true;
-
         // If requested, seed parameters from environment.
         if !options.do_not_inherit_env {
             wellknownvars::inherit_env_vars(&mut shell)?;
@@ -277,9 +293,7 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
         // Set up history, if relevant. The history file itself is loaded later, once startup
         // files have run, since they may change HISTFILE.
-        if shell.options.enable_command_history {
-            shell.history = Some(crate::history::History::default());
-        }
+        shell.history = Some(crate::history::History::default());
 
         Ok(shell)
     }
@@ -287,18 +301,25 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 
 impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// Increments the interactive line offset in the shell by the indicated number
-    /// of lines. The interactive loop calls this once after each command it runs, so
-    /// it also advances the command number that the `\#` prompt escape shows.
+    /// of lines. The interactive loop calls this once after each command it runs.
     ///
     /// # Arguments
     ///
     /// * `delta` - The number of lines to increment the current line offset by.
     pub fn increment_interactive_line_offset(&mut self, delta: usize) {
         self.call_stack.increment_current_line_offset(delta);
-        // shortcut: counts every line the loop runs, which bash doesn't for blank, comment-only
-        // or unparsable ones or for a bound key; count where the reader loop parses, once it's
-        // in core.
-        self.command_number += 1;
+    }
+
+    /// Advances the command number that the `\#` prompt escape shows, as a line of input
+    /// starts to run. A line that is blank or only a comment holds no command.
+    pub fn advance_command_number(&mut self, command_line: &str) {
+        if command_line
+            .lines()
+            .map(str::trim_start)
+            .any(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            self.command_number += 1;
+        }
     }
 
     /// Updates the currently executing command in the shell.
@@ -414,8 +435,24 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
         self.last_exit_status_change_count
     }
 
+    /// Returns the name that the shell started with, which a script that it runs doesn't
+    /// shadow.
+    pub(crate) fn shell_name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     pub(crate) const fn command_number(&self) -> usize {
         self.command_number
+    }
+
+    /// Sets `dotglob` when `GLOBIGNORE` changed since the last check, as bash does: a value
+    /// that is not empty turns it on, and an unset turns it off. Else `dotglob` stays.
+    pub(crate) fn sync_globignore(&mut self) {
+        let current = self.env_str("GLOBIGNORE").map(std::borrow::Cow::into_owned);
+        if current != self.globignore_seen && current.as_deref() != Some("") {
+            self.options.glob_matches_dotfiles = current.is_some();
+        }
+        self.globignore_seen = current;
     }
 }
 

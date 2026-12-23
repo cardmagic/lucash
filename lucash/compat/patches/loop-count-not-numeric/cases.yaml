@@ -1,0 +1,22 @@
+name: "Compat patch loop-count-not-numeric"
+cases:
+  - name: "continue with a non-numeric argument aborts the script"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do continue abc; echo "body $i"; done
+      echo "after loop: $?"
+
+  - name: "A count that is not a number ends only the subshell it runs in"
+    ignore_stderr: true
+    stdin: |
+      (for j in 1; do break abc; echo "in subshell"; done; echo "subshell went on"); echo "subshell: $?"
+      x=$(for j in 1; do continue 1x 2; echo "in substitution"; done; echo "substitution went on"); echo "substitution: [$x] $?"
+      f() { for j in 1 2; do break -Z; echo "in f"; done; echo "f went on"; }
+      f; echo "not reached"
+
+  - name: "An empty count ends the script from a function"
+    ignore_stderr: true
+    stdin: |
+      f() { for j in 1 2; do break ''; echo "in f"; done; echo "f went on"; }
+      for i in 1 2; do f; echo "not reached"; done
+      echo "not reached either"

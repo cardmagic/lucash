@@ -120,9 +120,22 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         let leave = Leave::Function {
             frames: self.call_stack.depth(),
             scopes: self.env.scope_depth(),
+            loops: self.call_stack.loop_depth(),
         };
+        self.call_stack.set_loop_depth(0);
 
-        Ok(ShellGuard::new(self, leave))
+        let traced = function.is_traced();
+        let hidden_traps = crate::traps::uninherited_traps(&self.options)
+            .filter(|signal| {
+                use crate::traps::TrapSignal;
+                !(traced && matches!(signal, TrapSignal::Debug | TrapSignal::Return))
+            })
+            .filter_map(|signal| self.traps.hide(signal))
+            .collect();
+
+        let mut guard = ShellGuard::new(self, leave);
+        guard.hidden_traps = hidden_traps;
+        Ok(guard)
     }
 
     /// Enters a new variable scope on the shell, until the returned guard is dropped.
@@ -130,6 +143,34 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         self.env.push_scope(scope);
         let scopes = self.env.scope_depth();
         ShellGuard::new(self, Leave::Scope { scopes, scope })
+    }
+
+    /// Starts a subshell outside the loops of its parent, which a `break` or `continue`
+    /// in it can't leave.
+    pub(crate) const fn start_outside_loops(&mut self) {
+        self.call_stack.set_loop_depth(0);
+    }
+
+    /// Enters the command of a function substitution on the shell, with its own scope for local
+    /// variables but no frame, until the returned guard is dropped.
+    pub(crate) fn enter_function_substitution(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_function_substitution_depth(1);
+        self.env.push_scope(env::EnvironmentScope::Local);
+        let scopes = self.env.scope_depth();
+        ShellGuard::new(self, Leave::FunctionSubstitution { scopes })
+    }
+
+    /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
+    pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
+        self.call_stack.change_eval_depth(1);
+        ShellGuard::new(self, Leave::Eval)
+    }
+
+    /// Enters the body of a loop on the shell, until the returned guard is dropped.
+    pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
+        let loops = self.call_stack.loop_depth();
+        self.call_stack.set_loop_depth(loops + 1);
+        ShellGuard::new(self, Leave::Loop { loops })
     }
 
     /// Blocks the delivery of traps until the returned guard is dropped. Blocks nest: traps
@@ -185,7 +226,7 @@ fn repeated_char_str(c: char, count: usize) -> String {
 }
 
 /// Guards something entered on a shell -- a function call, a script, a trap handler, a
-/// variable scope, or a block on trap delivery -- and leaves it when dropped: when
+/// variable scope, a block on trap delivery, or a loop -- and leaves it when dropped: when
 /// whatever runs in it returns, fails, or is cancelled (its future dropped, as when the
 /// user hits Ctrl-C during completion).
 ///
@@ -193,15 +234,18 @@ fn repeated_char_str(c: char, count: usize) -> String {
 pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
     shell: &'a mut crate::Shell<SE>,
     leave: Leave,
+    hidden_traps: Vec<crate::traps::HiddenHandler>,
 }
 
 /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
-/// and variable scopes (`scopes`) were once it was entered.
+/// and variable scopes (`scopes`) were once it was entered, and how many loops (`loops`)
+/// enclosed it.
 #[derive(Clone, Copy, Debug)]
 enum Leave {
     Function {
         frames: usize,
         scopes: usize,
+        loops: usize,
     },
     Script {
         frames: usize,
@@ -215,11 +259,22 @@ enum Leave {
         scope: env::EnvironmentScope,
     },
     TrapBlock,
+    Loop {
+        loops: usize,
+    },
+    Eval,
+    FunctionSubstitution {
+        scopes: usize,
+    },
 }
 
 impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
     const fn new(shell: &'a mut crate::Shell<SE>, leave: Leave) -> Self {
-        Self { shell, leave }
+        Self {
+            shell,
+            leave,
+            hidden_traps: Vec::new(),
+        }
     }
 }
 
@@ -275,12 +330,21 @@ impl<SE: crate::extensions::ShellExtensions> ShellGuard<'_, SE> {
 
 impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
     fn drop(&mut self) {
+        for hidden in std::mem::take(&mut self.hidden_traps) {
+            self.shell.traps.restore(hidden);
+        }
+
         // Whatever was entered on top of this has been left already, since its guard
         // borrowed this one; so unless something left the shell out of balance, what this
         // entered is on top. If it isn't, report that and pop nothing, rather than risk
         // popping something else.
         let left = match self.leave {
-            Leave::Function { frames, scopes } => {
+            Leave::Function {
+                frames,
+                scopes,
+                loops,
+            } => {
+                self.shell.call_stack.set_loop_depth(loops);
                 // Pop the frame and its scope together, or neither.
                 let left = self.frame_on_top(frames, callstack::FrameType::is_function)
                     && self.pop_scope(scopes, env::EnvironmentScope::Local);
@@ -308,6 +372,18 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
                 let blocked = self.shell.call_stack.is_trap_delivery_suppressed();
                 self.shell.call_stack.release_trap_delivery_block();
                 blocked
+            }
+            Leave::Loop { loops } => {
+                self.shell.call_stack.set_loop_depth(loops);
+                true
+            }
+            Leave::Eval => {
+                self.shell.call_stack.change_eval_depth(-1);
+                true
+            }
+            Leave::FunctionSubstitution { scopes } => {
+                self.shell.call_stack.change_function_substitution_depth(-1);
+                self.pop_scope(scopes, env::EnvironmentScope::Local)
             }
         };
 

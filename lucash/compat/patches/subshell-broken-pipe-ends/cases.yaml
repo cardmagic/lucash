@@ -1,0 +1,14 @@
+name: "Compat patch subshell-broken-pipe-ends"
+cases:
+  - name: "Endless producer into head"
+    timeout_in_seconds: 3
+    stdin: |
+      while true; do echo y; done | head -n 1
+
+  - name: "A builtin's broken pipe ends the pipeline stage with status 141"
+    timeout_in_seconds: 10
+    stdin: |
+      { for i in 1 2 3; do printf 'y\n'; sleep 1; done; echo "not reached" >&2; } | head -n 1
+      echo "status: ${PIPESTATUS[*]}"
+      (while :; do echo y; done) | head -n 1
+      echo "status: ${PIPESTATUS[*]}"

@@ -1,0 +1,54 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 17cb8acee65a7f1f205aae90a22718ee265cf58f..fd09c62d3f788f88670ca8a535eb37d507fd534d 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1283,10 +1283,13 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+             let debug_result = shell.before_command(text, &params).await;
+ 
+             // An `exit` in the DEBUG trap handler ends the shell before the command runs.
+-            if let Ok(debug_result) = debug_result
+-                && debug_result.is_exit()
+-            {
+-                return Ok(debug_result.into());
++            if let Ok(debug_result) = debug_result {
++                if debug_result.is_exit() {
++                    return Ok(debug_result.into());
++                }
++                if let Some(result) = shell.result_of_debug_trap_status(&debug_result) {
++                    return Ok(result.into());
++                }
+             }
+         }
+ 
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 869643f3996112521327396b022c7d5a4ce10746..a70d3852d5766233a1961118ccb6248a8bdd325b 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -56,6 +56,27 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         })
+     }
+ 
++    /// With extdebug, returns the result that takes the place of a command whose `DEBUG` trap
++    /// handler ended with `debug_result`: a status of 2 in a function or a sourced script
++    /// returns from it, and any other failure skips the command.
++    pub(crate) fn result_of_debug_trap_status(
++        &self,
++        debug_result: &ExecutionResult,
++    ) -> Option<ExecutionResult> {
++        if !self.options().enable_debugger || debug_result.is_success() {
++            return None;
++        }
++
++        let status: u8 = debug_result.exit_code.into();
++        if status == 2 && (self.in_function() || self.in_sourced_script()) {
++            let mut result = ExecutionResult::new(status);
++            result.next_control_flow = crate::ExecutionControlFlow::ReturnFromFunctionOrScript;
++            return Some(result);
++        }
++
++        Some(ExecutionResult::success())
++    }
++
+     /// Invokes the `RETURN` trap handler, if any, as a function or a sourced script ends
+     /// with `result`. An `exit` in the handler takes the place of the result. A `result` that
+     /// ends the shell runs no handler.

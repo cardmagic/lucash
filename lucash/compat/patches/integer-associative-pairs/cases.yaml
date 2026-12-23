@@ -1,0 +1,7 @@
+name: "Compat patch integer-associative-pairs"
+cases:
+  - name: "An integer associative array evaluates only the values of alternating words"
+    stdin: |
+      i=0; declare -Ai m=('i++' '1+1' k2 '2*3'); echo "$i ${#m[@]} ${m[i++]} ${m[k2]}"
+      declare -Ai o; o=(x '4+4'); declare -p o
+      declare -Ai p; export p=(y '5+5'); declare -p p

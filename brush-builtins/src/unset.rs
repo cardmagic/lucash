@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::io::Write;
 
 use brush_core::{ExecutionResult, Shell, builtins};
+use brush_parser::word::Parameter;
 
 /// Unset a variable.
 #[derive(winnow_args::Args)]
@@ -55,34 +56,73 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
             return Ok(ExecutionResult::general_error());
         }
 
-        //
-        // TODO(nameref): implement nameref
-        //
-        if self.name_interpretation.name_references {
-            return brush_core::error::unimp("unset: name references are not yet implemented");
-        }
-
         let unspecified = self.name_interpretation.unspecified();
         let mut failure = None;
+        let mut result = ExecutionResult::success();
 
         #[expect(clippy::needless_continue)]
         for name in &self.names {
-            if unspecified || self.name_interpretation.shell_variables {
+            if unspecified
+                || self.name_interpretation.shell_variables
+                || self.name_interpretation.name_references
+            {
                 // Try to parse the name as a parameter. If we can't, don't bail; it may not be a
                 // valid variable name/parameter but could still be a function name.
-                if let Ok(parameter) =
-                    brush_parser::word::parse_parameter(name, &context.shell.parser_options())
+                let parsed =
+                    brush_parser::word::parse_parameter(name, &context.shell.parser_options());
+                if self.name_interpretation.shell_variables
+                    && matches!(
+                        parsed,
+                        Err(_) | Ok(Parameter::Positional(_) | Parameter::Special(_))
+                    )
                 {
+                    if context.shell.options().posix_mode {
+                        return Err(brush_core::ErrorKind::NotValidIdentifier(name.clone()).into());
+                    }
+                    writeln!(
+                        context.stderr(),
+                        "{}: `{name}': not a valid identifier",
+                        context.command_name
+                    )?;
+                    result = ExecutionResult::general_error();
+                    continue;
+                }
+                if let Ok(parameter) = parsed {
                     let result = match parameter {
                         brush_parser::word::Parameter::Positional(_) => continue,
                         brush_parser::word::Parameter::Special(_) => continue,
-                        brush_parser::word::Parameter::Named(name) => context
-                            .shell
-                            .env_mut()
-                            .unset(name.as_str())
-                            .map(|v| v.is_some()),
+                        Parameter::Named(name)
+                            if matches!(
+                                name.as_str(),
+                                "BASH_ARGC" | "BASH_ARGV" | "BASH_LINENO" | "BASH_SOURCE"
+                            ) =>
+                        {
+                            let command = &context.command_name;
+                            writeln!(context.stderr(), "{command}: {name}: cannot unset")?;
+                            result = ExecutionResult::general_error();
+                            continue;
+                        }
+                        brush_parser::word::Parameter::Named(name)
+                            if self.name_interpretation.name_references =>
+                        {
+                            unset_nameref(context.shell, name.as_str())
+                        }
+                        brush_parser::word::Parameter::Named(name) => {
+                            unset_variable(context.shell, &context.params, &name).await
+                        }
+                        brush_parser::word::Parameter::NamedWithIndex { .. }
+                            if self.name_interpretation.name_references =>
+                        {
+                            Ok(true)
+                        }
                         brush_parser::word::Parameter::NamedWithIndex { name, index } => {
-                            unset_array_index(context.shell, name.as_str(), index.as_str())
+                            match refuse_readonly(context.shell, &name) {
+                                Ok(()) => {
+                                    unset_element(context.shell, &context.params, &name, &index)
+                                        .await
+                                }
+                                Err(e) => Err(e),
+                            }
                         }
                         brush_parser::word::Parameter::NamedWithAllIndices {
                             name: _,
@@ -112,8 +152,80 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
             }
         }
 
-        failure.map_or(Ok(ExecutionResult::success()), Err)
+        failure.map_or(Ok(result), Err)
     }
+}
+
+/// Unsets the variable `name`, or the array element that it refers to as a name reference.
+async fn unset_variable(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    name: &str,
+) -> Result<bool, brush_core::Error> {
+    shell.note_variable_assignment(name);
+    let scalar =
+        |array: &str| (shell.env().get(array)).is_some_and(|(_, var)| !var.value().is_array());
+    match referred_element(shell, name) {
+        Some((array, index)) if scalar(&array) && index != "0" => Ok(true),
+        Some((array, _)) if scalar(&array) => shell.env_mut().unset(&array).map(|v| v.is_some()),
+        Some((array, index)) => unset_element(shell, params, &array, &index).await,
+        None => shell.env_mut().unset(name).map(|v| v.is_some()),
+    }
+}
+
+/// Removes the element of `array` that the subscript `index` names, after the subscript is
+/// expanded, as bash does.
+async fn unset_element(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    array: &str,
+    index: &str,
+) -> Result<bool, brush_core::Error> {
+    let index = shell.basic_expand_string(params, index).await?;
+    unset_array_index(shell, array, &index)
+}
+
+/// Returns the array and the subscript of the element that `name` refers to, when `name` is a
+/// name reference to an array element.
+fn referred_element(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Option<(String, String)> {
+    let target = shell
+        .env()
+        .resolve_nameref(name, brush_core::env::EnvironmentLookup::Anywhere)
+        .ok()??;
+    let (array, index) = target.strip_suffix(']')?.split_once('[')?;
+    Some((array.to_owned(), index.to_owned()))
+}
+
+/// Unsets a name reference itself, and not the variable it refers to. A variable that is
+/// not a name reference stays.
+fn unset_nameref(
+    shell: &mut Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Result<bool, brush_core::Error> {
+    let is_nameref = shell
+        .env()
+        .get_unresolved(name)
+        .is_some_and(|(_, var)| var.is_treated_as_nameref());
+    if is_nameref {
+        shell.env_mut().unset_unresolved(name)?;
+    }
+    Ok(true)
+}
+
+/// Fails for a readonly variable `name`. `unset_index` refuses a readonly array too, but only
+/// after the subscript is expanded and evaluated; bash refuses it first, so that
+/// `unset 'a[i++]'` leaves `i` alone.
+fn refuse_readonly(
+    shell: &Shell<impl brush_core::ShellExtensions>,
+    name: &str,
+) -> Result<(), brush_core::Error> {
+    if (shell.env().get(name)).is_some_and(|(_, var)| var.is_readonly()) {
+        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
+    }
+    Ok(())
 }
 
 fn unset_array_index(
@@ -121,15 +233,7 @@ fn unset_array_index(
     name: &str,
     index: &str,
 ) -> Result<bool, brush_core::Error> {
-    // `unset_index` refuses a readonly array too, but only after the subscript is evaluated;
-    // bash refuses it first, so `unset 'a[i++]'` leaves `i` alone.
-    if shell
-        .env()
-        .get(name)
-        .is_some_and(|(_, var)| var.is_readonly())
-    {
-        return Err(brush_core::ErrorKind::ReadonlyVariable.into());
-    }
+    refuse_readonly(shell, name)?;
 
     // First check to see if it's an associative array.
     let is_assoc_array = shell
@@ -141,6 +245,14 @@ fn unset_array_index(
     // the index string as an arithmetic expression first.
     let index_to_use: Cow<'_, str> = if is_assoc_array {
         index.into()
+    } else if matches!(index, "@" | "*") {
+        let keys = (shell.env().get(name))
+            .map(|(_, var)| var.value().element_keys(shell))
+            .unwrap_or_default();
+        for key in keys {
+            shell.env_mut().unset_index(name, &key)?;
+        }
+        return Ok(true);
     } else {
         // First evaluate the index expression.
         let index_as_expr = brush_parser::arithmetic::parse(index)?;

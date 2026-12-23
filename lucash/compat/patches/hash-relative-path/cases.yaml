@@ -1,0 +1,40 @@
+name: "Compat patch hash-relative-path"
+cases:
+  - name: "relative PATH entry is hashed as bash hashes it"
+    test_files:
+      - path: "sub/bin/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "ran prog"
+    stdin: |
+      cd sub
+      PATH=bin
+      prog
+      hash -t prog
+
+  - name: "A command hashed through a relative PATH entry is run and shown from the working directory"
+    ignore_stderr: true
+    test_files:
+      - path: "sub/bin/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "0=$0"
+      - path: "other/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "0=$0"
+    stdin: |
+      cd sub
+      PATH=bin
+      prog; prog
+      type prog; command -v prog; hash -l
+      PATH=../other
+      prog; prog; hash -t prog
+      PATH=bin//
+      prog; prog; hash -t prog
+      PATH=bin
+      prog; cd ..
+      prog; echo "after cd: $?"

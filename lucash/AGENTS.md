@@ -17,7 +17,7 @@ This file adds to the root `AGENTS.md`, which comes from brush. Where the two fi
 
 1. `lucash-syntax` translates lucash forms into bash before brush parses the text. Each output line comes from the input line with the same number, so line numbers stay correct.
    - A first pass with the brush tokenizer finds each line that starts inside a word: in a quoted string over several lines, or in a heredoc body. Such a line gets no translation, so an awk program in single quotes keeps its `if (…) {` lines.
-   - A typed signature becomes a bash function that binds its parameters with `local`. A call of `__lucash_signature_define` in front of the function gives the runtime its parameters, and the hook of definitions records them under the name that the function gets. Each parameter whose type does not take all text gets `__lucash_check_argument`, which converts the argument, writes it back, and attaches the type. An optional parameter (`name?: type`) gets the check only when the call gives the argument. A `block` parameter gets a check that its argument names a function, with no conversion. A `block` parameter can come after a rest parameter: the rest parameter then gets each argument before the last one.
+   - A typed signature becomes a bash function that binds its parameters with `__lucash_local`, a declaration builtin that, unlike `local`, also binds a parameter that has the name of a global constant. A call of `__lucash_signature_define` in front of the function gives the runtime its parameters, and the hook of definitions records them under the name that the function gets. Each parameter whose type does not take all text gets `__lucash_check_argument`, which converts the argument, writes it back, and attaches the type. An optional parameter (`name?: type`) gets the check only when the call gives the argument. A `block` parameter gets a check that its argument names a function, with no conversion. A `block` parameter can come after a rest parameter: the rest parameter then gets each argument before the last one.
    - A typed signature without its `{` starts a contract. A scan finds its `requires` and `ensures` lines and the `{` line before the line pass. A `requires` line calls `__lucash_require`. If the function has an `ensures` clause, the `{` line defines `__lucash_body_NAME` for the body, and the `}` of the body gets a call of that function and of `__lucash_ensure`. lsc and the module exports treat that function as part of NAME.
    - `const` and `var` become calls to `__lucash_declare`. `type Name = T` becomes a call to `__lucash_type_alias`.
    - A typed `local`, `declare`, `typeset`, or `readonly` becomes the bash command and a call to `__lucash_type`. A tokenizer pass also finds these commands after `{`, `;`, `then`, or `do` on a line.
@@ -58,6 +58,7 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 - Put lucash logic in a crate under `lucash/`.
 - Put a standard module in `lucash/std/`, and its lest tests in `lucash/std/test/`. Write each lest test first. Each module is `# typed: strong`, with no `# lsc-expect-error` line, 300 lines per file, and 40 lines per function. A helper file of a module goes in a folder with the name of the module, such as `lucash/std/cli/help.lsh`, so that `std:` cannot import it. `lucash/std` vendors lest with `lv vendor`, so the tests need no network. To update lest, run `lv lock` and `lv vendor` in `lucash/std`.
 - A brush crate gets only thin glue: a module named `lucash.rs`, plus small call sites.
+- A fix of bash behavior in a brush crate is not glue. Make it a compat patch in `lucash/compat/patches/`, with its own regression cases. `lucash/compat/README.md` tells how.
 - `scripts/lucash/check-fork-diff.sh` limits the glue. Each brush file can get 50 added lines, all brush files together can get 1,500, and a new brush file can have 300 lines.
 - To add a lucash crate:
   1. Put it in `lucash/<name>/`.
@@ -67,17 +68,19 @@ The brush glue, all process-wide or opt-in, so the `brush` binary stays pure bas
 
 ## Stay current with upstream brush
 
-Lucash merges upstream brush often. Its history contains each upstream commit, so each merge is an ordinary `git merge`.
+Lucash merges upstream brush often. Its history contains each upstream commit. The brush files have three layers: upstream brush at the pin of `lucash/compat/queue.ini`, the compat patches, and the lucash glue. `lucash/compat/README.md` tells how the layers work.
 
 - The remote `upstream` points to `https://github.com/reubeno/brush.git`. `just setup` adds it.
-- `just upstream-sync` merges `upstream/main` and runs `just ci`.
-- The `upstream-sync` workflow does the same each Monday. It opens a pull request when the merge is clean and `just check` passes. Otherwise, it opens an issue.
+- `just upstream-sync` runs `scripts/lucash/compat-queue.sh sync upstream/main`, then `just ci`. The sync retires each compat patch whose cases pass on pristine upstream, replays the other patches, merges the glue, and commits a merge with upstream as the second parent.
+- The `upstream-sync` workflow does the same each Monday. It opens a pull request when the sync is clean and the gates pass. Otherwise, it opens an issue.
+- Merge a sync pull request with a merge commit. Do not merge upstream with a plain `git merge`: `compat-queue.sh check` fails when the pin is not the merge base of `HEAD` and `upstream/main`.
 - Keep the brush crates, their names, and their file layout as upstream has them. A rename or a move in a brush crate makes each later merge conflict.
-- To resolve a conflict in a brush file:
+- When the sync stops on a conflict of a patch, adapt only that patch in `target/compat/sync/replay`, then run `scripts/lucash/compat-queue.sh sync --continue`.
+- When the sync stops on a conflict of the glue:
   1. Take the upstream version of the file.
   2. Apply the lucash glue again.
   3. Do not change upstream logic.
-- After a merge, run `scripts/lucash/compat.sh check`. Upstream can add cases and markers. The check measures only lucash changes, so upstream changes always pass it.
+  4. Run `scripts/lucash/compat-queue.sh sync --continue`.
 
 ## Release
 
@@ -106,7 +109,9 @@ A release is a GitHub release with a `vX.Y.Z` tag. Users install it from the Hom
 | `just check` | Before you say that work is done. It must pass. |
 | `just ci` | Before a pull request. |
 | `just compat` | After a change to bash behavior. |
-| `just compat-score` | To print the bash compatibility score. |
+| `just compat-score` | To measure bash compatibility from real behavior, for pristine brush, patched brush, `lucash`, and `lucash --posix-bash`. It runs the compat gates. |
+| `just compat-patch ID…` | To run the regression cases of compat patches on this tree. |
+| `scripts/lucash/compat-queue.sh record ID` | To write the brush changes of the working tree as a compat patch. |
 | `just std` | After a change to the standard library. `just check` runs it too. |
 | `cargo test --test brush-compat-tests -- '<case name>'` | To run one compat case. |
 | `cargo test -p lucash-shell --test lucash-cases` | To run the lucash YAML cases. |
@@ -137,7 +142,7 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
 1. Never change a threshold, a lint level, `lucash/lints.toml`, `lucash/clippy.toml`, or a script in `scripts/lucash/` to make a check pass. Fix the code.
 2. Never add a `known_failure` or `skip` marker to a compat case, and never remove a compat case. `scripts/lucash/compat.sh check` rejects both.
 3. Write the failing test first. Add a YAML case for each change to shell behavior:
-   - For bash behavior, add a case in `brush-shell/tests/cases/compat/`.
+   - For bash behavior, add the case to the `cases.yaml` of its compat patch in `lucash/compat/patches/`. Bash must pass it, and pristine brush must fail it. A case for a bug that the patch itself had may pass on pristine brush, when the patch has other cases that pristine brush fails.
    - For lucash behavior, add a case in `lucash/lucash-shell/tests/cases/`.
 4. Never read bash source code. Bash is a black-box test oracle only. Before the brush merge, the `reference/` folder of this repo held bash source. Do not open it in old commits.
 5. Never use `--no-verify`.
@@ -149,6 +154,8 @@ The thresholds are in `lucash/clippy.toml`. The brush crates keep the root `clip
    - In a proposal and in the spec, name the command that does the rest of the job.
    - The WASI builtins in `lucash-runtime/src/file_commands.rs` are the one exception: WASI cannot start a program, so the playground has no other `mkdir`, `rm`, or `sleep`.
 
-## Known local issue
+## Known local issues
 
-On macOS 27, the compat case "empty PATH entry is passed to the command as the working directory" passes in both shells. The harness reports it as an unexpected success. The cause is that `env` prints no `_=` line on that system. Do not change the upstream marker. The `lucash.yml` workflow runs the compat suite on Linux.
+- "Regex with stacked quantifiers" fails only off macOS: the regex library of macOS rejects `?*`, as brush does, but glibc accepts it. Its marker names the other platforms.
+- "compgen -f with quoted tilde" fails only on macOS, because Homebrew bash on macOS expands `~` with the HOME that it started with. Its marker is for macOS only (`known_failure_platforms: ["macos"]`).
+- The `lucash.yml` workflow runs the compat suite on Linux.

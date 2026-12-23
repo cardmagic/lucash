@@ -160,7 +160,6 @@ cases:
       echo "rc=$?"
 
   - name: "fc -l keeps a history number in 32 bits"
-    known_failure: true # TODO(history): bash truncates the number to 32 bits, so 4294967295 is -1; brush reads all 64
     args: ["-o", "history"]
     env:
       HISTFILE: "history-file.txt"
@@ -358,7 +357,6 @@ cases:
       history
 
   - name: "fc -s when HISTCONTROL leaves out the fc line"
-    known_failure: true # brush's fc assumes the newest entry is its own line
     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
     args: ["-i"]
     env:
@@ -371,7 +369,6 @@ cases:
       history
 
   - name: "fc -l when HISTCONTROL leaves out the fc line"
-    known_failure: true # brush's fc assumes the newest entry is its own line
     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
     args: ["-i"]
     env:

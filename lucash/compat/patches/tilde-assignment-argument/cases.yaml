@@ -1,0 +1,21 @@
+name: "Compat patch tilde-assignment-argument"
+cases:
+  - name: "Tilde expansion: after the = of an assignment-shaped argument"
+    home_dir: .
+    stdin: |
+      test_root=~
+      echo y=~/z | sed "s|${test_root}|ROOT|"
+      builtin export by=~/z; echo "${by//${test_root}/ROOT}"
+      command export cz=~/z; echo "${cz//${test_root}/ROOT}"
+
+  - name: "Tilde after the = and the colons of an assignment-shaped argument"
+    env:
+      HOME: /home/user
+    stdin: |
+      echo y=~/z:~/w x=a:~/b y+=~ a[1]=~ y=~:~ y=x~:~
+      echo 1x=~ "y=~" y\=~ -y=~ y=a~ y==~ =~
+      f() { printf '<%s>' "$@"; echo; }
+      f y=~
+      echo y={a,b}=~ {y,z}=~
+      set -o posix
+      echo z=~ z=a:~

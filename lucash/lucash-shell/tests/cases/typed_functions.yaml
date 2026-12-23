@@ -238,3 +238,18 @@ cases:
       }
       scale web 3 extra
     expected_stdout: "scale web 3 count=3\n"
+
+  - name: "A parameter of a typed function hides a global constant of the same name"
+    stdin: |
+      const name = "outer"
+      function greet(name: string) {
+        echo "$name"
+      }
+      greet inner
+      echo "$name"
+    expected_stdout: "inner\nouter\n"
+
+  - name: "__lucash_local refuses an element, an append, and an array with keys"
+    stdin: |
+      f() { __lucash_local x[1]=a 2>/dev/null; echo "$?"; __lucash_local x+=a 2>/dev/null; echo "$?"; __lucash_local y=([2]=b) 2>/dev/null; echo "$?"; __lucash_local z=c w=(d e); echo "$? $z ${w[*]}"; }; f
+    expected_stdout: "2\n2\n2\n0 c d e\n"

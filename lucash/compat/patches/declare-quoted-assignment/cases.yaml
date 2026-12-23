@@ -1,0 +1,160 @@
+name: "Compat patch declare-quoted-assignment"
+cases:
+  - name: "Single-quoted scalar assignment"
+    stdin: |
+      declare 'x=hello'
+      echo "$x"
+
+  - name: "Single-quoted scalar with dollar sign preserved"
+    stdin: |
+      Y=world
+      declare 'x=$Y'
+      echo "$x"
+
+  - name: "Double-quoted scalar assignment expands"
+    stdin: |
+      Y=world
+      declare "x=$Y"
+      echo "$x"
+
+  - name: "Single-quoted array assignment without -a is scalar"
+    stdin: |
+      declare 'arr=(1 2 3)'
+      declare -p arr
+
+  - name: "Single-quoted indexed element assignment"
+    stdin: |
+      declare 'arr[0]=hello'
+      declare -p arr
+
+  - name: "Quoted array assignment does not execute value as shell code"
+    stdin: |
+      payload='(x); printf "INJECTED\n"; #'
+      declare -a "arr=$payload"
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Single-quoted nonzero indexed element assignment"
+    stdin: |
+      declare 'arr[5]=hello'
+      declare -p arr
+
+  - name: "Single-quoted append assignment"
+    stdin: |
+      declare 'text=one'
+      declare 'text+=two' 2>/dev/null
+      echo "status: $?"
+      declare -p text
+
+  - name: "Assignment value ending in a bracket is not a subscripted name"
+    stdin: |
+      v='[a]'
+      declare "x=$v"
+      declare -p x
+
+  - name: "Assignment value containing brackets is preserved"
+    stdin: |
+      declare 'a[1]=v[2]'
+      declare -p a
+
+  - name: "Quoted declaration with = in its subscript"
+    ignore_stderr: true
+    stdin: |
+      declare -A m
+      declare 'm[a=b]=1'
+      echo "declare: $?"
+      declare -p m
+
+  - name: "local, typeset, and readonly take a quoted assignment"
+    stdin: |
+      f() { local 'x=in f'; declare -p x; }
+      f
+      typeset 't=$y'
+      declare -p t
+      readonly 'r=1'
+      declare -p r
+
+  - name: "A word that expands to an assignment assigns its text"
+    stdin: |
+      v='w=$HOME'
+      declare $v
+      declare -p w
+      declare "x=1" y=2 "z+=3"
+      declare -p x y z
+
+  - name: "A quoted assignment gets the attributes of its declaration"
+    stdin: |
+      declare -u 'u=abc'
+      declare -p u
+      declare -a "a=x y"
+      declare -p a
+      declare -x "e=1"
+      declare -p e
+      readonly -a "ra=x"
+      declare -p ra
+
+  - name: "Single-quoted array-like scalar assignment with +a"
+    stdin: |
+      declare +a 'arr=(1 2)'
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Cannot update indexed array while removing attribute with +a"
+    stdin: |
+      declare -a arr=(1 2)
+      declare +a 'arr=(3 4)' 2>/dev/null
+      echo "status: $?"
+      declare -p arr
+
+  - name: "Quoted local declaration does not inherit global array type"
+    stdin: |
+      arr=(global)
+      f() {
+        declare 'arr=(local values)'
+        declare -p arr
+      }
+      f
+      declare -p arr
+
+  - name: "Function shadowing declare is reached through command"
+    stdin: |
+      declare() { echo "shadow declare: [$*]"; }
+      command declare cx=1
+      unset -f declare
+
+  - name: "command forwards expanded declaration assignments"
+    stdin: |
+      value=world
+      command declare declared=$value
+      command export exported=$value
+      declare -p declared exported
+
+  - name: "nested wrappers resolve ordinary and declaration targets"
+    stdin: |
+      value=world
+      command builtin echo ordinary=$value
+      command builtin declare declared=$value
+      builtin command echo reverse=$value
+      declare -p declared
+
+  - name: "command does not preserve assignment splitting semantics"
+    ignore_stderr: true
+    stdin: |
+      v="x y"
+      command declare b=$v
+      declare -p b y
+
+  - name: "command forwards a value with no field separators intact"
+    stdin: |
+      value=world
+      command declare declared=$value
+      command readonly fixed=$value
+      declare -p declared fixed
+
+  - name: "command passes on declaration expansion only to the next word"
+    stdin: |
+      set -o posix
+      v="x y"
+      command -p declare d=$v
+      command -- declare e=$v
+      declare -p d e

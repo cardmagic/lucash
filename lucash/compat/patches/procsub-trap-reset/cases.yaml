@@ -1,0 +1,17 @@
+name: "Compat patch procsub-trap-reset"
+cases:
+  - name: "process substitution inherits signal trap"
+    stdin: |
+      trap 'echo "[int]"' INT
+      cat <(trap -p INT)
+
+  - name: "A process substitution keeps ignored signals and the ERR trap, but not caught signals or EXIT"
+    stdin: |
+      trap 'echo e' EXIT
+      trap 'echo i' INT
+      trap 'echo u' USR1
+      trap '' TERM
+      trap 'echo r' ERR
+      cat <(trap -p EXIT INT USR1 TERM ERR)
+      echo ---
+      trap - EXIT

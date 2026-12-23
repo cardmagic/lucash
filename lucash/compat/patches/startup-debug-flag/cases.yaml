@@ -1,0 +1,17 @@
+name: "Compat patch startup-debug-flag"
+cases:
+  - name: "--debug takes no value"
+    args: ["--debug", "-c", "echo hi"]
+
+  - name: "--debug before another long option"
+    args: ["--debug", "--norc", "-c", 'echo "$-"']
+
+  - name: "--debug with commands from standard input"
+    args: ["--debug", "-s"]
+    stdin: |
+      echo from stdin
+
+  - name: "--debug alone reads standard input"
+    args: ["--debug"]
+    stdin: |
+      echo alone

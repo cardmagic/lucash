@@ -1,0 +1,56 @@
+name: "Compat patch history-usage-status"
+cases:
+  - name: "history rejects more than one of -anrw with status 1"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history -a -w
+      echo "history -a -w: $?"
+      history -aw
+      echo "history -aw: $?"
+      unset HISTFILE
+
+  - name: "history -s rejects a negative number as an option"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history -s -1; echo "history -s -1: $?"
+      unset HISTFILE
+
+  - name: "history -d rejects a non-numeric offset with status 1"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history -d abc; echo "history -d abc: $?"
+      unset HISTFILE
+
+  - name: "history rejects a negative or non-numeric count with status 2"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      history -1; echo "history -1: $?"
+      history abc; echo "history abc: $?"
+      unset HISTFILE
+
+  - name: "history options and numbers at their edges"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      : b
+      history -d 1x; echo "history -d 1x: $?"
+      history -d +1; echo "history -d +1: $?"
+      history -s c -1; echo "history -s c -1: $?"
+      history -c -r -n; echo "history -c -r -n: $?"
+      history
+      unset HISTFILE

@@ -1,0 +1,117 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index ec1d0a2221daa43b4fd3c2558e0adc811e2048db..b624c2de688522b7c832563c9720405fd1060ea3 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -37,8 +37,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     }
+ 
+     /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
+-    /// command, and gives the signal back its action otherwise. A subshell leaves the process
+-    /// as it is.
++    /// command, ignore it while the trap is empty, and gives the signal back its action
++    /// otherwise. A subshell leaves the process as it is.
+     pub fn update_signal_action(&self, signal: TrapSignal) -> Result<(), error::Error> {
+         if !self.is_subshell() {
+             self.traps.update_process_signal(signal)?;
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index add7b0ba772de02a9d797c2822569a869560146b..8456ef51bd3b4dabf0bb935e35e81d14c9c46c85 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -123,6 +123,11 @@ pub(crate) const fn catch(_signal: Signal) -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
++pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
++    Ok(())
++}
++
+ #[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+ pub(crate) const fn release(_signal: Signal) -> std::io::Result<()> {
+     Ok(())
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 5fa08dcb212f2993244fdc879b594c668629241f..35b7662c97c175a4f07f7edddfaf6a07acc1295f 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -6,7 +6,7 @@ mod scoped;
+ 
+ pub(crate) use nix::sys::signal::Signal;
+ pub(crate) use scoped::ScopedSignal;
+-pub(crate) use scoped::{catch, release, take_caught};
++pub(crate) use scoped::{catch, ignore, release, take_caught};
+ 
+ pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
+     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+index cae18acbeaee26722252edc88b4270d2e74367f7..c1b1e20d43e17c94d0b959c8deb742f5ebe5b1a6 100644
+--- a/brush-core/src/sys/unix/signal/scoped.rs
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -102,7 +102,12 @@ pub(crate) fn catch(signal: Signal) -> io::Result<()> {
+     set_base(signal, Some(SigHandler::Handler(receive)))
+ }
+ 
+-/// Gives the signal back the action that it had before [`catch`].
++/// Makes the process ignore the signal outside each scope, until [`release`].
++pub(crate) fn ignore(signal: Signal) -> io::Result<()> {
++    set_base(signal, Some(SigHandler::SigIgn))
++}
++
++/// Gives the signal back the action that it had before [`catch`] or [`ignore`].
+ pub(crate) fn release(signal: Signal) -> io::Result<()> {
+     set_base(signal, None)
+ }
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index f1170d9a5a7c7974432cfe9a3025a1482b9a7231..83756c4384c618ec31dd6f0234df50a2c25c1f98 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -263,8 +263,8 @@ impl TrapHandlerConfig {
+         Ok(None)
+     }
+ 
+-    /// Makes the process catch the signal while it has a handler that runs a command, and gives
+-    /// it back its action otherwise.
++    /// Makes the process catch the signal while it has a handler that runs a command, ignore it
++    /// while its handler is empty, and gives it back its action otherwise.
+     pub(crate) fn update_process_signal(&self, signal: TrapSignal) -> std::io::Result<()> {
+         let TrapSignal::Signal(native) = signal else {
+             return Ok(());
+@@ -273,8 +273,9 @@ impl TrapHandlerConfig {
+             return Ok(());
+         }
+         match self.get_handler(signal) {
+-            Some(handler) if !handler.command.is_empty() => sys::signal::catch(native),
+-            _ => sys::signal::release(native),
++            Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
++            Some(_) => sys::signal::catch(native),
++            None => sys::signal::release(native),
+         }
+     }
+ 
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index f09e4d18db0547586c3b6394ff2a7da974c52919..1a5c6cb0f2a780b0239375edf61ca7f5d46fb715 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -144,7 +144,6 @@ cases:
+       cat log; rm log
+ 
+   - name: "trap '' ignores SIGTERM"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap '' TERM
+       kill -TERM $$
+@@ -369,7 +368,6 @@ cases:
+       wait
+ 
+   - name: "a subshell keeps the signals its parent ignores"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap '' USR1
+       ( kill -USR1 $BASHPID; echo sub-alive )
+@@ -437,7 +435,6 @@ cases:
+   # Dispositions programs inherit (read from /proc, so Linux only)
+   #
+   - name: "programs inherit the signals the shell ignores"
+-    known_failure: true # TODO(signals): programs inherit dispositions from the process
+     incompatible_platforms: ["macos"]
+     stdin: |
+       show() {

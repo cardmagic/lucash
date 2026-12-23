@@ -118,7 +118,7 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
     m.insert(
         "alias".into(),
         builtins::Registration::of::<alias::AliasCommand>(),
-    ); // TODO(alias): should be exec_declaration_builtin
+    );
     #[cfg(feature = "builtin.bg")]
     m.insert("bg".into(), builtins::Registration::of::<bg::BgCommand>());
     #[cfg(feature = "builtin.cd")]
@@ -335,16 +335,15 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
             builtins::Registration::of::<caller::CallerCommand>(),
         );
 
-        // TODO(disown): implement disown builtin
+        #[cfg(feature = "builtin.jobs")]
         m.insert(
             "disown".into(),
-            builtins::Registration::of::<unimp::UnimplementedCommand>(),
+            builtins::Registration::of::<disown::DisownCommand>(),
         );
 
-        // TODO(logout): implement logout builtin
         m.insert(
             "logout".into(),
-            builtins::Registration::of::<unimp::UnimplementedCommand>(),
+            builtins::Registration::of::<exit::ExitCommand>(),
         );
     }
 

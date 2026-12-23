@@ -1,0 +1,25 @@
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index e273b807f07295d369bd1ccb3a80d00a0a1e13cf..02380d10ecc0275af96fab4c4cc709da0f7044ad 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -1191,7 +1191,7 @@ peg::parser! {
+             "-" n:$(['0'..='9']*) &tilde_terminator() {? n.parse().map_or_else(|_| Err("dir stack index out of range"), |n| Ok(TildeExpr::NthDirFromBottomOfDirStack { n })) } /
+             user:$(portable_filename_char()*) &tilde_terminator() { TildeExpr::UserHome(user.to_owned()) }
+ 
+-        rule tilde_terminator() = ['/' | ':' | ';' | '}'] / ![_]
++        rule tilde_terminator() = ['/' | ':'] / ![_]
+ 
+         rule portable_filename_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '.' | '_' | '-']
+ 
+diff --git a/brush-shell/tests/cases/compat/word_expansion/tilde.yaml b/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
+index 3d3199828ffd6af8d3d81e668e9bd30bf5abbe07..90d0a8088a2503fc5b45cbbc3701237a1413cb7c 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/tilde.yaml
+@@ -247,7 +247,6 @@ cases:
+       unset u; echo ${u:=x:~}
+ 
+   - name: "Tilde expansion: before a character that can't end a tilde prefix"
+-    known_failure: true # a tilde prefix runs to the next slash or colon or to the end of the word; brush ends it at ';' too
+     env:
+       HOME: /home/user
+     stdin: |

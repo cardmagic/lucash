@@ -1,0 +1,127 @@
+diff --git a/brush-core/src/extendedtests.rs b/brush-core/src/extendedtests.rs
+index 73a967395dcc5da8ce920dbfda91fee8f0494785..92819b3764f0e35b41d76e5d6d556a274640f4bf 100644
+--- a/brush-core/src/extendedtests.rs
++++ b/brush-core/src/extendedtests.rs
+@@ -74,14 +74,47 @@ async fn apply_unary_predicate(
+             .await;
+     }
+ 
++    let expanded_operand = match expanded_operand
++        .strip_suffix(']')
++        .and_then(|operand| operand.split_once('['))
++    {
++        Some((name, subscript))
++            if matches!(op, ast::UnaryPredicate::ShellVariableIsSetAndAssigned)
++                && !matches!(subscript, "@" | "*")
++                && !has_bracket_outside_single_quotes(&operand.value) =>
++        {
++            let subscript = expansion::basic_expand_word(shell, params, subscript).await?;
++            format!("{name}[{subscript}]")
++        }
++        _ => expanded_operand,
++    };
+     apply_unary_predicate_to_str(op, expanded_operand.as_str(), shell, params)
+ }
+ 
++/// Whether the text of a word has a `[` outside single quotes and not escaped.
++fn has_bracket_outside_single_quotes(text: &str) -> bool {
++    let mut quote = None;
++    let mut chars = text.chars();
++    while let Some(c) = chars.next() {
++        match (quote, c) {
++            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
++            (Some('\''), _) => {}
++            (_, '\\') => {
++                chars.next();
++            }
++            (None, '\'' | '"') => quote = Some(c),
++            (_, '[') => return true,
++            _ => {}
++        }
++    }
++    false
++}
++
+ #[expect(clippy::too_many_lines)]
+ pub(crate) fn apply_unary_predicate_to_str(
+     op: &ast::UnaryPredicate,
+     operand: &str,
+-    shell: &Shell<impl extensions::ShellExtensions>,
++    shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+ ) -> Result<bool, error::Error> {
+     match op {
+@@ -194,7 +227,7 @@ pub(crate) fn apply_unary_predicate_to_str(
+                 Ok(false)
+             }
+         }
+-        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => Ok(shell.env().is_set(operand)),
++        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => is_set_with_subscript(shell, operand),
+         ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
+             match shell.env().get_unresolved(operand) {
+                 Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
+@@ -204,6 +237,44 @@ pub(crate) fn apply_unary_predicate_to_str(
+     }
+ }
+ 
++/// Checks if the variable that the operand names is set. An operand with a subscript, such
++/// as `arr[1]`, checks that element of the array, after a name reference in its name is
++/// followed.
++fn is_set_with_subscript(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    operand: &str,
++) -> Result<bool, error::Error> {
++    let (name, index) = match brush_parser::word::parse_parameter(operand, &shell.parser_options())
++    {
++        Ok(brush_parser::word::Parameter::NamedWithIndex { name, index }) => (name, index),
++        Ok(brush_parser::word::Parameter::NamedWithAllIndices { name, concatenate }) => {
++            (name, if concatenate { "*" } else { "@" }.to_owned())
++        }
++        _ => return Ok(shell.env().is_set(operand)),
++    };
++
++    let Some((_, var)) = shell.env().get(&name) else {
++        return Ok(false);
++    };
++    let index = if var.value().is_associative_array() {
++        index
++    } else if matches!(index.as_str(), "@" | "*") {
++        return Ok(!var.value().element_keys(shell).is_empty());
++    } else {
++        let scalar = !var.resolve_value(shell).is_array();
++        let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
++        if scalar && index < 0 {
++            return Ok(false);
++        }
++        index.to_string()
++    };
++
++    let Some((_, var)) = shell.env().get(&name) else {
++        return Ok(false);
++    };
++    Ok(var.value().get_at(&index, shell).is_ok_and(|v| v.is_some()))
++}
++
+ #[expect(clippy::too_many_lines)]
+ async fn apply_binary_predicate(
+     op: &ast::BinaryPredicate,
+diff --git a/brush-shell/tests/cases/compat/extended_tests.yaml b/brush-shell/tests/cases/compat/extended_tests.yaml
+index b9515ccc185cd9c921246a0bff69bbbcddee131f..942d6c15f12d12d72aac9c22e52a26677a40711a 100644
+--- a/brush-shell/tests/cases/compat/extended_tests.yaml
++++ b/brush-shell/tests/cases/compat/extended_tests.yaml
+@@ -387,7 +387,6 @@ cases:
+       [[ -v not_set ]] || echo "3. Not set"
+ 
+   - name: "Variable set checks on array elements"
+-    known_failure: true # TODO(extended-tests): -v with a subscript always reports an array element as unset
+     stdin: |
+       indexed=(x y)
+       [[ -v indexed[1] ]] && echo "1. Indexed element set"
+@@ -486,7 +485,6 @@ cases:
+     # extendedtests.rs (ShellVariableIsSetAndAssigned) — the operand "ref[2]"
+     # needs to be split into name="ref" + subscript="2", the nameref resolved
+     # on the name portion, then the subscript applied to the resolved target.
+-    known_failure: true
+     stdin: |
+       arr=(a b c d)
+       declare -n ref2=arr

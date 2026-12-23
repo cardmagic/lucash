@@ -1,0 +1,60 @@
+name: "Compat patch verbose-prints-input"
+cases:
+  - name: "-v prints input as it is read"
+    args: ["-v", "-c", "echo hi"]
+
+  - name: "--verbose prints input as it is read"
+    args: ["--verbose", "-c", "echo hi"]
+
+  - name: "-v prints each line before the command that it ends"
+    args:
+      - "-v"
+      - "-c"
+      - |
+        echo a; echo b
+        # a comment
+
+        if true; then
+          echo c
+        fi
+        cat <<EOF
+        body
+        EOF
+        echo d # trailing
+
+  - name: "set -v prints the lines after its own line"
+    stdin: |
+      echo one; set -v
+      echo two
+      set +v; echo three
+      echo four
+
+  - name: "-v prints a sourced file, an eval string, and a trap"
+    test_files:
+      - path: "sourced.sh"
+        contents: |
+          echo in-sourced
+    args:
+      - "-v"
+      - "-c"
+      - |
+        . ./sourced.sh
+        eval "echo evaluated"
+        trap "echo trapped" EXIT
+        x=$(echo substituted); echo "$x"
+
+  - name: "-v prints the lines of standard input and of a script"
+    test_files:
+      - path: "verbose.sh"
+        contents: |
+          echo from-script
+    args: ["-v"]
+    stdin: |
+      echo from-stdin
+      . ./verbose.sh
+
+  - name: "set -v prints each line of an eval string before it runs"
+    stdin: |
+      exec 2>&1
+      set -v
+      eval $'echo a\necho b'

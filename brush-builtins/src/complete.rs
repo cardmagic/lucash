@@ -5,7 +5,7 @@ use std::io::Write;
 use strum::IntoEnumIterator;
 
 use brush_core::completion::{self, CompleteAction, CompleteOption, Spec, SpecName, SpecialSpec};
-use brush_core::{ExecutionExitCode, ExecutionResult, builtins, escape};
+use brush_core::{ExecutionExitCode, ExecutionResult, builtins, env, escape, variables};
 
 /// A completion option or action name (`-o nospace`, `-A arrayvar`), parsed by
 /// its strum name. `CompleteAction` and `CompleteOption` live in brush-core,
@@ -43,6 +43,21 @@ where
                     choices: T::VARIANTS,
                 }) as winnow_args::error::BoxError
             })
+    }
+}
+
+/// The name of a completion function (`-F`). Like bash's, it can't hold a blank or a shell
+/// metacharacter, which would make the call that runs it a different command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FunctionName(String);
+
+impl winnow_args::FromArg for FunctionName {
+    fn from_arg(value: &winnow_args::BStr) -> Result<Self, winnow_args::error::BoxError> {
+        let name = String::from_arg(value)?;
+        if name.contains([' ', '\t', '\n', '|', '&', ';', '(', ')', '<', '>']) {
+            return Err("not a valid identifier".into());
+        }
+        Ok(Self(name))
     }
 }
 
@@ -109,7 +124,7 @@ struct CommonCompleteCommandArgs {
 
     /// Name of a shell function to invoke to generate completions.
     #[arg(short = 'F', allow_hyphen_values, value_name = "FUNC_NAME")]
-    function_name: Option<String>,
+    function_name: Option<FunctionName>,
 
     /// Command to execute to generate completions.
     #[arg(short = 'C', allow_hyphen_values)]
@@ -200,12 +215,29 @@ impl CommonCompleteCommandArgs {
             actions: self.resolve_actions(),
             glob_pattern: self.glob_pattern.clone(),
             word_list: self.word_list.clone(),
-            function_name: self.function_name.clone(),
+            function_name: self.function_name.clone().map(|name| name.0),
             command: self.command.clone(),
             filter_pattern: self.filter_pattern.clone(),
             prefix: self.prefix.clone(),
             suffix: self.suffix.clone(),
         }
+    }
+
+    /// Returns whether no option was given: no action, generator, filter, or `-o` option.
+    fn is_empty(&self) -> bool {
+        self.options.is_empty()
+            && self.resolve_actions().is_empty()
+            && self.function_name.is_none()
+            && [
+                &self.glob_pattern,
+                &self.word_list,
+                &self.command,
+                &self.filter_pattern,
+                &self.prefix,
+                &self.suffix,
+            ]
+            .iter()
+            .all(|arg| arg.is_none())
     }
 
     /// Returns the actions selected, like bash, each once, in the fixed order bash runs them
@@ -270,7 +302,8 @@ pub(crate) struct CompleteCommand {
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    #[arg(positional)]
+    // Like bash, the options end at the first name.
+    #[arg(positional, double_dash = "automatic")]
     names: Vec<String>,
 }
 
@@ -323,8 +356,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand 
         };
 
         // With no spec named, list them all (as `complete` with no options does too), or
-        // with `-r`, remove them all.
+        // with `-r`, remove them all. Like bash, options for a spec need a spec to name.
         if names.is_empty() {
+            if !self.print && !self.remove && !self.common_args.is_empty() {
+                return Self::usage_error(&context);
+            }
             if self.remove && !self.print {
                 context.shell.completion_config_mut().clear();
             } else {
@@ -350,6 +386,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompleteCommand 
 }
 
 impl CompleteCommand {
+    /// Reports a usage error, with the usage line, as bash does.
+    fn usage_error(
+        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let name = &context.command_name;
+        let usage = <Self as builtins::ParseArgs>::content(
+            name,
+            builtins::ContentType::ShortUsage,
+            &builtins::ContentOptions::default(),
+        )?;
+        let synopsis = usage.strip_prefix(&format!("{name}: ")).unwrap_or(&usage);
+        write!(context.stderr(), "{name}: usage: {synopsis}")?;
+        Ok(ExecutionExitCode::InvalidUsage.into())
+    }
+
     fn try_display_spec_for_command(
         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
         name: SpecName<'_>,
@@ -409,8 +460,11 @@ impl CompleteCommand {
             }
         }
         if let Some(function_name) = &spec.function_name {
-            let function_name =
-                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote);
+            let function_name = if function_name.is_empty() {
+                Cow::Borrowed("")
+            } else {
+                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote)
+            };
             write!(s, " -F {function_name}")?;
         }
 
@@ -455,12 +509,15 @@ impl CompleteCommand {
 #[derive(winnow_args::Args)]
 #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct CompGenCommand {
+    /// Store the completions in this indexed array variable, rather than printing them.
+    #[arg(short = 'V', value_name = "VARNAME")]
+    variable_name: Option<String>,
+
     #[arg(flatten)]
     common_args: CommonCompleteCommandArgs,
 
-    // N.B. The word can only start with a hyphen if it's after a --.
-    #[arg(positional)]
-    word: Option<String>,
+    #[arg(positional, double_dash = "automatic", value_name = "WORD")]
+    words: Vec<String>,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(CompGenCommand);
@@ -470,23 +527,97 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
 
     async fn execute(
         self,
-        context: brush_core::ExecutionContext<'_, SE>,
+        mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+        if let Some(name) = self.variable_name.as_deref()
+            && !env::valid_variable_name(name)
+        {
+            writeln!(
+                context.stderr(),
+                "{}: `{name}': not a valid identifier",
+                context.command_name
+            )?;
+            return Ok(ExecutionExitCode::InvalidUsage.into());
+        }
+
+        // Like bash, with no option given, there's nothing to generate, and that succeeds.
+        if self.common_args.is_empty() && self.variable_name.is_none() {
+            return Ok(ExecutionResult::success());
+        }
+
+        for (flag, given) in [
+            ("-F", self.common_args.function_name.is_some()),
+            ("-C", self.common_args.command.is_some()),
+        ] {
+            if given {
+                writeln!(
+                    context.stderr(),
+                    "{}: warning: {flag} option may not work as you expect",
+                    context.command_name
+                )?;
+            }
+        }
+
         let spec = self.common_args.create_spec();
-        let word = self.word.as_deref().unwrap_or_default();
+        let word = self.words.first().map_or("", String::as_str);
         let candidates = spec.generate(context.shell, word).await?;
 
         // We are expected to return 1 if there are no candidates, even if no errors
         // occurred along the way.
-        if candidates.is_empty() {
-            return Ok(ExecutionResult::general_error());
+        let result = if candidates.is_empty() {
+            ExecutionResult::general_error()
+        } else {
+            ExecutionResult::success()
+        };
+
+        if let Some(name) = &self.variable_name {
+            let stored = Self::store(&mut context, name, candidates)?;
+            return Ok(if stored {
+                result
+            } else {
+                ExecutionResult::general_error()
+            });
         }
 
         for candidate in candidates {
             writeln!(context.stdout(), "{candidate}")?;
         }
 
-        Ok(ExecutionResult::success())
+        Ok(result)
+    }
+}
+
+impl CompGenCommand {
+    /// Stores `candidates` in the variable `name` as an indexed array (`compgen -V`), like
+    /// bash: it replaces the value, and keeps the attributes and the scope of the variable.
+    /// Returns whether it stored them: not if the variable is an associative array.
+    fn store(
+        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+        name: &str,
+        candidates: Vec<String>,
+    ) -> Result<bool, brush_core::Error> {
+        if context
+            .shell
+            .env()
+            .get(name)
+            .is_some_and(|(_, var)| var.value().is_associative_array())
+        {
+            writeln!(
+                context.stderr(),
+                "{}: {name}: not an indexed array",
+                context.command_name
+            )?;
+            return Ok(false);
+        }
+
+        context.shell.env_mut().update_or_add(
+            name,
+            variables::ShellValueLiteral::from(candidates),
+            |_| Ok(()),
+            env::EnvironmentLookup::Anywhere,
+            env::EnvironmentScope::Global,
+        )?;
+        Ok(true)
     }
 }
 
@@ -500,16 +631,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
 )]
 pub(crate) struct CompOptCommand {
     /// Update the default completion settings.
-    #[arg(short = 'D')]
-    update_default: bool,
+    #[arg(short = 'D', plus = 'D')]
+    update_default: Option<bool>,
 
     /// Update the completion settings for empty lines.
-    #[arg(short = 'E')]
-    update_empty: bool,
+    #[arg(short = 'E', plus = 'E')]
+    update_empty: Option<bool>,
 
     /// Update the completion settings for the initial word of the input line.
-    #[arg(short = 'I')]
-    update_initial_word: bool,
+    #[arg(short = 'I', plus = 'I')]
+    update_initial_word: Option<bool>,
 
     /// Enable the specified option for selected completion scenarios.
     #[arg(
@@ -548,7 +679,8 @@ pub(crate) struct CompOptCommand {
     disabled_options: Vec<Choice<CompleteOption>>,
 
     /// If specified, scopes updates to completions of the named commands.
-    #[arg(positional)]
+    // Like bash, the options end at the first name.
+    #[arg(positional, double_dash = "automatic")]
     names: Vec<String>,
 }
 
@@ -572,25 +704,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
             options.insert(option.0, false);
         }
 
-        if !self.names.is_empty()
-            && (self.update_default || self.update_empty || self.update_initial_word)
-        {
-            writeln!(
-                context.stderr(),
-                "compopt: cannot specify names with -D, -E, or -I"
-            )?;
-            return Ok(ExecutionExitCode::InvalidUsage.into());
-        }
-
-        // -D, -E, and -I select a special spec, which, like bash, messages name by bash's name
-        // for it.
+        // -D, -E, and -I select a special spec, in place of any names given, which, like
+        // bash, messages name by bash's name for it.
         let special = [
             (self.update_default, SpecialSpec::Default),
             (self.update_empty, SpecialSpec::EmptyLine),
             (self.update_initial_word, SpecialSpec::InitialWord),
         ]
         .into_iter()
-        .find_map(|(selected, special)| selected.then_some(special));
+        .find_map(|(selected, special)| selected.is_some().then_some(special));
         let names: Vec<SpecName<'_>> = match special {
             Some(special) => vec![SpecName::Special(special)],
             None => self

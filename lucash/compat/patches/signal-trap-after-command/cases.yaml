@@ -1,0 +1,119 @@
+name: "Compat patch signal-trap-after-command"
+cases:
+  - name: "trap SIGUSR1"
+    stdin: |
+      trap 'echo "[usr1 received]"' USR1
+      trap -p USR1
+      kill -USR1 $$
+      echo "after signal"
+
+  - name: "trap SIGUSR2"
+    stdin: |
+      trap 'echo "[usr2 received]"' SIGUSR2
+      trap -p USR2
+      kill -USR2 $$
+      echo "after signal"
+
+  - name: "trap multiple signals with same handler"
+    stdin: |
+      trap 'echo "[signal received]"' USR1 USR2
+      kill -USR1 $$
+      kill -USR2 $$
+      echo "done"
+
+  - name: "trap handler can inspect signal"
+    stdin: |
+      handler() {
+        echo "handler called"
+      }
+      trap handler USR1
+      kill -USR1 $$
+      echo "after"
+
+  - name: "trap runs once for signals that arrive while a program runs"
+    stdin: |
+      trap 'echo got' USR1
+      sh -c 'kill -USR1 $PPID; kill -USR1 $PPID; kill -USR1 $PPID; echo child-done'
+      echo done
+
+  - name: "trap runs for each signal that arrives between commands"
+    stdin: |
+      trap 'echo got' USR1
+      kill -USR1 $$
+      kill -USR1 $$
+      echo done
+
+  - name: "trapped signal interrupts wait"
+    stdin: |
+      trap 'echo got' USR1
+      sleep 3 &
+      sh -c 'sleep 0.3; kill -USR1 $PPID' &
+      wait %1
+      echo "wait=$?"
+      kill %1
+      echo done
+
+  # The process substitution signals the shell while `read` waits for its line.
+  - name: "trapped signal doesn't interrupt read"
+    stdin: |
+      trap 'echo got' USR1
+      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      read -r -u 3 x
+      echo "read=$? x=$x"
+
+  # Another program sends it, so it reaches the shell through the kernel.
+  - name: "a signal sent to the shell's process isn't its command substitution's"
+    stdin: |
+      trap 'echo trapped' USR2
+      x=$(sh -c 'kill -USR2 "$1"' sh $$; echo sub)
+      echo "x=$x"
+
+  # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
+  - name: "a signal sent to the shell alone leaves its pipeline stages running"
+    stdin: |
+      trap 'echo T' USR2
+      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
+      echo in | { env sleep 0.6; echo stage-done; }
+      echo "status=$?"
+      wait
+
+  - name: "the trap sees the status of the program the signal arrived during"
+    stdin: |
+      trap 'echo "trap status=$?"' USR1
+      sh -c 'kill -USR1 $PPID; exit 3'
+      echo "after=$?"
+
+  - name: "an exit in a signal trap ends the shell"
+    stdin: |
+      trap 'echo t; exit 7' USR1
+      kill -USR1 $$
+      echo after
+
+  - name: "a signal trap runs after each command of a loop and a subshell"
+    stdin: |
+      trap 'echo t' USR1
+      for i in 1 2; do kill -USR1 $$; echo "$i"; done
+      trap 'echo T' USR2
+      ( kill -USR2 $$; echo sub-after )
+      echo "after=$?"
+
+  - name: "a signal trap runs in a function, and its status is the kill's"
+    stdin: |
+      f() { kill -USR1 $$; echo "f=$?"; return 4; }
+      trap 'echo "t=$?"' USR1
+      f
+      echo "after=$?"
+
+  - name: "a signal ends the shell again after its trap is reset"
+    stdin: |
+      trap 'echo t' USR1
+      kill -USR1 $$
+      trap - USR1
+      kill -USR1 $$
+      echo after
+
+  - name: "a trapped signal sent to the shell waits for its subshell"
+    stdin: |
+      trap 'echo T' TERM
+      ( kill -TERM $$; echo sub-after )
+      echo "after=$?"

@@ -1,0 +1,16 @@
+name: "Compat patch startup-editing-options"
+cases:
+  - name: "-o with no option name lists the options"
+    args: ["-o"]
+
+  - name: "-o lists vi mode that the command line sets"
+    args: ["-o", "vi", "-o"]
+
+  - name: "-o lists emacs mode that the command line turns off"
+    args: ["+o", "emacs", "-o"]
+
+  - name: "a shell that is not interactive turns off the editing options"
+    args: ["-o", "vi", "-c", "set -o | grep -E '^(emacs|vi) '; set -o emacs; set -o | grep emacs"]
+
+  - name: "a shell that is not interactive turns off emacs given on the command line"
+    args: ["-o", "emacs", "-c", "set -o | grep -E '^(emacs|vi) '"]

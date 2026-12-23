@@ -1,0 +1,40 @@
+diff --git a/brush-core/src/namedoptions.rs b/brush-core/src/namedoptions.rs
+index dcd3c420fc49027c17609904b63d8263d73a4b25..8b8d7b7a734410da18aa75c5a6388e0785adf453 100644
+--- a/brush-core/src/namedoptions.rs
++++ b/brush-core/src/namedoptions.rs
+@@ -289,7 +289,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
+             "emacs",
+             ShellOptionDef::new(
+                 |options| options.emacs_mode,
+-                |options, value| options.emacs_mode = value,
++                |options, value| {
++                    options.emacs_mode = value;
++                    options.vi_mode &= !value;
++                },
+             ),
+         ),
+         (
+@@ -446,7 +449,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
+             "vi",
+             ShellOptionDef::new(
+                 |options| options.vi_mode,
+-                |options, value| options.vi_mode = value,
++                |options, value| {
++                    options.vi_mode = value;
++                    options.emacs_mode &= !value;
++                },
+             ),
+         ),
+         (
+diff --git a/brush-shell/tests/cases/compat/builtins/set.yaml b/brush-shell/tests/cases/compat/builtins/set.yaml
+index 52272ced61ecc907391162be439809d3c8d1c9a0..4157245d944eedba86989998d1e2b582c5d25694 100644
+--- a/brush-shell/tests/cases/compat/builtins/set.yaml
++++ b/brush-shell/tests/cases/compat/builtins/set.yaml
+@@ -375,7 +375,6 @@ cases:
+       set +o +o errexit >/dev/null; echo "status: $?"; opts; set +e
+ 
+   - name: "set -o vi and -o emacs turn each other off"
+-    known_failure: true # TODO(set): brush leaves both on
+     stdin: |
+       set -o vi -o emacs; set -o | grep -E '^(vi|emacs) '
+       set -o emacs -o vi; set -o | grep -E '^(vi|emacs) '

@@ -1,0 +1,18 @@
+name: "Compat patch getopts-leading-double-dash"
+cases:
+  - name: "getopts reads a leading -- as the end of its own options"
+    stdin: |
+      getopts -- ab opt -a
+      echo "status=$? opt=$opt"
+
+  - name: "getopts after a leading -- still sees a -- in its arguments"
+    stdin: |
+      getopts -- ab opt -- -a
+      echo "status=$? opt=$opt OPTIND=$OPTIND"
+      OPTIND=1
+      getopts -- ab opt -b -- -a
+      echo "status=$? opt=$opt OPTIND=$OPTIND"
+      OPTIND=1
+      set -- -a -b
+      getopts -- ab opt
+      echo "status=$? opt=$opt OPTIND=$OPTIND"

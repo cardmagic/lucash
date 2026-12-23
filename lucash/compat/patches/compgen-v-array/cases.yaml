@@ -1,0 +1,43 @@
+name: "Compat patch compgen-v-array"
+cases:
+  - name: "compgen -V"
+    min_oracle_version: 5.3
+    stdin: |
+      compgen -V out -W 'a b c' -- b; echo "rc=$?"
+      declare -p out
+
+  - name: "compgen -V replaces the variable with an indexed array, empty if nothing matches"
+    min_oracle_version: 5.3
+    stdin: |
+      out=x
+      compgen -V out -W 'ab ac' a; echo "rc=$?"
+      declare -p out
+      arr=(9 8 7)
+      compgen -V arr -W 'q'; echo "rc=$?"
+      declare -p arr
+      compgen -V out -W 'a b c' -- z; echo "rc=$?"
+      declare -p out
+      compgen -V none; echo "rc=$?"
+      declare -p none
+
+  - name: "compgen -V keeps the attributes and the scope of the variable"
+    min_oracle_version: 5.3
+    stdin: |
+      declare -i iv
+      compgen -V iv -W '1 2'
+      declare -p iv
+      f() { local lv=old; compgen -V lv -W 'm n'; declare -p lv; }
+      f
+      declare -p lv 2>/dev/null || echo "no global lv"
+      g() { compgen -V gv -W 'p' -P '<' -S '>'; }
+      g
+      declare -p gv
+
+  - name: "compgen -V rejects a bad name and an associative array"
+    min_oracle_version: 5.3
+    stdin: |
+      compgen -V 1bad -W q 2>/dev/null; echo "rc=$?"
+      declare -A assoc
+      compgen -V assoc -W q 2>/dev/null; echo "rc=$?"
+      declare -p assoc
+      compgen -V 2>/dev/null; echo "rc=$?"

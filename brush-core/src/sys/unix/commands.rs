@@ -71,9 +71,35 @@ pub trait CommandFgControlExt {
     fn take_foreground(&mut self);
     /// Arranges for the command to become a session leader when it is executed.
     fn lead_session(&mut self);
+    /// Arranges for the command to take the default action for SIGTTOU, which the shell
+    /// ignores while it controls the terminal, so that it stops on writing to the terminal
+    /// from the background, with `tostop` set.
+    fn restore_sigttou(&mut self);
+    /// Arranges for the command to start with the given signals ignored.
+    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
+    /// Arranges for the command to start with the soft limit of open files that the user set,
+    /// when the shell raised its own.
+    fn keep_user_open_files(&mut self);
 }
 
 impl CommandFgControlExt for std::process::Command {
+    fn keep_user_open_files(&mut self) {
+        use nix::sys::resource::{Resource, getrlimit, setrlimit};
+        let Some(soft) = crate::sys::resource::user_open_files() else {
+            return;
+        };
+        let Ok((_, hard)) = getrlimit(Resource::RLIMIT_NOFILE) else {
+            return;
+        };
+        // SAFETY: setrlimit is async-signal-safe, and the closure allocates nothing.
+        unsafe {
+            self.pre_exec(move || {
+                let _ = setrlimit(Resource::RLIMIT_NOFILE, soft, hard);
+                Ok(())
+            });
+        }
+    }
+
     fn take_foreground(&mut self) {
         // SAFETY:
         // This arranges for a provided function to run in the context of
@@ -93,6 +119,54 @@ impl CommandFgControlExt for std::process::Command {
             self.pre_exec(pre_exec_lead_session);
         }
     }
+
+    fn restore_sigttou(&mut self) {
+        // SAFETY:
+        // The function only sets the action of a signal to its default.
+        unsafe {
+            self.pre_exec(pre_exec_restore_sigttou);
+        }
+    }
+
+    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]) {
+        let signals: Vec<_> = signals
+            .iter()
+            .filter_map(|signal| match signal {
+                crate::traps::TrapSignal::Signal(signal) => Some(*signal),
+                _ => None,
+            })
+            .collect();
+        if signals.is_empty() {
+            return;
+        }
+        // SAFETY:
+        // The function only sets the action of signals to ignore them.
+        unsafe {
+            self.pre_exec(move || pre_exec_ignore_signals(&signals));
+        }
+    }
+}
+
+fn pre_exec_ignore_signals(signals: &[nix::sys::signal::Signal]) -> Result<(), std::io::Error> {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, sigaction};
+
+    let ignore = SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty());
+    for signal in signals {
+        // SAFETY:
+        // Ignoring a signal runs no handler in the process.
+        unsafe { sigaction(*signal, &ignore) }?;
+    }
+    Ok(())
+}
+
+fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+
+    let default = SigAction::new(SigHandler::SigDfl, SaFlags::empty(), SigSet::empty());
+    // SAFETY:
+    // The default action runs no handler in the process.
+    unsafe { sigaction(Signal::SIGTTOU, &default) }?;
+    Ok(())
 }
 
 fn pre_exec_take_foreground() -> Result<(), std::io::Error> {

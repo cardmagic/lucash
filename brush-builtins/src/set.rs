@@ -1,6 +1,7 @@
 use std::io::Write;
 
 use itertools::Itertools;
+use winnow_args::Args as _;
 
 use brush_core::{ExecutionExitCode, ExecutionResult, builtins, variables};
 
@@ -18,9 +19,78 @@ pub(crate) struct SetCommand {
 
     #[arg(positional, double_dash = "preserve", stop_flags)]
     positional_args: Vec<String>,
+
+    /// Whether the options hold a lone `+`, which they skip.
+    #[arg(skip)]
+    lone_plus: bool,
+
+    /// An unknown option after a lone `+`: `set` applies the options before it and fails.
+    #[arg(skip)]
+    invalid: Option<brush_core::builtins::UsageError>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(SetCommand, keep_double_dash = positional_args);
+brush_winnow_args_adapter::impl_parse_args!(SetCommand, parse = parse_set);
+
+/// Reads the words of `set` as bash does. The options end at `-`, `--`, or a word that isn't an
+/// option, and skip a lone `+`. `-o` takes the next word as its name, unless the word is empty or
+/// starts with `-` or `+`. An unknown option fails the command before any option applies, except
+/// after a lone `+`, where the options before it apply.
+fn parse_set(
+    invocation: brush_core::builtins::Invocation<'_>,
+) -> Result<SetCommand, brush_core::builtins::UsageError> {
+    let name = invocation.name();
+    let mut words = invocation
+        .into_args()
+        .into_iter()
+        .map(String::from)
+        .peekable();
+    let mut command = SetCommand::parse_words(&[]).map_err(|e| to_usage_error(name, &e))?;
+    while let Some(word) = words.next_if(|w| w == "+" || is_option_word(w)) {
+        command.lone_plus |= word == "+";
+        let (sign, letters) = word.split_at(word.len().min(1));
+        let chunks: Vec<String> = if letters.starts_with('-') {
+            vec![word.clone()]
+        } else {
+            letters.chars().map(|c| format!("{sign}{c}")).collect()
+        };
+        for chunk in chunks {
+            let option = if matches!(chunk.as_str(), "-o" | "+o") {
+                let option_name = words.next_if(|w| !w.is_empty() && !w.starts_with(['-', '+']));
+                SetOption::Named(sign == "-", option_name.unwrap_or_default())
+            } else {
+                match parse_option(name, &chunk) {
+                    Ok(option) => option,
+                    Err(error) if command.lone_plus => {
+                        command.invalid = Some(error);
+                        return Ok(command);
+                    }
+                    Err(error) => return Err(error),
+                }
+            };
+            command.options.push(option);
+        }
+    }
+    command.positional_args.extend(words);
+    Ok(command)
+}
+
+/// Returns whether `word` is a word of options, as `-eu` or `+x` is.
+fn is_option_word(word: &str) -> bool {
+    word.len() > 1 && word != "--" && word.starts_with(['-', '+'])
+}
+
+/// Parses the one option of `word` with the derived parser, which knows the letters.
+fn parse_option(name: &str, word: &str) -> Result<SetOption, brush_core::builtins::UsageError> {
+    let parsed = SetCommand::parse_words(&[winnow_args::BStr::new(word.as_bytes())])
+        .map_err(|e| to_usage_error(name, &e))?;
+    parsed.options.into_iter().next().ok_or_else(|| {
+        brush_core::builtins::UsageError::new(format!("{name}: {word}: invalid option"))
+    })
+}
+
+fn to_usage_error(name: &str, error: &winnow_args::Error) -> brush_core::builtins::UsageError {
+    brush_winnow_args_adapter::to_usage_error::<SetCommand>(name, error)
+}
 
 /// One option, `true` for its `-` spelling and `false` for its `+` one, in command-line order.
 #[derive(winnow_args::Occurrence)]
@@ -156,7 +226,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
                     options.shell_functions_inherit_debug_and_return_traps = *on;
                 }
                 SetOption::Named(on, name) if name.is_empty() => {
-                    list_named_options(&context, *on, &mut stdout)?;
+                    crate::write_shell_option_settings(
+                        options,
+                        brush_core::namedoptions::ShellOptionKind::SetO,
+                        *on,
+                        &mut stdout,
+                    )?;
                 }
                 SetOption::Named(on, name) => {
                     let named = brush_core::namedoptions::options(
@@ -174,6 +249,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
                     definition.set(options, *on);
                 }
             }
+        }
+
+        if let Some(error) = &self.invalid {
+            writeln!(context.stderr(), "{error}")?;
+            return Ok(ExecutionResult::general_error());
         }
 
         let args = context.shell.current_shell_args_mut();
@@ -207,7 +287,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
             options.print_shell_input_lines = false;
         }
 
-        if self.options.is_empty() && self.positional_args.is_empty() {
+        if self.options.is_empty() && self.positional_args.is_empty() && !self.lone_plus {
             stdout.write_all(&display_all(&context)?)?;
         }
 
@@ -215,36 +295,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for SetCommand {
 
         Ok(ExecutionResult::success())
     }
-}
-
-/// `set -o` (`on`) or `set +o`: every option, as a table or as the commands restoring it.
-fn list_named_options(
-    context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
-    on: bool,
-    output: &mut impl Write,
-) -> Result<(), brush_core::Error> {
-    for option in brush_core::namedoptions::options(brush_core::namedoptions::ShellOptionKind::SetO)
-        .iter()
-        .sorted_by_key(|option| option.name)
-    {
-        let value = option.definition.get(context.shell.options());
-        if on {
-            writeln!(
-                output,
-                "{:15}\t{}",
-                option.name,
-                if value { "on" } else { "off" }
-            )?;
-        } else {
-            writeln!(
-                output,
-                "set {} {}",
-                if value { "-o" } else { "+o" },
-                option.name
-            )?;
-        }
-    }
-    Ok(())
 }
 
 fn display_all(

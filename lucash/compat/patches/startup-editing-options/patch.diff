@@ -1,0 +1,33 @@
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index f0501132893db98ae19592a87db1b430d73db256..a1bb204561a8242128c0c9d81fead7084dfc9650 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -591,6 +591,7 @@ async fn instantiate_shell_from_args(
+     let mut listings = Ok(());
+     let mut shell = shell
+         .build_with_runtime_options(|options| {
++            options.emacs_mode |= !options.interactive;
+             for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
+                 if name == argv::LIST_OPTIONS {
+                     if listings.is_ok() {
+@@ -605,6 +606,8 @@ async fn instantiate_shell_from_args(
+                     definition.set(options, on);
+                 }
+             }
++            options.emacs_mode &= options.interactive;
++            options.vi_mode &= options.interactive;
+         })
+         .await?;
+     listings?;
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index bbf351f80ccff7686262d4b8e7cdefcbf494dad6..4adca945f35ddf9fecaa1d3ce9780596ee803d20 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -553,7 +553,6 @@ cases:
+     args: ["-O", "nosuch", "-c", "echo after"]
+ 
+   - name: "-o with no option name lists the options"
+-    known_failure: true # brush fails with "`-o` needs a value" (exit 2)
+     args: ["-o"]
+ 
+   - name: "-O with no option name lists the shopt options"

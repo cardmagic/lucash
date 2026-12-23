@@ -1,0 +1,31 @@
+name: "Compat patch alias-assignment-arguments"
+cases:
+  - name: "alias rejects a compound value"
+    ignore_stderr: true
+    stdin: |
+      alias a=(1 2); echo "rc=$?"
+      alias a 2>/dev/null; echo "rc=$?"
+
+  - name: "alias keeps the blanks of an expanded value"
+    stdin: |
+      v="a  b"
+      alias x=$v
+      alias x
+      w=(1 2)
+      alias q="${w[@]}"
+      alias q
+      alias -- r=$v
+      alias r
+
+  - name: "alias expands a tilde after a colon in a value"
+    env:
+      HOME: /home/user
+    stdin: |
+      alias t=~/bin:~/lib
+      alias t
+
+  - name: "alias prints a defined alias for a compound value of its name"
+    stdin: |
+      alias zz=1
+      alias zz=(1 2); echo "rc=$?"
+      alias zz

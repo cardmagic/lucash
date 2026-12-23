@@ -1,0 +1,63 @@
+name: "Compat patch signal-ends-after-exit-trap"
+cases:
+  - name: "SIGTERM ends a non-interactive shell, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      kill -TERM $$
+      echo after
+
+  - name: "SIGHUP ends a non-interactive shell, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      kill -HUP $$
+      echo after
+
+  - name: "SIGUSR1 ends a non-interactive shell, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      kill -USR1 $$
+      echo after
+
+  # Sent from outside, through the kernel; it doesn't wait for the program to end.
+  - name: "SIGTERM ends a shell waiting for a program at once"
+    stdin: |
+      trap '[ -e late ] && echo late || echo early' EXIT
+      sh -c 'sleep 0.2; kill -TERM $PPID; sleep 0.5; : > late'
+      echo after
+
+  - name: "SIGTERM ends the shell again after its trap is reset"
+    stdin: |
+      trap 'echo t' TERM
+      trap - TERM
+      trap 'echo exit-trap' EXIT
+      kill -TERM $$
+      echo after
+
+  - name: "a signal in a function ends the shell after its EXIT trap, which sees the status"
+    stdin: |
+      trap 'echo "exit-trap status=$?"' EXIT
+      f() { kill -ALRM $$; echo in-f; }
+      f
+      echo after
+
+  - name: "a trapped signal doesn't end the shell, which runs its EXIT trap at the end"
+    stdin: |
+      trap 'echo t' USR2
+      trap 'echo exit-trap' EXIT
+      kill -USR2 $$
+      echo after
+
+  - name: "a signal ends the shell without the EXIT trap that was reset"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      trap - EXIT
+      kill -USR2 $$
+      echo after
+
+  - name: "a signal that arrives during wait ends the shell at once, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      sleep 2 &
+      sh -c 'sleep 0.2; kill -TERM $PPID' &
+      wait %1
+      echo after

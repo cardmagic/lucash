@@ -319,6 +319,58 @@ pub struct InProgressCompletion {
     spec_name: String,
     /// The options in effect, which start as the spec's.
     pub(crate) options: GenerationOptions,
+    /// How the word being completed is quoted.
+    #[cfg_attr(feature = "serde", serde(default))]
+    word_quoting: WordQuoting,
+}
+
+/// How the word being completed is quoted, which decides, as in readline, how `compgen`
+/// in a completion function reads its file word.
+#[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+enum WordQuoting {
+    /// The word holds no quoting: the file word is dequoted once.
+    #[default]
+    Unquoted,
+    /// The word holds quoting: the file word is dequoted twice, each time from inside the
+    /// quote that the word leaves open, if any.
+    Quoted(Option<char>),
+}
+
+impl WordQuoting {
+    fn of(line: &LineContext<'_>, word: &str) -> Self {
+        match open_quote(line.input.get(..line.cursor).unwrap_or_default()) {
+            Some(quote) => Self::Quoted(Some(quote)),
+            None if word.contains(['\\', '\'', '"']) => Self::Quoted(None),
+            None => Self::Unquoted,
+        }
+    }
+
+    fn file_word(self, word: &str) -> String {
+        let Self::Quoted(open) = self else {
+            return unquote_str(word);
+        };
+        let quote: String = open.into_iter().collect();
+        let dequote = |text: &str| unquote_str(&format!("{quote}{text}"));
+        dequote(&dequote(word))
+    }
+}
+
+/// Returns the quote that `text` leaves open, if any.
+fn open_quote(text: &str) -> Option<char> {
+    let mut open = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (open, c) {
+            (None | Some('"'), '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"') => open = Some(c),
+            (Some(quote), c) if c == quote => open = None,
+            _ => (),
+        }
+    }
+    open
 }
 
 impl InProgressCompletion {
@@ -391,6 +443,10 @@ struct Context<'a> {
     /// The word to generate candidates for. When completing a line, this is the word being
     /// completed; for [`Spec::generate`], it's the word given, dequoted.
     word: &'a str,
+    /// For [`Spec::generate`], the word to complete file names for, whose directory part
+    /// candidates keep as typed (see [`typed_file_completions`]); `None` when completing a
+    /// line.
+    file_word: Option<&'a str>,
     /// The line a completion function or command is told about: the one being completed,
     /// or for [`Spec::generate`], like bash, an empty one being completed for `compgen`.
     line: LineContext<'a>,
@@ -503,9 +559,14 @@ impl Spec {
         shell: &mut Shell<impl extensions::ShellExtensions>,
         word: &str,
     ) -> Result<Vec<String>, crate::error::Error> {
-        let word = unquote_str(word);
+        let dequoted = unquote_str(word);
+        let file_word = match shell.in_progress_completion() {
+            Some(in_progress) => in_progress.word_quoting.file_word(word),
+            None => word.to_owned(),
+        };
         let context = Context {
-            word: &word,
+            word: &dequoted,
+            file_word: Some(&file_word),
             line: LineContext {
                 input: "",
                 cursor: 0,
@@ -544,6 +605,7 @@ impl Spec {
             InProgressCompletion {
                 spec_name,
                 options: self.options.clone(),
+                word_quoting: WordQuoting::of(&context.line, context.word),
             },
         );
 
@@ -584,7 +646,8 @@ impl Spec {
         if let Some(word_list) = &self.word_list {
             let params = shell.default_exec_params();
             let unexpanded_words =
-                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())?;
+                split_completion_word_list(word_list, &shell.ifs(), &shell.parser_options())
+                    .map_err(error::Error::into_line_abandoning)?;
             let options = crate::expansion::ExpanderOptions {
                 pathname_expand: false,
                 ..Default::default()
@@ -698,8 +761,7 @@ impl Spec {
         if options.get(CompleteOption::PlusDirs)
             || (options.get(CompleteOption::DirNames) && candidates.is_empty())
         {
-            let mut dir_candidates =
-                get_file_completions(shell, context.word, /* must_be_dir */ true).await;
+            let mut dir_candidates = file_completions(shell, context, /* must_be_dir */ true).await;
 
             // If directories are all we have, let them be marked as such.
             if candidates.is_empty() && shell.completion_config().fallback_options.mark_directories
@@ -730,8 +792,7 @@ impl Spec {
             // dir completions.
             let must_be_dir = options.get(CompleteOption::DirNames);
 
-            let mut default_candidates =
-                get_file_completions(shell, context.word, must_be_dir).await;
+            let mut default_candidates = file_completions(shell, context, must_be_dir).await;
             candidates.append(&mut default_candidates);
 
             if shell.completion_config().fallback_options.mark_directories {
@@ -756,8 +817,8 @@ impl Spec {
         for action in &self.actions {
             let c = &mut candidates;
             match action {
-                // Aliases and functions are stored unordered; bash enumerates them sorted
-                // by name.
+                // Aliases, functions, variables, and options are stored unordered; bash
+                // enumerates them sorted by name.
                 CompleteAction::Alias => {
                     extend_matching(c, shell.aliases().keys().sorted(), prefix);
                 }
@@ -767,7 +828,8 @@ impl Spec {
                         .env()
                         .iter()
                         .filter(|(_, var)| var.value().is_array())
-                        .map(|(name, _)| name),
+                        .map(|(name, _)| name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::Binding => extend_matching(
@@ -775,13 +837,22 @@ impl Spec {
                     interfaces::InputFunction::iter().map(<&'static str>::from),
                     prefix,
                 ),
-                // For now, we only have help topics for built-in commands.
-                CompleteAction::Builtin | CompleteAction::HelpTopic => {
+                CompleteAction::Builtin => {
                     extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
                 }
+                CompleteAction::HelpTopic => extend_matching(
+                    c,
+                    shell
+                        .builtins()
+                        .iter()
+                        .map(|(name, _)| name)
+                        .chain(OTHER_HELP_TOPICS)
+                        .sorted(),
+                    prefix,
+                ),
                 CompleteAction::Command => c.extend(command_completions(shell, prefix)),
                 CompleteAction::Directory => {
-                    let dirs = get_file_completions(shell, context.word, true).await;
+                    let dirs = file_completions(shell, context, true).await;
                     file_names |= !dirs.is_empty();
                     c.extend(dirs);
                 }
@@ -809,12 +880,13 @@ impl Spec {
                         .env()
                         .iter()
                         .filter(|(_, var)| var.is_exported())
-                        .map(|(name, _)| name),
+                        .map(|(name, _)| name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::File => {
                     file_names = true;
-                    c.extend(get_file_completions(shell, context.word, false).await);
+                    c.extend(file_completions(shell, context, false).await);
                 }
                 CompleteAction::Function => extend_matching(
                     c,
@@ -853,21 +925,19 @@ impl Spec {
                     c,
                     namedoptions::options(namedoptions::ShellOptionKind::SetO)
                         .iter()
-                        .map(|option| option.name),
+                        .map(|option| option.name)
+                        .sorted(),
                     prefix,
                 ),
                 CompleteAction::ShOpt => extend_matching(
                     c,
                     namedoptions::options(namedoptions::ShellOptionKind::Shopt)
                         .iter()
-                        .map(|option| option.name),
+                        .map(|option| option.name)
+                        .sorted(),
                     prefix,
                 ),
-                CompleteAction::Signal => extend_matching(
-                    c,
-                    traps::TrapSignal::iterator().map(traps::TrapSignal::as_str),
-                    prefix,
-                ),
+                CompleteAction::Signal => extend_matching(c, signal_names(), prefix),
                 CompleteAction::Stopped => extend_matching(
                     c,
                     shell
@@ -880,7 +950,12 @@ impl Spec {
                 ),
                 CompleteAction::User => extend_matching(c, users::get_all_users()?, prefix),
                 CompleteAction::Variable => {
-                    extend_matching(c, shell.env().iter().map(|(name, _)| name), prefix);
+                    let names = shell.env().iter().map(|(name, _)| name);
+                    extend_matching(
+                        c,
+                        names.filter(|name| name.starts_with(prefix)).sorted(),
+                        prefix,
+                    );
                 }
             }
         }
@@ -1226,6 +1301,7 @@ pub(crate) async fn complete(
     let line_words = find_line_words(input, &word_breaks, cursor);
     let context = Context {
         word: &word.text,
+        file_word: None,
         line: LineContext::new(input, cursor, &line_words),
     };
 
@@ -1286,37 +1362,92 @@ async fn complete_word(
         })
 }
 
+/// Returns the file names (or, if `must_be_dir`, the directory names) that complete the
+/// word of `context`: for `compgen`, its file word (see [`typed_file_completions`]).
+async fn file_completions(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    context: &Context<'_>,
+    must_be_dir: bool,
+) -> Vec<String> {
+    match context.file_word {
+        Some(file_word) => typed_file_completions(shell, file_word, must_be_dir).await,
+        None => get_file_completions(shell, context.word, must_be_dir).await,
+    }
+}
+
+/// Returns the file names (or, if `must_be_dir`, the directory names) that complete `word`
+/// as bash's `compgen` does: the directory part of `word`, up to its last `/`, is expanded
+/// (tilde, parameters, and quotes) to find the files, and each candidate keeps that part as
+/// typed; the rest of `word` must start the file name as it is.
+async fn typed_file_completions(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    word: &str,
+    must_be_dir: bool,
+) -> Vec<String> {
+    let (typed_dir, name) = word.split_at(word.rfind('/').map_or(0, |slash| slash + 1));
+    let dir = expand_file_word(shell, typed_dir)
+        .await
+        .unwrap_or_else(|| typed_dir.to_owned());
+    let token = sys::fs::normalize_path_separators(&format!("{dir}{name}")).into_owned();
+    let pattern = patterns::Pattern::from(vec![
+        patterns::PatternPiece::Literal(token.clone()),
+        patterns::PatternPiece::Pattern("*".to_owned()),
+    ]);
+    find_file_completions(shell, &token, pattern, must_be_dir)
+        .into_iter()
+        .map(|path| match path.strip_prefix(dir.as_str()) {
+            Some(rest) => format!("{typed_dir}{rest}"),
+            None => path,
+        })
+        .collect()
+}
+
 async fn get_file_completions(
     shell: &Shell<impl extensions::ShellExtensions>,
     token_to_complete: &str,
     must_be_dir: bool,
 ) -> Vec<String> {
     // Basic-expand the token-to-be-completed; it won't have been expanded to this point.
+    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete))
+        .await
+        .unwrap_or_else(|| token_to_complete.to_owned());
+
+    // Normalize path separators before building the glob pattern, because backslash
+    // is the escape character in glob syntax and must not be confused with a Windows
+    // path separator.
+    let expanded_token = sys::fs::normalize_path_separators(&expanded_token).into_owned();
+    let glob = std::format!("{expanded_token}*");
+    find_file_completions(shell, &expanded_token, glob.into(), must_be_dir)
+}
+
+/// Returns `word` with its tilde, parameters, and quotes expanded, but not its command
+/// substitutions, or `None` if it doesn't expand.
+async fn expand_file_word(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    word: &str,
+) -> Option<String> {
     let mut throwaway_shell = shell.clone();
     let params = throwaway_shell.default_exec_params();
     let options = expansion::ExpanderOptions {
         execute_command_substitutions: false,
         ..Default::default()
     };
-    let expanded_token = expansion::basic_expand_word_with_options(
-        &mut throwaway_shell,
-        &params,
-        &unquote_str(token_to_complete),
-        &options,
-    )
-    .await
-    .unwrap_or_else(|_err| token_to_complete.to_owned());
+    expansion::basic_expand_word_with_options(&mut throwaway_shell, &params, word, &options)
+        .await
+        .ok()
+}
 
-    // Normalize path separators before building the glob pattern, because backslash
-    // is the escape character in glob syntax and must not be confused with a Windows
-    // path separator.
-    let expanded_token = sys::fs::normalize_path_separators(&expanded_token).into_owned();
-
-    let glob = std::format!("{expanded_token}*");
-
+/// Returns the file names (or, if `must_be_dir`, the directory names) that `pattern`
+/// matches, those that start with `expanded_token`, sorted.
+fn find_file_completions(
+    shell: &Shell<impl extensions::ShellExtensions>,
+    expanded_token: &str,
+    pattern: patterns::Pattern,
+    must_be_dir: bool,
+) -> Vec<String> {
     let path_filter = |path: &Path| !must_be_dir || shell.absolute_path(path).is_dir();
 
-    let pattern = shell_pattern(shell, glob);
+    let pattern = shell_pattern(shell, pattern);
 
     let mut completions: Vec<String> = pattern
         .expand(
@@ -1333,7 +1464,7 @@ async fn get_file_completions(
         })
         .collect();
 
-    match expanded_token.as_str() {
+    match expanded_token {
         "." => {
             completions.push(".".into());
             completions.push("..".into());
@@ -1402,6 +1533,27 @@ fn try_get_variable_completions(
     Some((candidates, options))
 }
 
+/// The help topics that `compgen -A helptopic` lists besides the builtins, as bash names
+/// them: the compound commands and reserved words, job specs, and the shell variables.
+const OTHER_HELP_TOPICS: [&str; 16] = [
+    "!",
+    "%",
+    "(( ... ))",
+    "[[ ... ]]",
+    "case",
+    "coproc",
+    "for",
+    "for ((",
+    "function",
+    "if",
+    "select",
+    "time",
+    "until",
+    "variables",
+    "while",
+    "{ ... }",
+];
+
 /// Returns the names of the commands that start with `prefix`, in the order bash lists
 /// them: aliases, keywords, functions, enabled builtins, then executables in the path.
 fn command_completions(
@@ -1438,6 +1590,23 @@ fn command_completions(
     );
 
     names
+}
+
+/// Returns the names of the trappable signals in the order bash lists them: `EXIT` and the
+/// signals by number, then the shell's own traps, `DEBUG`, `ERR`, and `RETURN`.
+fn signal_names() -> impl Iterator<Item = &'static str> {
+    traps::TrapSignal::iterator()
+        .filter_map(|signal| Some((i32::try_from(signal).ok()?, signal)))
+        .sorted_by_key(|(number, _)| *number)
+        .map(|(_, signal)| signal.as_str())
+        .chain(
+            [
+                traps::TrapSignal::Debug,
+                traps::TrapSignal::Err,
+                traps::TrapSignal::Return,
+            ]
+            .map(traps::TrapSignal::as_str),
+        )
 }
 
 /// Adds the `names` that start with `prefix` to `candidates`.

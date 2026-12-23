@@ -1,0 +1,66 @@
+diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
+index 5e5fcde5ac9e8b5f715776fc87caf6d66b74a096..4628881681b753f2bccb1875e4e79c27fc6be3ae 100644
+--- a/brush-core/src/completion.rs
++++ b/brush-core/src/completion.rs
+@@ -836,10 +836,19 @@ impl Spec {
+                     interfaces::InputFunction::iter().map(<&'static str>::from),
+                     prefix,
+                 ),
+-                // For now, we only have help topics for built-in commands.
+-                CompleteAction::Builtin | CompleteAction::HelpTopic => {
++                CompleteAction::Builtin => {
+                     extend_matching(c, shell.builtins().iter().map(|(name, _)| name), prefix);
+                 }
++                CompleteAction::HelpTopic => extend_matching(
++                    c,
++                    shell
++                        .builtins()
++                        .iter()
++                        .map(|(name, _)| name)
++                        .chain(OTHER_HELP_TOPICS)
++                        .sorted(),
++                    prefix,
++                ),
+                 CompleteAction::Command => c.extend(command_completions(shell, prefix)),
+                 CompleteAction::Directory => {
+                     let dirs = file_completions(shell, context, true).await;
+@@ -1523,6 +1532,27 @@ fn try_get_variable_completions(
+     Some((candidates, options))
+ }
+ 
++/// The help topics that `compgen -A helptopic` lists besides the builtins, as bash names
++/// them: the compound commands and reserved words, job specs, and the shell variables.
++const OTHER_HELP_TOPICS: [&str; 16] = [
++    "!",
++    "%",
++    "(( ... ))",
++    "[[ ... ]]",
++    "case",
++    "coproc",
++    "for",
++    "for ((",
++    "function",
++    "if",
++    "select",
++    "time",
++    "until",
++    "variables",
++    "while",
++    "{ ... }",
++];
++
+ /// Returns the names of the commands that start with `prefix`, in the order bash lists
+ /// them: aliases, keywords, functions, enabled builtins, then executables in the path.
+ fn command_completions(
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 5efd22f79155fb6a3602570a44d632814f167b41..edf444d4c4edd29b85db34094b0b7ed5cadab777 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -484,7 +484,6 @@ cases:
+       compgen -F f x 2>/dev/null
+ 
+   - name: "compgen -A helptopic includes keywords"
+-    known_failure: true # brush's help topics are only its builtins
+     stdin: |
+       compgen -A helptopic whil
+ 

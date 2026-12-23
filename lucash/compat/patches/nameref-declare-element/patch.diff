@@ -1,0 +1,107 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index b12e30b36c7365876fa4ef6ef57d5ee00651417d..2f1660aecef4670257635912623346452a25d905 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -285,6 +285,15 @@ impl DeclareCommand {
+             return self.try_display_declaration(context, declaration, verb);
+         }
+ 
++        let lookup = if create_var_local {
++            EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
++        } else {
++            EnvironmentLookup::Anywhere
++        };
++
++        let element = self.element_declaration(context, declaration, lookup, verb)?;
++        let declaration = element.as_ref().unwrap_or(declaration);
++
+         // Extract the variable name and the initial value being assigned (if any).
+         let (name, assigned_index, initial_value, name_is_array, append) =
+             Self::declaration_to_name_and_value(declaration)?;
+@@ -297,13 +306,6 @@ impl DeclareCommand {
+             return Ok(true);
+         }
+ 
+-        // Figure out where we should look.
+-        let lookup = if create_var_local {
+-            EnvironmentLookup::OnlyInCurrent(EnvironmentScope::Local)
+-        } else {
+-            EnvironmentLookup::Anywhere
+-        };
+-
+         // Make sure it's a valid name, and find the variable it names.
+         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+             return Ok(false);
+@@ -469,7 +471,59 @@ impl DeclareCommand {
+         }
+ 
+         let resolved = context.shell.env().resolve_nameref(&name, lookup)?;
+-        Ok(Some(resolved.unwrap_or(name)))
++        let name = resolved.unwrap_or(name);
++        if !env::valid_variable_name(name.as_str()) {
++            writeln!(
++                context.stderr(),
++                "{}: `{name}': not a valid identifier",
++                context.command_name
++            )?;
++            return Ok(None);
++        }
++        Ok(Some(name))
++    }
++
++    /// Returns the declaration of an array element, such as `arr[1]`, for a declaration
++    /// through a name reference to that element. The `readonly` builtin does not act on
++    /// an element.
++    fn element_declaration(
++        &self,
++        context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        declaration: &brush_core::CommandArg,
++        lookup: EnvironmentLookup,
++        verb: DeclareVerb,
++    ) -> Result<Option<brush_core::CommandArg>, brush_core::Error> {
++        let name = match declaration {
++            brush_core::CommandArg::String(name) => name,
++            brush_core::CommandArg::Assignment(ast::Assignment {
++                name: ast::AssignmentName::VariableName(name),
++                value: ast::AssignmentValue::Scalar(_),
++                ..
++            }) => name,
++            brush_core::CommandArg::Assignment(_) => return Ok(None),
++        };
++        if change(&self.make_nameref).is_some() || matches!(verb, DeclareVerb::Readonly) {
++            return Ok(None);
++        }
++        let Some(target) = context.shell.env().resolve_nameref(name, lookup)? else {
++            return Ok(None);
++        };
++        let Some((array, index)) = target
++            .strip_suffix(']')
++            .and_then(|element| element.split_once('['))
++        else {
++            return Ok(None);
++        };
++
++        Ok(Some(match declaration {
++            brush_core::CommandArg::String(_) => brush_core::CommandArg::String(target.clone()),
++            brush_core::CommandArg::Assignment(assignment) => {
++                brush_core::CommandArg::Assignment(ast::Assignment {
++                    name: ast::AssignmentName::ArrayElementName(array.to_owned(), index.to_owned()),
++                    ..assignment.clone()
++                })
++            }
++        }))
+     }
+ 
+     /// Checks if the declaration makes a name reference. An array can't be one, so `-a`
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index aabbb4f38cfe1d7ad0cc8db528380c90f6f46c08..eb32ceecb46b9fcfc78e96c824e5f92ab7b847cb 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -1978,7 +1978,6 @@ cases:
+       echo "done"
+ 
+   - name: "Declare -x through subscripted nameref applies to base"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[2]'

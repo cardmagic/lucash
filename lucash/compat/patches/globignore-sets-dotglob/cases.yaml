@@ -1,0 +1,28 @@
+name: "Compat patch globignore-sets-dotglob"
+cases:
+  - name: "GLOBIGNORE turns dotglob on when it is set and off when it is unset"
+    stdin: |
+      p() { echo "$1: $(shopt -p dotglob)"; }
+      p start
+      GLOBIGNORE=x; p set
+      unset GLOBIGNORE; p unset
+      shopt -s dotglob; GLOBIGNORE=x; unset GLOBIGNORE; p on-then-unset
+      f() { local GLOBIGNORE=x; p in-local; }; f; p after-local
+
+  - name: "dotglob turned off after GLOBIGNORE is set stays off"
+    stdin: |
+      touch .hidden visible
+      GLOBIGNORE=nomatch
+      echo *
+      shopt -u dotglob
+      echo *
+
+  - name: "An empty GLOBIGNORE keeps dotglob as it is"
+    stdin: |
+      GLOBIGNORE=; shopt -p dotglob
+      GLOBIGNORE=x; GLOBIGNORE=; shopt -p dotglob
+
+  - name: "An assignment of the same GLOBIGNORE value turns dotglob on again"
+    stdin: |
+      GLOBIGNORE=x; shopt -u dotglob; GLOBIGNORE=x; shopt -p dotglob
+      export GLOBIGNORE=x; shopt -u dotglob; declare GLOBIGNORE=x; shopt -p dotglob

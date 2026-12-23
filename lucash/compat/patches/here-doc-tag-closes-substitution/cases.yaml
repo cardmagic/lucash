@@ -1,0 +1,64 @@
+name: "Compat patch here-doc-tag-closes-substitution"
+cases:
+  - name: "Here doc in command substitution closed on its tag line"
+    ignore_stderr: true
+    stdin: |
+      x=$(cat <<EOF
+      body
+      EOF)
+      echo "[$x]"
+
+  - name: "A body line that starts with the tag ends a here doc in a command substitution"
+    ignore_stderr: true
+    stdin: |
+      z=$(cat <<-EOF
+      	b3
+      	EOF)
+      echo "[$z]"
+      w=$(cat <<EOF; echo tail
+      b4
+      EOF)
+      echo "[$w]"
+      v=$(cat <<"EOF"
+      b5
+      EOF)
+      echo "[$v]"
+      u=$( (cat <<EOF
+      b6
+      EOF) )
+      echo "[$u]"
+      t=$(cat <<EOF
+      b7
+      EOFecho more)
+      echo "[$t]"
+      echo "$(cat <<EOF
+      b8
+      EOF)"
+
+  - name: "A tag later in a body line or outside a substitution ends no here doc"
+    stdin: |
+      y=$(cat <<EOF
+      b
+      xEOF)
+      a)
+      EOF
+      )
+      echo "[$y]"
+      cat <<EOF
+      body EOF)
+      EOFX
+      EOF
+
+  - name: "A body line that starts with the tag but does not close the substitution stays in the body"
+    stdin: |
+      x=$(cat <<'END'
+      ENDecho wrong
+      END
+      )
+      echo "[$x]"
+      y=$(cat <<END
+      ENDx
+      END ; echo b
+      END
+      )
+      echo "[$y]"

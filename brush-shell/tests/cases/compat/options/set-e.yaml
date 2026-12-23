@@ -161,7 +161,6 @@ cases:
       echo "after &&"
 
   - name: "Error on left side of && as the last command of a for loop"
-    known_failure: true # TODO(errexit): brush exits once the loop's status is the && list's
     stdin: |
       set -e
       for x in a; do false && true; done
@@ -1059,7 +1058,6 @@ cases:
 
   - name: "Division by zero in (( ))"
     ignore_stderr: true
-    known_failure: true # TODO(arithmetic): Division by zero should trigger errexit
     stdin: |
       set -e
       echo "before"
@@ -1186,28 +1184,32 @@ cases:
 
   # Coproc with errexit
   - name: "coproc with failing command"
-    known_failure: true # TODO(wait): wait with job specs not implemented
     stdin: |
       set -e
-      coproc { exit 5; }
-      wait $COPROC_PID
+      coproc { read -r _; exit 5; }
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      wait "$pid"
       echo "after coproc wait, status: $?"
 
   - name: "coproc with successful command"
-    known_failure: true # TODO(wait): wait with job specs not implemented
     stdin: |
       set -e
-      coproc { echo "from coproc"; }
-      cat <&${COPROC[0]}
-      wait $COPROC_PID
+      coproc { echo "from coproc"; read -r _; }
+      read -r line <&"${COPROC[0]}"
+      echo "$line"
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      wait "$pid"
       echo "after coproc"
 
   - name: "coproc in conditional"
-    known_failure: true # TODO(wait): wait with job specs not implemented
     stdin: |
       set -e
-      coproc { exit 1; }
-      if wait $COPROC_PID; then
+      coproc { read -r _; exit 1; }
+      pid=$COPROC_PID
+      echo >&"${COPROC[1]}"
+      if wait "$pid"; then
         echo "then"
       else
         echo "else"

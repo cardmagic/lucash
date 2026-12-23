@@ -1,0 +1,100 @@
+name: "Compat patch cmdhist-one-line"
+cases:
+  - name: "cmdhist saves a multi-line command as one line"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      for x in 1; do
+        : inside
+      done
+      history
+
+  - name: "cmdhist joins the lines of a command with a semicolon or a space"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      if true
+      then
+        : a
+      fi
+      echo a |
+        cat
+      true &&
+        echo b
+      f() {
+        : body
+      }
+      case a in
+        a) : ;;
+      esac
+      if true; then echo do
+      fi
+      ( echo c
+      )
+      while
+      false
+      do :; done
+      echo "multi
+      line"
+      history
+
+  - name: "lithist keeps the newlines of a multi-line command"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      shopt -s lithist
+      for x in 1; do
+        : inside
+      done
+      history
+
+  - name: "cmdhist keeps a comment with its newline, and drops a backslash newline"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      for i in 1; do # c
+      echo $i
+      done
+      echo a \
+      b
+      if true # x
+      then :; fi
+      echo 'q\
+      r'
+      echo "x\
+      y"
+      echo "$(echo 'a\
+      b')"
+      history
+
+  - name: "Without cmdhist each line of a multi-line command is an entry"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      shopt -u cmdhist
+      for x in 1; do
+        : inside
+      done
+      history
+
+  - name: "cmdhist keeps the newlines of a here document"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      cat <<EOF
+      first
+      second
+      EOF
+      history

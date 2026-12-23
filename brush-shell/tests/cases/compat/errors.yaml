@@ -267,7 +267,6 @@ cases:
       echo "after readonly assignment"
 
   - name: "A special builtin named by an expansion keeps its redirection error fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's failed redirection doesn't end the shell when an expansion names the command
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -276,7 +275,6 @@ cases:
       echo "not reached"
 
   - name: "local of a readonly variable fails"
-    known_failure: true # TODO(local): local shadows a readonly variable rather than failing with status 1
     ignore_stderr: true
     stdin: |
       readonly r=1
@@ -285,7 +283,6 @@ cases:
       echo "f: $?"
 
   - name: "A special builtin's misuse in the EXIT trap sets the shell's status in POSIX mode"
-    known_failure: true # TODO(posix): the EXIT trap's misuse leaves the shell's status as it was
     ignore_stderr: true
     stdin: |
       (set -o posix; trap "set -o bogus" EXIT; echo "in subshell")
@@ -301,7 +298,6 @@ cases:
       echo "after readonly assignment"
 
   - name: "Expansion error (command line)"
-    known_failure: true # Needs investigation
     ignore_stderr: true
     args:
       - "-c"
@@ -410,7 +406,6 @@ cases:
       (. /nonexistent-file || echo "ran ||"; echo "survived . ||")
 
   - name: "Prefix assignment to a readonly variable (POSIX mode, non-interactive)"
-    known_failure: true # in POSIX mode, bash doesn't run the command; brush does
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -444,7 +439,6 @@ cases:
   # Only the presence of escape sequences is compared, not the (differing) wording. The harness
   # passes --disable-color by default, which would hide the behavior under test.
   - name: "Error messages are uncolored when stderr is not a terminal"
-    known_failure: true # brush colors its error messages unless given --disable-color
     removed_default_args: ["--disable-color"]
     stdin: |
       out=$(missing_command 2>&1)
@@ -453,7 +447,6 @@ cases:
       [[ $out == *$'\e'* ]] && echo "builtin error: colored" || echo "builtin error: plain"
 
   - name: "Expansion error in a redirected group"
-    known_failure: true # TODO(errors): the error leaves the group before it's shown, so it's shown on the shell's stderr despite the group's redirect, and the shell exits with status 1 rather than 127
     stdin: |
       unset zz
       { echo "${zz?unset}"; } 2>/dev/null
@@ -498,7 +491,6 @@ cases:
 
   - name: "Special builtin runtime error is fatal in POSIX mode"
     min_oracle_version: "5.3" # bash 5.2 reports the error and goes on
-    known_failure: true # TODO(posix): this special builtin error doesn't end a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -515,7 +507,6 @@ cases:
       echo "outside POSIX mode: $?"
 
   - name: "unset -v's invalid name is fatal in POSIX mode, and plain unset's isn't"
-    known_failure: true # TODO(unset): an invalid name is accepted silently, so it can't end the shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -537,7 +528,6 @@ cases:
       echo "last stage: ${PIPESTATUS[*]}"
 
   - name: "A special builtin's usage and assignment errors are fatal in POSIX mode"
-    known_failure: true # TODO(posix): a special builtin's usage and assignment errors don't end a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -573,7 +563,6 @@ cases:
       echo "status $?: for i in 1; do break abc; done"
 
   - name: "A special builtin's ordinary failures are not fatal in POSIX mode"
-    known_failure: true # TODO(posix): any error a special builtin returns ends a non-interactive POSIX shell
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -583,7 +572,6 @@ cases:
       done
 
   - name: "A failed exec ends a non-interactive shell unless execfail is set"
-    known_failure: true # TODO(exec): a failed exec doesn't end a non-interactive shell
     ignore_stderr: true
     stdin: |
       (exec /nonexistent-command; echo "survived")
@@ -593,7 +581,6 @@ cases:
       (shopt -s execfail; exec /nonexistent-command; echo "survived execfail: $?")
 
   - name: "A special builtin's redirection error is fatal in POSIX mode"
-    known_failure: true # TODO(posix): the shell reports a redirection error before it knows the command
     ignore_stderr: true
     stdin: |
       set -o posix
@@ -601,7 +588,6 @@ cases:
       echo "survived: $?"
 
   - name: "Builtins attribute their diagnostics as bash does"
-    known_failure: true # TODO(errors): some builtins print diagnostics without bash's attribution or wording
     stdin: |
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       enable nosuch 2>&1 | strip
@@ -613,7 +599,6 @@ cases:
       unalias nosuch 2>&1 | strip
 
   - name: "An assignment error drops the rest of the line"
-    known_failure: true # TODO(errors): runs the rest of the line
     ignore_stderr: true
     stdin: |
       readonly r=1
@@ -720,7 +705,6 @@ cases:
       echo "next line"
 
   - name: "A syntax error in a sourced file fails the source and goes on"
-    known_failure: true # TODO(errors): the syntax error ends the shell
     ignore_stderr: true
     test_files:
       - path: "bad.sh"

@@ -463,7 +463,6 @@ cases:
       echo "rc=$?"
 
   - name: "Here doc with unterminated parameter expansion"
-    known_failure: true # TODO(expansion): #540: unterminated '${' is silently treated as literal text
     ignore_stderr: true
     stdin: |
       cat <<EOF
@@ -694,7 +693,6 @@ cases:
       echo "rc=$?"
 
   - name: "Here doc body with command substitution that doesn't parse"
-    known_failure: true # TODO(expansion): bash fails the command when a substitution in the body doesn't parse; brush runs it with the substitution empty
     ignore_stderr: true
     stdin: |
       cat <<X
@@ -717,7 +715,6 @@ cases:
       echo after
 
   - name: "Here doc tag with ANSI-C quoting"
-    known_failure: true # TODO(tokenizer): $'...' in a here tag isn't decoded, so the tag is never matched
     ignore_stderr: true
     stdin: |
       cat <<$'E\x4fF'
@@ -726,14 +723,12 @@ cases:
       echo after
 
   - name: "Here doc delimited by end of input"
-    known_failure: true # TODO(tokenizer): bash warns and ends the body at the end of the input; brush rejects the script
     ignore_stderr: true
     stdin: |
       cat <<EOF
       body
 
   - name: "Here doc in command substitution closed on its tag line"
-    known_failure: true # TODO(tokenizer): bash ends the body at a line holding the tag followed by the substitution's ')'
     ignore_stderr: true
     stdin: |
       x=$(cat <<EOF
@@ -827,7 +822,6 @@ cases:
       EOF
 
   - name: "Parameter expansion words in arithmetic in here doc"
-    known_failure: true # bash reads the word as double-quoted text, so its quotes reach the arithmetic and fail it; brush removes them
     stdin: |
       arr=(m n o)
       y=abc
@@ -843,7 +837,6 @@ cases:
       echo "rc=$?"
 
   - name: "Malformed parameter expansions in here doc"
-    known_failure: true # bash reports one it can't parse and doesn't run the command; brush shows it as written
     stdin: |
       x=XVAL
       (cat <<EOF
@@ -864,7 +857,6 @@ cases:
       EOF
 
   - name: "Locale-translated quotes in parameter expansion words in here doc"
-    known_failure: true # bash drops the quotes and expands what follows the '$' as a parameter; brush keeps the '$'
     stdin: |
       loc=LOCV
       cat <<EOF

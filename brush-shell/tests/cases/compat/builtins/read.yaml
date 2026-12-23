@@ -171,7 +171,6 @@ cases:
       done
 
   - name: "read treats an empty timeout as zero"
-    known_failure: true # TODO(read): an empty timeout is rejected as invalid
     ignore_stderr: true
     stdin: |
       for t in '' .; do
@@ -393,7 +392,6 @@ cases:
       echo "a b c" | { read -s v1 v2 v3; echo "v1='$v1' v2='$v2' v3='$v3'"; }
 
   - name: "read into nameref variable"
-    known_failure: true
     stdin: |
       declare -n ref=result
       read ref <<< "input_value"
@@ -401,7 +399,6 @@ cases:
       echo "ref: $ref"
 
   - name: "read -a into nameref array"
-    known_failure: true
     stdin: |
       declare -n ref=myarr
       read -a ref <<< "one two three"
@@ -411,7 +408,6 @@ cases:
       echo "ref[1]: ${ref[1]}"
 
   - name: "read into subscripted nameref"
-    known_failure: true
     stdin: |
       arr=(a b c)
       declare -n ref='arr[1]'
@@ -465,7 +461,6 @@ cases:
       printf '\\\xc3\xa9\xed\x85\x8cx\n' | { read -n 2 x; echo "[$x]"; }
 
   - name: "read into an invalid variable name fails"
-    known_failure: true # TODO(read): an invalid variable name is accepted
     ignore_stderr: true
     stdin: |
       read 1x <<< "hello"
@@ -563,7 +558,6 @@ cases:
       read -n; echo "rc=$?"
 
   - name: "read with an invalid count or descriptor fails with status 1"
-    known_failure: true # TODO(read): fails with status 2
     ignore_stderr: true
     stdin: |
       read -n abc x <<< 'a'; echo "rc=$?"
@@ -582,26 +576,22 @@ cases:
       x=keep; read -t 5 -t 1 x <<< data; echo "rc=$? x=$x"
 
   - name: "read -t with an exponent fails with status 1"
-    known_failure: true # TODO(read): accepts 1e1
     ignore_stderr: true
     stdin: |
       read -t 1e1 x <<< 'a'; echo "rc=$? x=[$x]"
 
   - name: "read -n 0 and -N 0 read nothing"
-    known_failure: true # TODO(read): reads one character
     stdin: |
       read -n 0 x <<< 'abc'; echo "x=[$x] rc=$?"
       read -N 0 x <<< 'abc'; echo "x=[$x] rc=$?"
 
   - name: "read option values may begin with a hyphen"
-    known_failure: true # TODO(read): such a value is taken for an option
     stdin: |
       read -d -x x <<< 'a-xb'; echo "x=[$x] rc=$?"
       read -d -- x <<< 'a-b'; echo "x=[$x] rc=$?"
       read -p -x x <<< 'a'; echo "x=[$x] rc=$?"
 
   - name: "read takes words after the first name as names"
-    known_failure: true # TODO(read): a later option-like word is taken for an option
     ignore_stderr: true
     stdin: |
       read x -r <<< 'a b'; echo "x=[$x] rc=$?"

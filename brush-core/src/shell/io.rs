@@ -29,7 +29,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
     /// # Arguments
     ///
     /// * `command` - The command to trace.
-    pub(crate) async fn trace_command<S: AsRef<str>>(
+    pub async fn trace_command<S: AsRef<str>>(
         &mut self,
         params: &crate::interp::ExecutionParameters,
         command: S,
@@ -44,6 +44,15 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
 
         // Add additional depth-based prefixes using the first character of PS4.
         let additional_depth = self.call_stack.script_source_depth() + self.depth;
+        let additional_depth = additional_depth
+            + self
+                .call_stack
+                .iter()
+                .filter(|f| {
+                    matches!(f.frame_type, crate::callstack::FrameType::TrapHandler(s)
+                        if s != crate::traps::TrapSignal::Exit)
+                })
+                .count();
         if let Some(c) = prefix.chars().next() {
             for _ in 0..additional_depth {
                 prefix.insert(0, c);
@@ -82,8 +91,11 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
         err: &error::Error,
     ) -> Result<(), error::Error> {
         use crate::extensions::ErrorFormatter as _;
+        if err.is_reported() {
+            return Ok(());
+        }
         let str = match err.kind() {
-            error::ErrorKind::LucashTypeError(message) => {
+            error::ErrorKind::LucashTypeError(message) if !err.is_reported() => {
                 crate::lucash::located_message(self, message)
             }
             _ => self.error_formatter.format_error(err, self),

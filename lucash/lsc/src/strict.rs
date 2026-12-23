@@ -11,8 +11,9 @@ use lucash_syntax::TypedFunction;
 use crate::{Diagnostic, calls::Found, shell_variables::SHELL_VARIABLES};
 
 /// The commands that declare names. Their assignment words do not split.
-pub const DECLARATION_COMMANDS: [&str; 6] = [
+pub const DECLARATION_COMMANDS: [&str; 7] = [
     "__lucash_declare",
+    "__lucash_local",
     "local",
     "declare",
     "typeset",

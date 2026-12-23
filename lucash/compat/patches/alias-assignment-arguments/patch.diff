@@ -1,0 +1,89 @@
+diff --git a/brush-builtins/src/alias.rs b/brush-builtins/src/alias.rs
+index b3a2bf3fa7b04180327a628ac09e4e5a92629d02..e0b24f52cf3066d1087743e51b4871b7a05b7096 100644
+--- a/brush-builtins/src/alias.rs
++++ b/brush-builtins/src/alias.rs
+@@ -1,7 +1,7 @@
+ use itertools::Itertools;
+ use std::io::Write;
+ 
+-use brush_core::{ExecutionResult, builtins};
++use brush_core::{CommandArg, ExecutionResult, builtins, parser::ast};
+ 
+ use crate::write_alias_definition;
+ 
+@@ -16,9 +16,14 @@ pub(crate) struct AliasCommand {
+     /// List of aliases to display or update.
+     #[arg(positional, value_name = "name[=value]")]
+     aliases: Vec<String>,
++
++    /// The operands, as assignments. `impl_parse_args!` fills them in, and `aliases` only
++    /// names them in the usage text.
++    #[arg(skip)]
++    declarations: Vec<CommandArg>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(AliasCommand);
++brush_winnow_args_adapter::impl_parse_args!(AliasCommand, declarations = declarations);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
+     type Error = brush_core::Error;
+@@ -32,13 +37,21 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
+         // In POSIX mode, bash leaves out the `alias` prefix unless -p is given.
+         let reusable = self.print || !context.shell.options().posix_mode;
+ 
+-        if self.print || self.aliases.is_empty() {
++        if self.print || self.declarations.is_empty() {
+             // Aliases are stored unordered; bash lists them sorted by name.
+             for (name, value) in context.shell.aliases().iter().sorted() {
+                 write_alias_definition(context.stdout(), name, value, false, reusable)?;
+             }
+         } else {
+-            for alias in &self.aliases {
++            for alias in self.declarations {
++                let alias = match alias {
++                    CommandArg::Assignment(ast::Assignment {
++                        name,
++                        value: ast::AssignmentValue::Array(_),
++                        ..
++                    }) => name.to_string(),
++                    alias => String::from(alias),
++                };
+                 if let Some((name, unexpanded_value)) = alias.split_once('=')
+                     && !name.is_empty()
+                 {
+@@ -46,8 +59,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for AliasCommand {
+                         .shell
+                         .aliases_mut()
+                         .insert(name.to_owned(), unexpanded_value.to_owned());
+-                } else if let Some(value) = context.shell.aliases().get(alias) {
+-                    write_alias_definition(context.stdout(), alias, value, false, reusable)?;
++                } else if let Some(value) = context.shell.aliases().get(&alias) {
++                    write_alias_definition(context.stdout(), &alias, value, false, reusable)?;
+                 } else {
+                     writeln!(
+                         context.stderr(),
+diff --git a/brush-builtins/src/factory.rs b/brush-builtins/src/factory.rs
+index 728cb1e815ea2f4b4e3f3be9ab06115987f95d81..a5ee3aeb45becc4c04335c04b04d5010e74fed6b 100644
+--- a/brush-builtins/src/factory.rs
++++ b/brush-builtins/src/factory.rs
+@@ -118,7 +118,7 @@ pub fn default_builtins<SE: brush_core::ShellExtensions>(
+     m.insert(
+         "alias".into(),
+         builtins::Registration::of::<alias::AliasCommand>(),
+-    ); // TODO(alias): should be exec_declaration_builtin
++    );
+     #[cfg(feature = "builtin.bg")]
+     m.insert("bg".into(), builtins::Registration::of::<bg::BgCommand>());
+     #[cfg(feature = "builtin.cd")]
+diff --git a/brush-shell/tests/cases/compat/builtins/alias.yaml b/brush-shell/tests/cases/compat/builtins/alias.yaml
+index 557a1ae660ae09bbb771be2cfebba86efd69afa2..2f180798fb8e15593d05c00ddd3ef50a283afad2 100644
+--- a/brush-shell/tests/cases/compat/builtins/alias.yaml
++++ b/brush-shell/tests/cases/compat/builtins/alias.yaml
+@@ -270,7 +270,6 @@ cases:
+       alias -p
+ 
+   - name: "alias rejects a compound value"
+-    known_failure: true # TODO(alias): brush defines the alias from the compound value; bash reports the name as not found
+     ignore_stderr: true
+     stdin: |
+       alias a=(1 2); echo "rc=$?"

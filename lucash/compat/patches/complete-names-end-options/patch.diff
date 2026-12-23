@@ -1,0 +1,36 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index ed41861809e82901674409926994efb0b677dd62..c824bb5261c4420b4149b560273a1d77c67d3797 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -287,7 +287,8 @@ pub(crate) struct CompleteCommand {
+     #[arg(flatten)]
+     common_args: CommonCompleteCommandArgs,
+ 
+-    #[arg(positional)]
++    // Like bash, the options end at the first name.
++    #[arg(positional, double_dash = "automatic")]
+     names: Vec<String>,
+ }
+ 
+@@ -582,7 +583,8 @@ pub(crate) struct CompOptCommand {
+     disabled_options: Vec<Choice<CompleteOption>>,
+ 
+     /// If specified, scopes updates to completions of the named commands.
+-    #[arg(positional)]
++    // Like bash, the options end at the first name.
++    #[arg(positional, double_dash = "automatic")]
+     names: Vec<String>,
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index 61e1b1f3843afe6b2fbd1619b200ef4a70560974..8e42705db5e97111372ff67b819a6e3363cdeec6 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -321,7 +321,6 @@ cases:
+       complete -p mycmd
+ 
+   - name: "compopt and complete -p take words after the first name as names"
+-    known_failure: true # TODO(complete): options after a name are still parsed as options
+     min_oracle_version: "5.3" # the fullquote option was added in 5.3
+     stdin: |
+       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }

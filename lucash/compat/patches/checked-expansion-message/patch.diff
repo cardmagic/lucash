@@ -1,0 +1,47 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 4c2b3097971e5ac100d66a380d861c2634e61a67..6bd648cd0a36ce8d5993721ab6d8a7f1df870d8c 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1528,16 +1528,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 let expanded_parameter = self
+                     .expand_parameter_allowing_unset(&parameter, indirect, context)
+                     .await?;
+-                let error_message = error_message.as_ref().map_or("", |v| v.as_str());
+-
+-                match (test_type, expanded_parameter.classify()) {
++                match (&test_type, expanded_parameter.classify()) {
+                     (_, ParameterState::NonZeroLength)
+                     | (
+                         brush_parser::word::ParameterTestType::Unset,
+                         ParameterState::DefinedEmptyString,
+                     ) => Ok(expanded_parameter),
+                     _ => {
+-                        let result = self.expand_own_word_to_str(error_message, context).await?;
++                        let error_message = error_message.filter(|m| !m.is_empty());
++                        let result = if let Some(error_message) = error_message {
++                            let expansion = self.expand_own_word(&error_message, context).await?;
++                            fieldsplit::split_fields(&self.shell.ifs(), expansion)
++                                .into_iter()
++                                .map(String::from)
++                                .join(" ")
++                        } else if matches!(test_type, brush_parser::word::ParameterTestType::Unset)
++                        {
++                            String::from("parameter not set")
++                        } else {
++                            String::from("parameter null or not set")
++                        };
+                         let err: error::Error =
+                             error::ErrorKind::CheckedExpansionError(result).into();
+ 
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index f243081daa7af3536fa2618c5504ac0dccd0a4fd..081ee44eb52fbc61b13692a5b836e31a22375077 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1047,7 +1047,6 @@ cases:
+       echo "[${u:-${y/a/$@}}] [${u:-${y/a/${arr[@]}}}]"
+ 
+   - name: "Message of a checked expansion"
+-    known_failure: true # TODO(expansion): bash splits the message into words and joins them with single spaces, and has a default message for an empty one
+     stdin: |
+       y='a  b'
+       ( : ${u:?$y} ) 2>&1 | sed 's/^.*: //'

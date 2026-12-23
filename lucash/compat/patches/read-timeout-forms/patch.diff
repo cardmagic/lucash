@@ -1,0 +1,38 @@
+diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
+index 67c097e174a3dfded542878518deb35a6c62e690..cff59c6e8f3dc2165adf2913a3335d3dc74a932a 100644
+--- a/brush-builtins/src/read.rs
++++ b/brush-builtins/src/read.rs
+@@ -654,7 +654,12 @@ impl ReadCommand {
+ ///
+ /// TODO(read): Bash uses $TMOUT as a default timeout for `read` when -t is not specified.
+ fn parse_timeout(spec: &str) -> Option<Duration> {
+-    let secs: f64 = spec.parse().ok()?;
++    let unsigned = spec.strip_prefix(['+', '-']).unwrap_or(spec);
++    if !unsigned.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
++        return None;
++    }
++    let zero = matches!(unsigned, "" | ".");
++    let secs: f64 = if zero { 0.0 } else { spec.parse().ok()? };
+ 
+     // -0 is a zero timeout; other negatives, infinities and NaN are invalid.
+     if !secs.is_finite() || secs < 0.0 {
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index c3e53a86a371d1b2d8f125dfe5750c4855f78cb9..4db6c47a74de6ef17c5c00a400c8c20b9ba79137 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -171,7 +171,6 @@ cases:
+       done
+ 
+   - name: "read treats an empty timeout as zero"
+-    known_failure: true # TODO(read): an empty timeout is rejected as invalid
+     ignore_stderr: true
+     stdin: |
+       for t in '' .; do
+@@ -579,7 +578,6 @@ cases:
+       x=keep; read -t 5 -t 1 x <<< data; echo "rc=$? x=$x"
+ 
+   - name: "read -t with an exponent fails with status 1"
+-    known_failure: true # TODO(read): accepts 1e1
+     ignore_stderr: true
+     stdin: |
+       read -t 1e1 x <<< 'a'; echo "rc=$? x=[$x]"

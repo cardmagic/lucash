@@ -1,0 +1,76 @@
+diff --git a/brush-builtins/src/dirs.rs b/brush-builtins/src/dirs.rs
+index 174e709150abad952bf278705fa363609b2505ee..961339f5e6d4890e509b8d2f3af7e914adde69af 100644
+--- a/brush-builtins/src/dirs.rs
++++ b/brush-builtins/src/dirs.rs
+@@ -86,6 +86,19 @@ pub(crate) fn report_out_of_range<SE: brush_core::ShellExtensions>(
+     Ok(ExecutionResult::general_error())
+ }
+ 
++/// Lists the directory stack after `pushd` or `popd` changed it. As in bash, a failure to
++/// write the listing is reported, and the change still decides the status.
++pub(crate) async fn list_changed_stack<SE: brush_core::ShellExtensions>(
++    context: brush_core::ExecutionContext<'_, SE>,
++) -> Result<ExecutionResult, DirError> {
++    let mut stderr = context.stderr();
++    let name = context.command_name.clone();
++    if let Err(error) = builtins::Builtin::execute(DirsCommand::default(), context).await {
++        let _ = writeln!(stderr, "{name}: {error}");
++    }
++    Ok(ExecutionResult::success())
++}
++
+ brush_winnow_args_adapter::impl_parse_args!(DirsCommand);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DirsCommand {
+diff --git a/brush-builtins/src/popd.rs b/brush-builtins/src/popd.rs
+index 97318b9a62cc3c053122b50bc706e26b4229f2a2..ac98dc599452fb7959ce4fb0ca41fa15d4ee661d 100644
+--- a/brush-builtins/src/popd.rs
++++ b/brush-builtins/src/popd.rs
+@@ -1,4 +1,4 @@
+-use brush_core::{ExecutionResult, builtins};
++use brush_core::builtins;
+ use winnow_args::value::Signed;
+ 
+ /// Pop a path from the current directory stack.
+@@ -39,11 +39,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
+         }
+         context.shell.directory_stack_mut().remove(position);
+ 
+-        // Display dirs.
+-        let dirs_cmd = crate::dirs::DirsCommand::default();
+-        // The change to the stack decides the status, not the listing.
+-        let _ = dirs_cmd.execute(context).await?;
+-
+-        Ok(ExecutionResult::success())
++        crate::dirs::list_changed_stack(context).await
+     }
+ }
+diff --git a/brush-builtins/src/pushd.rs b/brush-builtins/src/pushd.rs
+index 70bdf7aad927dec0de02e34f7d49b09b659cca1e..cf9c2a630c27ddc63e4866aa668da7f973019052 100644
+--- a/brush-builtins/src/pushd.rs
++++ b/brush-builtins/src/pushd.rs
+@@ -90,11 +90,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PushdCommand {
+             stack.push(prev_working_dir);
+         }
+ 
+-        // Display dirs.
+-        let dirs_cmd = crate::dirs::DirsCommand::default();
+-        // The change to the stack decides the status, not the listing.
+-        let _ = dirs_cmd.execute(context).await?;
+-
+-        Ok(ExecutionResult::success())
++        crate::dirs::list_changed_stack(context).await
+     }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+index 83281acffba09a8416e9733dab188839faeb4b93..723f98a721efbb1c057dc69f2bc22090cbed240c 100644
+--- a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+@@ -73,7 +73,6 @@ cases:
+       echo "dirs: $?"
+ 
+   - name: "pushd and popd succeed when the stack listing can't be written"
+-    known_failure: true # TODO(dirs): a failed write of the listing fails pushd and popd
+     incompatible_platforms: ["macos"] # no /dev/full
+     ignore_stderr: true # the write error's wording is tracked separately
+     stdin: |

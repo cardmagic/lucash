@@ -1,0 +1,60 @@
+name: "Compat patch mapfile-callback"
+cases:
+  - name: "mapfile -C calls back for each group of lines"
+    stdin: |
+      cb() { echo "cb $*"; }
+      mapfile -t -C cb -c 1 arr <<< $'a\nb'; declare -p arr
+
+  - name: "mapfile -C evaluates the callback with the index and the line"
+    stdin: |
+      cb() { echo "cb [$*]"; return 3; }
+      arr=(x y z)
+      mapfile -t -C cb -c 2 arr <<< $'a\nb\nc'; echo "rc=$?"
+      declare -p arr
+      mapfile -t -C 'echo $((1+1))' -c 1 b <<< 'q  w'
+      mapfile -C cb -c 1 -O 2 arr <<< 'p'
+      mapfile -C cb arr <<< 'no call'
+
+  - name: "A mapfile callback runs before its line is stored"
+    stdin: |
+      cb() { echo "cb($1,$2) len=${#arr[@]}"; }
+      arr=(old1 old2)
+      mapfile -t -c 1 -C cb arr <<< $'a\nb\nc'
+      declare -p arr
+      mapfile -t -c 2 -C cb -O 5 arr <<< $'d\ne'
+      declare -p arr
+
+  - name: "exit in a mapfile callback ends the shell"
+    stdin: |
+      cb() { exit 4; }
+      mapfile -t -c 1 -C cb arr <<< $'a\nb'
+      echo after
+
+  - name: "A mapfile callback can read the input after its line"
+    stdin: |
+      printf 'a\nb\nc\n' | { cb() { read -r x; }; mapfile -t -c 1 -C cb a; echo "${a[*]}"; }
+      printf '1\n2\n\n3\n' | { mapfile -t -s 1 -n 2 a; echo "${#a[@]}:${a[*]}"; }
+
+  - name: "A mapfile callback runs with the terminal in its usual mode"
+    pty: true
+    ignore_stdout: true # Prompts and the echo of the input don't line up
+    stdin: |
+      #expect-prompt
+      cb() { stty -a | grep -o -- '-*icanon' >> mode.txt; }
+      #send:Enter
+      #expect-prompt
+      echo re""ady; mapfile -n 2 -c 1 -C cb a
+      #send:Enter
+      #expect:ready
+      one
+      #send:Enter
+      two
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "return, break, and continue in a mapfile callback act on the caller"
+    stdin: |
+      f() { mapfile -c 1 -C 'return 7;' a <<< one; echo bad; }; f; echo "f=$?"
+      for i in 1 2; do mapfile -c 1 -C 'break;' a <<< one; echo in; done; echo "out $i"
+      for i in 1 2; do mapfile -c 1 -C 'continue;' a <<< one; echo in; done; echo "out $i"

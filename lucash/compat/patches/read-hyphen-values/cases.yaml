@@ -1,0 +1,13 @@
+name: "Compat patch read-hyphen-values"
+cases:
+  - name: "read option values may begin with a hyphen"
+    stdin: |
+      read -d -x x <<< 'a-xb'; echo "x=[$x] rc=$?"
+      read -d -- x <<< 'a-b'; echo "x=[$x] rc=$?"
+      read -p -x x <<< 'a'; echo "x=[$x] rc=$?"
+
+  - name: "read takes a value that looks like an option as the value"
+    stdin: |
+      read -d -r x <<< 'a\b-rc'; echo "x=[$x] rc=$?"
+      read -d -a arr <<< 'a b-c'; echo "arr=[$arr] rc=$?"
+      read -p -r -d . x <<< 'a\b.c'; echo "x=[$x] rc=$?"

@@ -94,7 +94,7 @@ impl Writes {
 fn collect(expression: ArithmeticExpr, names: &mut Vec<String>) {
     match expression {
         ArithmeticExpr::Literal(_) | ArithmeticExpr::Reference(ArithmeticTarget::Variable(_)) => {}
-        ArithmeticExpr::Reference(ArithmeticTarget::ArrayElement(_, index))
+        ArithmeticExpr::Reference(ArithmeticTarget::ArrayElement(_, index, _))
         | ArithmeticExpr::UnaryOp(_, index) => collect(*index, names),
         ArithmeticExpr::BinaryOp(_, left, right) => {
             collect(*left, names);
@@ -117,7 +117,7 @@ fn collect(expression: ArithmeticExpr, names: &mut Vec<String>) {
 fn write_target(target: ArithmeticTarget, names: &mut Vec<String>) {
     match target {
         ArithmeticTarget::Variable(name) => names.push(name),
-        ArithmeticTarget::ArrayElement(name, index) => {
+        ArithmeticTarget::ArrayElement(name, index, _) => {
             names.push(name);
             collect(*index, names);
         }

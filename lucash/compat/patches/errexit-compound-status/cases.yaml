@@ -1,0 +1,26 @@
+name: "Compat patch errexit-compound-status"
+cases:
+  - name: "Error on left side of && as the last command of a for loop"
+    stdin: |
+      set -e
+      for x in a; do false && true; done
+      echo "after for"
+
+  - name: "A compound command that fails through an ignored failure doesn't end the shell"
+    stdin: |
+      set -e
+      trap 'echo "ERR trap"' ERR
+      { false && true; }; echo "group: $?"
+      if true; then false && true; fi; echo "if: $?"
+      case x in x) false && true ;; esac; echo "case: $?"
+      for x in a; do ! true; done; echo "negated: $?"
+      i=0; while [ $i -lt 1 ]; do i=1; false && true; done; echo "while: $?"
+      { { false && true; }; } > /dev/null; echo "nested: $?"
+
+  - name: "A function or subshell that fails through an ignored failure ends the shell"
+    stdin: |
+      f() { false && true; }
+      (set -e; { f; }; echo "not reached"); echo "function: $?"
+      (set -e; ( false && true ); echo "not reached"); echo "subshell: $?"
+      (set -e; { false && true; (( 0 )); }; echo "not reached"); echo "arithmetic: $?"
+      (set -e; for x in a; do false || false; done; echo "not reached"); echo "or list: $?"

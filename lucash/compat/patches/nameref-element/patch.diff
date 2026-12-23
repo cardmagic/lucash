@@ -1,0 +1,504 @@
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index ffb39e6b1ede0071860ca99e912df17d6ba896d5..1ddce162f5257f497c1e3861e948c13032800e70 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -397,6 +397,16 @@ fn assign(
+ ) -> Result<i64, EvalError> {
+     match lvalue {
+         ast::ArithmeticTarget::Variable(name) => {
++            if let Ok(Some(target)) = shell
++                .env()
++                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
++                && let Ok(ast::ArithmeticExpr::Reference(element)) =
++                    brush_parser::arithmetic::parse(&target)
++                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
++            {
++                return assign(shell, &element, value, depth);
++            }
++
+             shell
+                 .env_mut()
+                 .update_or_add(
+diff --git a/brush-core/src/env.rs b/brush-core/src/env.rs
+index 1f2eed89c69e44315b00713c8d1c3233093821e0..9e1da016ee32782bd6c2ccdf6802b33ddc025cd2 100644
+--- a/brush-core/src/env.rs
++++ b/brush-core/src/env.rs
+@@ -342,6 +342,10 @@ impl ShellEnvironment {
+         let name = self
+             .resolved_name(name, EnvironmentLookup::Anywhere)
+             .unwrap_or(Cow::Borrowed(name));
++        if let Some((array, index)) = split_subscript(&name) {
++            self.unset_index(array, index)?;
++            return Ok(None);
++        }
+         self.unset_unresolved(&name)
+     }
+ 
+@@ -500,6 +504,20 @@ impl ShellEnvironment {
+         let name = name.into();
+         let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
+ 
++        if let Some((array, index)) = split_subscript(&name) {
++            let variables::ShellValueLiteral::Scalar(value) = value else {
++                return Err(error::ErrorKind::AssigningListToArrayMember.into());
++            };
++            return self.update_or_add_array_element(
++                array,
++                index.to_owned(),
++                value,
++                updater,
++                lookup_policy,
++                scope_if_creating,
++            );
++        }
++
+         let auto_export = self.export_variables_on_modification;
+         if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
+             var.assign(value, false)?;
+@@ -678,6 +696,14 @@ fn nameref_target(var: &ShellVariable) -> Option<String> {
+     }
+ }
+ 
++/// Splits the name of an array element, such as `arr[1]`, into the array name and the
++/// subscript.
++fn split_subscript(name: &str) -> Option<(&str, &str)> {
++    let (array, rest) = name.split_once('[')?;
++    let index = rest.strip_suffix(']')?;
++    valid_variable_name(array).then_some((array, index))
++}
++
+ /// Checks if the given name is a valid variable name.
+ pub fn valid_variable_name(s: &str) -> bool {
+     let mut cs = s.chars();
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index 342ba66acdea4b337a31cd385601af6967013c27..7d19cbc58d2096a858504abd3c0e6889060b6bc2 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -66,6 +66,14 @@ pub enum ErrorKind {
+     #[error("warning: {0}: maximum nameref depth (8) exceeded")]
+     NamerefDepthExceeded(String),
+ 
++    /// A name is not a valid variable name for the operation.
++    #[error("`{0}': not a valid identifier")]
++    NotValidIdentifier(String),
++
++    /// An array subscript is not valid for the operation.
++    #[error("{0}: bad array subscript")]
++    BadArraySubscript(String),
++
+     /// Checked expansion error.
+     #[error("expansion error: {0}")]
+     CheckedExpansionError(String),
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index f1f4e75f10773f366e799cb6c4255ce3c231a3f6..9af92415efc60889945338e56fb9177da9a6edee 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2006,6 +2006,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         value: T,
+         context: WordContext,
+     ) -> Result<(), error::Error> {
++        let element = self.nameref_element(parameter);
++        let parameter = element.as_ref().unwrap_or(parameter);
+         let (variable_name, index) = match parameter {
+             brush_parser::word::Parameter::Named(name) => (name, None),
+             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
+@@ -2159,6 +2161,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         allow_unset_vars: bool,
+         context: WordContext,
+     ) -> Result<Expansion, error::Error> {
++        let element = self.nameref_element(parameter);
++        let parameter = element.as_ref().unwrap_or(parameter);
+         match parameter {
+             brush_parser::word::Parameter::Positional(p) => {
+                 if *p == 0 {
+@@ -2263,6 +2267,34 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         }
+     }
+ 
++    /// Returns the array element parameter that a name reference refers to, such as
++    /// `arr[1]` for a name reference with the value `arr[1]`.
++    fn nameref_element(
++        &self,
++        parameter: &brush_parser::word::Parameter,
++    ) -> Option<brush_parser::word::Parameter> {
++        let brush_parser::word::Parameter::Named(name) = parameter else {
++            return None;
++        };
++        let target = self
++            .shell
++            .env()
++            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
++            .ok()??;
++        if env::valid_variable_name(&target) {
++            return None;
++        }
++        brush_parser::word::parse_parameter(&target, &self.parser_options)
++            .ok()
++            .filter(|element| {
++                matches!(
++                    element,
++                    brush_parser::word::Parameter::NamedWithIndex { .. }
++                        | brush_parser::word::Parameter::NamedWithAllIndices { .. }
++                )
++            })
++    }
++
+     async fn expand_array_index(
+         &mut self,
+         index: &str,
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 8a4ea72766ce45c1c4b5c6f7e87e1cd4126aadc2..602e0c5848eb66a481851f679ab4bd0bc2be0f92 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1639,11 +1639,23 @@ async fn apply_assignment(
+             .await;
+     }
+ 
+-    // An assignment to a name reference goes to the variable it refers to.
++    // An assignment to a name reference goes to the variable it refers to, which can be
++    // an array element.
+     let resolved_name = shell
+         .env()
+         .resolve_nameref(variable_name, EnvironmentLookup::Anywhere)?;
+-    let variable_name = resolved_name.as_ref().unwrap_or(variable_name);
++    let element = match &resolved_name {
++        Some(target) => nameref_element(shell, target, assignment)?,
++        None => None,
++    };
++    if let Some((_, index)) = &element {
++        array_index = Some(expansion::basic_expand_word(shell, params, index).await?);
++    }
++    let variable_name = element
++        .as_ref()
++        .map(|(array, _)| array)
++        .or(resolved_name.as_ref())
++        .unwrap_or(variable_name);
+ 
+     // See if we need to eval an array index.
+     if let Some(idx) = &array_index {
+@@ -1767,6 +1779,32 @@ async fn apply_assignment(
+     shell.env_mut().add(variable_name, new_var, creation_scope)
+ }
+ 
++/// Returns the array name and the subscript of the array element that a name reference
++/// refers to, if its target is an array element. A list or a subscripted assignment can't
++/// go to an array element.
++fn nameref_element(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    target: &str,
++    assignment: &ast::Assignment,
++) -> Result<Option<(String, String)>, error::Error> {
++    if crate::env::valid_variable_name(target) {
++        return Ok(None);
++    }
++
++    let parameter = brush_parser::word::parse_parameter(target, &shell.parser_options());
++    let to_element = matches!(assignment.name, ast::AssignmentName::VariableName(_))
++        && matches!(assignment.value, ast::AssignmentValue::Scalar(_));
++    match parameter {
++        Ok(brush_parser::word::Parameter::NamedWithIndex { name, index }) if to_element => {
++            Ok(Some((name, index)))
++        }
++        Ok(brush_parser::word::Parameter::NamedWithAllIndices { .. }) if to_element => {
++            Err(error::ErrorKind::BadArraySubscript(target.to_owned()).into())
++        }
++        _ => Err(error::ErrorKind::NotValidIdentifier(target.to_owned()).into()),
++    }
++}
++
+ #[expect(clippy::too_many_lines)]
+ pub(crate) async fn setup_redirect(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+diff --git a/brush-shell/tests/cases/compat/arrays.yaml b/brush-shell/tests/cases/compat/arrays.yaml
+index 419c05dd6ef062a2e04dbf08eda233538504f09b..7432de98e1a81f3330409817bdab73d8d0e6f780 100644
+--- a/brush-shell/tests/cases/compat/arrays.yaml
++++ b/brush-shell/tests/cases/compat/arrays.yaml
+@@ -535,7 +535,6 @@ cases:
+       for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
+ 
+   - name: "read into an array element"
+-    known_failure: true # TODO(builtins): read ignores a subscripted name
+     stdin: |
+       declare -A m
+       read -r "m[k]" <<< 1
+diff --git a/brush-shell/tests/cases/compat/builtins/getopts.yaml b/brush-shell/tests/cases/compat/builtins/getopts.yaml
+index 61d0a154c499895c52aee56b5b92f02ac6265d6a..e61059eadb7eaa446890e29a5546a5626d438aad 100644
+--- a/brush-shell/tests/cases/compat/builtins/getopts.yaml
++++ b/brush-shell/tests/cases/compat/builtins/getopts.yaml
+@@ -465,7 +465,6 @@ cases:
+       echo "OPTARG: ${OPTARG}"
+ 
+   - name: "getopts writes through subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=(x x x)
+       declare -n ref='arr[1]'
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index 081152e8ba2afc46ae993df6f01157cc24762287..c3e53a86a371d1b2d8f125dfe5750c4855f78cb9 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -409,7 +409,6 @@ cases:
+       echo "ref[1]: ${ref[1]}"
+ 
+   - name: "read into subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[1]'
+diff --git a/brush-shell/tests/cases/compat/nameref.yaml b/brush-shell/tests/cases/compat/nameref.yaml
+index 92c20450edc9267ddbd189b4b5f566c9ce4eb88d..7959282f96857cc78538beedf5bbd1942c6df2cb 100644
+--- a/brush-shell/tests/cases/compat/nameref.yaml
++++ b/brush-shell/tests/cases/compat/nameref.yaml
+@@ -160,7 +160,6 @@ cases:
+       echo "count: ${#ref[@]}"
+ 
+   - name: "Nameref to array element"
+-    known_failure: true
+     stdin: |
+       arr=(zero one two three)
+       declare -n ref='arr[2]'
+@@ -265,7 +264,6 @@ cases:
+       echo "var1=$var1 var2=$var2 var3=$var3"
+ 
+   - name: "Nameref to array element - arithmetic increment"
+-    known_failure: true
+     stdin: |
+       arr=(10 20 30 40)
+       declare -n ref='arr[2]'
+@@ -275,7 +273,6 @@ cases:
+       echo "arr[2]: ${arr[2]}"
+ 
+   - name: "Nameref to array element - arithmetic compound assign"
+-    known_failure: true
+     stdin: |
+       arr=(100 200 300)
+       declare -n ref='arr[1]'
+@@ -285,7 +282,6 @@ cases:
+       echo "arr[1]: ${arr[1]}"
+ 
+   - name: "Nameref to array element - arithmetic expression"
+-    known_failure: true
+     stdin: |
+       arr=(100 200 300)
+       declare -n ref='arr[2]'
+@@ -293,7 +289,6 @@ cases:
+       echo "arr[2]: ${arr[2]}"
+ 
+   - name: "Nameref to array element - string append"
+-    known_failure: true
+     stdin: |
+       arr=(hello world)
+       declare -n ref='arr[0]'
+@@ -301,14 +296,12 @@ cases:
+       echo "arr[0]: ${arr[0]}"
+ 
+   - name: "Nameref to array element - length"
+-    known_failure: true
+     stdin: |
+       arr=("short" "a longer string here" "x")
+       declare -n ref='arr[1]'
+       echo "len: ${#ref}"
+ 
+   - name: "Nameref to array element - parameter transformations"
+-    known_failure: true
+     stdin: |
+       arr=("hello world" "foo")
+       declare -n ref='arr[0]'
+@@ -316,14 +309,12 @@ cases:
+       echo "Q: ${ref@Q}"
+ 
+   - name: "Nameref to array element - substring"
+-    known_failure: true
+     stdin: |
+       arr=("abcdefgh" "xyz")
+       declare -n ref='arr[0]'
+       echo "sub: ${ref:1:3}"
+ 
+   - name: "Nameref to array element - pattern substitution"
+-    known_failure: true
+     stdin: |
+       arr=("hello world hello" "x")
+       declare -n ref='arr[0]'
+@@ -337,14 +328,12 @@ cases:
+       echo "default: ${ref:-fallback}"
+ 
+   - name: "Nameref to array element - negative index"
+-    known_failure: true
+     stdin: |
+       arr=(a b c d e)
+       declare -n ref='arr[-1]'
+       echo "ref: $ref"
+ 
+   - name: "Nameref to associative array element"
+-    known_failure: true
+     stdin: |
+       declare -A map=([foo]=bar [baz]=qux)
+       declare -n ref='map[foo]'
+@@ -353,7 +342,6 @@ cases:
+       echo "map_foo: ${map[foo]}"
+ 
+   - name: "Nameref to array element - unset through ref"
+-    known_failure: true
+     stdin: |
+       arr=(a b c d)
+       declare -n ref='arr[2]'
+@@ -371,7 +359,6 @@ cases:
+       echo "final: $final"
+ 
+   - name: "Nameref 3-level chain to array element"
+-    known_failure: true
+     stdin: |
+       arr=(A B C)
+       declare -n mid='arr[1]'
+@@ -505,7 +492,6 @@ cases:
+       echo "ternary: $(( ref ? 100 : 200 ))"
+ 
+   - name: "Nameref chain to assoc array element"
+-    known_failure: true
+     stdin: |
+       declare -A map=([k]=v)
+       declare -n mid='map[k]'
+@@ -513,7 +499,6 @@ cases:
+       echo "top: $top"
+ 
+   - name: "Nameref to array element - set test"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[1]'
+@@ -581,7 +566,6 @@ cases:
+       echo "b: ${mymap[b]}"
+ 
+   - name: "Nameref to array element - test -v treats resolved name literally"
+-    known_failure: true
+     stdin: |
+       # In bash, [[ -v ref ]] where ref→arr[2] looks for a variable literally
+       # named "arr[2]", not array element arr at index 2. So it's always unset.
+@@ -599,7 +583,6 @@ cases:
+       [[ -v ref ]] && echo "set" || echo "unset"
+ 
+   - name: "Nameref to arr[@] expands all elements"
+-    known_failure: true
+     stdin: |
+       arr=(x y z)
+       declare -n ref='arr[@]'
+@@ -1009,7 +992,6 @@ cases:
+       echo "expr2: $(( ref * ref ))"
+ 
+   - name: "Nameref array element in arithmetic for loop"
+-    known_failure: true
+     stdin: |
+       arr=(0)
+       declare -n ref='arr[0]'
+@@ -1412,7 +1394,6 @@ cases:
+       echo "z set: ${ref[z]+yes}"
+ 
+   - name: "Nameref to array element - computed index"
+-    known_failure: true
+     stdin: |
+       arr=(10 20 30 40 50)
+       i=3
+@@ -1422,7 +1403,6 @@ cases:
+       echo "arr[3]: ${arr[3]}"
+ 
+   - name: "Nameref to array element - out of bounds"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[10]'
+@@ -1431,7 +1411,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref to assoc array - missing key then assign"
+-    known_failure: true
+     stdin: |
+       declare -A map=([x]=1)
+       declare -n ref='map[missing]'
+@@ -1440,7 +1419,6 @@ cases:
+       echo "map[missing]: ${map[missing]}"
+ 
+   - name: "Nameref to arr[@] - write attempt"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       arr=(a b c)
+@@ -1450,7 +1428,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Nameref to arr[*] expansion"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[*]'
+@@ -1841,7 +1818,6 @@ cases:
+       echo "val: '${x}'"
+ 
+   - name: "Array assignment through nameref-to-subscript errors"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       arr=(1 2 3)
+@@ -1851,7 +1827,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Integer array element via nameref with +="
+-    known_failure: true
+     stdin: |
+       declare -ia arr=(10 20 30)
+       declare -n ref='arr[1]'
+@@ -1881,7 +1856,6 @@ cases:
+       echo "ref0: '${ref[0]}'"
+ 
+   - name: "Compound array append through subscripted nameref errors"
+-    known_failure: true
+     ignore_stderr: true
+     stdin: |
+       arr=(a b c)
+@@ -1936,7 +1910,6 @@ cases:
+       echo "done"
+ 
+   - name: "Env var lookup through subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=(zero one two three)
+       declare -n ref='arr[2]'
+@@ -1964,7 +1937,6 @@ cases:
+       echo "keys: '${!ref[@]}'"
+ 
+   - name: "Let assignment through subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=(10 20 30)
+       declare -n ref='arr[1]'
+@@ -1974,7 +1946,6 @@ cases:
+       echo "arr[1]: ${arr[1]}"
+ 
+   - name: "Arithmetic (( )) with subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=(100 200 300)
+       declare -n ref='arr[0]'
+@@ -1983,7 +1954,6 @@ cases:
+       echo "expr: $(( ref * 2 ))"
+ 
+   - name: "String length through subscripted nameref"
+-    known_failure: true
+     stdin: |
+       arr=("short" "a longer string here" "x")
+       declare -n ref='arr[1]'
+@@ -2039,7 +2009,6 @@ cases:
+       bash -c 'echo "target: $target"'
+ 
+   - name: "Subscripted nameref with set -u when element is set"
+-    known_failure: true
+     stdin: |
+       set -u
+       arr=(a b c)
+@@ -2126,7 +2095,6 @@ cases:
+       echo "exit: $?"
+ 
+   - name: "Declare -p on subscripted nameref shows nameref itself"
+-    known_failure: true
+     stdin: |
+       arr=(a b c)
+       declare -n ref='arr[1]'

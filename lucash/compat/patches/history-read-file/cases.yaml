@@ -1,0 +1,81 @@
+name: "Compat patch history-read-file"
+cases:
+  - name: "history -r appends the entries of the history file"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      printf 'f1\n\nf2\n' > history-file.txt
+      history -r
+      history
+      unset HISTFILE
+
+  - name: "history -n reads the lines that the shell has not read"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      printf 'f1\nf2\n' > history-file.txt
+      history -n
+      printf 'f3\n' >> history-file.txt
+      history -n
+      history -c
+      printf 'f4\n' >> history-file.txt
+      history -n; history
+      unset HISTFILE
+
+  - name: "history -r and -n take a file name and share one position"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      printf 'o1\no2\no3\n' > other.txt
+      history -n other.txt
+      printf 'f1\nf2\n' > history-file.txt
+      history -n
+      history -r other.txt
+      printf 'f3\nf4\n' >> history-file.txt
+      history -n
+      history
+      history -r missing.txt; echo "history -r missing.txt: $?"
+      history -n missing.txt; echo "history -n missing.txt: $?"
+      unset HISTFILE
+
+  - name: "history -a moves the position of history -n past what it writes"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      history -a
+      history -n; history
+      printf 'n1\n' >> history-file.txt
+      history -n; history 2
+      unset HISTFILE
+
+  - name: "history -n in an interactive shell skips the lines read at startup"
+    ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+    args: ["-i"]
+    env:
+      HISTFILE: "history-file.txt"
+    test_files:
+      - path: "history-file.txt"
+        contents: |
+          f1
+          f2
+    stdin: |
+      printf 'n1\n' >> history-file.txt
+      history -n
+      history
+
+  - name: "history -a writes the lines that history -n read"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      printf 'n1\n' > history-file.txt
+      history -n
+      history -a
+      unset HISTFILE
+      cat history-file.txt

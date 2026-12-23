@@ -1,0 +1,53 @@
+diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
+index 09bdbb5da75e96841916d8fb840bdeb639b551a5..77ad58bbb5b09320e55027d976240df87e71f105 100644
+--- a/brush-core/src/completion.rs
++++ b/brush-core/src/completion.rs
+@@ -867,11 +867,7 @@ impl Spec {
+                         .sorted(),
+                     prefix,
+                 ),
+-                CompleteAction::Signal => extend_matching(
+-                    c,
+-                    traps::TrapSignal::iterator().map(traps::TrapSignal::as_str),
+-                    prefix,
+-                ),
++                CompleteAction::Signal => extend_matching(c, signal_names(), prefix),
+                 CompleteAction::Stopped => extend_matching(
+                     c,
+                     shell
+@@ -1449,6 +1445,23 @@ fn command_completions(
+     names
+ }
+ 
++/// Returns the names of the trappable signals in the order bash lists them: `EXIT` and the
++/// signals by number, then the shell's own traps, `DEBUG`, `ERR`, and `RETURN`.
++fn signal_names() -> impl Iterator<Item = &'static str> {
++    traps::TrapSignal::iterator()
++        .filter_map(|signal| Some((i32::try_from(signal).ok()?, signal)))
++        .sorted_by_key(|(number, _)| *number)
++        .map(|(_, signal)| signal.as_str())
++        .chain(
++            [
++                traps::TrapSignal::Debug,
++                traps::TrapSignal::Err,
++                traps::TrapSignal::Return,
++            ]
++            .map(traps::TrapSignal::as_str),
++        )
++}
++
+ /// Adds the `names` that start with `prefix` to `candidates`.
+ fn extend_matching<S: AsRef<str>>(
+     candidates: &mut Vec<String>,
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 8fae801e55b0bc884133530482f0bfdcb35d3a76..be688386638fce143e6f7d6da71b059ad0423d12 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -642,7 +642,6 @@ cases:
+       compgen -C 'echo b' 2>&1 | strip
+ 
+   - name: "compgen -A signal lists signals by number, with DEBUG, ERR, and RETURN last"
+-    known_failure: true # TODO(compgen): brush sorts the names, so DEBUG and ERR come first, and leaves out RETURN
+     stdin: |
+       compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
+ 

@@ -1,0 +1,19 @@
+name: "Compat patch compopt-plus-special-flags"
+cases:
+  - name: "compopt takes +D, +E, and +I as -D, -E, and -I"
+    min_oracle_version: "5.3" # not checked against older versions
+    stdin: |
+      complete -D -W x; complete -E -W y; complete -I -W z
+      compopt +D -o nospace; echo "rc=$?"
+      compopt +E -o nospace; echo "rc=$?"
+      compopt +I +o nospace -o dirnames; echo "rc=$?"
+      for flag in -D -E -I; do complete -p $flag; done
+
+  - name: "compopt takes +D alone, mixed with -D, and bundled"
+    min_oracle_version: "5.3" # the fullquote option was added in 5.3
+    stdin: |
+      complete -D -W x; complete -E -W e
+      compopt +D; echo "rc=$?"
+      compopt -D +D -o nospace; echo "rc=$?"
+      compopt +DE -o filenames; echo "rc=$?"
+      complete -p -D; complete -p -E

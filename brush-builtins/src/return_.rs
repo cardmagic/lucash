@@ -8,10 +8,14 @@ use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult, built
 pub(crate) struct ReturnCommand {
     /// The exit code to return.
     #[arg(positional, allow_negative_numbers)]
-    code: Option<i32>,
+    code: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ReturnCommand);
+brush_winnow_args_adapter::impl_parse_args!(
+    ReturnCommand,
+    parse =
+        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|code| Self { code })
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
     type Error = brush_core::Error;
@@ -20,11 +24,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        #[expect(clippy::cast_sign_loss)]
-        let code_8bit = if let Some(code_32bit) = &self.code {
-            (code_32bit & 0xFF) as u8
-        } else {
-            context.shell.last_exit_status()
+        let operands = match self.code.as_slice() {
+            [first, rest @ ..] if first == "--" => rest,
+            operands => operands,
+        };
+        let code_8bit = match crate::exit::status_operand(&context, operands)? {
+            crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
+            crate::exit::StatusOperand::Status(code) => code,
+            crate::exit::StatusOperand::NotNumeric if context.shell.options().posix_mode => {
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            }
+            crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),
         };
 
         if context.shell.in_function() || context.shell.in_sourced_script() {

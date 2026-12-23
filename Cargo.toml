@@ -101,6 +101,8 @@ files.extend-exclude = [
     "/CHANGELOG.md",
     # Exclude .git dir
     "/.git",
+    # A compat patch diff repeats lines of brush files, which typos checks where they are.
+    "/lucash/compat/*/*/patch.diff",
 ]
 
 [workspace.metadata.typos.default]

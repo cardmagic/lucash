@@ -1,0 +1,29 @@
+name: "Compat patch here-tag-dollar-quotes"
+cases:
+  - name: "Here doc tag with ANSI-C quoting"
+    ignore_stderr: true
+    stdin: |
+      cat <<$'E\x4fF'
+      a
+      EOF
+      echo after
+
+  - name: "Here doc tags with ANSI-C and locale quotes in them"
+    stdin: |
+      x=1
+      cat <<E$'O'F
+      b $x
+      EOF
+      cat <<$"EOF"
+      c $x
+      EOF
+      cat <<$'A\tB'
+      d
+      A	B
+      cat <<$'\101\x42C'
+      e
+      ABC
+      cat <<$'q\'\"\\'
+      f
+      q'"\
+      echo end

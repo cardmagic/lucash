@@ -1,0 +1,62 @@
+name: "Compat patch read-interrupted-by-signal"
+cases:
+  - name: "trapped signal interrupts read in POSIX mode"
+    stdin: |
+      set -o posix
+      trap 'echo got' USR1
+      exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+      read -r -u 3 x
+      echo "read=$? x=$x"
+
+  - name: "SIGTERM ends a shell blocked in read"
+    stdin: |
+      trap 'echo "x=[$x]"' EXIT
+      exec 3< <(sleep 1; echo line)
+      sh -c 'sleep 0.3; kill -TERM $PPID' &
+      read -r -u 3 x
+      echo after
+
+  - name: "a read in POSIX mode keeps the line that came before the signal"
+    stdin: |
+      set -o posix
+      trap 'echo got' USR2
+      exec 3< <(echo first; sleep 0.5; kill -USR2 $$; sleep 0.3; echo second)
+      read -r -u 3 x
+      echo "read=$? x=$x"
+      read -r -u 3 y
+      echo "read=$? y=$y"
+      read -r -u 3 z
+      echo "read=$? z=$z"
+
+  - name: "a read of /dev/null ends at once, also with a timeout and an EXIT trap"
+    stdin: |
+      read -t 1 x < /dev/null; echo "read -t=$?"
+      trap 'echo exit-trap' EXIT
+      read y < /dev/null; echo "read=$?"
+
+  - name: "A trapped SIGINT interrupts read in POSIX mode"
+    stdin: |
+      set -o posix
+      trap 'echo got-int' INT
+      exec 3< <(sleep 0.5; kill -INT $$; sleep 1; echo late)
+      read -r -u 3 x
+      echo "rc=$? x=$x"
+
+  - name: "read -t 0 checks no variable name, and assigns nothing"
+    stdin: |
+      read -t 0 bad-name <<< data; echo $?
+      x=5; REPLY=r; read -t 0 x <<< data; read -t 0 <<< data; echo "$? [$x] [$REPLY]"
+
+  - name: "read expands the subscript of an element that it names"
+    stdin: |
+      a=(one two); i=1; read 'a[$i]' <<< new; echo "${a[*]}"
+      declare -A m; k=x; read 'm[$k]' <<< C; declare -p m
+
+  - name: "read resolves each element in the order that it assigns them"
+    ignore_stderr: true
+    stdin: |
+      i=0; read i 'a[i]' <<< '2 value'; echo "${a[0]}:${a[2]}"
+      i=0; read -a a 'v[i++]' <<< 'a b'; echo "$i"
+      b=(keep); read 'b[1/0]' <<< x; echo "not here"
+      echo "${b[0]}"
+      coproc X { read; }; i=0; read -t 0 -u "${X[0]}" 'c[i++]'; echo "$?:$i"; echo go >&"${X[1]}"; wait

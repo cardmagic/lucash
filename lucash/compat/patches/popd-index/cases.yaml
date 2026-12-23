@@ -1,0 +1,33 @@
+name: "Compat patch popd-index"
+cases:
+  - name: "popd takes +N and -N"
+    ignore_stderr: true
+    stdin: |
+      cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
+      popd -n +1 >/dev/null; echo "rc=$? $(dirs -l)"
+      pushd -n /usr >/dev/null; popd -0 >/dev/null; echo "rc=$? $(dirs -l)"
+      popd +9 >/dev/null; echo "rc=$?"
+
+  - name: "popd +N removes the Nth directory of the listing"
+    ignore_stderr: true
+    stdin: |
+      s() { cd /; dirs -c; pushd -n /var >/dev/null; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null; }
+      s; popd +0; echo "rc=$? $PWD"
+      s; popd +1; echo "rc=$? $PWD"
+      s; popd -0; echo "rc=$? $PWD"
+      s; popd -3; echo "rc=$? $PWD"
+      s; popd -n +0; echo "rc=$? $PWD"
+      s; popd +1 +2; echo "rc=$? $PWD"
+      s; popd +x; echo "rc=$? $PWD"
+      cd /; dirs -c; popd +0; echo "rc=$?"
+
+  - name: "A popd that cannot change the directory keeps the stack"
+    ignore_stderr: true
+    stdin: |
+      mkdir a b
+      pushd a >/dev/null; pushd ../b >/dev/null
+      rmdir ../a
+      popd >/dev/null; echo "popd: $?"
+      dirs -p | sed 's|.*/||' | head -2; dirs -p | wc -l
+      popd +0 >/dev/null; echo "popd +0: $?"
+      dirs -p | sed 's|.*/||' | head -2; dirs -p | wc -l

@@ -1,0 +1,119 @@
+diff --git a/brush-parser/src/tokenizer.rs b/brush-parser/src/tokenizer.rs
+index f765202a12185183f26679135e958c4f0bfc1a5c..04ec97b6e49ae7ceaef46fe4ac8a5906eb5f01ad 100644
+--- a/brush-parser/src/tokenizer.rs
++++ b/brush-parser/src/tokenizer.rs
+@@ -1273,6 +1273,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+             // Handle being in a here document.
+             //
+             } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
++                if c != '\n'
++                    && matches!(
++                        self.cross_state.frame.expansion,
++                        Some(NestedExpansion::CommandSubstitution)
++                    )
++                    && self.line_is_here_tag(&state)
++                    && self.rest_of_line_closes_substitution()?
++                    && self.remove_here_end_tag(&mut state, &mut result, false)?
++                {
++                    continue;
++                }
++
+                 //
+                 // For now, just include the character in the current token. We also check
+                 // if there are leading tabs to be removed.
+@@ -1607,6 +1619,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
+         Ok(result)
+     }
+ 
++    /// Returns whether the body line read so far is the tag of the next here-document.
++    fn line_is_here_tag(&self, state: &TokenParseState) -> bool {
++        let Some(tag) = self.cross_state.frame.current_here_tags.first() else {
++            return false;
++        };
++        let tag = if tag.tag_was_escaped_or_quoted {
++            unquote_str(tag.tag.as_str())
++        } else {
++            tag.tag.clone()
++        };
++        let line = state
++            .current_token()
++            .rsplit('\n')
++            .next()
++            .unwrap_or_default();
++        !line.is_empty() && line == tag.trim_end_matches('\n')
++    }
++
++    /// Returns whether the rest of the current line closes the command substitution that the
++    /// tokenizer is in, reading the line ahead and putting it back.
++    fn rest_of_line_closes_substitution(&mut self) -> Result<bool, TokenizerError> {
++        let start = self.cross_state.cursor.clone();
++        let mut line = vec![];
++        while let Some(c) = self.next_char()? {
++            line.push(c);
++            if c == '\n' {
++                break;
++            }
++        }
++        let closes = closes_substitution(&line);
++        line.reverse();
++        let resume_at = std::mem::replace(&mut self.cross_state.cursor, start);
++        match self.unread.as_mut() {
++            Some(unread) => unread.chars.extend(line),
++            None => {
++                self.unread = Some(UnreadChars {
++                    chars: line,
++                    resume_at,
++                });
++            }
++        }
++        Ok(closes)
++    }
++
+     fn remove_here_end_tag(
+         &mut self,
+         state: &mut TokenParseState,
+@@ -1765,6 +1821,32 @@ const fn is_quoting_char(c: char) -> bool {
+     matches!(c, '\\' | '\'' | '\"')
+ }
+ 
++/// Returns whether shell text holds a `)` outside quotes, a comment, and the parentheses that
++/// the text opens: a `)` that closes a command substitution around the text.
++fn closes_substitution(text: &[char]) -> bool {
++    let mut depth = 0_usize;
++    let mut quote = None;
++    let mut word_start = true;
++    let mut chars = text.iter().copied();
++    while let Some(c) = chars.next() {
++        match (quote, c) {
++            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
++            (Some('"') | None, '\\') => {
++                chars.next();
++            }
++            (Some(_), _) => {}
++            (None, '\'' | '"') => quote = Some(c),
++            (None, '#') if word_start => return false,
++            (None, '(') => depth += 1,
++            (None, ')') if depth == 0 => return true,
++            (None, ')') => depth -= 1,
++            _ => {}
++        }
++        word_start = quote.is_none() && matches!(c, ' ' | '\t' | ';' | '&' | '|' | '(' | ')');
++    }
++    false
++}
++
+ /// Returns `s` with its quoting removed, as the shell's quote removal does.
+ ///
+ /// Removes quote chars that open or close a quote, and backslashes that escape the char
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index 6a830a563304f323a3fde8be37ece06e1cc7ab6f..6fc7230827d5b8f2afdb2f18621da7038c8b2a0f 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -733,7 +733,6 @@ cases:
+       body
+ 
+   - name: "Here doc in command substitution closed on its tag line"
+-    known_failure: true # TODO(tokenizer): bash ends the body at a line holding the tag followed by the substitution's ')'
+     ignore_stderr: true
+     stdin: |
+       x=$(cat <<EOF

@@ -1,0 +1,141 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index ef370316f6a95af6f16d90952642adb96c081252..e4942609a2070760fe6313a70d714ba3ab634775 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -7,12 +7,7 @@ use std::{
+ /// Query or manipulate the shell's command history.
+ // TODO(history): Evaluate which of the options conflict with each other.
+ #[derive(winnow_args::Args)]
+-#[arg(
+-    group("anrw", message = "cannot use more than one of -anrw"),
+-    disable_help_short,
+-    disable_version_flag,
+-    disable_help_subcommand
+-)]
++#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct HistoryCommand {
+     /// Clears all history.
+     #[arg(short = 'c')]
+@@ -21,26 +16,26 @@ pub(crate) struct HistoryCommand {
+     /// Deletes the history entry at the given offset. Positive offsets are relative to the
+     /// beginning of the history, while negative offsets are relative to the end of the history.
+     #[arg(short = 'd', value_name = "OFFSET", allow_negative_numbers)]
+-    delete_offset: Option<i64>,
++    delete_offset: Option<String>,
+ 
+     /// Appends the history from the current session to the history file. The
+     /// first argument names the file, if given.
+-    #[arg(short = 'a', group = "anrw")]
++    #[arg(short = 'a')]
+     append_session_to_file: bool,
+ 
+     /// Appends any remaining history from the history file to the current session. The
+     /// first argument names the file, if given.
+-    #[arg(short = 'n', group = "anrw")]
++    #[arg(short = 'n')]
+     append_rest_of_file_to_session: bool,
+ 
+     /// Appends the history from the history file to the current session. The first
+     /// argument names the file, if given.
+-    #[arg(short = 'r', group = "anrw")]
++    #[arg(short = 'r')]
+     append_file_to_session: bool,
+ 
+     /// Replaces the history file with the current session history. The first
+     /// argument names the file, if given.
+-    #[arg(short = 'w', group = "anrw")]
++    #[arg(short = 'w')]
+     write_session_to_file: bool,
+ 
+     /// History-expands positional arguments and displays them.
+@@ -52,7 +47,7 @@ pub(crate) struct HistoryCommand {
+     append: bool,
+ 
+     /// Arguments.
+-    #[arg(positional, double_dash = "automatic", allow_negative_numbers)]
++    #[arg(positional, double_dash = "automatic")]
+     args: Vec<String>,
+ }
+ 
+@@ -77,7 +72,18 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
+         };
+ 
+         let stdout = context.stdout();
+-        let stderr = context.stderr();
++        let mut stderr = context.stderr();
++
++        let anrw = [
++            self.append_session_to_file,
++            self.append_rest_of_file_to_session,
++            self.append_file_to_session,
++            self.write_session_to_file,
++        ];
++        if anrw.into_iter().filter(|given| *given).count() > 1 {
++            writeln!(stderr, "history: cannot use more than one of -anrw")?;
++            return Ok(ExecutionResult::general_error());
++        }
+ 
+         if let Some(history) = context.shell.history_mut() {
+             self.execute_with_history(history, &config, stdout, stderr)
+@@ -102,7 +108,11 @@ impl HistoryCommand {
+             history.clear()?;
+         }
+ 
+-        if let Some(offset) = self.delete_offset {
++        if let Some(offset) = &self.delete_offset {
++            let Ok(offset) = offset.trim().parse::<i64>() else {
++                writeln!(stderr, "history: {offset}: invalid number")?;
++                return Ok(ExecutionResult::general_error());
++            };
+             if offset == 0 {
+                 writeln!(stderr, "cannot delete history item at offset 0")?;
+                 return Ok(ExecutionExitCode::InvalidUsage.into());
+@@ -178,7 +188,11 @@ impl HistoryCommand {
+         }
+ 
+         let max_entries: Option<usize> = if let Some(arg) = self.args.first() {
+-            Some(brush_core::int_utils::parse(arg.as_str(), 10)?)
++            let Ok(count) = brush_core::int_utils::parse(arg.as_str(), 10) else {
++                writeln!(stderr, "history: {arg}: numeric argument required")?;
++                return Ok(ExecutionExitCode::InvalidUsage.into());
++            };
++            Some(count)
+         } else {
+             None
+         };
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index cbf6e3c2e28d0ae825b9b20e266fea8c66b740f3..be92102cf4f9ab62c4dc466a31c4d60a93c97372 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -749,7 +749,6 @@ cases:
+       unset HISTFILE
+ 
+   - name: "history rejects more than one of -anrw with status 1"
+-    known_failure: true # brush reports the conflict as a usage error, with status 2
+     args: ["-o", "history"]
+     ignore_stderr: true
+     env:
+@@ -779,7 +778,6 @@ cases:
+       unset HISTFILE # brush also saves the history -s line
+ 
+   - name: "history -s rejects a negative number as an option"
+-    known_failure: true # TODO(history): brush stores -1 as the entry
+     args: ["-o", "history"]
+     ignore_stderr: true
+     env:
+@@ -809,7 +807,6 @@ cases:
+       unset HISTFILE
+ 
+   - name: "history -d rejects a non-numeric offset with status 1"
+-    known_failure: true # TODO(history): brush reports a usage error, with status 2
+     args: ["-o", "history"]
+     ignore_stderr: true
+     env:
+@@ -828,7 +825,6 @@ cases:
+       unset HISTFILE
+ 
+   - name: "history rejects a negative or non-numeric count with status 2"
+-    known_failure: true # TODO(history): brush fails with status 1
+     args: ["-o", "history"]
+     ignore_stderr: true
+     env:

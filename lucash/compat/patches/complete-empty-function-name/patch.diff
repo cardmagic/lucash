@@ -1,0 +1,30 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index 794eed7e5bbe3c9069ff9c0f7e703d8488521888..f5301497581fa918465d1d0b96bc52680a555009 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -460,8 +460,11 @@ impl CompleteCommand {
+             }
+         }
+         if let Some(function_name) = &spec.function_name {
+-            let function_name =
+-                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote);
++            let function_name = if function_name.is_empty() {
++                Cow::Borrowed("")
++            } else {
++                escape::quote_if_needed(function_name, escape::QuoteMode::SingleQuote)
++            };
+             write!(s, " -F {function_name}")?;
+         }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index c43c1c0d97dadea5d2dc65168d738eedae0d91a3..d75a9872f3742b87fffd3bd2cbb8c19b14e5ab15 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -425,7 +425,6 @@ cases:
+ 
+   - name: "complete -p shows an empty -F function name unquoted"
+     min_oracle_version: "5.3" # not checked against older versions
+-    known_failure: true # TODO(complete): brush shows it as ''
+     stdin: |
+       complete -F '' c
+       complete -p c

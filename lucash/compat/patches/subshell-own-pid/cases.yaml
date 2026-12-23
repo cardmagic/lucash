@@ -1,0 +1,65 @@
+name: "Compat patch subshell-own-pid"
+cases:
+  - name: "a subshell resets the signal traps it inherits"
+    ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+    stdin: |
+      trap 'echo T' USR1
+      ( kill -USR1 $BASHPID; echo sub-alive )
+      echo "after=$?"
+
+  - name: "a subshell's own trap handles a signal sent to it"
+    stdin: |
+      ( trap 'echo sub' USR1; kill -USR1 $BASHPID )
+      echo "after=$?"
+
+  - name: "a signal sent to a subshell waits for the subshell it runs"
+    ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+    stdin: |
+      ( x=$BASHPID; ( kill -TERM $x; echo inner-after > inner.txt ); echo mid-after )
+      status=$?
+      until [ -s inner.txt ]; do :; done
+      cat inner.txt; rm inner.txt
+      echo "after=$status"
+
+  - name: "SIGQUIT ends a subshell, though the shell ignores it"
+    ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+    stdin: |
+      ( kill -QUIT $BASHPID; echo not-reached )
+      echo "subshell=$?"
+      x=$(kill -QUIT $BASHPID; echo not-reached)
+      echo "cmdsubst=$? x=[$x]"
+      { kill -QUIT $BASHPID; echo not-reached; } | cat
+      echo "stage=${PIPESTATUS[*]}"
+      trap '' QUIT
+      ( kill -QUIT $BASHPID; echo ignored-reached )
+      echo "ignored=$?"
+
+  - name: "kill 0 in a pipeline stage ends the stage at once"
+    ignore_stderr: true # bash may report the death of `cat`, which the signal reaches too, or not
+    stdin: |
+      trap 'echo T' USR1
+      f() { kill -USR1 0; echo reached > reached.txt; }
+      f | cat
+      echo "stage=${PIPESTATUS[0]}"
+      [ -e reached.txt ] && echo "reached"
+
+  - name: "SIGTERM ends an interactive shell's subshell, though the shell ignores it"
+    ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+    args:
+      - "-i"
+      - "-c"
+      - |
+        ( kill -TERM $BASHPID; echo not-reached )
+        echo "subshell=$?"
+        { kill -TERM $BASHPID; echo not-reached; } | cat
+        echo "stage=${PIPESTATUS[*]}"
+        kill -TERM $$
+        echo "shell survives"
+
+  - name: "a subshell has a BASHPID of its own"
+    stdin: |
+      [ "$BASHPID" = "$$" ] && echo same
+      ( [ "$BASHPID" != "$$" ] && echo differ )
+      x=$(echo "$BASHPID")
+      [ "$x" != "$$" ] && echo differ
+      echo "$BASHPID" | { read -r y; [ "$y" != "$$" ] && echo differ; }

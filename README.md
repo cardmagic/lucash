@@ -632,16 +632,18 @@ Other projects add types to shell scripts. As far as we know, lucash is the firs
 
 ## Bash compatibility
 
-The goal is that 95% of the bash test cases pass. Not all cases pass yet. Each case without a `skip` marker runs in real bash and in lucash, and the harness compares stdout, stderr, and the exit status. A case with a `known_failure` or `skip` marker does not count as a pass.
+The goal is that 95% of the bash test cases pass. Not all cases pass yet. `just compat-score` measures the score from real behavior: each case that is not skipped runs in real bash and in the shell, and the harness compares stdout, stderr, and the exit status. The measurement runs `lucash`, `lucash --posix-bash`, patched brush, and pristine upstream brush against the same pinned bash, on a frozen corpus of cases and on the current suite. A skipped case does not run, and it does not count as a pass. `just compat` runs the cases against real bash with their `known_failure` markers.
 
-[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet. `just compat-score` prints the score of your checkout from the case files, and `just compat` runs the cases against real bash.
+[lucash.org](https://lucash.org/#compatibility) shows the score of the newest release and the areas with the most cases that do not pass yet.
+
+Lucash ships a fix of bash behavior as a small compat patch on top of upstream brush. When upstream gets the same behavior, the weekly upstream sync retires the patch. [lucash/compat/README.md](lucash/compat/README.md) tells how the patch queue works.
 
 ## Build and test
 
 ```bash
 just setup                      # git hooks and cargo tools
 just check                      # the fast gate: format, lint, tests, guardrails
-just compat                     # the bash compatibility score
+just compat-score               # the bash compatibility score, from real behavior
 cargo run -p lucash-shell       # the shell; it reads ~/.bashrc, then ~/.lucashrc
 cargo run -p lsc -- check-hosts # the type checker
 ```

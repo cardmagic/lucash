@@ -1,56 +1,62 @@
 use std::io::{Read, Write};
 
-use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, error, variables};
+use brush_core::{ErrorKind, ExecutionExitCode, ExecutionResult, builtins, env, escape, variables};
 
 /// Read lines from standard input into an indexed array variable.
 #[derive(winnow_args::Args)]
 #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct MapFileCommand {
     /// Delimiter to use (defaults to newline).
-    #[arg(short = 'd')]
+    #[arg(short = 'd', allow_hyphen_values)]
     delimiter: Option<String>,
 
     /// Maximum number of entries to read (0 means no limit).
-    #[arg(short = 'n', default = "0", parse_with = |s: &str| at_least(s, 0))]
-    max_count: i64,
+    #[arg(short = 'n', allow_hyphen_values)]
+    max_count: Vec<String>,
 
     /// Index into array at which to start assignment.
-    #[arg(short = 'O', allow_negative_numbers)]
-    origin: Vec<i64>,
+    #[arg(short = 'O', allow_hyphen_values)]
+    origin: Vec<String>,
 
     /// Number of initial entries to skip.
-    #[arg(short = 's', default = "0", parse_with = |s: &str| at_least(s, 0))]
-    skip_count: i64,
+    #[arg(short = 's', allow_hyphen_values)]
+    skip_count: Vec<String>,
 
     /// Whether or not to remove the delimiter from each read line.
     #[arg(short = 't')]
     remove_delimiter: bool,
 
     /// File descriptor to read from (defaults to stdin).
-    #[arg(short = 'u')]
-    fd: Vec<brush_core::ShellFd>,
+    #[arg(short = 'u', allow_hyphen_values)]
+    fd: Vec<String>,
 
     /// Name of function to call for each group of lines.
     #[arg(short = 'C')]
     callback: Option<String>,
 
     /// Number of lines to pass the callback for each group.
-    #[arg(short = 'c', default = "5000", parse_with = |s: &str| at_least(s, 1))]
-    callback_group_size: i64,
+    #[arg(short = 'c', allow_hyphen_values)]
+    callback_group_size: Vec<String>,
 
     /// Name of array to read into.
-    #[arg(positional, default = "MAPFILE")]
+    #[arg(positional, default = "MAPFILE", stop_flags)]
     array_var_name: String,
+
+    /// Words after the array name, which are ignored.
+    #[arg(positional)]
+    ignored: Vec<String>,
 }
 
-/// A count of at least `min`. Each occurrence is checked as it is parsed, so a
-/// later valid one doesn't hide an earlier invalid one.
-fn at_least(text: &str, min: i64) -> Result<i64, String> {
-    let count: i64 = text.parse().map_err(|e| format!("{e}"))?;
-    if count < min {
-        return Err("out of range".to_owned());
-    }
-    Ok(count)
+/// The last value of an option, a number of 32 bits from `min`, or the message for the first
+/// value that is not one. Each value is checked, so a later valid one doesn't hide an earlier
+/// invalid one.
+fn last_number(values: &[String], min: u32, what: &str) -> Result<Option<u32>, String> {
+    values.iter().try_fold(None, |_, text| {
+        match text.parse::<i64>().map(u32::try_from) {
+            Ok(Ok(n)) if n >= min => Ok(Some(n)),
+            _ => Err(format!("{text}: invalid {what}")),
+        }
+    })
 }
 
 brush_winnow_args_adapter::impl_parse_args!(MapFileCommand);
@@ -62,20 +68,28 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        if self.callback_group_size != 5000 || self.callback.is_some() {
-            return error::unimp("mapfile -C/-c is not yet implemented");
-        }
+        // Every count, origin, and descriptor given is checked before reading, and the last
+        // one of each is used.
+        let numbers = (|| {
+            Ok::<_, String>((
+                last_number(&self.max_count, 0, "line count")?,
+                last_number(&self.skip_count, 0, "line count")?,
+                last_number(&self.origin, 0, "array origin")?,
+                last_number(&self.callback_group_size, 1, "callback quantum")?,
+                last_number(&self.fd, 0, "file descriptor specification")?,
+            ))
+        })();
+        let (max_count, skip_count, origin, quantum, _) = match numbers {
+            Ok(numbers) => numbers,
+            Err(message) => {
+                writeln!(context.stderr(), "{}: {message}", context.command_name)?;
+                return Ok(ExecutionExitCode::GeneralError.into());
+            }
+        };
 
-        // Every -O and -u given is checked before reading, and the last one is used.
-        if let Some(origin) = self.origin.iter().find(|origin| **origin < 0) {
-            writeln!(
-                context.stderr(),
-                "{}: {origin}: invalid array origin",
-                context.command_name
-            )?;
-            return Ok(ExecutionExitCode::GeneralError.into());
+        if !env::valid_variable_name(&self.array_var_name) {
+            return Err(ErrorKind::NotValidIdentifier(self.array_var_name).into());
         }
-        let origin = self.origin.last().copied();
 
         if let Some((_, var)) = context.shell.env().get(&self.array_var_name) {
             if var.value().is_associative_array() {
@@ -90,39 +104,65 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
         }
 
         let mut fd = brush_core::openfiles::OpenFiles::STDIN_FD;
-        for &given in &self.fd {
+        for text in &self.fd {
+            let Ok(given) = text.parse() else {
+                let command = &context.command_name;
+                writeln!(
+                    context.stderr(),
+                    "{command}: {text}: invalid file descriptor"
+                )?;
+                return Ok(ExecutionExitCode::GeneralError.into());
+            };
             fd = given;
             context
                 .try_fd(fd)
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
         }
-        let input_file = context
+        let mut input_file = context
             .try_fd(fd)
             .ok_or_else(|| ErrorKind::BadFileDescriptor(fd))?;
-
-        // Read!
-        let lines = self.read_lines(input_file).await?;
-
-        if let Some(origin) = origin {
-            // -O: preserve existing array, assign at offset.
-            for (elem_idx, value) in lines.into_iter().enumerate() {
-                // If the user is getting to wraparounds in *bash*, they got bigger problems.
-                #[allow(clippy::cast_possible_wrap)]
-                let elem_idx = elem_idx as i64;
-                context.shell.env_mut().update_or_add_array_element(
-                    &self.array_var_name,
-                    (elem_idx + origin).to_string(),
-                    value,
-                    |_| Ok(()),
-                    env::EnvironmentLookup::Anywhere,
-                    env::EnvironmentScope::Global,
-                )?;
+        for _ in 0..skip_count.unwrap_or(0) {
+            if self.next_line(&mut input_file).await?.is_none() {
+                break;
             }
-        } else {
-            // No -O: replace the entire variable (clears existing).
+        }
+
+        if origin.is_none() {
+            let empty = variables::ShellValueLiteral::from(Vec::<String>::new());
             context.shell.env_mut().update_or_add(
                 &self.array_var_name,
-                variables::ShellValueLiteral::from(lines),
+                empty,
+                |_| Ok(()),
+                env::EnvironmentLookup::Anywhere,
+                env::EnvironmentScope::Global,
+            )?;
+        }
+        let quantum = u64::from(quantum.unwrap_or(5000));
+        let max_count = u64::from(max_count.unwrap_or(0));
+        for done in 1_u64.. {
+            if max_count != 0 && done > max_count {
+                break;
+            }
+            let Some(value) = self.next_line(&mut input_file).await? else {
+                break;
+            };
+            let index = (done - 1 + u64::from(origin.unwrap_or(0))) % (1 << 32);
+            if let Some(callback) = self.callback.as_ref().filter(|_| done % quantum == 0) {
+                let line = escape::force_quote(&value, escape::QuoteMode::SingleQuote);
+                let source_info = context.shell.call_stack().current_pos_as_source_info();
+                let command = format!("{callback} {index} {line}");
+                let result = context
+                    .shell
+                    .run_string(command, &source_info, &context.params)
+                    .await?;
+                if !result.is_normal_flow() {
+                    return Ok(result);
+                }
+            }
+            context.shell.env_mut().update_or_add_array_element(
+                &self.array_var_name,
+                index.to_string(),
+                value,
                 |_| Ok(()),
                 env::EnvironmentLookup::Anywhere,
                 env::EnvironmentScope::Global,
@@ -134,69 +174,46 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for MapFileCommand {
 }
 
 impl MapFileCommand {
-    async fn read_lines(
+    /// Reads the next line of `input_file`, or `None` at its end. Like bash, it reads one byte
+    /// at a time, so that a callback can read the input that follows the line, and a callback
+    /// runs with the terminal in its usual mode.
+    async fn next_line(
         &self,
-        mut input_file: brush_core::openfiles::OpenFile,
-    ) -> Result<Vec<String>, brush_core::Error> {
-        let _term_mode = setup_terminal_settings(&input_file)?;
-
-        let mut entries = vec![];
-        let mut read_count = 0;
-        let max_count = self.max_count.try_into()?;
+        input_file: &mut brush_core::openfiles::OpenFile,
+    ) -> Result<Option<String>, brush_core::Error> {
+        let _term_mode = setup_terminal_settings(input_file)?;
         let delimiter = match &self.delimiter {
             Some(d) if d.is_empty() => b'\0',
             Some(d) => d.as_bytes().first().copied().unwrap_or(b'\n'),
             None => b'\n',
         };
-
+        let mut line = vec![];
         let mut buf = [0u8; 1];
-
-        while max_count == 0 || entries.len() < max_count {
-            let mut line = vec![];
-            let mut saw_delimiter = false;
-
-            loop {
-                match input_file.read(&mut buf) {
-                    Ok(0) => break,                                         // End of input
-                    Ok(1) if buf[0] == b'\x03' => break,                    // Ctrl+C
-                    Ok(1) if buf[0] == b'\x04' && line.is_empty() => break, // Ctrl+D
-                    Ok(1) => {
-                        let byte = buf[0];
-                        line.push(byte);
-                        if byte == delimiter {
-                            saw_delimiter = true;
-                            break;
-                        }
+        loop {
+            match input_file.read(&mut buf) {
+                Ok(0) => break,                                         // End of input
+                Ok(1) if buf[0] == b'\x03' => break,                    // Ctrl+C
+                Ok(1) if buf[0] == b'\x04' && line.is_empty() => break, // Ctrl+D
+                Ok(1) => {
+                    line.push(buf[0]);
+                    if buf[0] == delimiter {
+                        break;
                     }
-                    Ok(_) => unreachable!("input can only be 0, 1, or error"),
-                    // Nothing to read yet, but more may come (e.g., an empty in-memory pipe
-                    // on wasm whose writer, another task, hasn't finished): let it run.
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        tokio::task::yield_now().await;
-                    }
-                    Err(e) => return Err(e.into()),
                 }
+                Ok(_) => unreachable!("input can only be 0, 1, or error"),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    tokio::task::yield_now().await;
+                }
+                Err(e) => return Err(e.into()),
             }
-
-            if line.is_empty() && !saw_delimiter {
-                break;
-            }
-
-            if read_count < self.skip_count {
-                read_count += 1;
-                continue;
-            }
-
-            if self.remove_delimiter && line.ends_with(&[delimiter]) {
-                line.pop();
-            }
-
-            let line_str = String::from_utf8_lossy(&line).to_string();
-
-            entries.push(line_str);
         }
-
-        Ok(entries)
+        if line.is_empty() {
+            return Ok(None);
+        }
+        if self.remove_delimiter && line.ends_with(&[delimiter]) {
+            line.pop();
+        }
+        Ok(Some(String::from_utf8_lossy(&line).into_owned()))
     }
 }
 
@@ -230,17 +247,22 @@ mod tests {
         ]);
         let command = MapFileCommand {
             delimiter: None,
-            max_count: 0,
+            max_count: vec![],
             origin: vec![],
-            skip_count: 0,
+            skip_count: vec![],
             remove_delimiter: true,
             fd: vec![],
             callback: None,
-            callback_group_size: 5000,
+            callback_group_size: vec![],
             array_var_name: "MAPFILE".to_owned(),
+            ignored: vec![],
         };
 
-        let lines = command.read_lines(file).await.unwrap();
+        let mut file = file;
+        let mut lines = vec![];
+        while let Some(line) = command.next_line(&mut file).await.unwrap() {
+            lines.push(line);
+        }
         assert_eq!(lines, ["a", "b", "c"]);
     }
 }

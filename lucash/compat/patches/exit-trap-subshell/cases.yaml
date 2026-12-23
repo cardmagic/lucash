@@ -1,0 +1,42 @@
+name: "Compat patch exit-trap-subshell"
+cases:
+  - name: "subshell can set its own EXIT trap"
+    stdin: |
+      trap 'echo "[parent exit]"' EXIT
+      echo "parent"
+      (trap 'echo "[subshell exit]"' EXIT; echo "subshell")
+      echo "back in parent"
+
+  - name: "command substitution can have its own EXIT trap"
+    stdin: |
+      trap 'echo "[parent exit]"' EXIT
+      result=$(trap 'echo "[sub exit]"' EXIT; echo "inside")
+      echo "result: $result"
+
+  - name: "process substitution can set own EXIT trap"
+    stdin: |
+      trap 'echo "[parent exit]"' EXIT
+      cat <(trap 'echo "[sub exit]"' EXIT; echo "inside")
+      echo "after"
+
+  - name: "EXIT trap - exit in the handler sets a subshell's status"
+    stdin: |
+      (trap 'exit 5' EXIT; true)
+      echo "rc=$?"
+
+  - name: "A subshell's EXIT trap sees the status that the subshell ends with"
+    stdin: |
+      (trap 'echo "x $?"' EXIT; exit 3)
+      echo "rc $?"
+      (trap 'echo y' EXIT; false)
+      echo "rc $?"
+      (trap 'exit 7' EXIT; exit 2)
+      echo "rc $?"
+      (trap 'echo z' EXIT; trap - EXIT; :)
+      echo end
+
+  - name: "A pipeline stage and a background job run their own EXIT trap"
+    stdin: |
+      { trap 'echo stage' EXIT; echo a; } | cat
+      { trap 'echo bg' EXIT; echo b; } &
+      wait

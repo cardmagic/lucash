@@ -14,7 +14,6 @@ cases:
   # DEBUG trap inheritance in functions
   #
   - name: "DEBUG trap - does not fire in function without set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       myfunc() {
@@ -25,7 +24,6 @@ cases:
       echo "after func"
 
   - name: "DEBUG trap - fires in function with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -40,7 +38,6 @@ cases:
   # DEBUG trap inheritance in subshells
   #
   - name: "DEBUG trap - does not fire in subshell without set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       echo "before subshell"
@@ -48,7 +45,6 @@ cases:
       echo "after subshell"
 
   - name: "DEBUG trap - fires in subshell with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -60,7 +56,6 @@ cases:
   # DEBUG trap inheritance in command substitution
   #
   - name: "DEBUG trap - does not fire in command substitution without set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
       echo "before"
@@ -68,7 +63,6 @@ cases:
       echo "result: $result"
 
   - name: "DEBUG trap - fires in command substitution with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
@@ -80,7 +74,6 @@ cases:
   # DEBUG trap inheritance in pipelines
   #
   - name: "DEBUG trap - does not fire in pipeline without set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
       echo "before"
@@ -88,7 +81,6 @@ cases:
       echo "after"
 
   - name: "DEBUG trap - fires in pipeline with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
@@ -114,7 +106,6 @@ cases:
       echo "after"
 
   - name: "RETURN trap - fires in called function with set -T"
-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
     stdin: |
       set -T
       trap 'echo "[return: ${FUNCNAME:-main}]"' RETURN
@@ -130,7 +121,6 @@ cases:
       echo "after"
 
   - name: "RETURN trap - fires for each nested function return with set -T"
-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
     stdin: |
       set -T
       trap 'echo "[return: ${FUNCNAME:-main} -> $?]"' RETURN
@@ -144,7 +134,6 @@ cases:
   # Function-specific trace attribute (declare -t)
   #
   - name: "declare -t - enables trace for specific function"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       traced_func() {
@@ -161,7 +150,6 @@ cases:
       echo "done"
 
   - name: "declare +t - disables trace for specific function"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -183,7 +171,6 @@ cases:
   # Toggling set -T mid-script
   #
   - name: "set -T enabled mid-script affects subsequent calls"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       func1() { echo "in func1"; }
@@ -196,7 +183,6 @@ cases:
       echo "done"
 
   - name: "set +T disables inheritance mid-script"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
@@ -236,7 +222,6 @@ cases:
   # BASH_COMMAND visibility in DEBUG trap with functrace
   #
   - name: "BASH_COMMAND in function with set -T"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       set -T
       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
@@ -283,7 +268,6 @@ cases:
   # RETURN trap with sourced scripts and set -T
   #
   - name: "RETURN trap - fires for function in sourced script with set -T"
-    known_failure: true # TODO(functrace): RETURN trap inheritance not implemented
     test_files:
       - path: "sourced.sh"
         contents: |
@@ -301,7 +285,6 @@ cases:
   # Edge cases
   #
   - name: "DEBUG trap - count in deeply nested function calls with set -T"
-    known_failure: true # TODO(functrace): DEBUG trap count differs
     stdin: |
       set -T
       count=0

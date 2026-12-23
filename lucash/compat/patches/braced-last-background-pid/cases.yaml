@@ -1,0 +1,15 @@
+name: "Compat patch braced-last-background-pid"
+cases:
+  - name: "A braced last background process ID parses with and without an operator"
+    stdin: |
+      echo "[${!:-none}] [${!:+set}] [${!/a/b}] [${!:1}]"
+      [ "${!}" = "$!" ] && echo same
+      x=${!}
+      [ "$x" = "$!" ] && echo "assigned"
+
+  - name: "A bang before a name or a special parameter is still indirection"
+    stdin: |
+      b=x x=y
+      echo "${!b} ${!b:-none} ${!b/y/z}"
+      set -- a b
+      echo "[${!#}]"

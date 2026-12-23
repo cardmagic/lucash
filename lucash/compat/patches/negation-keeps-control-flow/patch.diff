@@ -1,0 +1,21 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index a03212b0641b13ba7fe410dced5acd2970351b73..5b26b410bea851f8536067ba2e3d1394284c8350 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -438,8 +438,14 @@ impl Execute for ast::Pipeline {
+             wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
+                 .await?;
+ 
+-        // Invert the exit code if requested.
+-        if self.bang {
++        if self.bang
++            && matches!(
++                result.next_control_flow,
++                crate::ExecutionControlFlow::Normal
++                    | crate::ExecutionControlFlow::BreakLoop { .. }
++                    | crate::ExecutionControlFlow::ContinueLoop { .. }
++            )
++        {
+             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
+         }
+ 

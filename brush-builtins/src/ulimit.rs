@@ -1,9 +1,11 @@
 use std::{
     io::{self, ErrorKind, Write},
     str::FromStr,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use brush_core::{ExecutionResult, builtins};
+use winnow_args::Args as _;
 
 #[derive(Clone, Copy)]
 enum Unit {
@@ -28,6 +30,7 @@ impl Unit {
 
 #[derive(Clone, Copy)]
 enum Virtual {
+    OpenFiles,
     Pipe,
     VMem,
 }
@@ -35,6 +38,7 @@ enum Virtual {
 impl Virtual {
     fn get(self) -> std::io::Result<(u64, u64)> {
         match self {
+            Self::OpenFiles => brush_core::sys::resource::open_files_limit(),
             Self::Pipe => {
                 let lim = nix::unistd::pathconf("/", nix::unistd::PathconfVar::PIPE_BUF)?
                     .and_then(|bytes| u64::try_from(bytes).ok())
@@ -48,6 +52,7 @@ impl Virtual {
     }
     fn set(self, soft: u64, hard: u64) -> std::io::Result<()> {
         match self {
+            Self::OpenFiles => brush_core::sys::resource::set_open_files_limit(soft, hard),
             Self::Pipe => Err(std::io::Error::from(ErrorKind::Unsupported)),
             Self::VMem => rlimit::Resource::AS
                 .set(soft, hard)
@@ -56,7 +61,7 @@ impl Virtual {
     }
     const fn is_supported(self) -> bool {
         match self {
-            Self::Pipe => true,
+            Self::OpenFiles | Self::Pipe => true,
             Self::VMem => {
                 rlimit::Resource::AS.is_supported() || rlimit::Resource::VMEM.is_supported()
             }
@@ -89,6 +94,54 @@ impl Resource {
             Self::Virt(res) => res.is_supported(),
         }
     }
+}
+
+/// The limits that a subshell set, as they were before. A subshell runs in the process of its
+/// shell, so it sets them back when it ends, and the shell keeps its own limits.
+#[derive(Clone, Default)]
+struct SubshellLimits(Option<Arc<SavedLimits>>);
+
+/// The limits before each change that the subshell at `depth` made, in order.
+struct SavedLimits {
+    depth: usize,
+    limits: Mutex<Vec<(Resource, u64, u64)>>,
+}
+
+impl Drop for SavedLimits {
+    fn drop(&mut self) {
+        let limits = self
+            .limits
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (resource, soft, hard) in limits.drain(..).rev() {
+            let _ = resource.set(soft, hard);
+        }
+    }
+}
+
+/// Keeps the limits of `resource` before a subshell changes them.
+fn save_in_subshell<SE: brush_core::ShellExtensions>(
+    context: &mut brush_core::ExecutionContext<'_, SE>,
+    resource: Resource,
+) -> io::Result<()> {
+    let depth = context.shell.depth();
+    if depth == 0 {
+        return Ok(());
+    }
+    let state = context.state_mut::<SubshellLimits>();
+    let saved = match &state.0 {
+        Some(saved) if saved.depth == depth => saved.clone(),
+        _ => {
+            let limits = Mutex::default();
+            state
+                .0
+                .insert(Arc::new(SavedLimits { depth, limits }))
+                .clone()
+        }
+    };
+    let (soft, hard) = resource.get()?;
+    (saved.limits.lock().unwrap_or_else(PoisonError::into_inner)).push((resource, soft, hard));
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -161,7 +214,7 @@ impl ResourceDescription {
         unit: Unit::Number,
     };
     const NOFILE: Self = Self {
-        resource: Resource::Phy(rlimit::Resource::NOFILE),
+        resource: Resource::Virt(Virtual::OpenFiles),
         description: "open files",
         short: 'n',
         unit: Unit::Number,
@@ -270,7 +323,7 @@ impl ResourceDescription {
             return Ok(());
         }
         let unit = match self.unit {
-            Unit::Block => format!("(block, -{})", self.short),
+            Unit::Block => format!("(blocks, -{})", self.short),
             Unit::Bytes => format!("(bytes, -{})", self.short),
             Unit::HalfKBytes => format!("(512 bytes, -{})", self.short),
             Unit::KBytes => format!("(kbytes, -{})", self.short),
@@ -281,7 +334,7 @@ impl ResourceDescription {
         let resource = self.get(hard).unwrap_or_else(|e| format!("{e}"));
         writeln!(
             context.stdout(),
-            "{:<26}{:>16} {}",
+            "{:<20} {:>19} {}",
             self.description,
             unit,
             resource
@@ -487,92 +540,139 @@ pub(crate) struct ULimitCommand {
     /// argument for the implicit limit (`-f`)
     #[arg(positional)]
     limit: Option<LimitValue>,
+
+    /// The letters of the resource options, in command-line order.
+    #[arg(skip)]
+    letters: Vec<char>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ULimitCommand);
+brush_winnow_args_adapter::impl_parse_args!(ULimitCommand, parse = parse_ulimit);
+
+/// Parses the words of `ulimit`, and keeps the order of its resource options.
+fn parse_ulimit(
+    invocation: builtins::Invocation<'_>,
+) -> Result<ULimitCommand, builtins::UsageError> {
+    let name = invocation.name();
+    let words: Vec<String> = invocation
+        .into_args()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let mut command = ULimitCommand::parse_words(&winnow_args::words(&words))
+        .map_err(|e| brush_winnow_args_adapter::to_usage_error::<ULimitCommand>(name, &e))?;
+    command.letters = resource_letters(&words);
+    Ok(command)
+}
+
+/// Returns the resource letters of `words` in command-line order, as the parser reads them: a
+/// resource letter takes the rest of its word as its value, or else the next word unless that
+/// word is an option.
+fn resource_letters(words: &[String]) -> Vec<char> {
+    let is_option = |word: &&String| word.len() > 1 && word.starts_with('-');
+    let mut letters = Vec::new();
+    let mut words = words.iter().take_while(|word| *word != "--").peekable();
+    while let Some(word) = words.next() {
+        let Some(flags) = word.strip_prefix('-').filter(|flags| !flags.is_empty()) else {
+            continue;
+        };
+        let Some((index, letter)) = flags.char_indices().find(|(_, c)| !"SHa".contains(*c)) else {
+            continue;
+        };
+        letters.push(letter);
+        if index + letter.len_utf8() == flags.len() {
+            words.next_if(|next| !is_option(next));
+        }
+    }
+    letters
+}
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
     type Error = brush_core::Error;
 
     async fn execute(
         self,
-        context: brush_core::ExecutionContext<'_, SE>,
+        mut context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
         let exit_code = ExecutionResult::success();
-        let mut resources_to_set = Vec::new();
-        let mut resources_to_get = Vec::new();
+        let mut options = Vec::new();
 
-        let mut set_or_get = |val, descr| {
-            match val {
-                Some(LimitValue::Unset) => resources_to_get.push(descr),
-                Some(v) => resources_to_set.push((descr, v)),
-                None => {}
-            }
+        let mut set_or_get = |val: Option<LimitValue>, descr| {
             if self.all {
-                resources_to_get.push(descr);
+                options.push((descr, LimitValue::Unset));
+            } else if let Some(value) = val {
+                options.push((descr, value));
             }
         };
 
+        set_or_get(self.rttime, ResourceDescription::RTTIME);
         set_or_get(self.sbsize, ResourceDescription::SBSIZE);
         set_or_get(self.core, ResourceDescription::CORE);
         set_or_get(self.data, ResourceDescription::DATA);
+        set_or_get(self.nice, ResourceDescription::NICE);
         set_or_get(self.file_size, ResourceDescription::FSIZE);
         set_or_get(self.sigpending, ResourceDescription::SIGPENDING);
         set_or_get(self.kqueues, ResourceDescription::KQUEUES);
         set_or_get(self.memlock, ResourceDescription::MEMLOCK);
         set_or_get(self.rss, ResourceDescription::RSS);
-        set_or_get(self.file_lock, ResourceDescription::LOCKS);
         set_or_get(self.file_open, ResourceDescription::NOFILE);
         set_or_get(self.pipe, ResourceDescription::PIPE);
-        set_or_get(self.npts, ResourceDescription::NPTS);
-        set_or_get(self.nice, ResourceDescription::NICE);
         set_or_get(self.msgqueue, ResourceDescription::MSGQUEUE);
         set_or_get(self.rtprio, ResourceDescription::RTPRIO);
-        set_or_get(self.rttime, ResourceDescription::RTTIME);
         set_or_get(self.stack, ResourceDescription::STACK);
-        set_or_get(self.threads, ResourceDescription::THREADS);
         set_or_get(self.cpu, ResourceDescription::CPU);
         set_or_get(self.nproc, ResourceDescription::NPROC);
         set_or_get(self.vmem, ResourceDescription::VMEM);
+        set_or_get(self.file_lock, ResourceDescription::LOCKS);
+        set_or_get(self.npts, ResourceDescription::NPTS);
+        set_or_get(self.threads, ResourceDescription::THREADS);
 
-        if resources_to_set.is_empty() {
-            if resources_to_get.is_empty() {
-                if let Some(fsize) = self.limit {
-                    resources_to_set.push((ResourceDescription::FSIZE, fsize));
-                } else {
-                    resources_to_get.push(ResourceDescription::FSIZE);
-                }
-            }
+        if let Some(letter) = (self.letters.iter()).find(|letter| {
+            (options.iter()).any(|(r, _)| r.short == **letter && !r.resource.is_supported())
+        }) {
+            let name = &context.command_name;
+            writeln!(context.stderr(), "{name}: -{letter}: invalid option")?;
+            return Ok(brush_core::ExecutionExitCode::InvalidUsage.into());
         }
-
-        for (resource, value) in resources_to_set {
-            if let LimitValue::Invalid(value) = value {
-                writeln!(
-                    context.stderr(),
-                    "{}: {value}: invalid number",
-                    context.command_name
-                )?;
-                return Ok(ExecutionResult::general_error());
-            }
-            // As in bash, a limit out of range stops here; the ones set before it stay set.
-            if let LimitValue::Value(v) = value
-                && resource.scaled(v).is_none()
+        if !self.all {
+            options = (self.letters.iter())
+                .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())
+                .collect();
+            if let Some((_, value @ LimitValue::Unset)) = options.last_mut()
+                && let Some(limit) = self.limit.clone()
             {
-                writeln!(
-                    context.stderr(),
-                    "{}: {v}: limit out of range",
-                    context.command_name
-                )?;
-                return Ok(ExecutionResult::general_error());
+                *value = limit;
             }
-            resource.set(self.hard, &value)?;
+        }
+        if options.is_empty() {
+            let fsize = self.limit.unwrap_or(LimitValue::Unset);
+            options.push((ResourceDescription::FSIZE, fsize));
         }
 
-        if resources_to_get.len() == 1 {
-            writeln!(context.stdout(), "{}", resources_to_get[0].get(self.hard)?)?;
-        } else {
-            for resource in resources_to_get {
-                resource.print(&context, self.hard)?;
+        let labeled = options.len() > 1;
+        for (resource, value) in options {
+            match value {
+                LimitValue::Unset if labeled => resource.print(&context, self.hard)?,
+                LimitValue::Unset => writeln!(context.stdout(), "{}", resource.get(self.hard)?)?,
+                LimitValue::Invalid(value) => {
+                    writeln!(
+                        context.stderr(),
+                        "{}: {value}: invalid number",
+                        context.command_name
+                    )?;
+                    return Ok(ExecutionResult::general_error());
+                }
+                LimitValue::Value(v) if resource.scaled(v).is_none() => {
+                    writeln!(
+                        context.stderr(),
+                        "{}: {v}: limit out of range",
+                        context.command_name
+                    )?;
+                    return Ok(ExecutionResult::general_error());
+                }
+                value => {
+                    save_in_subshell(&mut context, resource.resource)?;
+                    resource.set(self.hard, &value)?;
+                }
             }
         }
 

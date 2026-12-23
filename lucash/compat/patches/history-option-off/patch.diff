@@ -1,0 +1,26 @@
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index 8b910bbc761c6753acf6ceb8481b718e7c95691e..31d509cf2e664018eb0c589edef77efde590d364 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -93,6 +93,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(());
+         };
+         history.has_current_line = false;
++        if !self.options.enable_command_history {
++            return Ok(());
++        }
+ 
+         if controls.contains(&HistoryControl::IgnoreSpace) && command.starts_with(' ') {
+             return Ok(());
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 07cd4aeffd8fc825230ae2ce676da453791b896a..11479b0c5a54a670913c0050319c9fefa040222f 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -608,7 +608,6 @@ cases:
+     stdin: ": same\n: same \n : same\n: other\n: same\nhistory\n"
+ 
+   - name: "set +o history stops recording"
+-    known_failure: true # brush keeps recording after `set +o history`
+     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+     args: ["-i"]
+     env:

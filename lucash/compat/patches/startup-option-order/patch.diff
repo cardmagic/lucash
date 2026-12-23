@@ -1,0 +1,606 @@
+diff --git a/brush-core/src/options.rs b/brush-core/src/options.rs
+index d0a244abdf0b700d498223ef129f7e57c1eed55d..953010bf21cc7f42b464efb63c163ee18b4ec813 100644
+--- a/brush-core/src/options.rs
++++ b/brush-core/src/options.rs
+@@ -245,6 +245,7 @@ impl RuntimeOptions {
+             interactive_comments: true,
+             expand_prompt_strings: true,
+             source_builtin_searches_path: true,
++            extended_globbing: true,
+             perform_brace_expansion: true,
+             quote_all_metachars_in_completion: true,
+             programmable_completion: true,
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index ad3c8ef34ac222de310f91ec06ffc3b8d7c5732c..b0c14477d50521117a793b6afe990c6d5124b93b 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -236,10 +236,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+     /// # Arguments
+     ///
+     /// * `options` - The options to use when creating the shell.
+-    pub(crate) fn new(options: CreateOptions<SE>) -> Result<Self, error::Error> {
+-        // Compute runtime options before moving fields out of `options`.
+-        let runtime_options = RuntimeOptions::defaults_from(&options);
+-
++    /// * `runtime_options` - The initial shell option state.
++    pub(crate) fn new(
++        options: CreateOptions<SE>,
++        runtime_options: RuntimeOptions,
++    ) -> Result<Self, error::Error> {
+         // Instantiate the shell with some defaults.
+         let mut shell = Self {
+             error_formatter: options.error_formatter,
+@@ -262,10 +263,6 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+         // Add in any open files provided.
+         shell.open_files.update_from(options.fds.into_iter());
+ 
+-        // TODO(patterns): Without this a script that sets extglob will fail because we
+-        // parse the entire script with the same settings.
+-        shell.options.extended_globbing = true;
+-
+         // If requested, seed parameters from environment.
+         if !options.do_not_inherit_env {
+             wellknownvars::inherit_env_vars(&mut shell)?;
+diff --git a/brush-core/src/shell/builder.rs b/brush-core/src/shell/builder.rs
+index 6b3bcdc28bdfa61ef3bdda9d0289e09f357b5700..c8b2e65071e1226868a7b6a88253ec3e6ee68bb0 100644
+--- a/brush-core/src/shell/builder.rs
++++ b/brush-core/src/shell/builder.rs
+@@ -15,13 +15,24 @@ impl<SE: extensions::ShellExtensions, S: shell_builder::IsComplete> ShellBuilder
+     /// Returns a new shell instance created with the options provided. Runs any
+     /// configuration loading as well.
+     pub async fn build(self) -> Result<Shell<SE>, error::Error> {
++        self.build_with_runtime_options(|_| {}).await
++    }
++
++    /// Configures runtime options after computing the builder's defaults and
++    /// before initializing the shell and loading its startup files.
++    pub async fn build_with_runtime_options(
++        self,
++        configure: impl FnOnce(&mut options::RuntimeOptions),
++    ) -> Result<Shell<SE>, error::Error> {
+         let mut options = self.build_settings();
+ 
+         let profile = std::mem::take(&mut options.profile);
+         let rc = std::mem::take(&mut options.rc);
++        let mut runtime_options = options::RuntimeOptions::defaults_from(&options);
++        configure(&mut runtime_options);
+ 
+         // Construct the shell.
+-        let mut shell = Shell::new(options)?;
++        let mut shell = Shell::new(options, runtime_options)?;
+ 
+         // Load profiles/configuration (and then history), unless skipped. Callers that skip
+         // both are expected to call `load_config` themselves before needing history.
+diff --git a/brush-core/src/sys/unix/terminal.rs b/brush-core/src/sys/unix/terminal.rs
+index 887e136d15891fc4681dc168eff99f21c6423174..1b0bb677ca692e8f1f4e672132c95f698d9922b5 100644
+--- a/brush-core/src/sys/unix/terminal.rs
++++ b/brush-core/src/sys/unix/terminal.rs
+@@ -96,6 +96,11 @@ pub fn get_foreground_pid() -> Option<sys::process::ProcessId> {
+         .map(|pgid| pgid.as_raw())
+ }
+ 
++/// Returns whether standard error is connected to the process's controlling terminal.
++pub fn stderr_has_controlling_terminal() -> bool {
++    nix::unistd::tcgetpgrp(std::io::stderr()).is_ok()
++}
++
+ /// Move the specified process to the foreground of the attached terminal.
+ pub fn move_to_foreground(pid: sys::process::ProcessId) -> Result<(), error::Error> {
+     nix::unistd::tcsetpgrp(std::io::stdin(), nix::unistd::Pid::from_raw(pid))?;
+diff --git a/brush-shell/src/args.rs b/brush-shell/src/args.rs
+index ed65a57e98f9cee43c0aeb08eb22ac7a1b1f3793..923312fae1abe732a5d516cbaa4784ef1fd070d1 100644
+--- a/brush-shell/src/args.rs
++++ b/brush-shell/src/args.rs
+@@ -3,6 +3,8 @@
+ use std::io::IsTerminal;
+ use std::path::PathBuf;
+ 
++use brush_core::namedoptions::ShellOptionKind;
++
+ use crate::{events, productinfo};
+ 
+ pub(crate) const VERSION: &str = const_format::concatcp!(
+@@ -65,9 +67,8 @@ pub struct CommandLineArgs {
+     #[arg(long = "no-config", help_heading = "Configuration options")]
+     pub no_config: bool,
+ 
+-    /// Enable `noclobber` shell option.
+-    #[arg(short = 'C', help_heading = "Standard shell options")]
+-    pub disallow_overwriting_regular_files_via_output_redirection: bool,
++    #[arg(sequence)]
++    pub(crate) startup_options: Vec<StartupOption>,
+ 
+     /// Execute the command given as the first operand and then exit.
+     // Only an input to parsing: `parse_shell_args` moves the command string into
+@@ -82,14 +83,10 @@ pub struct CommandLineArgs {
+     #[arg(skip)]
+     pub command: Option<String>,
+ 
+-    /// Enable error-on-exit behavior.
+-    #[arg(short = 'e', help_heading = "Standard shell options")]
++    /// Off: `startup_options` applies `-e` in command-line order.
++    #[arg(skip)]
+     pub exit_on_nonzero_command_exit: bool,
+ 
+-    /// Disable pathname expansion (also known as filename globbing).
+-    #[arg(short = 'f', help_heading = "Standard shell options")]
+-    pub disable_pathname_expansion: bool,
+-
+     /// Run in interactive mode.
+     #[arg(short = 'i', help_heading = "Standard shell options")]
+     pub interactive: bool,
+@@ -106,10 +103,6 @@ pub struct CommandLineArgs {
+     #[arg(short = 'l', long = "login", help_heading = "Standard shell options")]
+     pub login: bool,
+ 
+-    /// Do not execute commands.
+-    #[arg(short = 'n', help_heading = "Standard shell options")]
+-    pub do_not_execute_commands: bool,
+-
+     /// Don't use readline for input.
+     #[arg(long = "noediting", help_heading = "Standard shell options")]
+     pub no_editing: bool,
+@@ -127,44 +120,6 @@ pub struct CommandLineArgs {
+     #[arg(long = "noenv", help_heading = "Standard shell options")]
+     pub do_not_inherit_env: bool,
+ 
+-    /// Enable option (`set -o` option).
+-    #[arg(
+-        short = 'o',
+-        value_name = "OPTION",
+-        help_heading = "Standard shell options"
+-    )]
+-    pub enabled_options: Vec<String>,
+-
+-    /// Disable option (`set -o` option).
+-    #[arg(
+-        plus = 'o',
+-        value_name = "OPTION",
+-        hide,
+-        help_heading = "Standard shell options"
+-    )]
+-    pub disabled_options: Vec<String>,
+-
+-    /// Enable `shopt` option.
+-    #[arg(
+-        short = 'O',
+-        value_name = "SHOPT_OPTION",
+-        help_heading = "Standard shell options"
+-    )]
+-    pub enabled_shopt_options: Vec<String>,
+-
+-    /// Disable `shopt` option.
+-    #[arg(
+-        plus = 'O',
+-        value_name = "SHOPT_OPTION",
+-        hide,
+-        help_heading = "Standard shell options"
+-    )]
+-    pub disabled_shopt_options: Vec<String>,
+-
+-    /// Disable non-POSIX extensions.
+-    #[arg(long = "posix", help_heading = "Standard shell options")]
+-    pub posix: bool,
+-
+     /// Path to the rc file to load in interactive shells (instead of `bash.bashrc` and
+     /// `~/.bashrc`).
+     #[arg(
+@@ -179,24 +134,16 @@ pub struct CommandLineArgs {
+     #[arg(short = 's', help_heading = "Standard shell options")]
+     pub read_commands_from_stdin: bool,
+ 
+-    /// Run in `sh` compatibility mode, as if run as `/bin/sh`.
+-    #[arg(long = "sh")]
++    /// Run in `sh` compatibility mode, as if run as `/bin/sh`: `--sh` in `startup_options`.
++    #[arg(skip)]
+     pub sh_mode: bool,
+ 
+-    /// Run only one command and then exit.
+-    #[arg(short = 't', help_heading = "Standard shell options")]
+-    pub exit_after_one_command: bool,
+-
+-    /// Treat expansion of an unset variable as an error.
+-    #[arg(short = 'u', help_heading = "Standard shell options")]
++    /// Off: `startup_options` applies `-u` in command-line order.
++    #[arg(skip)]
+     pub treat_unset_variables_as_error: bool,
+ 
+-    /// Print input when it's processed.
+-    #[arg(short = 'v', long = "verbose", help_heading = "Standard shell options")]
+-    pub verbose: bool,
+-
+-    /// Print commands as they execute.
+-    #[arg(short = 'x', help_heading = "Standard shell options")]
++    /// Off: `startup_options` applies `-x` in command-line order.
++    #[arg(skip)]
+     pub print_commands_and_arguments: bool,
+ 
+     /// Enable xtrace and configure for the given output file.
+@@ -286,6 +233,112 @@ pub struct CommandLineArgs {
+     pub script_args: Vec<String>,
+ }
+ 
++/// One startup setting in command-line order. Short flags and named options
++/// share the sequence so either spelling can override the other.
++#[derive(Clone, winnow_args::Occurrence)]
++pub(crate) enum StartupOption {
++    /// Export variables as they are assigned.
++    #[arg(short = 'a', plus = 'a')]
++    Allexport(bool),
++    /// Report completed jobs immediately.
++    #[arg(short = 'b', plus = 'b')]
++    Notify(bool),
++    /// Cache command locations.
++    #[arg(short = 'h', plus = 'h')]
++    Hashall(bool),
++    /// Export all assignment arguments for a command.
++    #[arg(short = 'k', plus = 'k')]
++    Keyword(bool),
++    /// Enable job control.
++    #[arg(short = 'm', plus = 'm')]
++    Monitor(bool),
++    /// Run in privileged mode.
++    #[arg(short = 'p', plus = 'p')]
++    Privileged(bool),
++    /// Enable brace expansion.
++    #[arg(short = 'B', plus = 'B')]
++    Braceexpand(bool),
++    /// Inherit ERR traps.
++    #[arg(short = 'E', plus = 'E')]
++    Errtrace(bool),
++    /// Enable history expansion.
++    #[arg(short = 'H', plus = 'H')]
++    Histexpand(bool),
++    /// Use physical directories.
++    #[arg(short = 'P', plus = 'P')]
++    Physical(bool),
++    /// Inherit DEBUG and RETURN traps.
++    #[arg(short = 'T', plus = 'T')]
++    Functrace(bool),
++    /// Enable or disable the noclobber option.
++    #[arg(short = 'C', plus = 'C')]
++    Noclobber(bool),
++    /// Exit on nonzero command status.
++    #[arg(short = 'e', plus = 'e')]
++    Errexit(bool),
++    /// Disable pathname expansion.
++    #[arg(short = 'f', plus = 'f')]
++    Noglob(bool),
++    /// Parse commands without executing them.
++    #[arg(short = 'n', plus = 'n')]
++    Noexec(bool),
++    /// Run one command and then exit.
++    #[arg(short = 't', plus = 't')]
++    Onecmd(bool),
++    /// Treat expansions of unset variables as errors.
++    #[arg(short = 'u', plus = 'u')]
++    Nounset(bool),
++    /// Print input when it is read.
++    #[arg(short = 'v', plus = 'v', long = "verbose")]
++    Verbose(bool),
++    /// Print commands as they execute.
++    #[arg(short = 'x', plus = 'x')]
++    Xtrace(bool),
++    /// Set a named shell option, or list them if no name is supplied.
++    #[arg(short = 'o', plus = 'o', value_name = "OPTION")]
++    Named(bool, String),
++    /// Set a shopt option, or list them if no name is supplied.
++    #[arg(short = 'O', plus = 'O', value_name = "SHOPT_OPTION")]
++    Shopt(bool, String),
++    /// Disable non-POSIX extensions.
++    #[arg(long = "posix")]
++    Posix,
++    /// Run in `sh` compatibility mode and enable POSIX mode.
++    #[arg(long = "sh")]
++    Sh,
++}
++
++impl StartupOption {
++    pub(crate) fn setting(&self) -> (ShellOptionKind, &str, bool) {
++        use ShellOptionKind::{Set, SetO, Shopt};
++
++        match self {
++            Self::Allexport(on) => (Set, "a", *on),
++            Self::Notify(on) => (Set, "b", *on),
++            Self::Hashall(on) => (Set, "h", *on),
++            Self::Keyword(on) => (Set, "k", *on),
++            Self::Monitor(on) => (Set, "m", *on),
++            Self::Privileged(on) => (Set, "p", *on),
++            Self::Braceexpand(on) => (Set, "B", *on),
++            Self::Errtrace(on) => (Set, "E", *on),
++            Self::Histexpand(on) => (Set, "H", *on),
++            Self::Physical(on) => (Set, "P", *on),
++            Self::Functrace(on) => (Set, "T", *on),
++            Self::Noclobber(on) => (Set, "C", *on),
++            Self::Errexit(on) => (Set, "e", *on),
++            Self::Noglob(on) => (Set, "f", *on),
++            Self::Noexec(on) => (Set, "n", *on),
++            Self::Onecmd(on) => (Set, "t", *on),
++            Self::Nounset(on) => (Set, "u", *on),
++            Self::Verbose(on) => (Set, "v", *on),
++            Self::Xtrace(on) => (Set, "x", *on),
++            Self::Named(on, name) => (SetO, name, *on),
++            Self::Shopt(on, name) => (Shopt, name, *on),
++            Self::Posix | Self::Sh => (SetO, "posix", true),
++        }
++    }
++}
++
+ impl CommandLineArgs {
+     /// Returns a `CommandLineArgs` with all of its declared default values.
+     ///
+@@ -453,6 +506,7 @@ mod tests {
+         for flag in flags {
+             let names: Vec<_> = [
+                 flag.short.map(|short| format!("-{short}")),
++                flag.plus.map(|plus| format!("+{plus}")),
+                 flag.long.map(|long| format!("--{long}")),
+             ]
+             .into_iter()
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 7ff43eee13e534529afb69e50fc3399980c6c235..9dbc3bbaa18c0e528a20c0d204b2a3507ca81b62 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -2,6 +2,7 @@
+ 
+ use crate::args::CommandLineArgs;
+ use crate::args::InputBackendType;
++use crate::args::StartupOption;
+ use crate::brushctl::ShellBuilderBrushBuiltinExt as _;
+ use crate::bundled;
+ use crate::config;
+@@ -9,6 +10,7 @@ use crate::error_formatter;
+ use crate::events;
+ use crate::productinfo;
+ use brush_builtins::ShellBuilderExt as _;
++use brush_core::namedoptions::options as named_options;
+ #[cfg(feature = "experimental-builtins")]
+ use brush_experimental_builtins::ShellBuilderExt as _;
+ use std::io::IsTerminal;
+@@ -116,6 +118,8 @@ impl CommandLineArgs {
+ 
+         // Highlighting is always on in experimental builds.
+         this.enable_highlighting |= DEFAULT_ENABLE_HIGHLIGHTING;
++        this.sh_mode =
++            (this.startup_options.iter()).any(|option| matches!(option, StartupOption::Sh));
+ 
+         // Collect any args from after `--` (handled by try_parse_known) into
+         // script_args, which become positional parameters ($0, $1, ...).
+@@ -581,15 +585,6 @@ async fn instantiate_shell_from_args(
+     // NOTE: We skip loading profile and rc files here; that will be handled later after we've
+     // fully instantiated everything we want set before running any code.
+     let shell = brush_core::Shell::builder_with_extensions::<BrushShellExtensions>()
+-        .disable_options(args.disabled_options.clone())
+-        .disable_shopt_options(args.disabled_shopt_options.clone())
+-        .disallow_overwriting_regular_files_via_output_redirection(
+-            args.disallow_overwriting_regular_files_via_output_redirection,
+-        )
+-        .enable_options(args.enabled_options.clone())
+-        .enable_shopt_options(args.enabled_shopt_options.clone())
+-        .do_not_execute_commands(args.do_not_execute_commands)
+-        .exit_after_one_command(args.exit_after_one_command)
+         .login(login)
+         .interactive(args.is_interactive())
+         .command_string_mode(args.command.is_some())
+@@ -599,7 +594,6 @@ async fn instantiate_shell_from_args(
+         .do_not_inherit_env(args.do_not_inherit_env)
+         .fds(fds)
+         .maybe_shell_args(shell_args)
+-        .posix(args.posix || args.sh_mode)
+         .print_commands_and_arguments(args.print_commands_and_arguments)
+         .read_commands_from_stdin(read_commands_from_stdin)
+         .maybe_shell_name(shell_name)
+@@ -607,8 +601,6 @@ async fn instantiate_shell_from_args(
+         .sh_mode(args.sh_mode)
+         .treat_unset_variables_as_error(args.treat_unset_variables_as_error)
+         .exit_on_nonzero_command_exit(args.exit_on_nonzero_command_exit)
+-        .disable_pathname_expansion(args.disable_pathname_expansion)
+-        .verbose(args.verbose)
+         .parser(parser_impl)
+         .error_formatter(new_error_behavior(args))
+         .shell_version(env!("CARGO_PKG_VERSION").to_string());
+@@ -621,7 +613,26 @@ async fn instantiate_shell_from_args(
+     let shell = shell.experimental_builtins();
+ 
+     // Build the shell.
+-    let mut shell = shell.build().await?;
++    let mut shell = shell
++        .build_with_runtime_options(|options| {
++            for (kind, name, on) in args.startup_options.iter().map(StartupOption::setting) {
++                if let Some(definition) = named_options(kind).get(name) {
++                    definition.set(options, on);
++                }
++            }
++        })
++        .await?;
++
++    // Noninteractive startup can enable monitor mode only with a controlling
++    // terminal on stderr.
++    #[cfg(unix)]
++    if !args.is_interactive()
++        && shell.options().enable_job_control
++        && !brush_core::sys::terminal::stderr_has_controlling_terminal()
++    {
++        let _ = writeln!(shell.stderr(), "brush: no job control in this shell");
++        shell.options_mut().enable_job_control = false;
++    }
+ 
+     // Make adjustments.
+     if let Some(xtrace_file_path) = &args.xtrace_file_path {
+@@ -746,14 +757,25 @@ mod tests {
+         strs.iter().map(|s| s.to_string()).collect()
+     }
+ 
++    fn startup_settings(args: &CommandLineArgs) -> Vec<(&str, bool)> {
++        args.startup_options
++            .iter()
++            .map(|option| {
++                let (_, name, enabled) = option.setting();
++                (name, enabled)
++            })
++            .collect()
++    }
++
+     #[test]
+     fn plus_options_are_options_only_before_operands() -> Result<()> {
+         let parsed = CommandLineArgs::parse_shell_args(args(&[
+             "brush", "+o", "errexit", "-o", "nounset", "+O", "extglob", "script", "+o", "+Oz",
+         ]))?;
+-        assert_eq!(parsed.disabled_options, ["errexit"]);
+-        assert_eq!(parsed.enabled_options, ["nounset"]);
+-        assert_eq!(parsed.disabled_shopt_options, ["extglob"]);
++        assert_eq!(
++            startup_settings(&parsed),
++            [("errexit", false), ("nounset", true), ("extglob", false)]
++        );
+         assert_eq!(parsed.script_args, ["script", "+o", "+Oz"]);
+ 
+         let parsed = CommandLineArgs::parse_shell_args(args(&[
+@@ -828,7 +850,7 @@ mod tests {
+         let parsed_args =
+             CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "--", "echo hello", "arg0"]))?;
+         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
+-        assert!(parsed_args.exit_on_nonzero_command_exit);
++        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
+         assert_eq!(parsed_args.script_args, ["arg0"]);
+         Ok(())
+     }
+@@ -865,7 +887,7 @@ mod tests {
+             "echo hello",
+         ]))?;
+         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
+-        assert_eq!(parsed_args.enabled_options, ["errexit"]);
++        assert_eq!(startup_settings(&parsed_args), [("errexit", true)]);
+         assert_eq!(parsed_args.script_args, Vec::<String>::new());
+         Ok(())
+     }
+@@ -876,7 +898,7 @@ mod tests {
+         let parsed_args =
+             CommandLineArgs::parse_shell_args(args(&["brush", "-ec", "-l", "echo hello"]))?;
+         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
+-        assert!(parsed_args.exit_on_nonzero_command_exit);
++        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
+         assert!(parsed_args.login);
+         Ok(())
+     }
+@@ -887,7 +909,7 @@ mod tests {
+             CommandLineArgs::parse_shell_args(args(&["brush", "-c", "-l", "-x", "echo hello"]))?;
+         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
+         assert!(parsed_args.login);
+-        assert!(parsed_args.print_commands_and_arguments);
++        assert_eq!(startup_settings(&parsed_args), [("x", true)]);
+         assert_eq!(parsed_args.script_args, Vec::<String>::new());
+         Ok(())
+     }
+@@ -905,7 +927,7 @@ mod tests {
+             "echo hello",
+         ]))?;
+         assert_eq!(parsed_args.command, Some("echo hello".to_string()));
+-        assert_eq!(parsed_args.enabled_options, ["errexit"]);
++        assert_eq!(startup_settings(&parsed_args), [("errexit", true)]);
+         assert!(parsed_args.login);
+         Ok(())
+     }
+@@ -1026,7 +1048,7 @@ mod tests {
+         let parsed_args =
+             CommandLineArgs::parse_shell_args(args(&["brush", "-e", "--", "-c", "echo"]))?;
+         assert!(parsed_args.command.is_none());
+-        assert!(parsed_args.exit_on_nonzero_command_exit);
++        assert_eq!(startup_settings(&parsed_args), [("e", true)]);
+         assert_eq!(parsed_args.script_args, ["-c", "echo"]);
+         Ok(())
+     }
+@@ -1069,7 +1091,7 @@ mod tests {
+ 
+         let parsed_args = CommandLineArgs::parse_shell_args(args(&["brush", "-oc", "script.sh"]))?;
+         assert!(!parsed_args.command_string_mode);
+-        assert_eq!(parsed_args.enabled_options, ["c"]);
++        assert_eq!(startup_settings(&parsed_args), [("c", true)]);
+         Ok(())
+     }
+ 
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index 9f4e45a72a699624e5cd520325e65333a08674f2..a2cd75f077fda9fe4a72c278796438a0576aed55 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -57,11 +57,9 @@ cases:
+       - 3
+ 
+   - name: "-o enables an option disabled with +o"
+-    known_failure: true # TODO(args): every +o is applied after every -o, so the last one doesn't win
+     args: ["+o", "errexit", "-o", "errexit", "-c", 'echo "$-"']
+ 
+   - name: "+O disables a shopt option enabled with -O"
+-    known_failure: true # TODO(args): every -O is applied after every +O, so the last one doesn't win
+     args: ["-O", "extglob", "+O", "extglob", "-c", "shopt extglob"]
+ 
+   - name: "-c mode -- torture"
+@@ -583,11 +581,9 @@ cases:
+     args: ["-Onullglob", "-c", "shopt nullglob"]
+ 
+   - name: "+O disables extglob"
+-    known_failure: true # brush turns extglob on as the shell starts, after the command line is applied
+     args: ["+O", "extglob", "-c", "shopt extglob"]
+ 
+   - name: "+e disables errexit enabled with -e"
+-    known_failure: true # brush accepts only `+o` and `+O`, so `+e` is an unknown flag (exit 2)
+     args: ["-e", "+e", "-c", "false; echo after"]
+ 
+   - name: "-v prints input as it is read"
+@@ -600,28 +596,22 @@ cases:
+ 
+   # Single-letter `set` options that bash also takes on its command line.
+   - name: "-a on the command line"
+-    known_failure: true # brush rejects -a as an unknown flag (exit 2)
+     args: ["-a", "-c", 'echo "$-"']
+ 
+   - name: "-b on the command line"
+-    known_failure: true # brush rejects -b as an unknown flag (exit 2)
+     args: ["-b", "-c", 'echo "$-"']
+ 
+   - name: "-h on the command line"
+-    known_failure: true # brush rejects -h as an unknown flag (exit 2)
+     args: ["-h", "-c", 'echo "$-"']
+ 
+   - name: "-k on the command line"
+-    known_failure: true # brush rejects -k as an unknown flag (exit 2)
+     args: ["-k", "-c", 'echo "$-"']
+ 
+   - name: "-m on the command line"
+-    known_failure: true # brush rejects -m as an unknown flag (exit 2)
+     ignore_stderr: true # bash warns that it has no job control
+     args: ["-m", "-c", 'echo "$-"']
+ 
+   - name: "-p on the command line"
+-    known_failure: true # brush rejects -p as an unknown flag (exit 2)
+     args: ["-p", "-c", 'echo "$-"']
+ 
+   - name: "-r on the command line"
+@@ -629,7 +619,6 @@ cases:
+     args: ["-r", "-c", 'echo "$-"']
+ 
+   - name: "-B on the command line"
+-    known_failure: true # brush rejects -B as an unknown flag (exit 2)
+     args: ["-B", "-c", 'echo "$-"']
+ 
+   - name: "-D on the command line"
+@@ -637,19 +626,15 @@ cases:
+     args: ["-D", "-c", 'echo $"hi"']
+ 
+   - name: "-E on the command line"
+-    known_failure: true # brush rejects -E as an unknown flag (exit 2)
+     args: ["-E", "-c", 'echo "$-"']
+ 
+   - name: "-H on the command line"
+-    known_failure: true # brush rejects -H as an unknown flag (exit 2)
+     args: ["-H", "-c", 'echo "$-"']
+ 
+   - name: "-P on the command line"
+-    known_failure: true # brush rejects -P as an unknown flag (exit 2)
+     args: ["-P", "-c", 'echo "$-"']
+ 
+   - name: "-T on the command line"
+-    known_failure: true # brush rejects -T as an unknown flag (exit 2)
+     args: ["-T", "-c", 'echo "$-"']
+ 
+   - name: "a child shell inherits open file descriptors"

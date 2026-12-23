@@ -1,0 +1,372 @@
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index bdb84fca73ddb50397c5402dba78f292d6465fd5..bd79fa3427ed2165f820834a3f3ce9203daadaf2 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -283,6 +283,10 @@ pub enum ErrorKind {
+     #[error("interrupted")]
+     Interrupted,
+ 
++    /// A foreground interrupt ended the current input unit.
++    #[error("input interrupted")]
++    InputAbortedByInterrupt,
++
+     /// Maximum function call depth was exceeded.
+     #[error("maximum function call depth exceeded")]
+     MaxFunctionCallDepthExceeded,
+@@ -399,6 +403,7 @@ impl From<&ErrorKind> for results::ExecutionExitCode {
+     fn from(value: &ErrorKind) -> Self {
+         match value {
+             ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
++            ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
+             ErrorKind::Unimplemented(..) => Self::Unimplemented,
+             ErrorKind::ParseError(..) => Self::InvalidUsage,
+             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
+@@ -474,6 +479,17 @@ impl Error {
+         &self.kind
+     }
+ 
++    /// Whether the input loop can discard the interrupted input and read the next command.
++    pub fn is_input_aborted_by_interrupt(&self) -> bool {
++        match self.kind() {
++            ErrorKind::InputAbortedByInterrupt => true,
++            ErrorKind::BuiltinError(inner, _) => (inner.as_ref() as &dyn std::error::Error)
++                .downcast_ref::<Self>()
++                .is_some_and(Self::is_input_aborted_by_interrupt),
++            _ => false,
++        }
++    }
++
+     /// Try to extract a reference to the underlying `std::io::Error`, if any.
+     pub fn as_io_error(&self) -> Option<&std::io::Error> {
+         match &*self.kind {
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index f778b5f6e65517b7a24f9e1eb8e33dd852185122..5ee23a3090ce560336b7e0645614400c6ebc0feb 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -248,6 +248,18 @@ impl Execute for ast::Program {
+             // errors.
+             match command.execute(shell, params).await {
+                 Ok(exec_result) => result = exec_result,
++                Err(err) if err.is_input_aborted_by_interrupt() => {
++                    // An executed script resumes at its next command. A sourced
++                    // script or eval must unwind to the caller's input boundary.
++                    if !shell
++                        .call_stack()
++                        .current_frame()
++                        .is_some_and(|frame| frame.frame_type.is_run_script())
++                    {
++                        return Err(err);
++                    }
++                    result = ExecutionExitCode::Interrupted.into();
++                }
+                 Err(err) => {
+                     // Display the error and convert to an execution result.
+                     let _ = shell.display_error(&mut params.stderr(shell), &err);
+@@ -464,7 +476,7 @@ impl Execute for ast::Pipeline {
+         let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
+ 
+         // Wait for the processes. This also has a side effect of updating pipeline status.
+-        let mut result =
++        let (mut result, foreground_interrupted) =
+             wait_for_pipeline_processes_and_update_status(self, spawn_results, shell, &params)
+                 .await?;
+ 
+@@ -509,6 +521,12 @@ impl Execute for ast::Pipeline {
+                 return Ok(trap);
+             }
+             shell.set_last_exit_status(result.exit_code.into());
++        } else if foreground_interrupted
++            && !shell.is_subshell()
++            && shell.options().enable_job_control
++            && let Some(exit) = foreground_interrupt_exit(shell, &params)?
++        {
++            return Ok(exit);
+         }
+ 
+         if result.is_normal_flow()
+@@ -753,13 +771,50 @@ async fn spawn_pipeline_processes(
+     Ok(spawn_results)
+ }
+ 
++/// Applies a SIGINT that reached the foreground job alone.
++fn foreground_interrupt_exit(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    params: &ExecutionParameters,
++) -> Result<Option<ExecutionResult>, error::Error> {
++    let Ok(signal) = crate::traps::TrapSignal::try_from("INT") else {
++        return Ok(None);
++    };
++    let trapped = shell.traps().handles(signal);
++    if shell.options().interactive {
++        writeln!(params.stderr(shell))?;
++        return if trapped {
++            Ok(None)
++        } else {
++            Err(error::ErrorKind::InputAbortedByInterrupt.into())
++        };
++    }
++
++    let command_string = shell.options().command_string_mode
++        || shell
++            .call_stack()
++            .iter()
++            .any(|frame| frame.frame_type.is_command_string());
++    // With an INT trap, a file or stdin can resume at its next input unit.
++    // An invocation with -c instead exits with status 1.
++    let status = match (trapped, command_string) {
++        (true, false) => return Err(error::ErrorKind::InputAbortedByInterrupt.into()),
++        (true, true) => ExecutionExitCode::GeneralError,
++        (false, _) => ExecutionExitCode::Interrupted,
++    };
++    Ok(Some(ExecutionResult {
++        next_control_flow: crate::ExecutionControlFlow::ExitShell,
++        exit_code: status,
++    }))
++}
++
+ async fn wait_for_pipeline_processes_and_update_status(
+     pipeline: &ast::Pipeline,
+     mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+-) -> Result<ExecutionResult, error::Error> {
++) -> Result<(ExecutionResult, bool), error::Error> {
+     let mut result = ExecutionResult::success();
++    let mut foreground_interrupted = false;
+     let mut stopped_children = vec![];
+     let mut last_failure_exit_code: Option<ExecutionExitCode> = None;
+ 
+@@ -767,11 +822,19 @@ async fn wait_for_pipeline_processes_and_update_status(
+     shell.last_pipeline_statuses_mut().clear();
+ 
+     while let Some(child) = process_spawn_results.pop_front() {
+-        let wait_result = if !stopped_children.is_empty() {
+-            child.poll().await?
++        let separate_group = matches!(&child,
++            ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
++        let (wait_result, signal) = if stopped_children.is_empty() {
++            child.wait_with_signal().await?
+         } else {
+-            child.wait().await?
++            (child.poll().await?, None)
+         };
++        // An ordinary `exit 130` is not a signal delivered by the kernel.
++        foreground_interrupted |= separate_group
++            && signal.is_some_and(|number| {
++                crate::traps::TrapSignal::try_from(number)
++                    .is_ok_and(|signal| signal.as_str() == "SIGINT")
++            });
+ 
+         match wait_result {
+             ExecutionWaitResult::Completed(current_result) => {
+@@ -812,6 +875,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+     // If there were stopped jobs, then encapsulate the pipeline as a managed job and hand it
+     // off to the job manager.
+     if !stopped_children.is_empty() {
++        foreground_interrupted = false;
+         let job = shell.jobs_mut().add_as_current(jobs::Job::new(
+             stopped_children,
+             pipeline.to_string(),
+@@ -824,7 +888,7 @@ async fn wait_for_pipeline_processes_and_update_status(
+         writeln!(params.stderr(shell), "\r{formatted}")?;
+     }
+ 
+-    Ok(result)
++    Ok((result, foreground_interrupted))
+ }
+ 
+ #[async_trait::async_trait]
+diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
+index 19626edd9cbdbf787d3c5ad642b32aff33749082..57415eb2518540d2671b8945a9e9ba74a2d6cb5a 100644
+--- a/brush-core/src/processes.rs
++++ b/brush-core/src/processes.rs
+@@ -6,10 +6,11 @@ use futures::FutureExt;
+ 
+ use crate::{ExecutionResult, error, openfiles::OpenFiles, sys};
+ 
+-/// A waitable future that will yield the results of a child process's execution.
+-pub(crate) type WaitableChildProcess = std::pin::Pin<
+-    Box<dyn futures::Future<Output = Result<ExecutionResult, std::io::Error>> + Send>,
+->;
++type ChildExit = (ExecutionResult, Option<i32>);
++
++/// A waitable future that yields the result and the native termination signal, if any.
++type WaitableChildProcess =
++    std::pin::Pin<Box<dyn Future<Output = std::io::Result<ChildExit>> + Send>>;
+ 
+ /// Tracks a child process being awaited.
+ pub struct ChildProcess {
+@@ -32,6 +33,13 @@ impl ChildProcess {
+     /// * `future` - The future that will yield the process's result.
+     pub fn from_future(
+         future: impl futures::Future<Output = Result<ExecutionResult, std::io::Error>> + Send + 'static,
++    ) -> Self {
++        Self::from_exit(future.map(|exit| exit.map(|result| (result, None))))
++    }
++
++    #[allow(dead_code, reason = "unused on platforms that can't start processes")]
++    pub(crate) fn from_exit(
++        future: impl Future<Output = std::io::Result<ChildExit>> + Send + 'static,
+     ) -> Self {
+         Self {
+             exec_future: std::sync::Mutex::new(Box::pin(future)),
+@@ -71,6 +79,12 @@ impl ChildProcess {
+ 
+     /// Waits for the process to exit.
+     pub async fn wait(&mut self) -> Result<ProcessWaitResult, error::Error> {
++        self.wait_with_signal().await.map(|(result, _)| result)
++    }
++
++    pub(crate) async fn wait_with_signal(
++        &mut self,
++    ) -> Result<(ProcessWaitResult, Option<i32>), error::Error> {
+         #[allow(unused_mut, reason = "only mutated on some platforms")]
+         let mut sigtstp = sys::signal::tstp_signal_listener()?;
+         #[allow(unused_mut, reason = "only mutated on some platforms")]
+@@ -81,26 +95,27 @@ impl ChildProcess {
+         if let Some(pid) = self.pid
+             && sys::signal::poll_for_stopped_child(pid)?
+         {
+-            return Ok(ProcessWaitResult::Stopped);
++            return Ok((ProcessWaitResult::Stopped, None));
+         }
+ 
+         #[allow(clippy::ignored_unit_patterns)]
+         loop {
+             tokio::select! {
+                 output = self.exec_future.get_mut().unwrap_or_else(PoisonError::into_inner) => {
+-                    break Ok(ProcessWaitResult::Completed(output?))
++                    let (result, signal) = output?;
++                    break Ok((ProcessWaitResult::Completed(result), signal));
+                 },
+                 // Only this child's stop counts: another wait may be under way at the same time
+                 // (e.g., a background job's), for a child of its own, and the terminal's stop
+                 // may reach the shell without stopping this child.
+                 _ = sigtstp.recv() => {
+                     if self.poll_for_stop()? {
+-                        break Ok(ProcessWaitResult::Stopped);
++                        break Ok((ProcessWaitResult::Stopped, None));
+                     }
+                 },
+                 _ = sigchld.recv() => {
+                     if self.poll_for_stop()? {
+-                        break Ok(ProcessWaitResult::Stopped);
++                        break Ok((ProcessWaitResult::Stopped, None));
+                     }
+                 },
+                 _ = sys::signal::await_child_interrupt() => {
+@@ -127,7 +142,7 @@ impl ChildProcess {
+             .unwrap_or_else(PoisonError::into_inner);
+         checkable_future
+             .now_or_never()
+-            .map(|result| result.map_err(Into::into))
++            .map(|result| result.map(|(completed, _)| completed).map_err(Into::into))
+     }
+ }
+ 
+diff --git a/brush-core/src/results.rs b/brush-core/src/results.rs
+index e3af51f1e6b0ab4d2ecb2fa5ff0c176d15a98ac7..fbd3986ace8e3175834e41c9c77267af4f59b21e 100644
+--- a/brush-core/src/results.rs
++++ b/brush-core/src/results.rs
+@@ -266,25 +266,26 @@ impl From<ExecutionResult> for ExecutionSpawnResult {
+ impl ExecutionSpawnResult {
+     /// Waits for the command to complete.
+     pub async fn wait(self) -> Result<ExecutionWaitResult, error::Error> {
+-        let result = match self {
+-            Self::StartedProcess(mut child) => {
+-                // Wait for the process to exit or for a relevant signal, whichever happens
+-                // first.
+-                match child.wait().await? {
+-                    processes::ProcessWaitResult::Completed(result) => {
+-                        ExecutionWaitResult::Completed(result)
+-                    }
+-                    processes::ProcessWaitResult::Stopped => ExecutionWaitResult::Stopped(child),
++        self.wait_with_signal().await.map(|(result, _)| result)
++    }
++
++    pub(crate) async fn wait_with_signal(
++        self,
++    ) -> Result<(ExecutionWaitResult, Option<i32>), error::Error> {
++        match self {
++            Self::StartedProcess(mut child) => match child.wait_with_signal().await? {
++                (processes::ProcessWaitResult::Completed(result), signal) => {
++                    Ok((ExecutionWaitResult::Completed(result), signal))
+                 }
+-            }
+-            Self::Completed(result) => ExecutionWaitResult::Completed(result),
++                (processes::ProcessWaitResult::Stopped, _) => {
++                    Ok((ExecutionWaitResult::Stopped(child), None))
++                }
++            },
++            Self::Completed(result) => Ok((ExecutionWaitResult::Completed(result), None)),
+             Self::StartedTask(join_handle) => {
+-                let result = join_handle.await?;
+-                ExecutionWaitResult::Completed(result?)
++                Ok((ExecutionWaitResult::Completed(join_handle.await??), None))
+             }
+-        };
+-
+-        Ok(result)
++        }
+     }
+ 
+     pub(crate) async fn poll(self) -> Result<ExecutionWaitResult, error::Error> {
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 66a49d07bfed167a8b373064dd3f53703fc0293a..570bcc1f61bd32618b0d76811d38a6d9a610edd8 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -302,6 +302,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         // Report any errors.
+         match result {
+             Ok(result) => Ok(result),
++            Err(err) if err.is_input_aborted_by_interrupt() => Err(err),
+             Err(err) => {
+                 let _ = self.display_error(&mut params.stderr(self), &err);
+ 
+diff --git a/brush-core/src/sys/tokio_process.rs b/brush-core/src/sys/tokio_process.rs
+index 49f4345f1ada6f149b021e5ddebde79e492c9f35..568ff37d006dfed2a378d2b16fed0b572ba5a12d 100644
+--- a/brush-core/src/sys/tokio_process.rs
++++ b/brush-core/src/sys/tokio_process.rs
+@@ -8,7 +8,7 @@ use crate::{
+     ExecutionResult, ShellFd,
+     openfiles::OpenFiles,
+     processes::{ChildProcess, LaunchRequest, ProcessGroup},
+-    sys::commands::{self, CommandExt, CommandFdInjectionExt, CommandFgControlExt},
++    sys::commands::{self, CommandExt, CommandFdInjectionExt, CommandFgControlExt, ExitStatusExt},
+ };
+ 
+ pub(crate) type ProcessId = i32;
+@@ -45,10 +45,13 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
+         ProcessGroup::New { .. } | ProcessGroup::NewSession => pid,
+     };
+ 
+-    let exited = child
+-        .wait_with_output()
+-        .map(|output| output.map(ExecutionResult::from));
+-    Ok(ChildProcess::from_future(exited).native_child(pid, pgid))
++    let exited = child.wait_with_output().map(|output| {
++        output.map(|output| {
++            let signal = output.status.signal();
++            (ExecutionResult::from(output), signal)
++        })
++    });
++    Ok(ChildProcess::from_exit(exited).native_child(pid, pgid))
+ }
+ 
+ /// Replaces the current process with a new one. Returns only if that fails, with
+diff --git a/brush-interactive/src/interactive_shell.rs b/brush-interactive/src/interactive_shell.rs
+index 06a52d91bcb8428031dddea96ba54f3dcf3172fd..859d56a7b3224d60d10992f0b9099d38f7b0ef0f 100644
+--- a/brush-interactive/src/interactive_shell.rs
++++ b/brush-interactive/src/interactive_shell.rs
+@@ -304,6 +304,11 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
+         let source_info = brush_core::SourceInfo::from("main");
+         let result = match shell.run_string(read_result, &source_info, &params).await {
+             Ok(result) => Ok(InteractiveExecutionResult::Executed(result)),
++            Err(e) if e.is_input_aborted_by_interrupt() => {
++                let status = brush_core::ExecutionExitCode::Interrupted;
++                shell.set_last_exit_status(status.into());
++                Ok(InteractiveExecutionResult::Executed(status.into()))
++            }
+             Err(e) => Ok(InteractiveExecutionResult::Failed(e)),
+         };
+ 

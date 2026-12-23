@@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;
 /// Represents an error that occurs during evaluation of an arithmetic expression.
 #[derive(Debug, thiserror::Error)]
 pub enum EvalError {
+    /// A function substitution in the expression ended with `exit`, `break`, or `continue`,
+    /// which acts on the command that holds the expression.
+    #[error("a function substitution ended its command")]
+    SubstitutionFlow(crate::ExecutionControlFlow, crate::ExecutionExitCode),
+
     /// Division by zero.
     #[error("division by zero")]
     DivideByZero,
@@ -72,7 +77,8 @@ impl ExpandAndEvaluate for ast::UnexpandedArithmeticExpr {
         params: &ExecutionParameters,
         trace_if_needed: bool,
     ) -> Result<i64, EvalError> {
-        expand_and_eval(shell, params, self.value.as_str(), trace_if_needed).await
+        let kind = expansion::WordKind::ArithmeticText;
+        expand_and_eval_as(shell, params, self.value.as_str(), trace_if_needed, kind).await
     }
 }
 
@@ -89,14 +95,31 @@ pub(crate) async fn expand_and_eval(
     expr: &str,
     trace_if_needed: bool,
 ) -> Result<i64, EvalError> {
+    let kind = expansion::WordKind::ArithmeticExpression;
+    expand_and_eval_as(shell, params, expr, trace_if_needed, kind).await
+}
+
+/// As [`expand_and_eval`], expanding the expression as a word of the given kind.
+async fn expand_and_eval_as(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    expr: &str,
+    trace_if_needed: bool,
+    kind: expansion::WordKind,
+) -> Result<i64, EvalError> {
     // Per documentation, first shell-expand it.
     let options = expansion::ExpanderOptions {
-        kind: expansion::WordKind::ArithmeticExpression,
+        kind,
         ..Default::default()
     };
     let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
         .await
-        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
+        .map_err(|e| match *e.kind() {
+            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
+                EvalError::SubstitutionFlow(flow, exit_code)
+            }
+            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
+        })?;
 
     // Now parse.
     let expr = brush_parser::arithmetic::parse(&expanded_self)
@@ -177,6 +200,15 @@ fn get_var_value<'a>(
     shell: &'a Shell<impl extensions::ShellExtensions>,
     name: &str,
 ) -> Result<Cow<'a, str>, EvalError> {
+    // A name reference to an array element evaluates the element.
+    if let Ok(Some(target)) = shell
+        .env()
+        .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+        && !env::valid_variable_name(&target)
+    {
+        return Ok(target.into());
+    }
+
     let value = shell.env_var(name).map(|var| var.resolve_value(shell));
 
     if let Some(value) = value
@@ -192,6 +224,25 @@ fn get_var_value<'a>(
     Ok("".into())
 }
 
+/// Returns the subscript of an element of the array `name`: for an associative array, also
+/// one that is declared and empty, the subscript `text` as written; otherwise the value of
+/// `index_expr`.
+fn subscript(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    name: &str,
+    (index_expr, text): (&ast::ArithmeticExpr, &str),
+    depth: u32,
+) -> Result<String, EvalError> {
+    if shell
+        .env()
+        .get(name)
+        .is_some_and(|(_, var)| var.value().is_associative_array())
+    {
+        return Ok(text.to_owned());
+    }
+    Ok(eval_expr_impl(index_expr, shell, depth)?.to_string())
+}
+
 fn deref_lvalue(
     shell: &mut Shell<impl extensions::ShellExtensions>,
     lvalue: &ast::ArithmeticTarget,
@@ -199,8 +250,8 @@ fn deref_lvalue(
 ) -> Result<i64, EvalError> {
     let value_str: Cow<'_, str> = match lvalue {
         ast::ArithmeticTarget::Variable(name) => get_var_value(shell, name.as_str())?,
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+            let index_str = subscript(shell, name, (index_expr, text), depth)?;
 
             shell
                 .env()
@@ -369,6 +420,16 @@ fn assign(
 ) -> Result<i64, EvalError> {
     match lvalue {
         ast::ArithmeticTarget::Variable(name) => {
+            if let Ok(Some(target)) = shell
+                .env()
+                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+                && let Ok(ast::ArithmeticExpr::Reference(element)) =
+                    brush_parser::arithmetic::parse(&target)
+                && matches!(element, ast::ArithmeticTarget::ArrayElement(..))
+            {
+                return assign(shell, &element, value, depth);
+            }
+
             shell
                 .env_mut()
                 .update_or_add(
@@ -380,8 +441,8 @@ fn assign(
                 )
                 .map_err(|_err| EvalError::FailedToUpdateEnvironment)?;
         }
-        ast::ArithmeticTarget::ArrayElement(name, index_expr) => {
-            let index_str = eval_expr_impl(index_expr, shell, depth)?.to_string();
+        ast::ArithmeticTarget::ArrayElement(name, index_expr, text) => {
+            let index_str = subscript(shell, name, (index_expr, text), depth)?;
 
             shell
                 .env_mut()

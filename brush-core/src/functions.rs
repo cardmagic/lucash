@@ -38,13 +38,18 @@ impl FunctionEnv {
         self.functions.remove(name)
     }
 
-    /// Updates a function registration in this environment.
+    /// Updates a function registration in this environment. As in bash, a new definition keeps
+    /// the trace and export attributes of the function.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the function to update.
     /// * `registration` - The new registration for the function.
-    pub fn update(&mut self, name: String, registration: Registration) {
+    pub fn update(&mut self, name: String, mut registration: Registration) {
+        if let Some(old) = self.functions.get(&name) {
+            registration.traced |= old.traced;
+            registration.exported |= old.exported;
+        }
         self.functions.insert(name, registration);
     }
 
@@ -69,6 +74,9 @@ pub struct Registration {
     source_info: crate::SourceInfo,
     /// Whether or not this function definition should be exported to children.
     exported: bool,
+    /// Whether or not this function has the trace attribute (`declare -ft`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    traced: bool,
 }
 
 impl From<brush_parser::ast::FunctionDefinition> for Registration {
@@ -77,6 +85,7 @@ impl From<brush_parser::ast::FunctionDefinition> for Registration {
             definition: Arc::new(definition),
             source_info: crate::SourceInfo::default(),
             exported: false,
+            traced: false,
         }
     }
 }
@@ -96,6 +105,7 @@ impl Registration {
             definition: Arc::new(definition),
             source_info: source_info.clone(),
             exported: false,
+            traced: false,
         }
     }
 
@@ -122,5 +132,27 @@ impl Registration {
     /// Returns whether this function is exported.
     pub const fn is_exported(&self) -> bool {
         self.exported
+    }
+
+    /// Sets or clears the trace attribute of the function.
+    pub const fn set_traced(&mut self, traced: bool) {
+        self.traced = traced;
+    }
+
+    /// Returns whether this function has the trace attribute.
+    pub const fn is_traced(&self) -> bool {
+        self.traced
+    }
+
+    /// Returns the attribute options that display the function, such as `ftx`.
+    pub fn attribute_flags(&self) -> String {
+        let mut flags = String::from("f");
+        if self.traced {
+            flags.push('t');
+        }
+        if self.exported {
+            flags.push('x');
+        }
+        flags
     }
 }

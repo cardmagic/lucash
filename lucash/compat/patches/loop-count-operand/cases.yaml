@@ -1,0 +1,36 @@
+name: "Compat patch loop-count-operand"
+cases:
+  - name: "break and continue check for a loop before their options"
+    ignore_stderr: true
+    stdin: |
+      f() { break -Z; echo "after break -Z: $?"; continue -Z; echo "after continue -Z: $?"; }
+      f
+
+  - name: "break and continue read their operand as bash does"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do break -- 1; echo "not reached"; done
+      echo "after --: $?"
+      for i in 1 2; do break " 1 "; echo "not reached"; done
+      echo "after blanks: $?"
+      for i in 1; do break --help >/dev/null; echo "help: $?"; done
+
+  - name: "break and continue take a count above 127"
+    ignore_stderr: true
+    stdin: |
+      nest() { s=$1; for n in {1..128}; do s="for i$n in 1; do $s; done"; done; }
+      nest 'break 128; echo "break went on"'; eval "$s"; echo "after break: $?"
+      nest 'continue 128; echo "continue went on"'; eval "$s"; echo "after continue: $?"
+
+  - name: "A count takes blanks of each kind, a sign, and zeros in front"
+    stdin: |
+      for i in 1 2; do for j in 1 2; do break $'\v2\f'; done; echo "not reached"; done; echo "blanks: $?"
+      for i in 1 2; do for j in 1 2; do continue +0002; done; echo "not reached"; done; echo "plus: $?"
+      for i in 1 2; do for j in 1 2; do break -- 2; done; echo "not reached"; done; echo "dashes: $?"
+      for i in 1 2; do for j in 1 2; do break 9223372036854775807; done; echo "not reached"; done; echo "largest: $?"
+      break --help >/dev/null; echo "help outside a loop: $?"
+
+  - name: "Too many operands leave every loop with status 2"
+    stdin: |
+      for i in 1 2; do for j in 1 2; do break 1 2 2>/dev/null; echo "in"; done; echo "outer"; done
+      echo "too many: $?"

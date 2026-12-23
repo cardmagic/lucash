@@ -1,0 +1,211 @@
+diff --git a/brush-builtins/src/command.rs b/brush-builtins/src/command.rs
+index 76906874e8ba630041058a38ee63d00e1b990af5..efa0db0314458d7009c84cbe22b40a135771c836 100644
+--- a/brush-builtins/src/command.rs
++++ b/brush-builtins/src/command.rs
+@@ -128,7 +128,7 @@ impl CommandCommand {
+         cmd.path_dirs = self.path_dirs();
+ 
+         let spawn_result = cmd.execute().await?;
+-        let wait_result = spawn_result.wait().await?;
++        let wait_result = context.shell.wait_for_started(spawn_result).await?;
+ 
+         Ok(wait_result.into())
+     }
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 9f0c6f10587913e37bd2d32529afc3b1da6f9ce1..fd6337a42989dc3c5d91bdf41364c62ec3c3c442 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -873,9 +873,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+     while let Some(child) = process_spawn_results.pop_front() {
+         let separate_group = matches!(&child,
+             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
++        let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
+         // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
+-        let child_process =
+-            pipeline.seq.len() > 1 || matches!(&child, ExecutionSpawnResult::StartedProcess(_));
++        let child_process = pipeline.seq.len() > 1 || program;
+         let (wait_result, signal) = if stopped_children.is_empty() {
+             child.wait_with_signal().await?
+         } else {
+@@ -893,6 +893,9 @@ async fn wait_for_pipeline_processes_and_update_status(
+                 if child_process {
+                     shell.jobs().child_ended();
+                 }
++                if program {
++                    shell.forget_handled_interrupt(signal);
++                }
+                 result = current_result;
+                 shell.set_last_exit_status(result.exit_code.into());
+                 shell
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 6e3d19c8057c859efca343b004ca95f0a1d6c5e1..6ddcd9b35b9e9f63109e3c9627eda1cdca1faf6d 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -81,7 +81,8 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         if let Some(result) = self.run_chld_traps(params).await? {
+             return Ok(Some(result));
+         }
+-        for signal in self.signals_ending_shell() {
++        let interrupt = self.interrupt_ending_shell();
++        for signal in self.signals_ending_shell().into_iter().chain(interrupt) {
+             if let TrapSignal::Signal(native) = signal
+                 && crate::sys::signal::take_caught(native)
+             {
+@@ -91,6 +92,37 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(None)
+     }
+ 
++    /// Returns SIGINT while it ends the shell after its `EXIT` trap. A subshell has none.
++    fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
++        (!self.is_subshell())
++            .then(|| self.traps.interrupt_ending_shell())
++            .flatten()
++    }
++
++    /// Forgets a SIGINT that arrived while the shell waited for a program that SIGINT didn't
++    /// end, given the signal that ended it: the program handled the SIGINT.
++    pub(crate) fn forget_handled_interrupt(&self, signal: Option<i32>) {
++        if let Some(TrapSignal::Signal(native)) = self.interrupt_ending_shell()
++            && signal.is_none_or(|number| number != native as i32)
++        {
++            crate::sys::signal::take_caught(native);
++        }
++    }
++
++    /// Waits for a command that a builtin started, as [`crate::ExecutionSpawnResult::wait`]
++    /// does. A SIGINT that a program handled doesn't end the shell.
++    pub async fn wait_for_started(
++        &self,
++        started: crate::ExecutionSpawnResult,
++    ) -> Result<crate::results::ExecutionWaitResult, error::Error> {
++        let program = matches!(started, crate::ExecutionSpawnResult::StartedProcess(_));
++        let (result, signal) = started.wait_with_signal().await?;
++        if program && matches!(result, crate::results::ExecutionWaitResult::Completed(_)) {
++            self.forget_handled_interrupt(signal);
++        }
++        Ok(result)
++    }
++
+     /// Returns the signals that end the shell after its `EXIT` trap. A subshell has none.
+     pub(crate) fn signals_ending_shell(&self) -> Vec<TrapSignal> {
+         if self.is_subshell() {
+@@ -105,6 +137,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
+     pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
+         let mut signals = self.signals_ending_shell();
++        signals.extend(self.interrupt_ending_shell());
+         if self.options().posix_mode && !self.is_subshell() {
+             signals.extend(self.traps.caught_signals());
+             signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 07160fc4a1b50316144e08dba472fdd35e780bcc..62eedfdf21dbbac3f9cdde09f7c5367e5d9b9799 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -155,7 +155,10 @@ pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+             .unwrap_or_else(std::sync::PoisonError::into_inner);
+         // Creating Tokio's first listener installs a handler. Coordinate that
+         // step with the scoped observer and leave inherited SIG_IGN in effect.
+-        if observed.is_some() || scoped::disposition_is_ignored(Signal::SIGINT)? {
++        if observed.is_some()
++            || scoped::catches(Signal::SIGINT)
++            || scoped::disposition_is_ignored(Signal::SIGINT)?
++        {
+             None
+         } else {
+             Some(tokio::signal::unix::signal(
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+index 8c2b8ea93fb6a262c4316588b537565e90755cd4..b118f4932869b8e8c3f6f9c49612f6ca95d317ae 100644
+--- a/brush-core/src/sys/unix/signal/scoped.rs
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -118,6 +118,11 @@ pub(crate) fn take_caught(signal: Signal) -> bool {
+     CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
+ }
+ 
++/// Returns whether the process catches the signal outside each scope.
++pub(super) fn catches(signal: Signal) -> bool {
++    CAUGHT[signal_index(signal)].load(Ordering::Acquire)
++}
++
+ /// Returns whether the process caught the signal outside a scope, and it waits to be taken.
+ pub(crate) fn is_caught(signal: Signal) -> bool {
+     let index = signal_index(signal);
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index f0b9bd253ea90c028a833218e66b711f69e223fe..d6d083fe5805293df8d49a347433673baf8a02a1 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -248,8 +248,22 @@ impl TrapHandlerConfig {
+     /// Makes a signal without a trap that ends the shell run the `EXIT` trap first, as in a
+     /// non-interactive shell: the process catches the signal while the shell has an `EXIT`
+     /// trap. Call this as the shell starts.
+-    pub const fn run_exit_trap_on_signals(&mut self) {
++    ///
++    /// The process then catches SIGINT without a trap too, and it ends the shell after the
++    /// `EXIT` trap, unless a program that the shell waited for handled it.
++    pub fn run_exit_trap_on_signals(&mut self) -> std::io::Result<()> {
+         self.exit_trap_on_signal = true;
++        match TrapSignal::try_from("SIGINT") {
++            Ok(interrupt) => self.update_process_signal(interrupt),
++            Err(_) => Ok(()),
++        }
++    }
++
++    /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
++    pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
++        let interrupt = TrapSignal::try_from("SIGINT").ok()?;
++        (self.exit_trap_on_signal && self.observe_process_signals && !self.handles(interrupt))
++            .then_some(interrupt)
+     }
+ 
+     /// Returns whether the signal ends the shell after its `EXIT` trap: the signal has no trap,
+@@ -305,9 +319,17 @@ impl TrapHandlerConfig {
+         let TrapSignal::Signal(native) = signal else {
+             return Ok(());
+         };
+-        if !self.observe_process_signals || !sys::signal::can_catch(signal) {
++        let interrupt = TrapSignal::try_from("SIGINT").is_ok_and(|interrupt| interrupt == signal);
++        if !self.observe_process_signals || !(sys::signal::can_catch(signal) || interrupt) {
+             return Ok(());
+         }
++        // A trap of SIGINT has its own handling.
++        if interrupt {
++            return match self.interrupt_ending_shell() {
++                Some(_) => sys::signal::catch(native),
++                None => sys::signal::release(native),
++            };
++        }
+         match self.get_handler(signal) {
+             Some(handler) if handler.command.is_empty() => sys::signal::ignore(native),
+             Some(_) => sys::signal::catch(native),
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index 81b556efbb5c264bdcb58ce881a2abf340dc7a1e..b4ff61717ffe56785a64862956fc19a798dd83f6 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -434,7 +434,7 @@ async fn instantiate_shell(
+     shell.traps_mut().enable_process_signal_observation();
+     if !shell.options().interactive {
+         shell.traps_mut().keep_ignored_signals();
+-        shell.traps_mut().run_exit_trap_on_signals();
++        shell.traps_mut().run_exit_trap_on_signals()?;
+     }
+ 
+     // Register shims for any bundled commands in the installed registry.
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index aa47268176ad94901dbbd1acef5fd3bd706d6b0b..1563be18dfe889ef540efb314b27e256e29d21bf 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -72,7 +72,6 @@ cases:
+       echo after
+ 
+   - name: "SIGINT ends a non-interactive shell, after its EXIT trap"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo exit-trap' EXIT
+       kill -INT $$
+@@ -174,7 +173,6 @@ cases:
+       echo "after=$?"
+ 
+   - name: "SIGINT a program died of ends the shell"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo exit-trap' EXIT
+       sh -c 'kill -INT $PPID; kill -INT $$'

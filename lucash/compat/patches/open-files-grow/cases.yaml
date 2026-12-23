@@ -1,0 +1,22 @@
+name: "Compat patch open-files-grow"
+incompatible_platforms: ["windows", "wasi"]
+cases:
+  - name: "Parallel substitutions do not run out of open files under a low limit"
+    stdin: |
+      ulimit -Sn 64
+      for i in $(seq 30); do
+        { x=$(y=$(sleep 0.5; echo "$i"); echo "$y"); [ "$x" = "$i" ] || echo "lost $i"; } &
+      done
+      wait
+      echo "done"
+
+  - name: "ulimit -n and a program keep the limit that the user set"
+    stdin: |
+      ulimit -Sn 64
+      for i in $(seq 30); do { x=$(y=$(sleep 0.5); echo); } & done
+      wait
+      ulimit -Sn
+      sh -c 'ulimit -Sn'
+      ulimit -Sn 80
+      ulimit -Sn
+      sh -c 'ulimit -Sn'

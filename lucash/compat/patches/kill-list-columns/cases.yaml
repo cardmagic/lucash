@@ -1,0 +1,10 @@
+name: "Compat patch kill-list-columns"
+cases:
+  - name: "kill -l lists the signals in columns"
+    stdin: |
+      kill -l | head -n 1
+
+  - name: "kill -L lists the signals in rows of five"
+    stdin: |
+      kill -L | head -n 2
+      kill -l | head -n 1 | od -c | head -n 1

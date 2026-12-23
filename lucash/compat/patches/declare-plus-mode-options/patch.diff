@@ -1,0 +1,206 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 20a188e7e8187aa4f311698c9a59d8c5a865e428..f400c56c4f0e272ff4749f8f9512d6e9e567efb5 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -22,16 +22,16 @@ use brush_core::{
+ )]
+ pub(crate) struct DeclareCommand {
+     /// Constrain to function names or definitions.
+-    #[arg(short = 'f')]
+-    function_names_or_defs_only: bool,
++    #[arg(short = 'f', plus = 'f')]
++    function_names_or_defs_only: Vec<bool>,
+ 
+     /// Constrain to function names only.
+-    #[arg(short = 'F')]
+-    function_names_only: bool,
++    #[arg(short = 'F', plus = 'F')]
++    function_names_only: Vec<bool>,
+ 
+     /// Create global variable, if applicable.
+-    #[arg(short = 'g')]
+-    create_global: bool,
++    #[arg(short = 'g', plus = 'g')]
++    create_global: Vec<bool>,
+ 
+     /// When creating a local variable that shadows another variable of the same name,
+     /// then initialize it with the contents and attributes of the variable being shadowed.
+@@ -39,8 +39,8 @@ pub(crate) struct DeclareCommand {
+     locals_inherit_from_prev_scope: bool,
+ 
+     /// Display each item's attributes and values.
+-    #[arg(short = 'p')]
+-    print: bool,
++    #[arg(short = 'p', plus = 'p')]
++    print: Vec<bool>,
+ 
+     /// Make the variable an indexed array.
+     #[arg(short = 'a', plus = 'a')]
+@@ -114,6 +114,11 @@ fn valid_nameref_target(target: &str) -> bool {
+     env::valid_variable_name(array)
+ }
+ 
++/// Whether `-X` is given. `+X` of a mode option is its default.
++fn given(options: &[bool]) -> bool {
++    options.contains(&true)
++}
++
+ #[derive(Clone, Copy)]
+ enum DeclareVerb {
+     Declare,
+@@ -142,7 +147,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+         let mut result = ExecutionResult::success();
+         if !self.declarations.is_empty() {
+             for declaration in &self.declarations {
+-                if self.print && !matches!(verb, DeclareVerb::Readonly) {
++                if self.print() && !matches!(verb, DeclareVerb::Readonly) {
+                     if !self.try_display_declaration(&context, declaration, verb)? {
+                         result = ExecutionResult::general_error();
+                     }
+@@ -157,13 +162,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+             }
+         } else {
+             // Display matching declarations from the variable environment.
+-            if !self.function_names_only && !self.function_names_or_defs_only {
++            if !self.function_names_only() && !self.function_names_or_defs_only() {
+                 self.display_matching_env_declarations(&context, verb)?;
+             }
+ 
+             // Do the same for functions.
+             if !matches!(verb, DeclareVerb::Local | DeclareVerb::Readonly)
+-                && (!self.print || self.function_names_only || self.function_names_or_defs_only)
++                && (!self.print()
++                    || self.function_names_only()
++                    || self.function_names_or_defs_only())
+             {
+                 self.display_matching_functions(&context)?;
+             }
+@@ -174,6 +181,19 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+ }
+ 
+ impl DeclareCommand {
++    /// `-p` or `+p`: display.
++    const fn print(&self) -> bool {
++        !self.print.is_empty()
++    }
++
++    fn function_names_or_defs_only(&self) -> bool {
++        given(&self.function_names_or_defs_only)
++    }
++
++    fn function_names_only(&self) -> bool {
++        given(&self.function_names_only)
++    }
++
+     fn try_display_declaration(
+         &self,
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+@@ -195,10 +215,10 @@ impl DeclareCommand {
+             EnvironmentLookup::Anywhere
+         };
+ 
+-        if self.function_names_only || self.function_names_or_defs_only {
++        if self.function_names_only() || self.function_names_or_defs_only() {
+             if let Some(func_registration) = context.shell.funcs().get(name) {
+-                if self.function_names_only {
+-                    if self.print {
++                if self.function_names_only() {
++                    if self.print() {
+                         writeln!(context.stdout(), "declare -f {name}")?;
+                     } else {
+                         writeln!(context.stdout(), "{name}")?;
+@@ -209,7 +229,7 @@ impl DeclareCommand {
+                 Ok(true)
+             } else {
+                 // Bash reports a missing function only with `-p`.
+-                if self.print {
++                if self.print() {
+                     let command = &context.command_name;
+                     writeln!(context.stderr(), "{command}: {name}: not found")?;
+                 }
+@@ -283,15 +303,18 @@ impl DeclareCommand {
+         let create_var_local = matches!(verb, DeclareVerb::Local)
+             || (matches!(verb, DeclareVerb::Declare)
+                 && context.shell.in_function()
+-                && !self.create_global);
++                && !given(&self.create_global));
+ 
+-        if (self.function_names_or_defs_only || self.function_names_only)
+-            && (change(&self.make_traced).is_some() || change(&self.make_exported).is_some())
++        if (self.function_names_or_defs_only() || self.function_names_only())
++            && (change(&self.make_traced).is_some()
++                || change(&self.make_exported).is_some()
++                || self.function_names_or_defs_only.contains(&false)
++                || self.function_names_only.contains(&false))
+         {
+             return Ok(self.apply_function_attributes(context, declaration));
+         }
+ 
+-        if self.function_names_or_defs_only || self.function_names_only {
++        if self.function_names_or_defs_only() || self.function_names_only() {
+             return self.try_display_declaration(context, declaration, verb);
+         }
+ 
+@@ -333,7 +356,8 @@ impl DeclareCommand {
+         };
+ 
+         // `-g` names the global, but an element operand still finds a local of the same name.
+-        let lookup = if !create_var_local && self.create_global && assigned_index.is_none() {
++        let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
++        {
+             EnvironmentLookup::OnlyInGlobal
+         } else {
+             lookup
+@@ -870,7 +894,7 @@ impl DeclareCommand {
+             .filter(|pair| filters.iter().all(|f| f(*pair)))
+             .sorted_by_key(|v| v.0)
+         {
+-            if self.print {
++            if self.print() {
+                 let mut cs = variable.attribute_flags(context.shell);
+                 if cs.is_empty() {
+                     cs.push('-');
+@@ -908,7 +932,7 @@ impl DeclareCommand {
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+     ) -> Result<(), brush_core::Error> {
+         for (name, registration) in context.shell.funcs().iter().sorted_by_key(|v| v.0) {
+-            if self.function_names_only {
++            if self.function_names_only() {
+                 writeln!(context.stdout(), "declare -f {name}")?;
+             } else {
+                 writeln!(context.stdout(), "{}", registration.definition())?;
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index d184f17d9addf30dd595a7d2b22a3e4b9f12a330..f64e3f5efe240ad5a91252a6a80510ecb46609e1 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1453,14 +1453,12 @@ cases:
+   # This also takes down any combined form that includes one of them, such as `+ft`.
+   #
+   - name: "declare +f drops the function restriction"
+-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
+     stdin: |
+       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+       f() { :; }
+       { declare +fp f; echo "status: $?"; } 2>&1 | strip
+ 
+   - name: "declare +F drops names-only display and declares a variable instead"
+-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
+     stdin: |
+       f() { :; }
+       declare -F f
+@@ -1469,7 +1467,6 @@ cases:
+       declare -p f
+ 
+   - name: "declare +g declares locally inside a function"
+-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
+     stdin: |
+       g=outer
+       f() { declare +g g=inner; echo "inside: $g"; }
+@@ -1477,7 +1474,6 @@ cases:
+       echo "outside: $g"
+ 
+   - name: "declare +p displays just as -p does"
+-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
+     stdin: |
+       x=1
+       declare -p x

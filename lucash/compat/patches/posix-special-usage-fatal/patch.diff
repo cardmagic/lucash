@@ -1,0 +1,129 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index b9a5c7df1b2424779d5918337acd7bab955176b5..f43464c4c9b4dd044f165ae546cbe61ac5bc5ee4 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -592,6 +592,12 @@ impl DeclareCommand {
+         lookup: EnvironmentLookup,
+     ) -> Result<Option<String>, brush_core::Error> {
+         if !env::valid_variable_name(name.as_str()) {
++            if context.shell.options().posix_mode
++                && context.command_name == "readonly"
++                && !context.params.suppress_errexit
++            {
++                return Err(ErrorKind::NotValidIdentifier(name).into());
++            }
+             writeln!(
+                 context.stderr(),
+                 "{}: `{name}': not a valid identifier",
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index a84a29cb199617637ba7f9ff5a2e4dc8b2701424..d8002d878928f5e36d72037ef56f4b03d5b6fd07 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -231,6 +231,9 @@ impl ExportCommand {
+         context: &brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         word: &str,
+     ) -> Result<ExecutionResult, brush_core::Error> {
++        if context.shell.options().posix_mode && !context.params.suppress_errexit {
++            return Err(brush_core::ErrorKind::NotValidIdentifier(word.to_owned()).into());
++        }
+         writeln!(
+             context.stderr(),
+             "{}: `{word}': not a valid identifier",
+@@ -331,7 +334,9 @@ impl ExportCommand {
+             return Ok(ExecutionResult::success());
+         };
+         let message = match error.kind() {
+-            brush_core::ErrorKind::ReadonlyVariable => "readonly variable",
++            brush_core::ErrorKind::ReadonlyVariable if !context.shell.options().posix_mode => {
++                "readonly variable"
++            }
+             brush_core::ErrorKind::ConvertingAssociativeArrayToIndexedArray => {
+                 "cannot convert associative to indexed array"
+             }
+diff --git a/brush-builtins/src/return_.rs b/brush-builtins/src/return_.rs
+index eb7bf44c168849e9fb19c1da6f958f7888d92d69..678d44db09043afc6182e3b6ee4241d8039dc4e5 100644
+--- a/brush-builtins/src/return_.rs
++++ b/brush-builtins/src/return_.rs
+@@ -31,6 +31,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReturnCommand {
+         let code_8bit = match crate::exit::status_operand(&context, operands)? {
+             crate::exit::StatusOperand::Missing => context.shell.last_exit_status(),
+             crate::exit::StatusOperand::Status(code) => code,
++            crate::exit::StatusOperand::NotNumeric if context.shell.options().posix_mode => {
++                return Ok(ExecutionExitCode::InvalidUsage.into());
++            }
+             crate::exit::StatusOperand::NotNumeric => ExecutionExitCode::InvalidUsage.into(),
+         };
+ 
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 02e5abbc957b08b74b9833afd513b70ab51caa63..da3e4aeac13f694cb7de28e7e624ca827b5732a1 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -386,7 +386,19 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
+         {
+             #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
+             let builtin = builtin.unwrap();
+-            return self.execute_via_builtin(builtin).await;
++            let fatal = self.use_functions
++                && !self.params.suppress_errexit
++                && !self.shell.options().interactive
++                && !matches!(self.command_name.as_str(), "eval" | ".");
++            let mut result = self.execute_via_builtin(builtin).await?;
++            if let ExecutionSpawnResult::Completed(r) = &mut result
++                && fatal
++                && r.is_normal_flow()
++                && matches!(r.exit_code, ExecutionExitCode::InvalidUsage)
++            {
++                r.next_control_flow = ExecutionControlFlow::ExitShell;
++            }
++            return Ok(result);
+         }
+ 
+         // Assuming we weren't requested not to do so, check if it's the name of
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index 72d63d2fe4ff2e01325b2dcfd53a257397e5081d..6a67a29f2fbc869a3bf9f9c27faba602a709c941 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -407,7 +407,6 @@ cases:
+       { export w=1 +r; echo "export w=1 +r: $?"; } 2>&1 | strip
+ 
+   - name: "Usage error in a special builtin is fatal in POSIX mode"
+-    known_failure: true # TODO(posix): a special builtin's usage error doesn't end a non-interactive POSIX shell
+     ignore_stderr: true
+     stdin: |
+       set -o posix
+@@ -426,7 +425,6 @@ cases:
+       [[ -n $(export --help 2>/dev/null) ]] && echo "help on stdout"
+ 
+   - name: "export --help is fatal in POSIX mode"
+-    known_failure: true # TODO(posix): a special builtin's --help doesn't end a non-interactive POSIX shell
+     stdin: |
+       set -o posix
+       export --help >/dev/null
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 50db906b26276145ae5bc1d6172aea410b7ac123..799181f65f728dc4c93b9d7215473b51f8fc94aa 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -283,7 +283,6 @@ cases:
+       echo "f: $?"
+ 
+   - name: "A special builtin's misuse in the EXIT trap sets the shell's status in POSIX mode"
+-    known_failure: true # TODO(posix): the EXIT trap's misuse leaves the shell's status as it was
+     ignore_stderr: true
+     stdin: |
+       (set -o posix; trap "set -o bogus" EXIT; echo "in subshell")
+@@ -492,7 +491,6 @@ cases:
+ 
+   - name: "Special builtin runtime error is fatal in POSIX mode"
+     min_oracle_version: "5.3" # bash 5.2 reports the error and goes on
+-    known_failure: true # TODO(posix): this special builtin error doesn't end a non-interactive POSIX shell
+     ignore_stderr: true
+     stdin: |
+       set -o posix
+@@ -531,7 +529,6 @@ cases:
+       echo "last stage: ${PIPESTATUS[*]}"
+ 
+   - name: "A special builtin's usage and assignment errors are fatal in POSIX mode"
+-    known_failure: true # TODO(posix): a special builtin's usage and assignment errors don't end a non-interactive POSIX shell
+     ignore_stderr: true
+     stdin: |
+       set -o posix

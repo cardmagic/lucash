@@ -1,0 +1,19 @@
+name: "Compat patch logout-builtin"
+cases:
+  - name: "logout outside a login shell fails"
+    ignore_stderr: true
+    stdin: |
+      logout
+      echo "logout: $?"
+      logout -Z
+      echo "logout -Z: $?"
+
+  - name: "logout in a login shell exits as exit does"
+    args: ["-l"]
+    stdin: |
+      echo "before"
+      logout 3
+      echo "not reached"
+
+  - name: "logout in a login shell takes -- before its status"
+    args: ["-l", "-c", "logout -- 4; echo not reached"]

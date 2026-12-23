@@ -1,0 +1,18 @@
+name: "Compat patch backquote-in-double-quotes"
+cases:
+  - name: "Backtick command substitution unescaping double quotes in double quotes"
+    stdin: |
+      echo "`echo \"q\"`"
+      echo "`echo 'a\"b'`"
+
+  - name: "Only backquotes right in double quotes drop the backslash before a double quote"
+    stdin: |
+      echo `echo \"q\"`
+      echo "`echo \\\"q\\\"`"
+      y=
+      echo "${y:-`echo \"q\"`}"
+      cat <<EOF
+      `echo \"h\"`
+      EOF
+      x="`echo \"q\"`"; echo "$x"
+      echo "a`echo \"b\"`c"

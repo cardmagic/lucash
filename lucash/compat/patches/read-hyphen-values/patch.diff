@@ -1,0 +1,44 @@
+diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
+index c1aab38299471d617e47cffdf2ae769063184ced..a9ee545d71a939a5a66de4a1f04e3050d3d30acc 100644
+--- a/brush-builtins/src/read.rs
++++ b/brush-builtins/src/read.rs
+@@ -40,15 +40,15 @@ pub(crate) struct ReadCommand {
+ 
+     /// Optionally, name of an array variable to receive read words
+     /// of input.
+-    #[arg(short = 'a', value_name = "VAR_NAME")]
++    #[arg(short = 'a', value_name = "VAR_NAME", allow_hyphen_values)]
+     array_variable: Option<String>,
+ 
+     /// Optionally, a delimiter to use other than a newline character.
+-    #[arg(short = 'd')]
++    #[arg(short = 'd', allow_hyphen_values)]
+     delimiter: Option<String>,
+ 
+     /// Provide text to use as initial input for readline.
+-    #[arg(short = 'i', value_name = "STR")]
++    #[arg(short = 'i', value_name = "STR", allow_hyphen_values)]
+     initial_text: Option<String>,
+ 
+     /// Read only the first N characters or until a specified
+@@ -61,7 +61,7 @@ pub(crate) struct ReadCommand {
+     return_after_n_chars_no_delimiter: Option<usize>,
+ 
+     /// Prompt to display before reading.
+-    #[arg(short = 'p')]
++    #[arg(short = 'p', allow_hyphen_values)]
+     prompt: Option<String>,
+ 
+     /// Specify timeout in seconds; fail if the timeout elapses before
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index 7653b2360a4a71d0a32a659439b93f1b37d7c166..2e1aa69ed20641382db14c048382ba09d82f05c4 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -588,7 +588,6 @@ cases:
+       read -N 0 x <<< 'abc'; echo "x=[$x] rc=$?"
+ 
+   - name: "read option values may begin with a hyphen"
+-    known_failure: true # TODO(read): such a value is taken for an option
+     stdin: |
+       read -d -x x <<< 'a-xb'; echo "x=[$x] rc=$?"
+       read -d -- x <<< 'a-b'; echo "x=[$x] rc=$?"

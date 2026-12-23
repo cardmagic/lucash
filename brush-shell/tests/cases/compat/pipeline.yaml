@@ -112,7 +112,6 @@ cases:
       { f; echo last; } | tail -n 1
 
   - name: "Endless producer into head"
-    known_failure: true # TODO(pipeline): the producer runs to completion before head starts, so it never stops
     timeout_in_seconds: 3
     stdin: |
       while true; do echo y; done | head -n 1

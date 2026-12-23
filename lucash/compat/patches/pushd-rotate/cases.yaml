@@ -1,0 +1,29 @@
+name: "Compat patch pushd-rotate"
+cases:
+  - name: "pushd takes +N and -N"
+    ignore_stderr: true
+    stdin: |
+      cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
+      pushd +1 >/dev/null; echo "rc=$? $(dirs -l)"
+      pushd -0 >/dev/null; echo "rc=$? $(dirs -l)"
+      pushd +9 >/dev/null; echo "rc=$?"
+
+  - name: "pushd +N rotates the stack and lists it"
+    ignore_stderr: true
+    stdin: |
+      cd /; pushd -n /var >/dev/null; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
+      pushd +2; echo "rc=$? $PWD"
+      pushd -1 >/dev/null; echo "rc=$? $(dirs -l)"
+      pushd +x >/dev/null; echo "rc=$?"
+
+  - name: "pushd -n +N rotates the stack and keeps the current directory"
+    stdin: |
+      cd /; pushd -n /var >/dev/null; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
+      pushd -n +1; echo "rc=$? $PWD $(dirs -l)"
+
+  - name: "pushd +N with an empty stack"
+    ignore_stderr: true
+    stdin: |
+      cd /
+      pushd +0; echo "rc=$?"
+      pushd +1; echo "rc=$?"

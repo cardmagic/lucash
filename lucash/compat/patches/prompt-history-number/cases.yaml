@@ -1,0 +1,22 @@
+name: "Compat patch prompt-history-number"
+cases:
+  - name: "Current history number"
+    stdin: |
+      prompt='\!'
+      expanded=${prompt@P}
+      roundtripped=$(history | tail -n 1 | cut -d ' ' -f 1)
+      [[ ${expanded} == ${roundtripped} ]] && echo "History number matches"
+
+  - name: "The history number is the number of the next entry"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      p='\!'; echo "${p@P}"
+      : b
+      echo "${p@P}"
+      history -c
+      echo "${p@P}"
+      set +o history
+      echo "${p@P}"

@@ -8,7 +8,7 @@ use crate::{
     ExecutionResult, ShellFd,
     openfiles::OpenFiles,
     processes::{ChildProcess, LaunchRequest, ProcessGroup},
-    sys::commands::{self, CommandExt, CommandFdInjectionExt, CommandFgControlExt},
+    sys::commands::{self, CommandExt, CommandFdInjectionExt, CommandFgControlExt, ExitStatusExt},
 };
 
 pub(crate) type ProcessId = i32;
@@ -31,7 +31,7 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
 
     let mut command = tokio::process::Command::from(compose_std_command(command)?);
     command.kill_on_drop(kill_on_drop);
-    let child = command.spawn()?;
+    let child = crate::sys::resource::with_more_open_files(|| command.spawn())?;
 
     #[expect(clippy::cast_possible_wrap)]
     let pid = child.id().map(|id| id as ProcessId);
@@ -45,10 +45,13 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
         ProcessGroup::New { .. } | ProcessGroup::NewSession => pid,
     };
 
-    let exited = child
-        .wait_with_output()
-        .map(|output| output.map(ExecutionResult::from));
-    Ok(ChildProcess::from_future(exited).native_child(pid, pgid))
+    let exited = child.wait_with_output().map(|output| {
+        output.map(|output| {
+            let signal = output.status.signal();
+            (ExecutionResult::from(output), signal)
+        })
+    });
+    Ok(ChildProcess::from_exit(exited).native_child(pid, pgid))
 }
 
 /// Replaces the current process with a new one. Returns only if that fails, with
@@ -87,6 +90,9 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
     cmd.inject_fds(open_files.iter_fds().map(|(fd, file)| (fd, file.clone())))
         .map_err(std::io::Error::other)?;
 
+    cmd.ignore_signals(&command.ignored_signals);
+    cmd.keep_user_open_files();
+
     match command.process_group {
         ProcessGroup::Inherit => {}
         ProcessGroup::Join(pgid) => {
@@ -97,6 +103,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
             if take_foreground {
                 cmd.take_foreground();
             }
+            cmd.restore_sigttou();
         }
         // setsid() makes a new process group too.
         ProcessGroup::NewSession => cmd.lead_session(),

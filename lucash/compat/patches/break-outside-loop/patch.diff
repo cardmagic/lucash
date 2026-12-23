@@ -1,0 +1,181 @@
+diff --git a/brush-builtins/src/break_.rs b/brush-builtins/src/break_.rs
+index 0e3ab42178d2f81b4280d03adfd0cc5c112a374d..06e6bef4b4e0be472c49cda3f18382226504b4c7 100644
+--- a/brush-builtins/src/break_.rs
++++ b/brush-builtins/src/break_.rs
+@@ -20,6 +20,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        let loops = context.shell.call_stack().loop_depth();
++        if loops == 0 {
++            writeln!(
++                context.stderr(),
++                "{}: only meaningful in a `for', `while', or `until' loop",
++                context.command_name
++            )?;
++            return Ok(ExecutionResult::success());
++        }
++
+         // A count that isn't positive is reported.
+         if self.which_loop <= 0 {
+             writeln!(
+@@ -35,9 +45,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+ 
+         let count = usize::from(self.which_loop.unsigned_abs());
+         result.next_control_flow = ExecutionControlFlow::BreakLoop {
+-            levels: count
+-                .min(context.shell.call_stack().loop_depth())
+-                .saturating_sub(1),
++            levels: count.min(loops) - 1,
+         };
+ 
+         Ok(result)
+diff --git a/brush-builtins/src/continue_.rs b/brush-builtins/src/continue_.rs
+index 213ee3b5a8c8bab22e9488330bfc12e6f4929612..01a0051881ec1ec38c24f63bb6e408487a372a11 100644
+--- a/brush-builtins/src/continue_.rs
++++ b/brush-builtins/src/continue_.rs
+@@ -20,6 +20,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
++        let loops = context.shell.call_stack().loop_depth();
++        if loops == 0 {
++            writeln!(
++                context.stderr(),
++                "{}: only meaningful in a `for', `while', or `until' loop",
++                context.command_name
++            )?;
++            return Ok(ExecutionResult::success());
++        }
++
+         // A count that isn't positive is reported.
+         if self.which_loop <= 0 {
+             writeln!(
+@@ -35,9 +45,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand
+ 
+         let count = usize::from(self.which_loop.unsigned_abs());
+         result.next_control_flow = ExecutionControlFlow::ContinueLoop {
+-            levels: count
+-                .min(context.shell.call_stack().loop_depth())
+-                .saturating_sub(1),
++            levels: count.min(loops) - 1,
+         };
+ 
+         Ok(result)
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index dff53243332230e72df78529aa7690f198813ed2..929f8063c426cac5c7ed3697a48fd7df40db52b2 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -287,6 +287,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
+     params: ExecutionParameters,
+ ) -> impl Future<Output = tasks::TaskHandle<Result<ExecutionResult, error::Error>>> + use<SE> {
+     let spawner = shell.task_spawner().clone();
++    shell.start_outside_loops();
+     spawner.spawn_blocking(async move {
+         let result = compound.execute(&mut shell, &params).await;
+         Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
+@@ -726,6 +727,7 @@ impl Execute for ast::CompoundCommand {
+                 // Clone off a new subshell, and run the body of the subshell there.
+                 // TODO(source-info): Do we need to reset the line number?
+                 let mut subshell = shell.clone();
++                subshell.start_outside_loops();
+ 
+                 // Handle errors within the subshell context to prevent fatal errors
+                 // from propagating to the parent shell.
+diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
+index 59678ae5142bc9b78711858b8cdfeb26e6076e22..d86aa867bd879f1cfda7f4aefef10da761dc5619 100644
+--- a/brush-core/src/shell/callstack.rs
++++ b/brush-core/src/shell/callstack.rs
+@@ -120,7 +120,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         let leave = Leave::Function {
+             frames: self.call_stack.depth(),
+             scopes: self.env.scope_depth(),
++            loops: self.call_stack.loop_depth(),
+         };
++        self.call_stack.set_loop_depth(0);
+ 
+         Ok(ShellGuard::new(self, leave))
+     }
+@@ -132,6 +134,12 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         ShellGuard::new(self, Leave::Scope { scopes, scope })
+     }
+ 
++    /// Starts a subshell outside the loops of its parent, which a `break` or `continue`
++    /// in it can't leave.
++    pub(crate) const fn start_outside_loops(&mut self) {
++        self.call_stack.set_loop_depth(0);
++    }
++
+     /// Enters the body of a loop on the shell, until the returned guard is dropped.
+     pub(crate) const fn enter_loop(&mut self) -> ShellGuard<'_, SE> {
+         let loops = self.call_stack.loop_depth();
+@@ -203,12 +211,14 @@ pub(crate) struct ShellGuard<'a, SE: crate::extensions::ShellExtensions> {
+ }
+ 
+ /// What a [`ShellGuard`] leaves when it's dropped, with how deep the call stack (`frames`)
+-/// and variable scopes (`scopes`) were once it was entered.
++/// and variable scopes (`scopes`) were once it was entered, and how many loops (`loops`)
++/// enclosed it.
+ #[derive(Clone, Copy, Debug)]
+ enum Leave {
+     Function {
+         frames: usize,
+         scopes: usize,
++        loops: usize,
+     },
+     Script {
+         frames: usize,
+@@ -290,7 +300,12 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+         // entered is on top. If it isn't, report that and pop nothing, rather than risk
+         // popping something else.
+         let left = match self.leave {
+-            Leave::Function { frames, scopes } => {
++            Leave::Function {
++                frames,
++                scopes,
++                loops,
++            } => {
++                self.shell.call_stack.set_loop_depth(loops);
+                 // Pop the frame and its scope together, or neither.
+                 let left = self.frame_on_top(frames, callstack::FrameType::is_function)
+                     && self.pop_scope(scopes, env::EnvironmentScope::Local);
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+index 0a1581c2aff3d05d4cc2c9d35581851e08d9afc4..388cfb4f6414cf8a055d29f77fc44ddeed8086da 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+@@ -217,7 +217,6 @@ cases:
+       echo "after continue: $?"
+ 
+   - name: "break and continue outside a loop"
+-    known_failure: true # TODO(loops): outside a loop, they end the line (or fail in a function), where bash reports it and goes on
+     ignore_stderr: true
+     stdin: |
+       break; echo "after break: $?"
+@@ -231,7 +230,6 @@ cases:
+       f
+ 
+   - name: "break and continue act only on the loops of the current function"
+-    known_failure: true # TODO(loops): a function's body doesn't start outside its caller's loops
+     ignore_stderr: true
+     stdin: |
+       f() { break; echo "f went on: $?"; }
+@@ -265,7 +263,6 @@ cases:
+       for i in 1; do break --help >/dev/null; echo "help: $?"; done
+ 
+   - name: "break and continue clamp their count to the loop depth"
+-    known_failure: true # TODO(loops): the shell doesn't track its loop depth, so a count past it leaves every loop, the function, and the script
+     stdin: |
+       for i in 1 2; do
+         for j in 1 2; do break 99; echo "inner $i$j"; done
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml b/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
+index 86a261b79c3cbd1faf4114b5175ddb15ac29aa3e..22ec9b6b87cd49e4e57ca28baf74d56e29aa38aa 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/subshell.yaml
+@@ -44,7 +44,6 @@ cases:
+       echo "x=$x"
+ 
+   - name: "A subshell starts outside any loop"
+-    known_failure: true # TODO(subshell): a `break` in a subshell inside a loop breaks the parent's loop, not just the subshell's
+     ignore_stderr: true
+     stdin: |
+       for i in 1 2; do

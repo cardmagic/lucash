@@ -1,0 +1,53 @@
+name: "Compat patch err-trap-compound-commands"
+cases:
+  - name: "ERR trap runs once for a failing brace group"
+    stdin: |
+      trap 'echo err' ERR
+      { false; }
+      if true; then false; fi
+      echo done
+
+  - name: "ERR trap runs twice for a failing subshell that ends a pipeline"
+    stdin: |
+      trap 'echo "err $?"' ERR
+      : | ( exit 3 )
+      echo "status: $?"
+      set -E
+      : | ( exit 4 )
+      echo "status: $?"
+
+  - name: "The ERR trap runs once for a loop or a case command whose last command fails"
+    stdin: |
+      trap 'echo "err $?"' ERR
+      for i in 1; do false; done
+      echo ---
+      case x in x) (exit 2);; esac
+      echo ---
+      for ((i = 0; i < 1; i++)); do (exit 3); done
+      echo ---
+      while true; do false; break; done
+      echo end
+
+  - name: "The ERR trap runs for a subshell, an arithmetic command, and a conditional command"
+    stdin: |
+      trap 'echo "err $?"' ERR
+      (false)
+      (( 0 ))
+      [[ a == b ]]
+      { ! true; }
+      echo end
+
+  - name: "The ERR trap runs twice for a pipeline that ends in a failing subshell, also with lastpipe"
+    stdin: |
+      count=0
+      trap 'echo "err $?"; count=$((count + 1))' ERR
+      : | ( exit 3 ) 2>/dev/null
+      shopt -s lastpipe
+      : | ( exit 5 )
+      set -o pipefail
+      ( exit 2 ) | :
+      echo "count: $count"
+
+  - name: "Under set -e, a pipeline that ends in a failed subshell runs ERR once"
+    stdin: |
+      set -e; trap 'echo ERR' ERR; : | (exit 3)

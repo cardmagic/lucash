@@ -1,0 +1,22 @@
+name: "Compat patch list-in-expansion-word"
+cases:
+  - name: "Unquoted $@ in a parameter expansion word with IFS lacking a space"
+    stdin: |
+      set -- 'p  q' r; arr=('m  n' o); IFS=:
+      f() { printf '<%s>' "$@"; echo; }
+      f ${u:-$@}; f ${1:+$@}; f ${u:-${arr[@]}}; f ${u:-x$@y}
+
+  - name: "A list in an expansion word joins with spaces when IFS lacks a space"
+    stdin: |
+      touch 'a b' ab
+      f() { printf '<%s>' "$@"; echo; }
+      set -- 'p:q' r
+      IFS=' :'; f ${u:-$@}
+      IFS=$'\t'; f ${u:-$@}
+      IFS=:; set -- 'a*' b; f ${u:-$@}
+      set -- 'a:b' ''; f ${u:-$@}; f ${u:-$@}x
+      set --; f ${u:-$@} ${u:-x$@}
+      set -- 'a:b' c; f ${u-$@} ${u:+$@} ${1+$@}
+      arr=('a:b' c); f ${u:-${arr[*]}} ${u:-${arr[@]}} ${u:-$*}
+      IFS=; f ${u:-$@}
+      f $@

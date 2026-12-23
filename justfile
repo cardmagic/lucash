@@ -13,8 +13,8 @@ default:
 # The fast gate. Work is not done until this passes.
 check: fmt-check lint test guardrails std
 
-# The full gate for lucash code: the fast gate, coverage, and the compat run.
-ci: check coverage compat
+# The full gate for lucash code: the fast gate, coverage, the compat run, and the compat measurement.
+ci: check coverage compat compat-score
 
 # Check the format of the lucash crates.
 fmt-check:
@@ -28,13 +28,16 @@ lint:
 test:
     cargo test {{ lucash_packages }}
 
-# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet.
+# Run the guardrail scripts: file length, comments, lint tables, fork diff, compat ratchet, compat queue.
 guardrails:
     scripts/lucash/check-file-length.sh
     scripts/lucash/check-comments.sh
     scripts/lucash/check-lint-tables.sh
     scripts/lucash/check-fork-diff.sh
     scripts/lucash/compat.sh check
+    scripts/lucash/compat-queue.sh check
+    scripts/lucash/test/compat-queue-test.sh
+    scripts/lucash/test/compat-measure-test.sh
 
 # Check the standard library in lucash/std at the strong level, then run its lest tests with no network.
 std:
@@ -50,19 +53,23 @@ coverage:
     if compgen -G 'target/brush-*.profraw' >/dev/null; then mv target/brush-*.profraw target/llvm-cov-target/; fi
     cargo llvm-cov report {{ lucash_packages }} --fail-under-lines 90 --summary-only
 
-# Run the bash compatibility suite against real bash, then print the score.
+# Run the bash compatibility suite against real bash, with the known_failure markers of the case files.
 compat:
     scripts/lucash/compat.sh check
     cargo test --test brush-compat-tests -- --bash-path "{{ bash_path }}"
 
-# Print the bash compatibility score from the case files.
+# Measure bash compatibility from the real behavior of four shells, and run the compat gates.
 compat-score:
-    scripts/lucash/compat.sh score
+    BASH_PATH="{{ bash_path }}" scripts/lucash/compat-measure.sh
 
-# Merge upstream brush, then run the full gate.
+# Run the cases of compat patches on this tree: all patches, or the named ones.
+compat-patch *ids:
+    BASH_PATH="{{ bash_path }}" scripts/lucash/compat-queue.sh test {{ ids }}
+
+# Move the pin to upstream/main with the compat patch queue, then run the full gate.
 upstream-sync:
     git fetch --no-tags upstream main
-    git merge --no-edit -m "chore: merge upstream brush $(git rev-parse --short upstream/main)" upstream/main
+    BASH_PATH="{{ bash_path }}" scripts/lucash/compat-queue.sh sync upstream/main
     just ci
 
 # Run mutation tests on the lucash crates. This is slow, and it is not a gate.

@@ -321,7 +321,6 @@ cases:
       complete -p mycmd
 
   - name: "compopt and complete -p take words after the first name as names"
-    known_failure: true # TODO(complete): options after a name are still parsed as options
     min_oracle_version: "5.3" # the fullquote option was added in 5.3
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
@@ -333,7 +332,6 @@ cases:
       rm err
 
   - name: "compopt -D, -E, or -I ignores names given alongside"
-    known_failure: true # TODO(complete): brush refuses names given with -D, -E, or -I
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
       complete -D -W x
@@ -403,7 +401,6 @@ cases:
 
   - name: "compopt takes +D, +E, and +I as -D, -E, and -I"
     min_oracle_version: "5.3" # not checked against older versions
-    known_failure: true # TODO(compopt): brush rejects +D, +E, and +I as unknown options
     stdin: |
       complete -D -W x; complete -E -W y; complete -I -W z
       compopt +D -o nospace; echo "rc=$?"
@@ -412,7 +409,6 @@ cases:
       for flag in -D -E -I; do complete -p $flag; done
 
   - name: "complete with options but no names is a usage error"
-    known_failure: true # TODO(complete): brush succeeds, registering nothing
     stdin: |
       complete -W x 2>/dev/null; echo "rc=$?"
       complete -o nospace 2>/dev/null; echo "rc=$?"
@@ -420,7 +416,6 @@ cases:
 
   - name: "complete -F rejects a function name with blanks or metacharacters"
     min_oracle_version: "5.3" # not checked against older versions
-    known_failure: true # TODO(complete): brush registers the spec with that name
     stdin: |
       complete -F 'a b' c1 2>/dev/null; echo "rc=$?"
       complete -F 'f;g' c2 2>/dev/null; echo "rc=$?"
@@ -428,7 +423,6 @@ cases:
 
   - name: "complete -p shows an empty -F function name unquoted"
     min_oracle_version: "5.3" # not checked against older versions
-    known_failure: true # TODO(complete): brush shows it as ''
     stdin: |
       complete -F '' c
       complete -p c

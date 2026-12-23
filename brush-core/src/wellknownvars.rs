@@ -224,9 +224,8 @@ pub(crate) fn init_well_known_vars(
         "DIRSTACK",
         ShellVariable::new(ShellValue::Dynamic {
             getter: |shell| {
-                shell
-                    .directory_stack()
-                    .iter()
+                std::iter::once(shell.working_dir())
+                    .chain(shell.directory_stack().iter().rev().map(|p| p.as_path()))
                     .map(|p| p.to_string_lossy().to_string())
                     .collect::<Vec<_>>()
                     .into()
@@ -310,6 +309,7 @@ pub(crate) fn init_well_known_vars(
         getter: |shell| {
             shell
                 .history()
+                .filter(|_| shell.options().enable_command_history)
                 .map_or_else(|| "0".into(), |h| h.count().to_string().into())
         },
         setter: |_| (),
@@ -459,6 +459,9 @@ pub(crate) fn init_well_known_vars(
             setter: |_| (),
         }),
     )?;
+    if let Some((_, seconds_var)) = shell.env_mut().get_mut("SECONDS") {
+        seconds_var.treat_as_integer();
+    }
 
     // SHELL (if not already set)
     if !shell.env().is_set("SHELL") {

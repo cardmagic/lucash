@@ -8,7 +8,6 @@ use brush_parser::word::{ParameterTransformOp, SubstringMatchKind};
 use itertools::Itertools;
 
 use crate::ExecutionParameters;
-use crate::arithmetic;
 use crate::arithmetic::ExpandAndEvaluate;
 use crate::braceexpansion;
 use crate::commands;
@@ -63,6 +62,9 @@ pub(crate) enum WordKind {
     Pattern,
     /// An arithmetic expression: no tilde is expanded.
     ArithmeticExpression,
+    /// The text of `$((...))` and its like: as an arithmetic expression, except that the
+    /// word of `${param:-word}` in it is read as double-quoted text.
+    ArithmeticText,
 }
 
 impl WordKind {
@@ -132,6 +134,15 @@ struct WordContext {
     /// `$'...'` in the word of a double-quoted `${param:-word}` is text, even in a word
     /// of its own.
     within_body: bool,
+    /// Whether the text is within the unquoted word of `${param:-word}` or its like, where
+    /// `$@` joins its elements with spaces when IFS holds no space.
+    within_expansion_word: bool,
+    /// Whether the text is within the word of a double-quoted `${param:-word}` or its like.
+    within_quoted_expansion_word: bool,
+    /// Whether the text is within the replacement of `${param/pattern/string}` in the word of
+    /// a double-quoted `${param:-word}` or its like, where `$@` splits its elements into
+    /// words that join with spaces.
+    within_nested_replacement: bool,
 }
 
 impl WordContext {
@@ -143,6 +154,9 @@ impl WordContext {
             starts_word: true,
             tilde_after_colon: false,
             within_body: false,
+            within_expansion_word: false,
+            within_quoted_expansion_word: false,
+            within_nested_replacement: false,
         }
     }
 
@@ -721,6 +735,44 @@ pub(crate) async fn full_expand_and_split_word(
     expander.full_expand_with_splitting(word_str.as_ref()).await
 }
 
+/// Fully expands an ordinary command argument that has the shape of an assignment, as
+/// [`full_expand_and_split_word`] does. Outside POSIX mode, as in bash, a tilde after its `=`
+/// or after a colon in `value` expands too.
+///
+/// # Arguments
+///
+/// * `shell` - The shell in which to perform expansion.
+/// * `params` - The execution parameters to use during expansion.
+/// * `word_str` - The word to expand, as a string.
+/// * `value` - The text of the word after its `=`.
+pub(crate) async fn full_expand_and_split_assignment_word(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    params: &ExecutionParameters,
+    word_str: &str,
+    value: &str,
+) -> Result<Vec<String>, error::Error> {
+    let mut expander = WordExpander::new(shell, params, WordKind::Command);
+    let prefix = word_str.strip_suffix(value);
+    let Some(prefix) = prefix.filter(|_| {
+        value.contains('~')
+            && !expander.shell.options().posix_mode
+            && expander.brace_expand_if_needed(word_str).is_none()
+    }) else {
+        return expander.full_expand_with_splitting(word_str).await;
+    };
+    let context = expander.top_level_context();
+    let value_context = WordContext {
+        tilde_after_colon: true,
+        ..context
+    };
+    let expansion = coalesce_expansions(vec![
+        expander.basic_expand(prefix, context).await?,
+        expander.basic_expand(value, value_context).await?,
+    ]);
+    expander.shell.sync_globignore();
+    expander.split_and_expand_pathnames(expansion)
+}
+
 /// Apply tilde-expansion, parameter expansion, command substitution, and arithmetic expansion;
 /// then perform field splitting and pathname expansion on the result.
 ///
@@ -793,6 +845,8 @@ struct WordExpander<'a, SE: extensions::ShellExtensions> {
     disable_command_substitutions: bool,
     /// Whether to disable pathname expansion (globbing).
     disable_pathname_expansion: bool,
+    /// Whether the word is in a prompt.
+    within_prompt: bool,
 }
 
 impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
@@ -822,7 +876,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
 
         // An arithmetic expression expands no tilde at all. Where the other kinds expand
         // one is for the context to say, word by word.
-        if matches!(options.kind, WordKind::ArithmeticExpression) {
+        if matches!(
+            options.kind,
+            WordKind::ArithmeticExpression | WordKind::ArithmeticText
+        ) {
             parser_options.tilde_expansion_at_word_start = false;
             parser_options.tilde_expansion_after_colon = false;
         }
@@ -834,11 +891,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             kind: options.kind,
             disable_command_substitutions: !options.execute_command_substitutions,
             disable_pathname_expansion: !options.pathname_expand,
+            within_prompt: false,
         }
     }
 
     /// The context of the word this expander was asked to expand.
     const fn top_level_context(&self) -> WordContext {
+        if matches!(self.kind, WordKind::ArithmeticText) {
+            return WordContext::body();
+        }
         WordContext {
             unquoted_backslashes: self.kind.unquoted_backslashes(),
             tilde_after_colon: matches!(self.kind, WordKind::AssignmentValue),
@@ -1033,6 +1094,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             options.tilde_expansion_after_colon = context.tilde_after_colon;
             brush_parser::word::parse(word, &options)?
         };
+        let pieces = self.dollar_quotes_in_prompt(pieces);
 
         let mut expansions = Vec::with_capacity(pieces.len());
         for piece in pieces {
@@ -1040,6 +1102,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
 
         Ok(coalesce_expansions(expansions))
+    }
+
+    /// In a prompt, `$'...'` and `$"..."` in a word of its own are a `$` and quotes.
+    fn dollar_quotes_in_prompt(
+        &self,
+        mut pieces: Vec<brush_parser::word::WordPieceWithSource>,
+    ) -> Vec<brush_parser::word::WordPieceWithSource> {
+        use brush_parser::word::WordPiece;
+        for source in pieces.iter_mut().filter(|_| self.within_prompt) {
+            let dollar = WordPiece::Text("$".into());
+            source.piece = match std::mem::replace(&mut source.piece, dollar) {
+                WordPiece::AnsiCQuotedText(s) => WordPiece::SingleQuotedText(std::format!("${s}")),
+                WordPiece::GettextDoubleQuotedSequence(mut p) => {
+                    p.insert(0, source.clone());
+                    WordPiece::DoubleQuotedSequence(p)
+                }
+                other => other,
+            };
+        }
+        pieces
     }
 
     /// Expand the body of a double-quoted string whose quotes are elsewhere, such as a
@@ -1066,6 +1148,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             return Ok(body.to_owned());
         }
 
+        self.within_prompt = kind == brush_parser::word::DoubleQuotedTextKind::Prompt;
         let pieces =
             brush_parser::word::parse_double_quoted_text(body, kind, &self.parser_options)?;
 
@@ -1097,10 +1180,20 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 let pieces =
                     brush_parser::word::parse_double_quoted_text(word, kind, &self.parser_options)?;
 
+                let context = WordContext {
+                    within_quoted_expansion_word: true,
+                    ..context
+                };
                 self.expand_double_quoted_pieces(pieces, context).await?
             }
             // An unquoted word: its quotes quote and are removed.
-            Quoting::Unquoted => self.basic_expand(word, context.at_word_start()).await?,
+            Quoting::Unquoted => {
+                let context = WordContext {
+                    within_expansion_word: true,
+                    ..context.at_word_start()
+                };
+                self.basic_expand(word, context).await?
+            }
         };
 
         // The word becomes part of the parameter expansion's result, which bash
@@ -1158,8 +1251,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     ) -> Result<Vec<String>, error::Error> {
         // Perform basic expansion first.
         let basic_expansion = self.expand_word(word).await?;
+        self.shell.sync_globignore();
+        self.split_and_expand_pathnames(basic_expansion)
+    }
 
-        // Then split.
+    /// Performs field splitting and pathname expansion on an expansion.
+    fn split_and_expand_pathnames(
+        &self,
+        basic_expansion: Expansion,
+    ) -> Result<Vec<String>, error::Error> {
         let fields: Vec<WordField> = fieldsplit::split_fields(&self.shell.ifs(), basic_expansion);
 
         // Now expand pathnames if necessary. This also unquotes as a side effect.
@@ -1181,8 +1281,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
             .set_extended_globbing(self.parser_options.enable_extended_globbing)
             .set_case_insensitive(self.shell.options().case_insensitive_pathname_expansion);
 
+        let ignore = self
+            .shell
+            .env_str("GLOBIGNORE")
+            .filter(|value| !value.is_empty());
         let options = patterns::FilenameExpansionOptions {
             require_dot_in_pattern_to_match_dot_files: !self.shell.options().glob_matches_dotfiles,
+            ignore_patterns: ignore
+                .iter()
+                .flat_map(|value| value.split(':'))
+                .filter(|pattern| !pattern.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            enable_globstar: self.shell.options().enable_star_star_glob,
         };
 
         // On error (e.g. malformed pattern), default to NoGlob so the field
@@ -1221,6 +1332,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         word_piece: brush_parser::word::WordPiece,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
+        let backquoted = matches!(
+            word_piece,
+            brush_parser::word::WordPiece::BackquotedCommandSubstitution(_)
+        );
         let expansion: Expansion = match word_piece {
             brush_parser::word::WordPiece::Text(s) => {
                 Expansion::from(ExpansionPiece::UnquotedLiteral(s))
@@ -1248,13 +1363,36 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 ))
             }
             brush_parser::word::WordPiece::ParameterExpansion(p) => {
-                self.expand_parameter_expr(p, context).await?
+                let expansion = self.expand_parameter_expr(p, context).await?;
+                self.join_list_in_expansion_word(expansion, context)
             }
             brush_parser::word::WordPiece::BackquotedCommandSubstitution(s)
             | brush_parser::word::WordPiece::CommandSubstitution(s) => {
                 let mut cmd_output = if !self.disable_command_substitutions {
-                    commands::invoke_command_in_subshell_and_get_output(self.shell, self.params, s)
-                        .await?
+                    match commands::invoke_command_in_subshell_and_get_output(
+                        self.shell,
+                        self.params,
+                        s,
+                    )
+                    .await
+                    {
+                        Ok(output) => output,
+                        // As in bash, a backquoted command that fails to parse gives no text.
+                        Err(err)
+                            if backquoted
+                                && matches!(
+                                    err.kind(),
+                                    error::ErrorKind::CommandSubstitutionParseError(..)
+                                ) =>
+                        {
+                            let _ = self
+                                .shell
+                                .display_error(&mut self.params.stderr(self.shell), &err);
+                            self.shell.set_last_exit_status(2);
+                            String::new()
+                        }
+                        Err(err) => return Err(err),
+                    }
                 } else {
                     String::new()
                 };
@@ -1301,6 +1439,33 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         };
 
         Ok(expansion)
+    }
+
+    /// As in bash, an unquoted `$@` or `${name[@]}` in the word of `${param:-word}` and its
+    /// like gives one field of its elements joined with spaces when IFS is not empty and holds
+    /// no space. That field is not split or globbed.
+    fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
+        let ifs = self.shell.ifs();
+        if context.within_nested_replacement
+            && context.quoting == Quoting::Unquoted
+            && !expansion.concatenate
+            && !expansion.fields.is_empty()
+        {
+            let words = fieldsplit::split_fields(&ifs, expansion);
+            let joined = words.into_iter().map(String::from).join(" ");
+            return Expansion::from(ExpansionPiece::Unsplittable(joined));
+        }
+        if !context.within_expansion_word
+            || context.quoting != Quoting::Unquoted
+            || expansion.concatenate
+            || expansion.fields.is_empty()
+            || ifs.is_empty()
+            || ifs.contains(' ')
+        {
+            return expansion;
+        }
+        let joined = expansion.fields.into_iter().map(String::from).join(" ");
+        Expansion::from(ExpansionPiece::Unsplittable(joined))
     }
 
     fn expand_tilde_expression(
@@ -1494,8 +1659,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        let expanded_default =
-                            self.expand_inheriting_word(default_value, context).await?;
+                        // As in bash, a tilde after a colon in this word stays as written,
+                        // also in the value of an assignment, and its backslashes go, also in
+                        // a pattern.
+                        let default_context = WordContext {
+                            tilde_after_colon: false,
+                            unquoted_backslashes: UnquotedBackslashHandling::Strip,
+                            ..context
+                        };
+                        let expanded_default = self
+                            .expand_inheriting_word(default_value, default_context)
+                            .await?;
                         let expanded_default_value = self.fields_to_string(expanded_default);
                         self.assign_to_parameter(
                             &parameter,
@@ -1516,16 +1690,26 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 let expanded_parameter = self
                     .expand_parameter_allowing_unset(&parameter, indirect, context)
                     .await?;
-                let error_message = error_message.as_ref().map_or("", |v| v.as_str());
-
-                match (test_type, expanded_parameter.classify()) {
+                match (&test_type, expanded_parameter.classify()) {
                     (_, ParameterState::NonZeroLength)
                     | (
                         brush_parser::word::ParameterTestType::Unset,
                         ParameterState::DefinedEmptyString,
                     ) => Ok(expanded_parameter),
                     _ => {
-                        let result = self.expand_own_word_to_str(error_message, context).await?;
+                        let error_message = error_message.filter(|m| !m.is_empty());
+                        let result = if let Some(error_message) = error_message {
+                            let expansion = self.expand_own_word(&error_message, context).await?;
+                            fieldsplit::split_fields(&self.shell.ifs(), expansion)
+                                .into_iter()
+                                .map(String::from)
+                                .join(" ")
+                        } else if matches!(test_type, brush_parser::word::ParameterTestType::Unset)
+                        {
+                            String::from("parameter not set")
+                        } else {
+                            String::from("parameter null or not set")
+                        };
                         let err: error::Error =
                             error::ErrorKind::CheckedExpansionError(result).into();
 
@@ -1584,7 +1768,17 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 } else {
                     self.expand_parameter(&parameter, indirect, context).await?
                 };
-                Ok(Expansion::from(expansion.polymorphic_len().to_string()))
+                let length = if expansion.kind.counts_chars() && self.utf8_locale() {
+                    expansion
+                        .fields
+                        .iter()
+                        .flat_map(|field| &field.0)
+                        .map(|piece| piece.as_str().chars().count())
+                        .sum()
+                } else {
+                    expansion.polymorphic_len()
+                };
+                Ok(Expansion::from(length.to_string()))
             }
             brush_parser::word::ParameterExpr::RemoveSmallestSuffixPattern {
                 parameter,
@@ -1820,6 +2014,13 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 indirect,
                 op,
             } => {
+                if let Some(expansion) = self
+                    .key_value_expansion(&parameter, indirect, &op, context)
+                    .await?
+                {
+                    return Ok(expansion);
+                }
+
                 let expanded_parameter =
                     self.expand_parameter(&parameter, indirect, context).await?;
                 let came_from_undefined = expanded_parameter.undefined;
@@ -1913,6 +2114,42 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 })
                 .await
             }
+            brush_parser::word::ParameterExpr::ToggleCaseFirstChar {
+                parameter,
+                indirect,
+                pattern,
+            } => {
+                let expanded_parameter =
+                    self.expand_parameter(&parameter, indirect, context).await?;
+                let expanded_pattern = self
+                    .basic_expand_opt_pattern(pattern.as_deref(), context)
+                    .await?;
+
+                transform_expansion(expanded_parameter, async |s| {
+                    Self::pattern_to_first_char(s, expanded_pattern.as_ref(), |c| {
+                        toggle_case(c).into_iter()
+                    })
+                })
+                .await
+            }
+            brush_parser::word::ParameterExpr::ToggleCasePattern {
+                parameter,
+                indirect,
+                pattern,
+            } => {
+                let expanded_parameter =
+                    self.expand_parameter(&parameter, indirect, context).await?;
+                let expanded_pattern = self
+                    .basic_expand_opt_pattern(pattern.as_deref(), context)
+                    .await?;
+
+                transform_expansion(expanded_parameter, async |s| {
+                    Self::pattern_to_string(s.as_str(), expanded_pattern.as_ref(), |str| {
+                        str.chars().flat_map(toggle_case).collect()
+                    })
+                })
+                .await
+            }
             brush_parser::word::ParameterExpr::ReplaceSubstring {
                 parameter,
                 indirect,
@@ -1941,10 +2178,28 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     .set_extended_globbing(self.parser_options.enable_extended_globbing)
                     .set_case_insensitive(self.shell.options().case_insensitive_conditionals);
 
+                let unanchored = matches!(
+                    match_kind,
+                    brush_parser::word::SubstringMatchKind::FirstOccurrence
+                        | brush_parser::word::SubstringMatchKind::Anywhere
+                );
+                if expanded_parameter.undefined {
+                    return Ok(expanded_parameter);
+                }
+
                 // If no replacement was provided, then we replace with an empty string.
                 let replacement = replacement.unwrap_or(String::new());
+                let replacement_context = WordContext {
+                    within_nested_replacement: context.within_nested_replacement
+                        || context.within_quoted_expansion_word,
+                    ..context.own_word()
+                };
                 let expanded_replacement =
-                    self.expand_own_word_to_str(&replacement, context).await?;
+                    self.basic_expand(&replacement, replacement_context).await?;
+                if unanchored && expanded_pattern.is_empty() {
+                    return Ok(expanded_parameter);
+                }
+                let expanded_replacement = self.replacement_parts(expanded_replacement);
 
                 let regex = expanded_pattern.to_regex(
                     matches!(match_kind, brush_parser::word::SubstringMatchKind::Prefix),
@@ -1955,7 +2210,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     Ok(Self::replace_substring(
                         s.as_str(),
                         &regex,
-                        expanded_replacement.as_str(),
+                        &expanded_replacement,
                         &match_kind,
                     ))
                 })
@@ -1992,6 +2247,16 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                     })
                 }
             }
+            brush_parser::word::ParameterExpr::FunctionSubstitution { command, reply } => {
+                let value = if self.disable_command_substitutions {
+                    String::new()
+                } else if reply {
+                    self.reply_substitution(command).await?
+                } else {
+                    self.output_substitution(command).await?
+                };
+                Ok(Expansion::from(ExpansionPiece::Splittable(value)))
+            }
             brush_parser::word::ParameterExpr::MemberKeys {
                 variable_name,
                 concatenate,
@@ -2015,12 +2280,80 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
     }
 
+    /// Runs the command of `${ command; }` in this shell, and returns its output without its
+    /// trailing newlines. A blocking task reads the output, so that a command that writes more
+    /// than a pipe holds does not wait forever.
+    async fn output_substitution(&mut self, command: String) -> Result<String, error::Error> {
+        let (mut reader, writer) = sys::pipes::pipe()?;
+        let output =
+            crate::extensions::TaskSpawner::spawn_blocking(self.shell.task_spawner(), async move {
+                let mut output = String::new();
+                std::io::Read::read_to_string(&mut reader, &mut output).map(|_| output)
+            })
+            .await;
+        let mut params = self.params.clone();
+        params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
+        let result = self
+            .run_function_substitution(command, &params, false)
+            .await;
+        drop(params);
+        let mut output: String = output.await??;
+        result?;
+        output.truncate(output.trim_end_matches('\n').len());
+        Ok(output)
+    }
+
+    /// Runs the command of `${| command; }` in this shell, with a local `REPLY` that starts
+    /// unset, and returns the value that it leaves in `REPLY`.
+    async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
+        let params = self.params;
+        self.run_function_substitution(command, params, true).await
+    }
+
+    /// Runs the command of a function substitution as bash does: in this shell, in a scope of
+    /// its own for local variables, where `return` ends it. An `exit`, `break`, or `continue`
+    /// acts on the command that holds it. Returns the value of a local `REPLY`, if `reply`.
+    async fn run_function_substitution(
+        &mut self,
+        command: String,
+        params: &ExecutionParameters,
+        reply: bool,
+    ) -> Result<String, error::Error> {
+        let source_info = crate::SourceInfo::from("main");
+        let mut shell = self.shell.enter_function_substitution();
+        if reply {
+            let unset = ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped));
+            shell
+                .env_mut()
+                .add("REPLY", unset, crate::env::EnvironmentScope::Local)?;
+        }
+        let result = shell.run_string(command, &source_info, params).await;
+        let value = shell.env_str("REPLY").filter(|_| reply).unwrap_or_default();
+        let value = value.into_owned();
+        drop(shell);
+        let result = result?;
+        self.shell.set_last_exit_status(result.exit_code.into());
+        match result.next_control_flow {
+            crate::ExecutionControlFlow::Normal
+            | crate::ExecutionControlFlow::ReturnFromFunctionOrScript => Ok(value),
+            flow => Err(
+                error::Error::from(error::ErrorKind::FunctionSubstitutionFlow(
+                    flow,
+                    result.exit_code,
+                ))
+                .into_reported(),
+            ),
+        }
+    }
+
     async fn assign_to_parameter<T: Into<String>>(
         &mut self,
         parameter: &brush_parser::word::Parameter,
         value: T,
         context: WordContext,
     ) -> Result<(), error::Error> {
+        let element = self.nameref_element(parameter);
+        let parameter = element.as_ref().unwrap_or(parameter);
         let (variable_name, index) = match parameter {
             brush_parser::word::Parameter::Named(name) => (name, None),
             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
@@ -2071,6 +2404,72 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
     }
 
+    /// Expands `${name[@]@K}` or `${name[@]@k}` of an array to its keys and values: one word
+    /// with each value quoted, or for `k` a word for each key and each value. It yields `None`
+    /// for another parameter, another transformation, or a variable that is not an array.
+    async fn key_value_expansion(
+        &mut self,
+        parameter: &brush_parser::word::Parameter,
+        indirect: bool,
+        op: &ParameterTransformOp,
+        context: WordContext,
+    ) -> Result<Option<Expansion>, error::Error> {
+        let (
+            ParameterTransformOp::PossiblyQuoteWithArraysExpanded { separate_words },
+            brush_parser::word::Parameter::NamedWithAllIndices { concatenate, .. },
+        ) = (op, parameter)
+        else {
+            return Ok(None);
+        };
+        let (_, _, Some(var)) = self
+            .try_resolve_parameter_to_variable(parameter, indirect, context)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let (pairs, trailer) = match var.value() {
+            ShellValue::IndexedArray(values) => (
+                values.iter().map(|(k, v)| (k.to_string(), v)).collect_vec(),
+                "",
+            ),
+            ShellValue::AssociativeArray(values) => (
+                values.iter().map(|(k, v)| (k.clone(), v)).collect_vec(),
+                " ",
+            ),
+            _ => return Ok(None),
+        };
+        let fields = if *separate_words {
+            pairs
+                .into_iter()
+                .flat_map(|(key, value)| [key, value.clone()])
+                .map(WordField::from)
+                .collect()
+        } else {
+            let mut text = pairs
+                .into_iter()
+                .map(|(key, value)| {
+                    let key = escape::quote_if_needed(&key, escape::QuoteMode::DoubleQuote);
+                    let value = escape::force_quote(value, escape::QuoteMode::DoubleQuote);
+                    std::format!("{key} {value}")
+                })
+                .join(" ");
+            if !text.is_empty() {
+                text.push_str(trailer);
+            }
+            if text.is_empty() && !*concatenate {
+                vec![]
+            } else {
+                vec![WordField::from(text)]
+            }
+        };
+        Ok(Some(Expansion {
+            fields,
+            concatenate: *concatenate,
+            kind: ExpansionKind::ElementList,
+            undefined: false,
+        }))
+    }
+
     async fn try_resolve_parameter_to_variable(
         &mut self,
         parameter: &brush_parser::word::Parameter,
@@ -2095,7 +2494,18 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         let (name, index) = match parameter {
             brush_parser::word::Parameter::Positional(_)
             | brush_parser::word::Parameter::Special(_) => (None, None),
-            brush_parser::word::Parameter::Named(name) => (Some(name.to_owned()), Some("0".into())),
+            brush_parser::word::Parameter::Named(name) => {
+                let referenced = self
+                    .shell
+                    .env()
+                    .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+                    .ok()
+                    .flatten();
+                (
+                    Some(referenced.unwrap_or_else(|| name.to_owned())),
+                    Some("0".into()),
+                )
+            }
             brush_parser::word::Parameter::NamedWithIndex { name, index } => {
                 (Some(name.to_owned()), Some(index.to_owned()))
             }
@@ -2153,11 +2563,23 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         allow_unset_vars: bool,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
+        if indirect
+            && let brush_parser::word::Parameter::Named(name) = parameter
+            && let Some(target) = self
+                .shell
+                .env()
+                .resolve_nameref(name, env::EnvironmentLookup::Anywhere)?
+        {
+            return Ok(Expansion::from(target));
+        }
+
         let expansion = self
             .expand_parameter_without_indirect(parameter, allow_unset_vars, context)
             .await?;
         if !indirect {
             Ok(expansion)
+        } else if expansion.fields.is_empty() {
+            Ok(Expansion::undefined())
         } else {
             let parameter_str: String = self.fields_to_string(expansion);
             let inner_parameter =
@@ -2174,6 +2596,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         allow_unset_vars: bool,
         context: WordContext,
     ) -> Result<Expansion, error::Error> {
+        let element = self.nameref_element(parameter);
+        let parameter = element.as_ref().unwrap_or(parameter);
         match parameter {
             brush_parser::word::Parameter::Positional(p) => {
                 if *p == 0 {
@@ -2278,6 +2702,34 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
     }
 
+    /// Returns the array element parameter that a name reference refers to, such as
+    /// `arr[1]` for a name reference with the value `arr[1]`.
+    fn nameref_element(
+        &self,
+        parameter: &brush_parser::word::Parameter,
+    ) -> Option<brush_parser::word::Parameter> {
+        let brush_parser::word::Parameter::Named(name) = parameter else {
+            return None;
+        };
+        let target = self
+            .shell
+            .env()
+            .resolve_nameref(name, env::EnvironmentLookup::Anywhere)
+            .ok()??;
+        if env::valid_variable_name(&target) {
+            return None;
+        }
+        brush_parser::word::parse_parameter(&target, &self.parser_options)
+            .ok()
+            .filter(|element| {
+                matches!(
+                    element,
+                    brush_parser::word::Parameter::NamedWithIndex { .. }
+                        | brush_parser::word::Parameter::NamedWithAllIndices { .. }
+                )
+            })
+    }
+
     async fn expand_array_index(
         &mut self,
         index: &str,
@@ -2287,7 +2739,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         let index_to_use = if for_set_associative_array {
             self.expand_own_word_to_str(index, context).await?
         } else {
-            arithmetic::expand_and_eval(self.shell, self.params, index, false)
+            let index = brush_parser::ast::UnexpandedArithmeticExpr {
+                value: index.to_owned(),
+            };
+            index
+                .eval(self.shell, self.params, false)
                 .await?
                 .to_string()
         };
@@ -2321,12 +2777,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
                 Expansion::from(sys::process::id().to_string())
             }
             brush_parser::word::SpecialParameter::LastBackgroundProcessId => {
-                if let Some(job) = self.shell.jobs().current_job()
-                    && let Some(pid) = job.representative_pid()
-                {
-                    return Expansion::from(pid.to_string());
-                }
-                Expansion::from(String::new())
+                let pid = self.shell.jobs().last_background_pid();
+                pid.map_or_else(Expansion::undefined, |pid| Expansion::from(pid.to_string()))
             }
             brush_parser::word::SpecialParameter::ShellName => Expansion::from(
                 self.shell
@@ -2340,8 +2792,28 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         &mut self,
         expr: brush_parser::ast::UnexpandedArithmeticExpr,
     ) -> Result<String, error::Error> {
-        let value = expr.eval(self.shell, self.params, false).await?;
+        let value = expr
+            .eval(self.shell, self.params, false)
+            .await
+            .map_err(|err| match err {
+                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
+                    error::Error::from(err).into_fatal()
+                }
+                err => err.into(),
+            })?;
         Ok(value.to_string())
+    }
+
+    /// Returns whether the locale of character types, which `LC_ALL`, `LC_CTYPE`, or `LANG`
+    /// gives, uses UTF-8.
+    fn utf8_locale(&self) -> bool {
+        ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .find_map(|name| self.shell.env_str(name).filter(|value| !value.is_empty()))
+            .is_some_and(|value| {
+                let value = value.to_ascii_lowercase();
+                value.contains("utf-8") || value.contains("utf8")
+            })
     }
 
     fn pattern_to_first_char<F, I>(
@@ -2382,12 +2854,19 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     {
         if let Some(pattern) = pattern {
             if !pattern.is_empty() {
-                let regex = pattern.to_regex(false, false)?;
-                let result = regex
-                    .replace_all(s.as_ref(), |caps: &fancy_regex::Captures<'_, str>| {
-                        transform(&caps[0])
-                    });
-                Ok(result.into_owned())
+                let regex = pattern.to_regex(true, true)?;
+                let mut result = String::with_capacity(s.len());
+                let mut text = String::with_capacity(4);
+                for c in s.chars() {
+                    text.clear();
+                    text.push(c);
+                    if regex.is_match(&text)? {
+                        result.push_str(&transform(&text));
+                    } else {
+                        result.push(c);
+                    }
+                }
+                Ok(result)
             } else {
                 Ok(transform(s))
             }
@@ -2396,16 +2875,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
         }
     }
 
+    /// Splits the expanded replacement of `${x/pattern/replacement}` into text and the
+    /// places of the match. With `patsub_replacement`, an unquoted `&` stands for the match,
+    /// and in the unquoted result of an expansion a backslash escapes `&` or `\`.
+    fn replacement_parts(&self, expansion: Expansion) -> Vec<ReplacementPart> {
+        let joiner = if expansion.concatenate {
+            self.shell.ifs_joiner()
+        } else {
+            String::from(' ')
+        };
+        let patsub = self.shell.options().patsub_replacement;
+        let mut parts = vec![];
+        for (index, field) in expansion.fields.into_iter().enumerate() {
+            if index > 0 {
+                parts.push(ReplacementPart::Text(joiner.clone()));
+            }
+            for piece in field.0 {
+                match piece {
+                    ExpansionPiece::Splittable(s) if patsub => push_unquoted(&mut parts, &s, true),
+                    ExpansionPiece::UnquotedLiteral(s) if patsub => {
+                        push_unquoted(&mut parts, &s, false);
+                    }
+                    piece => parts.push(ReplacementPart::Text(String::from(piece))),
+                }
+            }
+        }
+        parts
+    }
+
     fn replace_substring(
         s: &str,
         regex: &fancy_regex::Regex,
-        replacement: &str,
+        replacement: &[ReplacementPart],
         match_kind: &SubstringMatchKind,
     ) -> String {
-        // The replacement is already fully expanded; it must be inserted verbatim. A bare
-        // `&str` replacer would instead read `$1`, `$0` and `${name}` as references to the
-        // regex's capture groups.
-        let replacement = fancy_regex::NoExpand(replacement);
+        let replacement = |captures: &fancy_regex::Captures<'_, str>| -> String {
+            replacement
+                .iter()
+                .map(|part| match part {
+                    ReplacementPart::Text(text) => text.as_str(),
+                    ReplacementPart::Match => &captures[0],
+                })
+                .collect()
+        };
 
         match match_kind {
             brush_parser::word::SubstringMatchKind::Prefix
@@ -2467,6 +2979,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
     }
 }
 
+/// A part of the replacement of `${x/pattern/replacement}`.
+#[derive(Clone, Debug)]
+enum ReplacementPart {
+    /// Text to insert as it is.
+    Text(String),
+    /// The text that the pattern matched.
+    Match,
+}
+
+/// Adds unquoted replacement text, in which `&` stands for the match. With `escapes`, a
+/// backslash escapes a following `&` or backslash.
+fn push_unquoted(parts: &mut Vec<ReplacementPart>, text: &str, escapes: bool) {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            parts.push(ReplacementPart::Match);
+            continue;
+        }
+        let c = match chars.peek() {
+            Some(&next @ ('&' | '\\')) if escapes && c == '\\' => {
+                chars.next();
+                next
+            }
+            _ => c,
+        };
+        if let Some(ReplacementPart::Text(last)) = parts.last_mut() {
+            last.push(c);
+        } else {
+            parts.push(ReplacementPart::Text(c.to_string()));
+        }
+    }
+}
+
 fn list_element_fields(values: Vec<String>, preserve_empty_elements: bool) -> Vec<WordField> {
     let value_count = values.len();
     values
@@ -2505,6 +3050,15 @@ fn coalesce_expansions(expansions: Vec<Expansion>) -> Expansion {
 
             acc
         })
+}
+
+/// Returns a lowercase character in uppercase, and any other character in lowercase.
+fn toggle_case(c: char) -> Vec<char> {
+    if c.is_lowercase() {
+        c.to_uppercase().collect()
+    } else {
+        c.to_lowercase().collect()
+    }
 }
 
 fn to_initial_capitals(s: &str) -> String {
@@ -2675,7 +3229,10 @@ mod tests {
         let regex = fancy_regex::Regex::new("(b)")?;
         let replace = |r: &str, kind: SubstringMatchKind| {
             WordExpander::<crate::extensions::DefaultShellExtensions>::replace_substring(
-                "abcb", &regex, r, &kind,
+                "abcb",
+                &regex,
+                &[ReplacementPart::Text(r.to_owned())],
+                &kind,
             )
         };
 

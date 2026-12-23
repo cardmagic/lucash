@@ -1,0 +1,19 @@
+name: "Compat patch tilde-prefix-end"
+cases:
+  - name: "Tilde expansion: before a character that can't end a tilde prefix"
+    env:
+      HOME: /home/user
+    stdin: |
+      var='a  b'
+      echo "[${var/a/~;~}] [${var/a/~,~}] [${var/a/~ ~}] [${var/a/~x}]"
+      echo [${var/a/~;~}]
+      echo "[${var/a/~:~}] [${var/a/~/;}]"
+
+  - name: "A tilde prefix runs to a slash, a colon, or the end of the word"
+    env:
+      HOME: /home/user
+    stdin: |
+      echo ~} {~,a} {a,~} ${u:-~} ${u:-~}x ~\; ~";"
+      x=~}; echo "$x"
+      y=a:~}:~; echo "$y"
+      echo ${u:-a:~} ${u:-~:~} ~/{a,b} ~{,/x}

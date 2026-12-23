@@ -1,0 +1,24 @@
+diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
+index a7589dd004d166b110c7bb45d896e22cb6a74626..04daaf7d2992dd86c323c4186ed0369c06ae874f 100644
+--- a/brush-core/src/variables.rs
++++ b/brush-core/src/variables.rs
+@@ -925,6 +925,7 @@ impl ShellValue {
+         match self {
+             Self::Unset(_) => Ok("".into()),
+             Self::String(s) => match style {
++                FormatStyle::Basic if s.is_empty() => Ok("".into()),
+                 FormatStyle::Basic => Ok(escape::quote_if_needed(
+                     s.as_str(),
+                     escape::QuoteMode::SingleQuote,
+diff --git a/brush-shell/tests/cases/compat/builtins/set.yaml b/brush-shell/tests/cases/compat/builtins/set.yaml
+index 4f3e23bf18f9143d2688de43ca257ab3ad22bd38..52272ced61ecc907391162be439809d3c8d1c9a0 100644
+--- a/brush-shell/tests/cases/compat/builtins/set.yaml
++++ b/brush-shell/tests/cases/compat/builtins/set.yaml
+@@ -112,7 +112,6 @@ cases:
+       rm set-output.txt
+ 
+   - name: "set output leaves an empty value unquoted"
+-    known_failure: true # TODO(escape): brush renders this as q1='' instead of q1=
+     stdin: |
+       q1=""
+       set > set-output.txt

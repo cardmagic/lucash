@@ -1,0 +1,49 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 8516af2a503b5c1c9e114eca0d98a38f43d72e46..0ded5ce3ddd4124e01487d9cb6d9acac7d35522a 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -107,10 +107,23 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(ExecutionResult::success());
+         }
+ 
+-        let Some(handler) = self.traps.get_handler(signal).cloned() else {
++        let Some(mut handler) = self.traps.get_handler(signal).cloned() else {
+             return Ok(ExecutionResult::success());
+         };
+ 
++        let first_line = match signal {
++            TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => self
++                .call_stack()
++                .current_frame()
++                .and_then(|frame| frame.current_line()),
++            TrapSignal::Exit | TrapSignal::Signal(_) => None,
++        };
++        handler.source_info.start = Some(std::sync::Arc::new(crate::SourcePosition {
++            line: first_line.unwrap_or(1),
++            column: 1,
++            byte_offset: 0,
++        }));
++
+         let mut params = params.clone();
+         params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index eac07756977086a3642bd26e7f1412b917af1863..6261f3cff211635c33e960577f2c992ab550f6b8 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -276,7 +276,6 @@ cases:
+       echo "after"
+ 
+   - name: "trap ERR - has access to LINENO"
+-    known_failure: true # TODO(traps): ERR trap basic execution not implemented
+     stdin: |
+       trap 'echo "ERR at line: $LINENO"' ERR
+       false
+@@ -745,7 +744,6 @@ cases:
+       echo visible
+ 
+   - name: "DEBUG trap - sees LINENO"
+-    known_failure: true # TODO(traps): LINENO in DEBUG trap not accurate
+     stdin: |
+       trap 'echo "line: $LINENO"' DEBUG
+       echo first

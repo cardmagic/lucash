@@ -1,0 +1,21 @@
+name: "Compat patch loop-count-zero"
+cases:
+  - name: "break with a count of zero"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do break 0; echo "body $i"; done
+      echo "after loop: $?"
+
+  - name: "break and continue with a count of zero leave every loop"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do for j in a b; do break 0; done; echo "outer $i"; done
+      echo "after break: $?"
+      for i in 1 2; do for j in a b; do continue -1; done; echo "outer $i"; done
+      echo "after continue: $?"
+
+  - name: "A count below one leaves only the loops of the function"
+    stdin: |
+      f() { for j in 1 2; do n=0; while ((n++ < 3)); do continue 0; done; echo "not reached"; done; echo "f: $?"; }
+      for i in 1 2; do f 2>/dev/null; echo "loop $i"; done
+      for i in 1 2; do for j in 1 2; do break -3 2>/dev/null; done; echo "not reached"; done; echo "after: $?"

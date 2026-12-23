@@ -1,0 +1,32 @@
+name: "Compat patch shift-count-status"
+cases:
+  - name: "A special builtin's ordinary failures are not fatal in POSIX mode"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      for cmd in 'trap x BOGUS' 'set -- a; shift 3' 'export -f nofunc' 'unset -f -v x' \
+          'unset 1x' 'for i in 1; do break 0; done' 'break' 'continue 2'; do
+        (eval "$cmd"; echo "survived $?: $cmd")
+      done
+
+  - name: "shift past the end fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      set -- a
+      shift 2
+      echo "shift: $?"
+
+  - name: "shift fails with status 1 for a count past the parameters"
+    stdin: |
+      set -- a b
+      shift 3; echo "shift 3: $? $#"
+      shift 2; echo "shift 2: $? $#"
+      shift; echo "shift: $? $#"
+
+  - name: "shift past the end keeps the arguments and prints nothing"
+    stdin: |
+      set -- a b
+      shift 3
+      echo "shift 3: $? $*"
+      shift 2
+      echo "shift 2: $? $#"

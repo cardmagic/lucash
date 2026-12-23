@@ -1,0 +1,43 @@
+name: "Compat patch trap-builtin-output"
+cases:
+  - name: "trap handler - single quotes preserved"
+    stdin: |
+      trap 'echo '\''quoted'\''' INT
+      trap -p INT
+
+  - name: "trap -l lists the signals in columns"
+    stdin: |
+      trap -l | head -n 1
+
+  - name: "trap -P prints the action alone"
+    min_oracle_version: "5.3"
+    stdin: |
+      trap 'echo x' USR1
+      trap -P USR1
+
+  - name: "trap -p quotes each single quote, and trap -P prints each action on a line"
+    min_oracle_version: "5.3"
+    stdin: |
+      trap "echo 'a' \"b\"" USR1
+      trap '' TERM
+      trap -p USR1 TERM
+      eval "$(trap -p USR1)"
+      trap -p USR1
+      trap -P USR1 TERM INT
+      echo "rc $?"
+      trap -P 2>/dev/null
+      echo "rc $?"
+
+  - name: "trap -l starts at signal 1 and ends with a newline"
+    stdin: |
+      trap -l | head -n 2 | tail -n 1 | cut -f 1
+      trap -l | grep -c EXIT
+
+  - name: "trap -p and trap -P report an invalid signal, and print the valid ones"
+    min_oracle_version: "5.3"
+    ignore_stderr: true
+    stdin: |
+      trap 'echo bye' EXIT
+      trap -P NOSUCH EXIT; echo "P_rc=$?"
+      trap -p NOSUCH EXIT; echo "p_rc=$?"
+      trap - EXIT

@@ -1,0 +1,111 @@
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 22c9ff217d311b3e75419790ac574591b05e328a..8a41ebfcc2d929015d2f659859e5de7cebc66aef 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -143,6 +143,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+                 return self.end_for_signal(signal).await.map(Some);
+             }
+         }
++        if let Some(TrapSignal::Signal(native)) = self.traps.interrupt_aborting_line()
++            && crate::sys::signal::take_caught(native)
++        {
++            return Err(error::ErrorKind::InputAbortedByInterrupt.into());
++        }
+         Ok(None)
+     }
+ 
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 69e253e62f8b8cf819230364ed393d5d0bf990d0..767ad8d21fd243d832b06291ce1cd83fa60c55bd 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -218,6 +218,9 @@ pub struct TrapHandlerConfig {
+     /// The signals that the shell ignores without a trap, while its programs don't.
+     #[cfg_attr(feature = "serde", serde(skip))]
+     ignored_by_shell: HashSet<TrapSignal>,
++    /// Whether SIGINT without a trap ends the command line, as in an interactive shell.
++    #[cfg_attr(feature = "serde", serde(skip))]
++    interrupt_aborts_line: bool,
+ }
+ 
+ /// A handler that a function doesn't inherit, kept until the function returns.
+@@ -277,6 +280,23 @@ impl TrapHandlerConfig {
+         self.exit_trap_on_signal && self.observe_process_signals
+     }
+ 
++    /// Makes SIGINT without a trap end the command line that runs, as in an interactive shell:
++    /// the process catches it. Call this as the shell starts.
++    pub fn abort_line_on_interrupt(&mut self) -> std::io::Result<()> {
++        self.interrupt_aborts_line = true;
++        match TrapSignal::try_from("SIGINT") {
++            Ok(interrupt) => self.update_process_signal(interrupt),
++            Err(_) => Ok(()),
++        }
++    }
++
++    /// Returns SIGINT while it has no trap and ends the command line that runs.
++    pub(crate) fn interrupt_aborting_line(&self) -> Option<TrapSignal> {
++        let interrupt = TrapSignal::try_from("SIGINT").ok()?;
++        (self.interrupt_aborts_line && self.observe_process_signals && !self.handles(interrupt))
++            .then_some(interrupt)
++    }
++
+     /// Returns SIGINT while it has no trap and ends the shell after its `EXIT` trap.
+     pub(crate) fn interrupt_ending_shell(&self) -> Option<TrapSignal> {
+         let interrupt = TrapSignal::try_from("SIGINT").ok()?;
+@@ -341,9 +361,9 @@ impl TrapHandlerConfig {
+         if !self.observe_process_signals || !(sys::signal::can_catch(signal) || interrupt) {
+             return Ok(());
+         }
+-        // A trap of SIGINT has its own handling.
+-        if interrupt {
+-            return match self.interrupt_ending_shell() {
++        if interrupt && !self.handles(signal) {
++            let caught = self.interrupt_ending_shell();
++            return match caught.or_else(|| self.interrupt_aborting_line()) {
+                 Some(_) => sys::signal::catch(native),
+                 None => sys::signal::release(native),
+             };
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index d7e4c2798e826dd8573307129b3cb72fc0dde667..2c0ed694cf799f811e4129841e49c7aec5543239 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -439,6 +439,7 @@ async fn instantiate_shell(
+     shell.traps_mut().ignore_in_shell("SIGQUIT")?;
+     if shell.options().interactive {
+         shell.traps_mut().ignore_in_shell("SIGTERM")?;
++        shell.traps_mut().abort_line_on_interrupt()?;
+     }
+ 
+     // Register shims for any bundled commands in the installed registry.
+diff --git a/brush-shell/tests/cases/compat/interactive.yaml b/brush-shell/tests/cases/compat/interactive.yaml
+index c313b482324bf93d61e315b2fe6a518c25aa3855..a84fe41bed722f51cfd05cb85d7619eed8dd1630 100644
+--- a/brush-shell/tests/cases/compat/interactive.yaml
++++ b/brush-shell/tests/cases/compat/interactive.yaml
+@@ -14,7 +14,6 @@ cases:
+       #send:Ctrl+D
+ 
+   - name: "SIGINT ends the command an interactive shell is running"
+-    known_failure: true # TODO(signals): an interactive brush goes on with the command it's running
+     pty: true
+     ignore_stdout: true # Prompts don't line up
+     stdin: |
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 44b415735688e3e62747aa11ea7ac290f3ec40f4..9f89b46d52ad3e54cfc2d165a154720b47ca0e70 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -466,7 +466,6 @@ cases:
+   # Default actions, interactive
+   #
+   - name: "SIGINT breaks out of a loop to the prompt"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     pty: true
+     ignore_stdout: true # pty transcripts differ in echo and escape-sequence details
+     ignore_whitespace: true
+@@ -549,7 +548,6 @@ cases:
+   # The loop is bounded, and the shell ends after it, so that a shell that goes on with the
+   # loop fails at once rather than when the harness gives up waiting.
+   - name: "Ctrl+C ends a loop running a program"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     pty: true
+     ignore_stdout: true
+     ignore_whitespace: true

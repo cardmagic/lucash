@@ -1,0 +1,116 @@
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index 43b53679f16a65e4c51f7b17691a0decbaa4cb12..de0e50f58b220b6912b0083a96f328b510615836 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -178,6 +178,7 @@ impl WaitCommand {
+         if self.ids.is_empty() {
+             context.shell.jobs_mut().take_completed_jobs();
+         }
++        context.shell.forget_waited_coprocesses();
+         result
+     }
+ }
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 6346ab145fb5314fcdc8b1334c047edbab239abf..9e2fdf286dcd5b8da2ce6acc97a8a7511fb227af 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1151,11 +1151,13 @@ impl Execute for ast::CoprocessCommand {
+             }
+         });
+ 
+-        let job = shell.jobs_mut().add_background(jobs::Job::new(
++        let mut job = jobs::Job::new(
+             [jobs::JobTask::Internal(join_handle)],
+             format!("coproc {name}"),
+             jobs::JobState::Running,
+-        ));
++        );
++        job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
++        let job = shell.jobs_mut().add_background(job);
+         let job_id = job.pid().unwrap_or_default();
+ 
+         // Fill out the fd variable.
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 11132b4a2032f22d6468dc0b150c22419833e7f3..fae8083e5143ade7c5a95f0c44f7c9d8f0476fc1 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -85,6 +85,9 @@ pub struct JobManager {
+     /// subshells, substitutions, pipeline stages, and jobs, each of which a child process of
+     /// bash runs.
+     ended_children: std::sync::Arc<std::sync::atomic::AtomicUsize>,
++
++    /// The name and file descriptors of each coprocess that `wait` returned.
++    pub(crate) waited_coprocesses: Vec<(String, [crate::ShellFd; 2])>,
+ }
+ 
+ /// Represents a task that is part of a job.
+@@ -237,6 +240,7 @@ impl JobManager {
+             previous.annotation = JobAnnotation::Current;
+         }
+         self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
++        self.waited_coprocesses.extend(job.coprocess);
+         true
+     }
+ 
+@@ -395,7 +399,9 @@ impl JobManager {
+         let mut i = 0;
+         while i != self.jobs.len() {
+             if self.jobs[i].tasks.is_empty() {
+-                completed_jobs.push(self.jobs.remove(i));
++                let job = self.jobs.remove(i);
++                self.waited_coprocesses.extend(job.coprocess.clone());
++                completed_jobs.push(job);
+             } else {
+                 i += 1;
+             }
+@@ -481,6 +487,9 @@ pub struct Job {
+ 
+     /// The status of the job once `kill` ended its shell code.
+     killed: Option<u8>,
++
++    /// The name and file descriptors of the coprocess that the job runs.
++    pub(crate) coprocess: Option<(String, [crate::ShellFd; 2])>,
+ }
+ 
+ impl Display for Job {
+@@ -517,6 +526,7 @@ impl Job {
+             abort: None,
+             processes: None,
+             killed: None,
++            coprocess: None,
+         }
+     }
+ 
+diff --git a/brush-core/src/shell/job_control.rs b/brush-core/src/shell/job_control.rs
+index 61653f72339fb60c167ce37615d8ee1c18b27191..0028e834ee49e372e48417380f8724afadbab196 100644
+--- a/brush-core/src/shell/job_control.rs
++++ b/brush-core/src/shell/job_control.rs
+@@ -21,4 +21,16 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+ 
+         Ok(())
+     }
++
++    /// Unsets the variables of each coprocess that `wait` returned, and closes its file
++    /// descriptors, as bash does once it reaps a coprocess.
++    pub fn forget_waited_coprocesses(&mut self) {
++        for (name, fds) in std::mem::take(&mut self.jobs.waited_coprocesses) {
++            for fd in fds {
++                self.open_files_mut().remove_fd(fd);
++            }
++            let _ = self.env_mut().unset(&name);
++            let _ = self.env_mut().unset(&format!("{name}_PID"));
++        }
++    }
+ }
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml b/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
+index a12413c653cc71ce98ee2a410ae4bf1eacbc9e78..8d0a3bb23689cb0e9bf845b3826d58a5e20d4f9d 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
+@@ -854,7 +854,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "A coprocess's variables are unset once it's waited for"
+-    known_failure: true # TODO(jobs): brush never unsets a finished coprocess's variables; bash does when it reaps it (so `wait $COPROC_PID` after it ends races in bash)
+     stdin: |
+       coproc MY { :; }
+       pid=$MY_PID

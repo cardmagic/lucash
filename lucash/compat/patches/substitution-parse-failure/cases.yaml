@@ -1,0 +1,38 @@
+name: "Compat patch substitution-parse-failure"
+cases:
+  - name: "Here doc body with command substitution that doesn't parse"
+    ignore_stderr: true
+    stdin: |
+      cat <<X
+      a $(if) b
+      X
+      echo "rc=$?"
+
+  - name: "A here doc substitution that doesn't parse fails its command alone"
+    ignore_stderr: true
+    stdin: |
+      f() {
+        cat <<X
+      a $(if) b
+      X
+        echo "in f $?"
+      }
+      f; echo "f rc=$?"
+      cat <<X || echo "or-ran $?"
+      $(fi)
+      X
+      echo next $?
+      cat <<X; echo same-line $?
+      $(done)
+      X
+      echo end
+
+  - name: "A backquoted command that doesn't parse gives no text and its command runs"
+    ignore_stderr: true
+    stdin: |
+      cat <<X
+      a `if` b
+      X
+      echo "here doc rc=$?"
+      echo "a `fi` b"; echo "word rc=$?"
+      x=`done`; echo "assignment rc=$? [$x]"

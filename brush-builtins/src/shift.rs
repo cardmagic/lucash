@@ -8,10 +8,27 @@ use brush_core::{ExecutionExitCode, ExecutionResult, builtins};
 pub(crate) struct ShiftCommand {
     /// Number of positions to shift the arguments by (defaults to 1).
     #[arg(positional, allow_negative_numbers)]
-    n: Option<i32>,
+    n: Option<String>,
+
+    /// Words after the count, which are too many.
+    #[arg(positional)]
+    extra: Vec<String>,
 }
 
-brush_winnow_args_adapter::impl_parse_args!(ShiftCommand);
+brush_winnow_args_adapter::impl_parse_args!(
+    ShiftCommand,
+    parse = |invocation| {
+        let mut words = crate::loop_count::take_words::<Self>(invocation)?;
+        if words.first().is_some_and(|word| word == "--") {
+            words.remove(0);
+        }
+        let extra = words.split_off(words.len().min(1));
+        Ok(Self {
+            n: words.pop(),
+            extra,
+        })
+    }
+);
 
 impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
     type Error = brush_core::Error;
@@ -20,7 +37,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
         self,
         context: brush_core::ExecutionContext<'_, SE>,
     ) -> Result<brush_core::ExecutionResult, Self::Error> {
-        let n = self.n.unwrap_or(1);
+        let text = self.n.as_deref().unwrap_or("1");
+        let Some(n) = crate::loop_count::parse_count(text) else {
+            let (name, mut stderr) = (&context.command_name, context.stderr());
+            writeln!(stderr, "{name}: {text}: numeric argument required")?;
+            return Ok(ExecutionExitCode::InvalidUsage.into());
+        };
+        if !self.extra.is_empty() {
+            let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
+            return Err(error.into_line_abandoning());
+        }
 
         if n < 0 {
             writeln!(
@@ -31,13 +57,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ShiftCommand {
             return Ok(ExecutionResult::general_error());
         }
 
-        #[expect(clippy::cast_sign_loss)]
-        let n = n as usize;
+        let n = usize::try_from(n).unwrap_or(usize::MAX);
 
         let args = context.shell.current_shell_args_mut();
 
         if n > args.len() {
-            return Ok(ExecutionExitCode::InvalidUsage.into());
+            return Ok(ExecutionResult::general_error());
         }
 
         args.drain(0..n);

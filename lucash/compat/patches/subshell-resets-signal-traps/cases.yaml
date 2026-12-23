@@ -1,0 +1,19 @@
+name: "Compat patch subshell-resets-signal-traps"
+cases:
+  - name: "a pipeline stage resets the PIPE trap that it inherits"
+    timeout_in_seconds: 5
+    stdin: |
+      trap 'echo t >&2' PIPE
+      while :; do echo y; done | head -n 1
+      echo "status=${PIPESTATUS[*]}"
+      trap 'echo T' USR1
+      ( trap -p USR1 )
+      trap '' USR2
+      ( trap -p USR2 )
+
+  # The first line fills the pipe, so the second write fails once `head` exits.
+  - name: "a broken pipe in a pipeline stage doesn't run the shell's PIPE trap"
+    stdin: |
+      trap 'echo t' PIPE
+      { printf '%0262144d\n' 0; printf '%0262144d\n' 0; echo reached >&2; } 2>/dev/null | head -c 1 > /dev/null
+      echo "status=${PIPESTATUS[0]}"

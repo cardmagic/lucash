@@ -1,0 +1,13 @@
+name: "Compat patch read-count-zero"
+cases:
+  - name: "read -n 0 and -N 0 read nothing"
+    stdin: |
+      read -n 0 x <<< 'abc'; echo "x=[$x] rc=$?"
+      read -N 0 x <<< 'abc'; echo "x=[$x] rc=$?"
+
+  - name: "read -n 0 leaves the input for the next read and succeeds at its end"
+    stdin: |
+      printf 'abc\n' | { read -n 0 x; echo "rc=$? x=[$x]"; read y; echo "y=[$y]"; }
+      printf 'abc\n' | { read -N 0 -a arr; echo "rc=$?"; declare -p arr; read y; echo "y=[$y]"; }
+      read -n 0 < /dev/null; echo "end rc=$? REPLY=[$REPLY]"
+      x=old; read -n 0 x y <<< 'a b'; echo "rc=$? x=[$x] y=[$y]"

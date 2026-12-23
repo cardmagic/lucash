@@ -1,0 +1,54 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 46e8e48931efd947e737a88bf00667ce64b69cb0..873a66e39fa18dd6ad574c2ff07ba3f2cce343cc 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -424,6 +424,18 @@ impl Execute for ast::Pipeline {
+             result.exit_code = ExecutionExitCode::from(if result.is_success() { 1 } else { 0 });
+         }
+ 
++        let checked = !self.bang
++            && !matches!(
++                self.seq.as_slice(),
++                [ast::Command::Compound(compound, _)] if !matches!(
++                    compound,
++                    ast::CompoundCommand::Subshell(_)
++                        | ast::CompoundCommand::Arithmetic(_)
++                        | ast::CompoundCommand::ExtendedTest(_)
++                        | ast::CompoundCommand::Coprocess(_)
++                )
++            );
++
+         // Update exit status.
+         shell.set_last_exit_status(result.exit_code.into());
+ 
+@@ -434,8 +446,7 @@ impl Execute for ast::Pipeline {
+         // hasn't failed; its status is the one it leaves with. Only a stage run in this
+         // shell can leave it: a stage in a shell of its own ended as a subshell, so
+         // `: | exit 3` comes back here as a plain failed status.
+-        if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && !self.bang
+-        {
++        if !result.is_success() && result.is_normal_flow() && !params.suppress_errexit && checked {
+             let runs = if err_trap_set { err_trap_runs(self) } else { 0 };
+             let errexit = shell.options().exit_on_nonzero_command_exit;
+             let runs = if errexit { runs.min(1) } else { runs };
+@@ -459,7 +470,7 @@ impl Execute for ast::Pipeline {
+         }
+ 
+         // Apply errexit if not suppressed (and not negated)
+-        if !params.suppress_errexit && !self.bang {
++        if !params.suppress_errexit && checked {
+             shell.apply_errexit_if_enabled(&mut result);
+         }
+ 
+diff --git a/brush-shell/tests/cases/compat/options/set-e.yaml b/brush-shell/tests/cases/compat/options/set-e.yaml
+index 0ffc076ea99749e138409f6431ff7b54010cb86a..23f9ea1fbaac91696da3c1f7dc45722a3f962b1d 100644
+--- a/brush-shell/tests/cases/compat/options/set-e.yaml
++++ b/brush-shell/tests/cases/compat/options/set-e.yaml
+@@ -161,7 +161,6 @@ cases:
+       echo "after &&"
+ 
+   - name: "Error on left side of && as the last command of a for loop"
+-    known_failure: true # TODO(errexit): brush exits once the loop's status is the && list's
+     stdin: |
+       set -e
+       for x in a; do false && true; done

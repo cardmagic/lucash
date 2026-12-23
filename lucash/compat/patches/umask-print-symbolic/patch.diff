@@ -1,0 +1,26 @@
+diff --git a/brush-builtins/src/umask.rs b/brush-builtins/src/umask.rs
+index 6659b2d72266dc50fc69a39b8c506389f5549c2a..8faef5bffc4d8224aafc6f47fd296dad08736a01 100644
+--- a/brush-builtins/src/umask.rs
++++ b/brush-builtins/src/umask.rs
+@@ -76,7 +76,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UmaskCommand {
+             };
+ 
+             if self.print_roundtrippable {
+-                writeln!(context.stdout(), "umask {formatted}")?;
++                let flag = if self.symbolic_output { "-S " } else { "" };
++                writeln!(context.stdout(), "umask {flag}{formatted}")?;
+             } else {
+                 writeln!(context.stdout(), "{formatted}")?;
+             }
+diff --git a/brush-shell/tests/cases/compat/builtins/umask.yaml b/brush-shell/tests/cases/compat/builtins/umask.yaml
+index a9597e123ee8ec9f856b76ddb3a0c7cb8d4e8b40..29db16a0970609ea48eaa47125267b9cdf27f25b 100644
+--- a/brush-shell/tests/cases/compat/builtins/umask.yaml
++++ b/brush-shell/tests/cases/compat/builtins/umask.yaml
+@@ -39,7 +39,6 @@ cases:
+       umask
+ 
+   - name: "umask -p -S prints a reusable symbolic command"
+-    known_failure: true # TODO(umask): prints `umask u=...`, without `-S`
+     stdin: |
+       umask 022
+       umask -p -S

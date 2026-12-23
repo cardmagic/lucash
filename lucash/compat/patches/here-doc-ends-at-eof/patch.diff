@@ -1,0 +1,46 @@
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 570bcc1f61bd32618b0d76811d38a6d9a610edd8..a74091a8203ba0cfb93f408c169ee07d06be71ce 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -1,5 +1,6 @@
+ //! Execution support for shell.
+ 
++use std::io::Write as _;
+ use std::path::Path;
+ 
+ use crate::{
+@@ -196,7 +197,21 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         source_info: &crate::SourceInfo,
+         params: &ExecutionParameters,
+     ) -> Result<ExecutionResult, error::Error> {
+-        let parse_result = self.parse_string(command);
++        let command = command.into();
++        let mut parse_result = self.parse_string(command.as_str());
++        if let Err(brush_parser::ParseError::Tokenizing {
++            inner: brush_parser::TokenizerError::UnterminatedHereDocuments(tags, _),
++            ..
++        }) = &parse_result
++        {
++            let warning = std::format!("here-document delimited by end-of-file (wanted {tags})");
++            let _ = std::writeln!(params.stderr(self), "warning: {warning}");
++            let ends: Vec<_> = (tags.split(", ").map(|tag| tag.trim_matches('`')))
++                .map(brush_parser::unquote_str)
++                .collect();
++            let text = command.strip_suffix('\n').unwrap_or(&command);
++            parse_result = self.parse_string(std::format!("{text}\n{}\n", ends.join("\n")));
++        }
+         self.run_parsed_result(parse_result, source_info, params)
+             .await
+     }
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index 065bf3d8bc621322476e36ab74f1ee9e081b8c87..2644e9dc5bf370cf6d5b23ea85bf49993761dace 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -723,7 +723,6 @@ cases:
+       echo after
+ 
+   - name: "Here doc delimited by end of input"
+-    known_failure: true # TODO(tokenizer): bash warns and ends the body at the end of the input; brush rejects the script
+     ignore_stderr: true
+     stdin: |
+       cat <<EOF

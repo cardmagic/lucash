@@ -1,0 +1,62 @@
+name: "Compat patch function-substitution-frame"
+cases:
+  - name: "local in a function substitution is local to it"
+    stdin: |
+      x=${ local v=1; echo $v; }; echo "x=$x v=${v-unset}"
+      v=g; f() { x=${ local v=2; echo $v; }; echo "x=$x v=${v-unset}"; }; f
+
+  - name: "REPLY of a REPLY substitution is local to it"
+    stdin: |
+      REPLY=global
+      f() { local REPLY=local; echo "${| REPLY=answer; }"; echo "$REPLY"; }
+      f
+      echo "$REPLY"
+
+  - name: "return ends a function substitution"
+    stdin: |
+      x=${ return 3; echo no; }; echo "x=$x s=$?"
+
+  - name: "exit in a function substitution ends the shell"
+    stdin: |
+      x=${ exit 42; }
+      echo continued
+
+  - name: "exit in a REPLY substitution ends the shell"
+    stdin: |
+      echo "${| exit 7; }"
+      echo after
+
+  - name: "break in a function substitution ends the loop"
+    stdin: |
+      for i in 1 2; do x=${ break; }; echo "i=$i"; done; echo done
+
+  - name: "break in a function substitution in a case word ends the loop"
+    stdin: |
+      for i in 1 2; do case ${ break; } in *) echo matched;; esac; done; echo after
+
+  - name: "break in a function substitution in a for word list ends the loop"
+    stdin: |
+      for i in 1 2; do for x in ${ break; }; do :; done; echo "i=$i"; done; echo after
+
+  - name: "exit in a function substitution in arithmetic ends the shell"
+    stdin: |
+      echo $(( ${ exit 7; } ))
+      echo after
+
+  - name: "exit, break, and continue in a function substitution in an arithmetic command"
+    stdin: |
+      for i in 1 2; do (( ${ break; } )); echo in; done; echo "out $i"
+      for i in 1 2; do (( ${ continue; } )); echo in; done; echo "out $i"
+      for ((j = 0; j < 2; j++)); do (( ${ continue; } )); echo in; done; echo "out $j"
+      (( ${ exit 7; } )); echo after
+
+  - name: "continue in a function substitution acts on the loop of the caller"
+    stdin: |
+      for i in 1 2; do x=${ continue; }; echo "in $i"; done; echo "out $i"
+
+  - name: "break or exit in a function substitution of $(<file) acts on its command"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do x=$(< "${ break; }"); echo "loop $i $?"; done; echo "after"
+      x=$(< "${ exit 7; }"); echo "s=$?"
+      echo "last line"

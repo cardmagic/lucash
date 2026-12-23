@@ -1,0 +1,14 @@
+name: "Compat patch ulimit-list-format"
+cases:
+  - name: "ulimit -a lists every limit"
+    stdin: |
+      ulimit -a
+
+  - name: "ulimit -H -a lists every hard limit"
+    stdin: |
+      ulimit -H -a
+
+  - name: "ulimit labels each of two resources"
+    stdin: |
+      ulimit -c -d
+      ulimit -S -s -t

@@ -1,0 +1,41 @@
+name: "Compat patch loop-count-clamp"
+cases:
+  - name: "Continue in nested for loop with too large N"
+    stdin: |
+      for f in a b c; do
+        for g in 1 2 3; do
+          echo "f=$f g=$g"
+          continue 3
+          echo "Should not print"
+        done
+        echo "Left inner loop"
+      done
+
+  - name: "break and continue past the outermost loop"
+    stdin: |
+      for i in 1 2; do for j in a b; do break 5; done; echo "not reached"; done
+      echo "after break: $?"
+      for i in 1 2; do for j in a b; do echo "$i$j"; continue 9; done; done
+      echo "after continue: $?"
+
+  - name: "A large count stops at the outermost loop of each kind"
+    stdin: |
+      n=0
+      while true; do
+        until false; do
+          for ((k = 0; k < 2; k++)); do
+            n=$((n + 1))
+            break 7
+          done
+          echo "not reached"
+        done
+        echo "not reached either"
+      done
+      echo "after: n=$n status=$?"
+      for i in 1 2; do
+        while echo "cond $i"; do
+          continue 4
+        done
+        echo "not reached"
+      done
+      echo "end"

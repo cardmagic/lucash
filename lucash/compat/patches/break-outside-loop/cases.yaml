@@ -1,0 +1,56 @@
+name: "Compat patch break-outside-loop"
+cases:
+  - name: "break and continue outside a loop"
+    ignore_stderr: true
+    stdin: |
+      break; echo "after break: $?"
+      continue; echo "after continue: $?"
+
+  - name: "break and continue act only on the loops of the current function"
+    ignore_stderr: true
+    stdin: |
+      f() { break; echo "f went on: $?"; }
+      for i in 1 2; do f; echo "loop body $i"; done
+      g() { for j in a; do break 2; done; echo "g went on"; }
+      for i in 1 2; do g; echo "loop body $i"; done
+      for i in 1; do ( break; echo "subshell went on" ); echo "after subshell: $?"; done
+
+  - name: "break and continue clamp their count to the loop depth"
+    stdin: |
+      for i in 1 2; do
+        for j in 1 2; do break 99; echo "inner $i$j"; done
+        echo "outer $i"
+      done
+      echo "after: $?"
+      f() { for k in 1 2; do continue 99; echo "in f $k"; done; echo "f end"; }
+      for i in 1 2; do f; echo "loop $i"; done
+
+  - name: "A subshell starts outside any loop"
+    ignore_stderr: true
+    stdin: |
+      for i in 1 2; do
+        (break; echo "survived $i: $?")
+        (continue 2; echo "continued $i: $?")
+      done
+      echo done
+
+  - name: "break and continue outside a loop say so"
+    stdin: |
+      { break; } 2>err.txt; echo "status: $?"
+      sed 's/^.*break:/break:/' err.txt
+      f() { continue; echo "f: $?"; }
+      f 2>err.txt
+      sed 's/^.*continue:/continue:/' err.txt
+      rm err.txt
+
+  - name: "A compound command in a pipeline starts outside any loop"
+    stdin: |
+      for i in 1 2; do { break; echo "group went on $i"; } 2>/dev/null | cat; echo "after group $i"; done
+      for i in 1 2; do break | cat; echo "pipe went on $i"; done
+
+  - name: "A function that a loop calls leaves only its own loops"
+    stdin: |
+      g() { while true; do break 3; done; echo "g went on"; }
+      for k in 1 2; do g; echo "loop $k"; done
+      h() { for j in 1 2; do return 5; done; }
+      for i in 1; do h; echo "h: $?"; done

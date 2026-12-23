@@ -1,0 +1,254 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 6cd0604da00d48cb17d02350917f24952683b8bb..f85f137791ac005124cc7833cee434131f0a0a8a 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -405,6 +405,11 @@ impl Execute for ast::Pipeline {
+             .then(timing::start_timing)
+             .transpose()?;
+ 
++        let hangup = if shell.is_subshell() {
++            None
++        } else {
++            shell.traps().watch_process_signal("HUP")?
++        };
+         let mut params = params.clone();
+ 
+         let err_trap_set = shell.traps().runs_handler(crate::traps::TrapSignal::Err);
+@@ -443,6 +448,19 @@ impl Execute for ast::Pipeline {
+         // Update exit status.
+         shell.set_last_exit_status(result.exit_code.into());
+ 
++        if result.is_normal_flow()
++            && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
++        {
++            shell.set_last_exit_status(result.exit_code.into());
++            let stages = shell.last_pipeline_statuses().to_vec();
++            let trap = shell.invoke_trap_handler(signal, &params).await;
++            *shell.last_pipeline_statuses_mut() = stages;
++            let trap = trap?;
++            if !trap.is_normal_flow() {
++                return Ok(trap);
++            }
++        }
++
+         // Fire the ERR trap if the pipeline failed in a non-conditional context.
+         // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
+         // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 5bca96ec94f11a56e7aececdd83dbc84c5e085aa..ffb6ea9a22c061441d49d6cac897baea0bb0092f 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -117,3 +117,20 @@ pub(crate) fn poll_for_stopped_children(
+ pub(crate) fn poll_for_stopped_child(_pid: sys::process::ProcessId) -> Result<bool, error::Error> {
+     Ok(false)
+ }
++
++pub(crate) struct ScopedSignal;
++
++impl ScopedSignal {
++    #[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
++    pub(crate) const fn watch_with_disposition(
++        _signal: traps::TrapSignal,
++        _ignore: bool,
++    ) -> std::io::Result<Option<Self>> {
++        Ok(None)
++    }
++
++    #[allow(clippy::unused_self, reason = "shares the Unix interface")]
++    pub(crate) const fn take(&self) -> Option<traps::TrapSignal> {
++        None
++    }
++}
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 7986df404a73c87ea2acacc215b2183c287fc437..bca87ca23b9bf247e89ea31ad93087b87cc60c39 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -2,7 +2,10 @@
+ 
+ use crate::{error, sys, traps};
+ 
++mod scoped;
++
+ pub(crate) use nix::sys::signal::Signal;
++pub(crate) use scoped::ScopedSignal;
+ 
+ pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
+     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bbe9b7631d8cb89d8e8123c78a111e1f41d2a38
+--- /dev/null
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -0,0 +1,108 @@
++//! Observe signals during a shell operation, restoring prior process dispositions.
++
++use std::{
++    io,
++    sync::{
++        Mutex,
++        atomic::{AtomicBool, Ordering},
++    },
++};
++
++use nix::{
++    libc,
++    sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction},
++};
++
++use crate::traps::TrapSignal;
++
++const SLOTS: usize = 128;
++static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
++pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
++    [const { Mutex::new(None) }; SLOTS];
++
++extern "C" fn receive(signal: libc::c_int) {
++    let Ok(index) = usize::try_from(signal) else {
++        return;
++    };
++    if let Some(pending) = PENDING.get(index) {
++        pending.store(true, Ordering::Release);
++    }
++}
++
++pub(crate) struct ScopedSignal {
++    signal: Signal,
++    index: usize,
++}
++
++impl ScopedSignal {
++    pub(crate) fn watch_with_disposition(
++        signal: TrapSignal,
++        ignore: bool,
++    ) -> io::Result<Option<Self>> {
++        let TrapSignal::Signal(signal) = signal else {
++            return Ok(None);
++        };
++        let index = signal_index(signal);
++        let mut watchers = WATCHERS[index]
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        if let Some((count, _)) = &mut *watchers {
++            *count += 1;
++        } else {
++            if disposition_is_ignored(signal)? {
++                return Ok(None);
++            }
++            PENDING[index].store(false, Ordering::Relaxed);
++            let action = SigAction::new(
++                if ignore {
++                    SigHandler::SigIgn
++                } else {
++                    SigHandler::Handler(receive)
++                },
++                SaFlags::SA_RESTART,
++                SigSet::empty(),
++            );
++            // SAFETY: receive only stores to a static atomic flag.
++            let previous = unsafe { sigaction(signal, &action) }?;
++            *watchers = Some((1, previous));
++        }
++        drop(watchers);
++        Ok(Some(Self { signal, index }))
++    }
++
++    pub(crate) fn take(&self) -> Option<TrapSignal> {
++        PENDING[self.index]
++            .swap(false, Ordering::AcqRel)
++            .then_some(TrapSignal::Signal(self.signal))
++    }
++}
++
++impl Drop for ScopedSignal {
++    fn drop(&mut self) {
++        let mut watchers = WATCHERS[self.index]
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        if let Some((count, previous)) = &mut *watchers {
++            *count -= 1;
++            if *count == 0 {
++                // SAFETY: this restores the action returned when the first observer started.
++                let _ = unsafe { sigaction(self.signal, previous) };
++                *watchers = None;
++            }
++        }
++    }
++}
++
++pub(super) fn signal_index(signal: Signal) -> usize {
++    usize::try_from(signal as i32).unwrap_or_default()
++}
++
++pub(super) fn disposition_is_ignored(signal: Signal) -> io::Result<bool> {
++    let mut current = std::mem::MaybeUninit::<libc::sigaction>::uninit();
++    // SAFETY: a null action queries the disposition and initializes current.
++    if unsafe { libc::sigaction(signal as i32, std::ptr::null(), current.as_mut_ptr()) } == -1 {
++        return Err(io::Error::last_os_error());
++    }
++    // SAFETY: sigaction succeeded.
++    Ok(unsafe { current.assume_init() }.sa_sigaction == libc::SIG_IGN)
++}
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index d0179175eda9e5749c78d9b8788c52cb69a4bd3d..3992810da55659c1328eb0a440e54e90d54b8241 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -199,6 +199,8 @@ pub struct TrapHandlerConfig {
+     /// The status from before the `return` builtin that last ran, for the `RETURN` trap.
+     #[cfg_attr(feature = "serde", serde(default))]
+     status_before_return: u8,
++    #[cfg_attr(feature = "serde", serde(skip))]
++    observe_process_signals: bool,
+ }
+ 
+ /// A handler that a function doesn't inherit, kept until the function returns.
+@@ -209,6 +211,14 @@ pub(crate) struct HiddenHandler {
+ }
+ 
+ impl TrapHandlerConfig {
++    /// Enables scoped observation of native process signals for this shell's traps.
++    ///
++    /// Call this from a host that owns the process's signal dispositions. Embedders
++    /// that receive or route signals themselves can leave native observation disabled.
++    pub const fn enable_process_signal_observation(&mut self) {
++        self.observe_process_signals = true;
++    }
++
+     /// Iterates over the registered handlers for trap signals.
+     pub fn iter_handlers(&self) -> impl Iterator<Item = (TrapSignal, &TrapHandler)> {
+         self.handlers
+@@ -230,6 +240,22 @@ impl TrapHandlerConfig {
+         self.handlers.contains_key(&signal_type)
+     }
+ 
++    pub(crate) fn watch_process_signal(
++        &self,
++        name: &str,
++    ) -> std::io::Result<Option<crate::sys::signal::ScopedSignal>> {
++        if self.observe_process_signals
++            && let Ok(signal) = name.parse()
++            && let Some(handler) = self.get_handler(signal)
++        {
++            return crate::sys::signal::ScopedSignal::watch_with_disposition(
++                signal,
++                handler.command.is_empty(),
++            );
++        }
++        Ok(None)
++    }
++
+     /// Returns whether a handler is registered for the given signal and runs: a subshell
+     /// lists the handlers that it doesn't inherit, but doesn't run them.
+     pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
+diff --git a/brush-shell/src/entry.rs b/brush-shell/src/entry.rs
+index d7407d9172c6f4971baf45a66a85bbfe14eadc0f..bcd38536f18802e9974ff732dad1d489160ddb38 100644
+--- a/brush-shell/src/entry.rs
++++ b/brush-shell/src/entry.rs
+@@ -431,6 +431,8 @@ async fn instantiate_shell(
+     #[cfg(not(feature = "experimental-load"))]
+     let mut shell = instantiate_shell_from_args(args, cli_args).await?;
+ 
++    shell.traps_mut().enable_process_signal_observation();
++
+     // Register shims for any bundled commands in the installed registry.
+     // Done here (not inside the inner instantiators) so both paths are
+     // covered from a single site.

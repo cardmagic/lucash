@@ -1,0 +1,28 @@
+name: "Compat patch compact-futures"
+incompatible_platforms: ["windows", "wasi"]
+cases:
+  - name: "INT trap runs though the program handled SIGINT"
+    stdin: |
+      trap 'echo int-trap' INT
+      sh -c 'trap "" INT; sleep 0.1; kill -INT $PPID; echo child-done'
+      echo "after=$?"
+
+  - name: "INT trap preserves the negated pipeline result and stages"
+    stdin: |
+      set -m
+      trap 'printf "trap=%s stages=%s\n" "$?" "${PIPESTATUS[*]}"' INT
+      ! sh -c 'sleep .1; kill -INT "$PPID"; exit 7'
+      printf 'after=%s stages=%s\n' "$?" "${PIPESTATUS[*]}"
+
+  - name: "trap SIGUSR1"
+    stdin: |
+      trap 'echo "[usr1 received]"' USR1
+      trap -p USR1
+      kill -USR1 $$
+      echo "after signal"
+
+  - name: "trap runs once for signals that arrive while a program runs"
+    stdin: |
+      trap 'echo got' USR1
+      sh -c 'kill -USR1 $PPID; kill -USR1 $PPID; kill -USR1 $PPID; echo child-done'
+      echo done

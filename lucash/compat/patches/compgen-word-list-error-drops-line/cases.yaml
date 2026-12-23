@@ -1,0 +1,16 @@
+name: "Compat patch compgen-word-list-error-drops-line"
+cases:
+  - name: "compgen -W with an expansion error"
+    ignore_stderr: true
+    stdin: |
+      w='a $(echo b'; compgen -W "$w"; echo "rc=$?"
+      echo next1
+      w='a ${x c'; compgen -W "$w"; echo "rc=$?"
+      echo next2
+
+  - name: "compgen -W with a word list that does not parse drops the rest of the line in a function"
+    ignore_stderr: true
+    stdin: |
+      f() { compgen -W 'a ${x c'; echo "in f"; }
+      f; echo "after f"
+      echo "next: $?"

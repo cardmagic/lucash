@@ -1,0 +1,52 @@
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index b0c14477d50521117a793b6afe990c6d5124b93b..0ee29fc10457ed4b16d43a38fec9f8f93329fff1 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -175,6 +175,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+                 crate::traps::uninherited_traps(&self.options)
+                     .for_each(|signal| traps.deactivate(signal));
+                 traps.deactivate(crate::traps::TrapSignal::Exit);
++                traps.deactivate_caught_signals();
+                 traps
+             },
+             open_files: self.open_files.clone(),
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 04127396e69073fc84399dce2bcff8f8edcce900..357ea16f5ad356a16c335734f73a41e53550be95 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -249,12 +249,14 @@ pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
+ 
+ /// Returns whether the shell's process can catch the signal for its trap: not a signal that
+ /// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
++/// Nor SIGPIPE: a write to a pipe without a reader in a subshell raises it in the process.
+ pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+     can_observe_wait_trap(trap)
+         && !matches!(
+             trap,
+             traps::TrapSignal::Signal(
+                 Signal::SIGINT
++                    | Signal::SIGPIPE
+                     | Signal::SIGTSTP
+                     | Signal::SIGTTIN
+                     | Signal::SIGTTOU
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 5a2a9625fd5dba67ccc1e20072b623e1390f64d6..69e253e62f8b8cf819230364ed393d5d0bf990d0 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -387,6 +387,16 @@ impl TrapHandlerConfig {
+         }
+     }
+ 
++    /// Keeps the handler of each signal that runs a command for listing only, as a subshell
++    /// resets the traps of the signals that it inherits. An ignored signal stays ignored.
++    pub(crate) fn deactivate_caught_signals(&mut self) {
++        let caught = self.handlers.iter().filter(|(signal, handler)| {
++            matches!(signal, TrapSignal::Signal(_)) && !handler.command.is_empty()
++        });
++        let caught: Vec<TrapSignal> = caught.map(|(signal, _)| *signal).collect();
++        self.inactive.extend(caught);
++    }
++
+     /// Removes the handler of `signal_type`, if any, and returns it for [`Self::restore`].
+     pub(crate) fn hide(&mut self, signal_type: TrapSignal) -> Option<HiddenHandler> {
+         let runs = self.runs_handler(signal_type);

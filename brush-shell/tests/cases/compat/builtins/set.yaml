@@ -112,7 +112,6 @@ cases:
       rm set-output.txt
 
   - name: "set output leaves an empty value unquoted"
-    known_failure: true # TODO(escape): brush renders this as q1='' instead of q1=
     stdin: |
       q1=""
       set > set-output.txt
@@ -202,7 +201,6 @@ cases:
       cd / 2>/dev/null; echo "cd: $?"
 
   - name: "set skips a lone +"
-    known_failure: true # TODO(set): a lone + is taken as the first operand; needs winnow-args to skip it among the options
     stdin: |
       opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
       set a b; set +; echo "$# $*"
@@ -217,13 +215,11 @@ cases:
       set v + -e; opts; echo "$# $*"
 
   - name: "set rejects an unknown letter after a lone + with status 1"
-    known_failure: true # TODO(set): brush fails with status 2
     ignore_stderr: true
     stdin: |
       set + -Z; echo "status: $?"
 
   - name: "set applies the options before a lone + when a later one is unknown"
-    known_failure: true # TODO(set): a lone + is taken as the first operand
     ignore_stderr: true
     stdin: |
       opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
@@ -234,7 +230,6 @@ cases:
       set -f -Z; echo "status: $?"; opts
 
   - name: "set applies the options after a lone + up to an unknown one"
-    known_failure: true # TODO(set): a lone + is taken as the first operand
     ignore_stderr: true
     stdin: |
       opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
@@ -256,7 +251,6 @@ cases:
       set +o -o | grep -E '^(set [-+]o errexit|errexit)'
 
   - name: "set -o takes an empty word as its first operand"
-    known_failure: true # TODO(set): brush takes the empty word as -o's name and applies the options after it
     stdin: |
       set a; set -o '' -e >/dev/null; echo "$- $# [$*]"
       set -o '' x >/dev/null; echo "$# [$*]"
@@ -360,14 +354,12 @@ cases:
       set --; echo "$#"
 
   - name: "set -o in the middle of a bundle takes the next word"
-    known_failure: true # TODO(set): brush lists the options and takes the next word as an operand
     stdin: |
       opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
       set -ou nounset; echo "status: $?"; opts; echo "$#"; set +u
       set -oe nounset; echo "status: $?"; opts; echo "$#"; set +eu
 
   - name: "set -o takes no name that starts with + or is a lone - or +"
-    known_failure: true # TODO(set): brush takes the word as the option name and fails
     stdin: |
       opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
       set -e; set -o +e >/dev/null; echo "status: $?"; opts
@@ -376,7 +368,6 @@ cases:
       set +o +o errexit >/dev/null; echo "status: $?"; opts; set +e
 
   - name: "set -o vi and -o emacs turn each other off"
-    known_failure: true # TODO(set): brush leaves both on
     stdin: |
       set -o vi -o emacs; set -o | grep -E '^(vi|emacs) '
       set -o emacs -o vi; set -o | grep -E '^(vi|emacs) '

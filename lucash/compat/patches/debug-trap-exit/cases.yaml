@@ -1,0 +1,14 @@
+name: "Compat patch debug-trap-exit"
+cases:
+  - name: "DEBUG trap - exit in the handler ends the shell"
+    stdin: |
+      trap 'exit 4' DEBUG
+      echo not-reached
+
+  - name: "An exit in the DEBUG trap handler runs the EXIT trap with its status"
+    stdin: |
+      trap 'echo "bye $?"' EXIT
+      trap '[[ $BASH_COMMAND == *stop* && -z ${stopped-} ]] && stopped=1 && exit 5' DEBUG
+      for i in 1 2; do echo $i; done
+      echo stop
+      echo never

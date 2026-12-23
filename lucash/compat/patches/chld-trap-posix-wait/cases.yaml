@@ -1,0 +1,10 @@
+name: "Compat patch chld-trap-posix-wait"
+cases:
+  - name: "CHLD trap interrupts wait in POSIX mode"
+    stdin: |
+      set -o posix
+      trap 'echo chld' CHLD
+      sleep 0.1 &
+      sleep 0.5 &
+      wait
+      echo "wait=$?"

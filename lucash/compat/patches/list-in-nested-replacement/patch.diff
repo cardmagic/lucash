@@ -1,0 +1,90 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 70f2b0feecb5ac5be83d6841f2d2c913f3b15693..de4559b23e23b63c3086680471aa3cfa688c077e 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -135,6 +135,12 @@ struct WordContext {
+     /// Whether the text is within the unquoted word of `${param:-word}` or its like, where
+     /// `$@` joins its elements with spaces when IFS holds no space.
+     within_expansion_word: bool,
++    /// Whether the text is within the word of a double-quoted `${param:-word}` or its like.
++    within_quoted_expansion_word: bool,
++    /// Whether the text is within the replacement of `${param/pattern/string}` in the word of
++    /// a double-quoted `${param:-word}` or its like, where `$@` splits its elements into
++    /// words that join with spaces.
++    within_nested_replacement: bool,
+ }
+ 
+ impl WordContext {
+@@ -147,6 +153,8 @@ impl WordContext {
+             tilde_after_colon: false,
+             within_body: false,
+             within_expansion_word: false,
++            within_quoted_expansion_word: false,
++            within_nested_replacement: false,
+         }
+     }
+ 
+@@ -1138,6 +1146,10 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 let pieces =
+                     brush_parser::word::parse_double_quoted_text(word, kind, &self.parser_options)?;
+ 
++                let context = WordContext {
++                    within_quoted_expansion_word: true,
++                    ..context
++                };
+                 self.expand_double_quoted_pieces(pieces, context).await?
+             }
+             // An unquoted word: its quotes quote and are removed.
+@@ -1374,6 +1386,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+     /// no space. That field is not split or globbed.
+     fn join_list_in_expansion_word(&self, expansion: Expansion, context: WordContext) -> Expansion {
+         let ifs = self.shell.ifs();
++        if context.within_nested_replacement
++            && context.quoting == Quoting::Unquoted
++            && !expansion.concatenate
++            && !expansion.fields.is_empty()
++        {
++            let words = fieldsplit::split_fields(&ifs, expansion);
++            let joined = words.into_iter().map(String::from).join(" ");
++            return Expansion::from(ExpansionPiece::Unsplittable(joined));
++        }
+         if !context.within_expansion_word
+             || context.quoting != Quoting::Unquoted
+             || expansion.concatenate
+@@ -2077,13 +2098,22 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     brush_parser::word::SubstringMatchKind::FirstOccurrence
+                         | brush_parser::word::SubstringMatchKind::Anywhere
+                 );
+-                if expanded_parameter.undefined || (unanchored && expanded_pattern.is_empty()) {
++                if expanded_parameter.undefined {
+                     return Ok(expanded_parameter);
+                 }
+ 
+                 // If no replacement was provided, then we replace with an empty string.
+                 let replacement = replacement.unwrap_or(String::new());
+-                let expanded_replacement = self.expand_own_word(&replacement, context).await?;
++                let replacement_context = WordContext {
++                    within_nested_replacement: context.within_nested_replacement
++                        || context.within_quoted_expansion_word,
++                    ..context.own_word()
++                };
++                let expanded_replacement =
++                    self.basic_expand(&replacement, replacement_context).await?;
++                if unanchored && expanded_pattern.is_empty() {
++                    return Ok(expanded_parameter);
++                }
+                 let expanded_replacement = self.replacement_parts(expanded_replacement);
+ 
+                 let regex = expanded_pattern.to_regex(
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 517e2de579e7e1a71e6d0e2190c44dad2c75d396..25f1a16ac8fd04baf8aa08e87eb39d1eaf2bad1d 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1040,7 +1040,6 @@ cases:
+       unset u; case abc in ${u:=a\*c}) echo match;; esac; echo "[$u]"
+ 
+   - name: "$@ in a replacement nested in a parameter expansion word"
+-    known_failure: true # bash joins the elements with single spaces there; brush keeps each as it is
+     stdin: |
+       y='a  b'; arr=('m  n' o); set -- 'p  q' r
+       echo "[${u:-${y/a/$@}}] [${u:-${y/a/${arr[@]}}}]"

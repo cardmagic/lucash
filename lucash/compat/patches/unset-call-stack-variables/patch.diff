@@ -1,0 +1,34 @@
+diff --git a/brush-builtins/src/unset.rs b/brush-builtins/src/unset.rs
+index fe27e5c46dc4ab0d78b81153b479878f19662c3c..a6ce718a05e8fa2e5775af3aa7c86c17bfad3ad5 100644
+--- a/brush-builtins/src/unset.rs
++++ b/brush-builtins/src/unset.rs
+@@ -91,6 +91,17 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for UnsetCommand {
+                     let result = match parameter {
+                         brush_parser::word::Parameter::Positional(_) => continue,
+                         brush_parser::word::Parameter::Special(_) => continue,
++                        Parameter::Named(name)
++                            if matches!(
++                                name.as_str(),
++                                "BASH_ARGC" | "BASH_ARGV" | "BASH_LINENO" | "BASH_SOURCE"
++                            ) =>
++                        {
++                            let command = &context.command_name;
++                            writeln!(context.stderr(), "{command}: {name}: cannot unset")?;
++                            result = ExecutionResult::general_error();
++                            continue;
++                        }
+                         brush_parser::word::Parameter::Named(name)
+                             if self.name_interpretation.name_references =>
+                         {
+diff --git a/brush-shell/tests/cases/compat/well_known_vars.yaml b/brush-shell/tests/cases/compat/well_known_vars.yaml
+index eb3ac241d2b9685be65132d9eb1853ea4d68b39a..d26be838e8d9c6ed3d1581440e6d973b0acef792 100644
+--- a/brush-shell/tests/cases/compat/well_known_vars.yaml
++++ b/brush-shell/tests/cases/compat/well_known_vars.yaml
+@@ -288,7 +288,6 @@ cases:
+       export -p | grep ' SECONDS=' | sed 's/=.*//'
+ 
+   - name: "BASH_SOURCE, BASH_LINENO, and BASH_ARGV can't be unset"
+-    known_failure: true # TODO(variables): unset removes them with status 0
+     ignore_stderr: true
+     stdin: |
+       unset BASH_SOURCE; echo "BASH_SOURCE: $?"

@@ -1,0 +1,67 @@
+diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
+index afd2a71679dadf417fffc8a347b75a8879140b29..68e6e52f0b9369da4e20bebb6c0d83f8eb6de388 100644
+--- a/brush-builtins/src/ulimit.rs
++++ b/brush-builtins/src/ulimit.rs
+@@ -270,7 +270,7 @@ impl ResourceDescription {
+             return Ok(());
+         }
+         let unit = match self.unit {
+-            Unit::Block => format!("(block, -{})", self.short),
++            Unit::Block => format!("(blocks, -{})", self.short),
+             Unit::Bytes => format!("(bytes, -{})", self.short),
+             Unit::HalfKBytes => format!("(512 bytes, -{})", self.short),
+             Unit::KBytes => format!("(kbytes, -{})", self.short),
+@@ -281,7 +281,7 @@ impl ResourceDescription {
+         let resource = self.get(hard).unwrap_or_else(|e| format!("{e}"));
+         writeln!(
+             context.stdout(),
+-            "{:<26}{:>16} {}",
++            "{:<20} {:>19} {}",
+             self.description,
+             unit,
+             resource
+@@ -513,27 +513,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+             }
+         };
+ 
++        set_or_get(self.rttime, ResourceDescription::RTTIME);
+         set_or_get(self.sbsize, ResourceDescription::SBSIZE);
+         set_or_get(self.core, ResourceDescription::CORE);
+         set_or_get(self.data, ResourceDescription::DATA);
++        set_or_get(self.nice, ResourceDescription::NICE);
+         set_or_get(self.file_size, ResourceDescription::FSIZE);
+         set_or_get(self.sigpending, ResourceDescription::SIGPENDING);
+         set_or_get(self.kqueues, ResourceDescription::KQUEUES);
+         set_or_get(self.memlock, ResourceDescription::MEMLOCK);
+         set_or_get(self.rss, ResourceDescription::RSS);
+-        set_or_get(self.file_lock, ResourceDescription::LOCKS);
+         set_or_get(self.file_open, ResourceDescription::NOFILE);
+         set_or_get(self.pipe, ResourceDescription::PIPE);
+-        set_or_get(self.npts, ResourceDescription::NPTS);
+-        set_or_get(self.nice, ResourceDescription::NICE);
+         set_or_get(self.msgqueue, ResourceDescription::MSGQUEUE);
+         set_or_get(self.rtprio, ResourceDescription::RTPRIO);
+-        set_or_get(self.rttime, ResourceDescription::RTTIME);
+         set_or_get(self.stack, ResourceDescription::STACK);
+-        set_or_get(self.threads, ResourceDescription::THREADS);
+         set_or_get(self.cpu, ResourceDescription::CPU);
+         set_or_get(self.nproc, ResourceDescription::NPROC);
+         set_or_get(self.vmem, ResourceDescription::VMEM);
++        set_or_get(self.file_lock, ResourceDescription::LOCKS);
++        set_or_get(self.npts, ResourceDescription::NPTS);
++        set_or_get(self.threads, ResourceDescription::THREADS);
+ 
+         if resources_to_set.is_empty() {
+             if resources_to_get.is_empty() {
+diff --git a/brush-shell/tests/cases/compat/builtins/ulimit.yaml b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+index 1905300b3c96aed99376458a76b6fffde801c3b5..15f1a7f5613ed503aa42d1ab5d3ed2e8476d6ad0 100644
+--- a/brush-shell/tests/cases/compat/builtins/ulimit.yaml
++++ b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+@@ -170,7 +170,6 @@ cases:
+       ulimit --bogus; echo "ulimit --bogus: $?"
+ 
+   - name: "ulimit -a lists every limit"
+-    known_failure: true # TODO(ulimit): brush's labels, widths and order differ, e.g. `(block, -c)` for `(blocks, -c)`
+     stdin: |
+       ulimit -a
+ 

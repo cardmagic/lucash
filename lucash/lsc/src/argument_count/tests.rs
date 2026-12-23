@@ -147,7 +147,7 @@ fn a_wrong_count_hides_the_type_errors_of_the_call() {
 #[test]
 fn a_quoted_expansion_gives_one_word() {
     let source = format!(
-        "{SCALE}scale \"$1\"\nscale \"${{1}}\" \"$(echo 3)\" \"x$2y\"\nscale \"${{list[*]}}\"\nscale \"${{#list[@]}}\" \"$*\" \"${{!list[*]}}\"\nscale ~ 3 $'a b'\n"
+        "{SCALE}scale \"$1\"\nscale \"${{1}}\" \"$(echo 3)\" \"x$2y\"\nscale \"${{list[*]}}\"\nscale \"${{#list[@]}}\" \"$*\" \"${{!list[*]}}\"\nscale ~ 3 $'a b'\nscale \"${{x~~}}\" \"${{ echo 3; }}\" x\n"
     );
 
     assert_eq!(
@@ -158,6 +158,7 @@ fn a_quoted_expansion_gives_one_word() {
             error(6, 1, "`scale` takes 2 arguments, but the call gives 1"),
             error(7, 1, "`scale` takes 2 arguments, but the call gives 3"),
             error(8, 1, "`scale` takes 2 arguments, but the call gives 3"),
+            error(9, 1, "`scale` takes 2 arguments, but the call gives 3"),
         ]
     );
 }
@@ -175,6 +176,7 @@ fn an_argument_that_can_give_zero_or_many_words_skips_the_count() {
         "scale $name",
         "scale web $(echo 3) x",
         "scale web `echo 3` x",
+        "scale web ${ echo 3; } x",
         "scale web $((1 + 2)) x",
         "scale web*",
         "scale web? 3 x",

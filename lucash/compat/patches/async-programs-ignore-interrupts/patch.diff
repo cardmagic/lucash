@@ -1,0 +1,180 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 675c89135761cdf1c199ec4b91cd818aeadad010..350b38e9b6b8eab0f06eaa7068ed2488fb218c28 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -285,6 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
+         open_files: context.iter_fds().into(),
+         process_group: processes::ProcessGroup::Inherit,
+         kill_on_drop: context.shell.options().kill_external_commands_on_drop,
++        ignored_signals: context.params.ignored_by_programs.clone(),
+     }
+ }
+ 
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index fd6337a42989dc3c5d91bdf41364c62ec3c3c442..999c571f53ba09560756f318029d48b341ea61ce 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -44,9 +44,24 @@ pub struct ExecutionParameters {
+     pub suppress_errexit: bool,
+     /// The running programs of the job in the background that this context belongs to.
+     pub(crate) job_processes: Option<jobs::JobProcesses>,
++    /// The signals that the programs of this context start with ignored.
++    pub(crate) ignored_by_programs: Vec<crate::traps::TrapSignal>,
+ }
+ 
+ impl ExecutionParameters {
++    /// Makes the programs of this context start with SIGINT and SIGQUIT ignored, as the
++    /// programs of an async list, a process substitution, or a coprocess do without job
++    /// control.
++    pub(crate) fn ignore_interrupts_in_programs(&mut self) {
++        for name in ["SIGINT", "SIGQUIT"] {
++            if let Ok(signal) = crate::traps::TrapSignal::try_from(name)
++                && !self.ignored_by_programs.contains(&signal)
++            {
++                self.ignored_by_programs.push(signal);
++            }
++        }
++    }
++
+     /// Uses the given process-group policy even when the shell changes its monitor option.
+     #[must_use]
+     pub const fn with_process_group_policy(mut self, policy: ProcessGroupPolicy) -> Self {
+@@ -356,6 +371,10 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+     // Mark the child shell as not interactive; we don't want it messing with the terminal too much.
+     cloned_shell.options_mut().interactive = false;
+ 
++    if !shell.options().enable_job_control {
++        cloned_params.ignore_interrupts_in_programs();
++    }
++
+     // Redirect stdin to null, per spec.
+     if let Ok(null) = openfiles::null() {
+         cloned_params.set_fd(openfiles::OpenFiles::STDIN_FD, null);
+@@ -1086,6 +1105,9 @@ impl Execute for ast::CoprocessCommand {
+ 
+         // Setup redirection for the coprocess's shell's stdin/stdout.
+         let mut child_params = params.clone();
++        if !shell.options().enable_job_control {
++            child_params.ignore_interrupts_in_programs();
++        }
+         child_params
+             .open_files
+             .set_fd(OpenFiles::STDIN_FD, stdin_reader.into());
+@@ -2468,6 +2490,9 @@ fn setup_process_substitution(
+     // Set up execution parameters for the child execution.
+     let mut child_params = params.clone();
+     child_params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
++    if !shell.options().enable_job_control {
++        child_params.ignore_interrupts_in_programs();
++    }
+ 
+     // Set up pipe so we can connect to the command.
+     let (reader, writer) = sys::pipes::pipe()?;
+diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
+index f83b5608bc65e16cbb2b1188b17f1e7d904e40f0..00ed8bd6de8a67238fc9f5e37655c4038daa8453 100644
+--- a/brush-core/src/processes.rs
++++ b/brush-core/src/processes.rs
+@@ -207,6 +207,8 @@ pub struct LaunchRequest {
+     /// Whether to kill the process if the shell drops the [`ChildProcess`] for it
+     /// before it exits.
+     pub kill_on_drop: bool,
++    /// The signals that the process starts with ignored.
++    pub ignored_signals: Vec<crate::traps::TrapSignal>,
+ }
+ 
+ /// The process group a process should run in. Platforms and
+diff --git a/brush-core/src/sys/stubs/commands.rs b/brush-core/src/sys/stubs/commands.rs
+index 13e2c8ac02a6ee1b176281d361345aedc9e61415..52cc8cc5e161a032219225bd3a12e112ea0bd7a2 100644
+--- a/brush-core/src/sys/stubs/commands.rs
++++ b/brush-core/src/sys/stubs/commands.rs
+@@ -109,6 +109,8 @@ pub trait CommandFgControlExt {
+     fn lead_session(&mut self);
+     /// Arranges for the command to take the default action for SIGTTOU.
+     fn restore_sigttou(&mut self);
++    /// Arranges for the command to start with the given signals ignored.
++    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
+@@ -121,4 +123,6 @@ impl CommandFgControlExt for std::process::Command {
+     }
+ 
+     fn restore_sigttou(&mut self) {}
++
++    fn ignore_signals(&mut self, _signals: &[crate::traps::TrapSignal]) {}
+ }
+diff --git a/brush-core/src/sys/tokio_process.rs b/brush-core/src/sys/tokio_process.rs
+index bc48f8be7dc3f55b4b6c0b35c17ab0dad4890270..f6173e2888e152e07d4eb1c5cb803e00b07b0453 100644
+--- a/brush-core/src/sys/tokio_process.rs
++++ b/brush-core/src/sys/tokio_process.rs
+@@ -90,6 +90,8 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
+     cmd.inject_fds(open_files.iter_fds().map(|(fd, file)| (fd, file.clone())))
+         .map_err(std::io::Error::other)?;
+ 
++    cmd.ignore_signals(&command.ignored_signals);
++
+     match command.process_group {
+         ProcessGroup::Inherit => {}
+         ProcessGroup::Join(pgid) => {
+diff --git a/brush-core/src/sys/unix/commands.rs b/brush-core/src/sys/unix/commands.rs
+index 5d30a0a9692a77cfc5eb002e3fc3b0abad08c866..8072c10c8dad2cc7a8106b84062ae9fe16c04faa 100644
+--- a/brush-core/src/sys/unix/commands.rs
++++ b/brush-core/src/sys/unix/commands.rs
+@@ -75,6 +75,8 @@ pub trait CommandFgControlExt {
+     /// ignores while it controls the terminal, so that it stops on writing to the terminal
+     /// from the background, with `tostop` set.
+     fn restore_sigttou(&mut self);
++    /// Arranges for the command to start with the given signals ignored.
++    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
+@@ -105,6 +107,36 @@ impl CommandFgControlExt for std::process::Command {
+             self.pre_exec(pre_exec_restore_sigttou);
+         }
+     }
++
++    fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]) {
++        let signals: Vec<_> = signals
++            .iter()
++            .filter_map(|signal| match signal {
++                crate::traps::TrapSignal::Signal(signal) => Some(*signal),
++                _ => None,
++            })
++            .collect();
++        if signals.is_empty() {
++            return;
++        }
++        // SAFETY:
++        // The function only sets the action of signals to ignore them.
++        unsafe {
++            self.pre_exec(move || pre_exec_ignore_signals(&signals));
++        }
++    }
++}
++
++fn pre_exec_ignore_signals(signals: &[nix::sys::signal::Signal]) -> Result<(), std::io::Error> {
++    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, sigaction};
++
++    let ignore = SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty());
++    for signal in signals {
++        // SAFETY:
++        // Ignoring a signal runs no handler in the process.
++        unsafe { sigaction(*signal, &ignore) }?;
++    }
++    Ok(())
+ }
+ 
+ fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 9f89b46d52ad3e54cfc2d165a154720b47ca0e70..e7340f7b09c57a0e1c31001a9d0b71c24f1bb46e 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -427,7 +427,6 @@ cases:
+       grep SigIgn /proc/self/status > tr.txt; show "$(<tr.txt)" "trap '' USR1"
+ 
+   - name: "programs of async lists ignore SIGINT and SIGQUIT"
+-    known_failure: true # TODO(signals): programs inherit dispositions from the process
+     incompatible_platforms: ["macos"]
+     stdin: |
+       show() {

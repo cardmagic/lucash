@@ -1,0 +1,68 @@
+name: "Compat patch exec-in-subshell"
+cases:
+  - name: "exec in a subshell ends the subshell"
+    stdin: |
+      (exec true; echo "still running")
+      echo "true: $?"
+      (exec sh -c 'exit 3'; echo "still running")
+      echo "exit 3: $?"
+      (exec -a renamed sh -c 'echo "argv0: $0"')
+      (exec -l sh -c 'echo "login argv0: $0"')
+      echo hello | (exec cat; echo "still running")
+
+  - name: "exec in a subshell runs the program, not a builtin"
+    ignore_stderr: true
+    stdin: |
+      # The printf builtin would print nothing; the program prints "-v".
+      (exec printf -v out hi)
+
+  - name: "exec ends a command substitution, a function's subshell, and a pipeline stage"
+    stdin: |
+      echo "sub: $(exec echo hi; echo not)"
+      f() { exec sh -c 'exit 4'; echo "in f"; }
+      (f; echo "after f in subshell")
+      echo "f: $?"
+      echo a | { exec tr a b; echo not; }
+      x=1; (x=2 exec sh -c 'echo "x=$x"'; echo not)
+      (exec -c sh -c 'echo "HOME=[${HOME-}]"'; echo not)
+      (cd /; exec pwd; echo not)
+      (exec 2>&1 sh -c 'echo err >&2'; echo not) | cat
+
+  - name: "$_ - exec does not override _ in child env"
+    stdin: |
+      # bash does not set _ in the child's env for exec; the child inherits
+      # the parent's _ value.
+      (exec $(which env)) | grep '^_='
+
+  - name: "exec of a program in a subshell runs no EXIT trap of the subshell"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo trap' EXIT; exec sh -c 'echo child'); echo "s=$?"
+      (trap 'echo trap' EXIT; exec false); echo "s=$?"
+      (trap 'echo trap' EXIT; exec ./missing-program); echo "s=$?"
+      (shopt -s execfail; trap 'echo trap' EXIT; exec ./missing-program; echo "kept=$?"); echo "s=$?"
+
+  - name: "exec of a command name that is not found in a subshell runs its EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo trap' EXIT; exec no_such_command_xyz); echo "s=$?"
+
+  - name: "A failed exec of a program that ends the shell runs no EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo after
+
+  - name: "A failed exec that execfail keeps leaves the EXIT trap"
+    ignore_stderr: true
+    stdin: |
+      shopt -s execfail
+      trap 'echo trap' EXIT
+      exec ./missing-program
+      echo "kept=$?"
+
+  - name: "A failed exec in a subshell reports its error on the standard error of the subshell"
+    stdin: |
+      (exec ./missing-program 2>/dev/null); echo "s=$?"
+      (exec 2>/dev/null; exec ./missing-program); echo "s=$?"

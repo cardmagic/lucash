@@ -1,0 +1,46 @@
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index d0eeb0bcec79025a0b6818bfccbc2dffa96b9ffe..8e2f4e242a2d11965d67454f00a46c67b03247ba 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -77,7 +77,8 @@ impl TrapSignal {
+     }
+ }
+ 
+-/// Formats [`Iterator<Item = TrapSignal>`](TrapSignal)  to the provided writer.
++/// Formats [`Iterator<Item = TrapSignal>`](TrapSignal) to the provided writer, as bash lists
++/// signals: in rows of five, in order of their numbers.
+ ///
+ /// # Arguments
+ ///
+@@ -87,11 +88,17 @@ pub fn format_signals(
+     mut f: impl std::io::Write,
+     it: impl Iterator<Item = TrapSignal>,
+ ) -> Result<(), error::Error> {
+-    let it = it
++    let signals: Vec<_> = it
+         .filter_map(|s| i32::try_from(s).ok().map(|n| (s, n)))
+         .sorted_by(|a, b| Ord::cmp(&a.1, &b.1))
+-        .format_with("\n", |s, f| f(&format_args!("{}) {}", s.1, s.0)));
+-    write!(f, "{it}")?;
++        .collect();
++    for (index, (signal, number)) in signals.iter().enumerate() {
++        let end = if index % 5 == 4 { '\n' } else { '\t' };
++        write!(f, "{number:2}) {signal}{end}")?;
++    }
++    if signals.len() % 5 != 0 {
++        writeln!(f)?;
++    }
+     Ok(())
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/kill.yaml b/brush-shell/tests/cases/compat/builtins/kill.yaml
+index 32da3512265eedfe012060a9f27585c820bd077c..40e0772eb5bbf81e815b34d2a3f24e72a8b6f930 100644
+--- a/brush-shell/tests/cases/compat/builtins/kill.yaml
++++ b/brush-shell/tests/cases/compat/builtins/kill.yaml
+@@ -239,6 +239,5 @@ cases:
+       kill -l 9 300 15 2>&1 >/dev/null | grep -o '[0-9]*: invalid signal specification'
+ 
+   - name: "kill -l lists the signals in columns"
+-    known_failure: true # TODO(kill): one signal a line, not bash's table
+     stdin: |
+       kill -l | head -n 1

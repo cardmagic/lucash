@@ -1,0 +1,68 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index fe56ed9d9f5d5f4364bb66710130101aef858075..794eed7e5bbe3c9069ff9c0f7e703d8488521888 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -46,6 +46,21 @@ where
+     }
+ }
+ 
++/// The name of a completion function (`-F`). Like bash's, it can't hold a blank or a shell
++/// metacharacter, which would make the call that runs it a different command.
++#[derive(Clone, Debug, PartialEq, Eq)]
++struct FunctionName(String);
++
++impl winnow_args::FromArg for FunctionName {
++    fn from_arg(value: &winnow_args::BStr) -> Result<Self, winnow_args::error::BoxError> {
++        let name = String::from_arg(value)?;
++        if name.contains([' ', '\t', '\n', '|', '&', ';', '(', ')', '<', '>']) {
++            return Err("not a valid identifier".into());
++        }
++        Ok(Self(name))
++    }
++}
++
+ #[derive(winnow_args::Args)]
+ struct CommonCompleteCommandArgs {
+     /// Options governing the behavior of completions.
+@@ -109,7 +124,7 @@ struct CommonCompleteCommandArgs {
+ 
+     /// Name of a shell function to invoke to generate completions.
+     #[arg(short = 'F', allow_hyphen_values, value_name = "FUNC_NAME")]
+-    function_name: Option<String>,
++    function_name: Option<FunctionName>,
+ 
+     /// Command to execute to generate completions.
+     #[arg(short = 'C', allow_hyphen_values)]
+@@ -200,7 +215,7 @@ impl CommonCompleteCommandArgs {
+             actions: self.resolve_actions(),
+             glob_pattern: self.glob_pattern.clone(),
+             word_list: self.word_list.clone(),
+-            function_name: self.function_name.clone(),
++            function_name: self.function_name.clone().map(|name| name.0),
+             command: self.command.clone(),
+             filter_pattern: self.filter_pattern.clone(),
+             prefix: self.prefix.clone(),
+@@ -212,10 +227,10 @@ impl CommonCompleteCommandArgs {
+     fn is_empty(&self) -> bool {
+         self.options.is_empty()
+             && self.resolve_actions().is_empty()
++            && self.function_name.is_none()
+             && [
+                 &self.glob_pattern,
+                 &self.word_list,
+-                &self.function_name,
+                 &self.command,
+                 &self.filter_pattern,
+                 &self.prefix,
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index b6c8dc2f871f1e1e483c08643e726b7340a32198..c43c1c0d97dadea5d2dc65168d738eedae0d91a3 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -418,7 +418,6 @@ cases:
+ 
+   - name: "complete -F rejects a function name with blanks or metacharacters"
+     min_oracle_version: "5.3" # not checked against older versions
+-    known_failure: true # TODO(complete): brush registers the spec with that name
+     stdin: |
+       complete -F 'a b' c1 2>/dev/null; echo "rc=$?"
+       complete -F 'f;g' c2 2>/dev/null; echo "rc=$?"

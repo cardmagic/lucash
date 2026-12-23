@@ -112,7 +112,6 @@ cases:
   # are a separate gap and a fix for one need not be a fix for the other.
   #
   - name: "Display the whole table"
-    known_failure: true # TODO(hash): `hash` with no names should list the table
     stdin: |
       echo "[empty]"
       hash; echo "rc=$?"
@@ -127,7 +126,6 @@ cases:
       hash; echo "rc=$?"
 
   - name: "Display the whole table in reusable form"
-    known_failure: true # TODO(hash): `hash -l` with no names should list the table
     stdin: |
       hash -p /some/path sc1
       hash -p "/some/spaces path" sc2
@@ -135,7 +133,6 @@ cases:
       hash -l; echo "rc=$?"
 
   - name: "Count hits per hashed command"
-    known_failure: true # TODO(hash): hit counts are not tracked
     stdin: |
       # Normalize away the temporary directory the test runs in.
       scrub() { sed -E "s|$PWD|<TMPDIR>|g"; }
@@ -149,7 +146,6 @@ cases:
       hash | scrub; echo "rc=${PIPESTATUS[0]}"
 
   - name: "Assigning PATH empties the table"
-    known_failure: true # TODO(hash): assigning PATH doesn't empty the table, so a command keeps being run from a directory no longer in PATH
     ignore_stderr: true # How shells word what's not found differs
     test_files:
       - path: "x/prog"
@@ -189,7 +185,6 @@ cases:
       done
 
   - name: "Hash a builtin or function"
-    known_failure: true # TODO(hash): hashing a builtin's name hashes a program of that name, and a function's fails, where bash does neither
     ignore_stderr: true # How shells word what's not found differs
     stdin: |
       f() { :; }
@@ -198,13 +193,11 @@ cases:
       hash -t echo; echo "hashed: $?"
 
   - name: "command -p hashes what it finds"
-    known_failure: true # TODO(hash): `command -p` doesn't hash the program it finds
     stdin: |
       command -p cat </dev/null
       hash -t cat; echo "status: $?"
 
   - name: "Run a hashed path that doesn't exist"
-    known_failure: true # TODO(hash): running a hashed path that doesn't exist reports the command as not found, not the path as missing
     ignore_stderr: true
     stdin: |
       hash -p /no/such/prog prog
@@ -227,7 +220,6 @@ cases:
       hash -t seeded; echo "rc=$?"
 
   - name: "hash -r -p empties the table, then adds the path"
-    known_failure: true # TODO(hash): the table is emptied after the path is added
     stdin: |
       hash -p /bin/true seeded
       hash -r -p /bin/sh foo

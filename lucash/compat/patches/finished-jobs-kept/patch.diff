@@ -1,0 +1,98 @@
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 8c194f390caef840b5bc7da6a494da50cf89a73c..363d3c217541e17d47f44d95d828fc0d759e8989 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -49,9 +49,14 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+         }
+ 
+         if self.job_specs.is_empty() {
++            for job in &mut context.shell.jobs_mut().jobs {
++                job.poll_done()?;
++            }
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
++            let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
++            context.shell.jobs_mut().jobs.retain(|job| !done(job));
+             return Ok(ExecutionResult::success());
+         }
+ 
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index 809d7e7762c712ec0339185652f28ccd73cbacb3..064ee67818fca6636bbfa35ebf2237a64fb6af87 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -1,6 +1,8 @@
+ use std::io::Write;
+ 
+-use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager};
++use brush_core::{
++    ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager, jobs::JobState,
++};
+ 
+ /// Wait for jobs to terminate.
+ #[derive(winnow_args::Args)]
+@@ -130,6 +132,7 @@ impl WaitCommand {
+                     // Take the job's status, but not its control flow: an `exit` in a
+                     // background job ends only that job.
+                     result = job.wait().await?.exit_code.into();
++                    jobs.retain(|job| job.id != job_id || !matches!(job.state, JobState::Done));
+                     continue;
+                 }
+                 Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index a67a5a01d24e309acc7efa747746bb18cc4fec39..9fc64e968cc18357c6a841ac455a123185f571ea 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -100,8 +100,7 @@ impl JobManager {
+             }
+         }
+ 
+-        let id = self.jobs.len() + 1;
+-        job.id = id;
++        job.id = self.jobs.iter().map(|j| j.id).max().unwrap_or(0) + 1;
+         job.annotation = JobAnnotation::Current;
+         self.jobs.push(job);
+ 
+diff --git a/brush-core/src/shell/job_control.rs b/brush-core/src/shell/job_control.rs
+index 2ddb350aeac10e9ce9278034a69ca37370e8c3d0..61653f72339fb60c167ce37615d8ee1c18b27191 100644
+--- a/brush-core/src/shell/job_control.rs
++++ b/brush-core/src/shell/job_control.rs
+@@ -5,8 +5,12 @@ use std::io::Write;
+ use crate::{error, extensions};
+ 
+ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+-    /// Checks for completed jobs in the shell, reporting any changes found.
++    /// Checks for completed jobs in the shell, reporting any changes found. A shell that is not
++    /// interactive keeps its finished jobs until `wait` or `jobs` reports them, as bash does.
+     pub fn check_for_completed_jobs(&mut self) -> Result<(), error::Error> {
++        if !self.options.interactive {
++            return Ok(());
++        }
+         let results = self.jobs.poll()?;
+ 
+         if self.options.enable_job_control {
+diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
+index 600ba8b7ace443c7fc6f1a2d37ee592c5fa20f25..621b64317c9a0ac069ab47124d20aa2d6d9cdd94 100644
+--- a/brush-shell/tests/cases/compat/builtins/wait.yaml
++++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
+@@ -34,10 +34,9 @@ cases:
+       echo "after wait all"
+ 
+   - name: "wait -n not implemented"
+-    known_failure: true # TODO(builtins): wait -n not implemented
+     stdin: |
+-      (exit 0) &
+-      (exit 5) &
++      (sleep 0.5; exit 5) &
++      (sleep 1.5; exit 0) &
+       wait -n
+       echo "first done, status: $?"
+       wait -n
+@@ -71,7 +70,6 @@ cases:
+       echo "still here"
+ 
+   - name: "wait %job for a job that already finished"
+-    known_failure: true # TODO(jobs): brush prints "[1]+Done" for a finished job and drops it before wait sees it
+     stdin: |
+       set -m
+       (exit 3) &

@@ -1,7 +1,11 @@
 //! Shell patterns
 
 use crate::{error, regex, sys, trace_categories};
-use std::{borrow::Cow, collections::VecDeque, path::Path};
+use std::{
+    borrow::Cow,
+    collections::VecDeque,
+    path::{Path, PathBuf},
+};
 
 /// Represents a piece of a shell pattern.
 #[derive(Clone, Debug)]
@@ -36,6 +40,46 @@ type PatternWord = Vec<PatternPiece>;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FilenameExpansionOptions {
     pub require_dot_in_pattern_to_match_dot_files: bool,
+    /// Patterns (from `GLOBIGNORE`) that remove a matching path from the results. Each one
+    /// matches a whole path, one component at a time, so a `*` stops at a `/`.
+    pub ignore_patterns: Vec<String>,
+    /// Whether a `**` component matches any number of directories (`globstar`).
+    pub enable_globstar: bool,
+}
+
+/// What a `**` component lists below a directory.
+struct GlobstarListing {
+    /// Lists files too, not only directories, for a `**` at the end of the pattern.
+    with_files: bool,
+    /// Leaves out names that start with a dot.
+    skip_dot_files: bool,
+}
+
+/// Checks whether a pattern component is a `**` that `globstar` gives a special meaning, also
+/// after an expansion that gave nothing in the component, as in `"$dir"**`.
+fn is_globstar(component: &PatternWord) -> bool {
+    let mut pieces = component.iter().filter(|piece| !piece.as_str().is_empty());
+    matches!((pieces.next(), pieces.next()), (Some(PatternPiece::Pattern(s)), None) if s == "**")
+}
+
+/// Adds each entry below `dir` that `listing` asks for. It descends into directories, but not
+/// into symbolic links to them.
+fn add_globstar_entries(dir: &Path, listing: &GlobstarListing, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = dir.read_dir() else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if listing.skip_dot_files && entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let is_dir = entry.file_type().is_ok_and(|file_type| file_type.is_dir());
+        if listing.with_files || is_dir {
+            found.push(entry.path());
+        }
+        if is_dir {
+            add_globstar_entries(&entry.path(), listing, found);
+        }
+    }
 }
 
 /// Result of a pattern expansion, distinguishing "no glob metacharacters" from
@@ -190,10 +234,7 @@ impl Pattern {
 
         // Similarly, if we're *confident* the pattern doesn't require expansion, then we
         // know there's a single expansion (before filtering).
-        } else if !self.pieces.iter().any(|piece| {
-            matches!(piece, PatternPiece::Pattern(_))
-                && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-        }) {
+        } else if !pieces_require_expansion(&self.pieces, self.enable_extended_globbing) {
             let concatenated: String = self.pieces.iter().map(|piece| piece.as_str()).collect();
 
             if let Some(filter) = path_filter
@@ -265,11 +306,36 @@ impl Pattern {
             vec![working_dir.to_path_buf()]
         };
 
-        for component in components {
-            if !component.iter().any(|piece| {
-                matches!(piece, PatternPiece::Pattern(_))
-                    && requires_expansion(piece.as_str(), self.enable_extended_globbing)
-            }) {
+        let last_nonempty = components
+            .iter()
+            .rposition(|component| component.iter().any(|piece| !piece.as_str().is_empty()));
+        let mut glob_before = false;
+        let mut used_globstar = false;
+        for (index, component) in components.into_iter().enumerate() {
+            if options.enable_globstar && is_globstar(&component) {
+                let listing = GlobstarListing {
+                    with_files: last_nonempty == Some(index),
+                    skip_dot_files: options.require_dot_in_pattern_to_match_dot_files,
+                };
+                let at_start = index == 0 && prefix_to_remove.is_some();
+                let mut found = vec![];
+                for mut base in std::mem::take(&mut paths_so_far) {
+                    let start = at_start || (prefix_to_remove.is_some() && base == working_dir);
+                    if base.is_dir() && !(listing.with_files && start) {
+                        if listing.with_files && !glob_before {
+                            sys::fs::push_path_for_pattern(&mut base, "");
+                        }
+                        found.push(base.clone());
+                    }
+                    add_globstar_entries(&base, &listing, &mut found);
+                }
+                paths_so_far = found;
+                glob_before = true;
+                used_globstar = true;
+                continue;
+            }
+
+            if !pieces_require_expansion(&component, self.enable_extended_globbing) {
                 let flattened = component
                     .iter()
                     .map(PatternPiece::to_unescaped_str)
@@ -289,6 +355,7 @@ impl Pattern {
                 continue;
             }
 
+            glob_before = true;
             let current_paths = std::mem::take(&mut paths_so_far);
             for current_path in current_paths {
                 let subpattern = Self::from(&component)
@@ -333,7 +400,7 @@ impl Pattern {
             }
         }
 
-        let results: Vec<_> = paths_so_far
+        let mut results: Vec<_> = paths_so_far
             .into_iter()
             .filter_map(|path| {
                 if let Some(filter) = path_filter
@@ -358,11 +425,33 @@ impl Pattern {
 
                 Some(path_ref.to_string())
             })
+            .filter(|path| !self.ignores_path(&options.ignore_patterns, path))
             .collect();
+
+        if used_globstar {
+            results.sort();
+            results.dedup();
+        }
 
         tracing::debug!(target: trace_categories::PATTERN, "  => results: {results:?}");
 
         Ok(PatternExpansionResult::Expanded(results))
+    }
+
+    /// Checks whether one of the given ignore patterns matches the path, component by component.
+    fn ignores_path(&self, ignore_patterns: &[String], path: &str) -> bool {
+        let names: Vec<&str> = path.split('/').collect();
+        ignore_patterns.iter().any(|pattern| {
+            let parts: Vec<&str> = pattern.split('/').collect();
+            parts.len() == names.len()
+                && parts.iter().zip(&names).all(|(part, name)| {
+                    Self::from(*part)
+                        .set_extended_globbing(self.enable_extended_globbing)
+                        .set_case_insensitive(self.case_insensitive)
+                        .exactly_matches(name)
+                        .unwrap_or(false)
+                })
+        })
     }
 
     /// Converts the pattern to a regular expression string.
@@ -466,6 +555,26 @@ fn remove_pattern_escapes(s: &str) -> String {
 /// the single source of truth for what constitutes a glob metacharacter.
 fn requires_expansion(s: &str, enable_extended_globbing: bool) -> bool {
     brush_parser::pattern::pattern_has_glob_metacharacters(s, enable_extended_globbing)
+}
+
+/// Checks whether pattern pieces hold glob metacharacters, also ones that only form a glob
+/// together, such as `@(`, an expansion, and `)`. Quoted text is no glob.
+fn pieces_require_expansion(pieces: &[PatternPiece], enable_extended_globbing: bool) -> bool {
+    requires_expansion(&glob_check_text(pieces), enable_extended_globbing)
+}
+
+/// Returns the text that decides whether pattern pieces form a glob: each pattern piece as it
+/// is, and one `x` for each piece of quoted text that is not empty, since only whether quoted
+/// text is there can change the answer, not its length.
+fn glob_check_text(pieces: &[PatternPiece]) -> String {
+    pieces
+        .iter()
+        .map(|piece| match piece {
+            PatternPiece::Pattern(s) => s.as_str(),
+            PatternPiece::Literal(s) if s.is_empty() => "",
+            PatternPiece::Literal(_) => "x",
+        })
+        .collect()
 }
 
 fn pattern_to_regex_str(
@@ -645,6 +754,20 @@ mod tests {
         assert_eq!(pattern_to_exact_regex_str(r"\*")?.as_str(), r"^\*$");
 
         Ok(())
+    }
+
+    #[test]
+    fn glob_check_text_keeps_one_mark_for_quoted_text() {
+        let pieces = vec![
+            PatternPiece::Pattern("[".to_owned()),
+            PatternPiece::Literal("q".repeat(4096)),
+            PatternPiece::Literal(String::new()),
+            PatternPiece::Pattern("]*".to_owned()),
+        ];
+        assert_eq!(glob_check_text(&pieces), "[x]*");
+        assert!(pieces_require_expansion(&pieces, false));
+        let quoted_star = [PatternPiece::Literal("*".repeat(4096))];
+        assert!(!pieces_require_expansion(&quoted_star, false));
     }
 
     #[test]

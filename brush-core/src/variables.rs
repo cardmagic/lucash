@@ -236,10 +236,19 @@ impl ShellVariable {
 
     /// Converts the variable to an associative array.
     pub fn convert_to_associative_array(&mut self) -> Result<(), error::Error> {
+        // As in bash, a readonly variable is refused even when it is already an array.
+        if self.is_readonly() {
+            return Err(error::ErrorKind::ReadonlyVariable.into());
+        }
         match self.value() {
-            ShellValue::AssociativeArray(_) => Ok(()),
-            ShellValue::IndexedArray(_) => {
+            ShellValue::AssociativeArray(_)
+            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray) => Ok(()),
+            ShellValue::IndexedArray(_) | ShellValue::Unset(ShellValueUnsetType::IndexedArray) => {
                 Err(error::ErrorKind::ConvertingIndexedArrayToAssociativeArray.into())
+            }
+            ShellValue::Unset(_) => {
+                self.value = ShellValue::Unset(ShellValueUnsetType::AssociativeArray);
+                Ok(())
             }
             _ => {
                 let mut new_values: BTreeMap<String, String> = BTreeMap::new();
@@ -711,8 +720,33 @@ pub enum ShellValueLiteral {
 }
 
 impl ShellValueLiteral {
+    /// Pairs the words of an associative array value that alternate keys and values, as in
+    /// `(k1 v1 k2 v2)`, into values with keys, so that only the values are values.
+    pub fn pair_associative_words(&mut self) {
+        let Self::Array(ArrayLiteral(items)) = self else {
+            return;
+        };
+        if items.iter().any(|(key, _)| key.is_some()) {
+            return;
+        }
+        let words: Vec<String> = std::mem::take(items)
+            .into_iter()
+            .map(|(_, word)| word)
+            .collect();
+        *items = (words.chunks(2))
+            .map(|pair| {
+                (
+                    pair.first().cloned(),
+                    pair.get(1).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+    }
+
     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            // Like bash, an empty value is traced with no quotes (`x=`).
+            Self::Scalar(s) if s.is_empty() => Ok(()),
             Self::Scalar(s) => Self::fmt_scalar_for_tracing(s.as_str(), f),
             Self::Array(elements) => {
                 write!(f, "(")?;
@@ -938,6 +972,7 @@ impl ShellValue {
         match self {
             Self::Unset(_) => Ok("".into()),
             Self::String(s) => match style {
+                FormatStyle::Basic if s.is_empty() => Ok("".into()),
                 FormatStyle::Basic => Ok(escape::quote_if_needed(
                     s.as_str(),
                     escape::QuoteMode::SingleQuote,
@@ -951,8 +986,10 @@ impl ShellValue {
                 result.push('(');
 
                 for (key, value) in values {
-                    let formatted_key =
-                        escape::quote_if_needed(key.as_str(), escape::QuoteMode::DoubleQuote);
+                    let formatted_key = match key.as_str() {
+                        "@" => escape::force_quote(key, escape::QuoteMode::DoubleQuote).into(),
+                        key => escape::quote_if_needed(key, escape::QuoteMode::DoubleQuote),
+                    };
                     let formatted_value =
                         escape::force_quote(value.as_str(), escape::QuoteMode::DoubleQuote);
 

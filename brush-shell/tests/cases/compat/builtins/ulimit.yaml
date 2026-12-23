@@ -74,7 +74,6 @@ cases:
       ulimit -S -n 500 abc; echo "rc=$?"; ulimit -S -n
 
   - name: "ulimit in a subshell stays there"
-    known_failure: true # TODO(ulimit): a subshell runs in the shell's own process, so its limits are the shell's
     stdin: |
       ulimit -S -n 512
       ( ulimit -S -n 256 )
@@ -135,23 +134,19 @@ cases:
       echo "core limit set before the bad one: $(ulimit -S -c)"
 
   - name: "ulimit lists several resources in the order given"
-    known_failure: true # TODO(ulimit): brush lists them in a fixed order, with its own labels and widths
     stdin: |
       ulimit -n -c
       ulimit -s -t
 
   - name: "ulimit labels a resource it reports alongside one it sets"
-    known_failure: true # TODO(ulimit): brush prints the bare value
     stdin: |
       ulimit -c 0 -n
 
   - name: "ulimit takes a limit's value after --"
-    known_failure: true # TODO(ulimit): brush reports the limit and ignores the value
     stdin: |
       ulimit -n -- 100; echo "ulimit -n -- 100: $?"; ulimit -n
 
   - name: "ulimit rejects a resource this platform lacks with status 2"
-    known_failure: true # TODO(ulimit): brush takes each and fails with "unsupported resource", status 1
     incompatible_platforms: ["macos"] # which of these exist differs there
     ignore_stderr: true
     stdin: |
@@ -170,12 +165,10 @@ cases:
       ulimit --bogus; echo "ulimit --bogus: $?"
 
   - name: "ulimit -a lists every limit"
-    known_failure: true # TODO(ulimit): brush's labels, widths and order differ, e.g. `(block, -c)` for `(blocks, -c)`
     stdin: |
       ulimit -a
 
   - name: "ulimit -a with another resource lists each limit once"
-    known_failure: true # TODO(ulimit): brush lists the other resource a second time
     stdin: |
       a=$(ulimit -a); an=$(ulimit -a -n)
       [[ $a == "$an" ]] && echo same || echo differs

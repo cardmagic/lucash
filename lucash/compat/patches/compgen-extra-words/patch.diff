@@ -1,0 +1,37 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index 2a04650700ec4d4355aad5a9708ee4b45163003d..91b0bb066bffe24d71e6105fdab69b6777331212 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -458,9 +458,8 @@ pub(crate) struct CompGenCommand {
+     #[arg(flatten)]
+     common_args: CommonCompleteCommandArgs,
+ 
+-    // N.B. The word can only start with a hyphen if it's after a --.
+-    #[arg(positional)]
+-    word: Option<String>,
++    #[arg(positional, double_dash = "automatic", value_name = "WORD")]
++    words: Vec<String>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(CompGenCommand);
+@@ -473,7 +472,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+         let spec = self.common_args.create_spec();
+-        let word = self.word.as_deref().unwrap_or_default();
++        let word = self.words.first().map_or("", String::as_str);
+         let candidates = spec.generate(context.shell, word).await?;
+ 
+         // We are expected to return 1 if there are no candidates, even if no errors
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index be688386638fce143e6f7d6da71b059ad0423d12..0610e9cff4b5d2f89d8b214b5b989f0ea25ce244 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -620,7 +620,6 @@ cases:
+       done
+ 
+   - name: "compgen ignores words after the first"
+-    known_failure: true # TODO(compgen): brush rejects them with a usage error
+     stdin: |
+       compgen -W 'ab ac' a zz; echo "rc=$?"
+       compgen -W 'ab ac' -- a zz; echo "rc=$?"

@@ -1,0 +1,219 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index f85f137791ac005124cc7833cee434131f0a0a8a..a03212b0641b13ba7fe410dced5acd2970351b73 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -393,6 +393,7 @@ impl Execute for ast::AndOrList {
+ 
+ #[async_trait::async_trait]
+ impl Execute for ast::Pipeline {
++    #[expect(clippy::too_many_lines, reason = "it runs the signal traps")]
+     async fn execute(
+         &self,
+         shell: &mut Shell<impl extensions::ShellExtensions>,
+@@ -419,6 +420,15 @@ impl Execute for ast::Pipeline {
+             params.suppress_errexit = true;
+         }
+ 
++        // A fast foreground child can signal its parent before the wait is polled.
++        let interrupt = if shell.is_subshell() {
++            None
++        } else {
++            shell.traps().watch_process_signal("INT")?
++        };
++        let previous_statuses = (interrupt.is_some() && !shell.options().enable_job_control)
++            .then(|| shell.last_pipeline_statuses().to_vec());
++
+         // Spawn all the processes required for the pipeline, connecting outputs/inputs with pipes
+         // as needed.
+         let spawn_results = spawn_pipeline_processes(self, shell, &params).await?;
+@@ -448,6 +458,23 @@ impl Execute for ast::Pipeline {
+         // Update exit status.
+         shell.set_last_exit_status(result.exit_code.into());
+ 
++        if result.is_normal_flow()
++            && let Some(signal) = interrupt.as_ref().and_then(sys::signal::ScopedSignal::take)
++        {
++            let trap = run_foreground_int_trap(
++                shell,
++                signal,
++                &params,
++                result.exit_code,
++                previous_statuses,
++            )
++            .await?;
++            if !trap.is_normal_flow() {
++                return Ok(trap);
++            }
++            shell.set_last_exit_status(result.exit_code.into());
++        }
++
+         if result.is_normal_flow()
+             && let Some(signal) = hangup.as_ref().and_then(sys::signal::ScopedSignal::take)
+         {
+@@ -551,6 +578,31 @@ fn err_trap_runs(pipeline: &ast::Pipeline) -> usize {
+     }
+ }
+ 
++async fn run_foreground_int_trap(
++    shell: &mut Shell<impl extensions::ShellExtensions>,
++    signal: crate::traps::TrapSignal,
++    params: &ExecutionParameters,
++    pipeline_status: ExecutionExitCode,
++    previous_statuses: Option<Vec<u8>>,
++) -> Result<ExecutionResult, error::Error> {
++    // Without job control Bash handles INT before it publishes the completed
++    // pipeline's stage statuses. With job control it has the final result.
++    let status = if previous_statuses.is_some() {
++        shell.last_pipeline_statuses().first().copied()
++    } else {
++        None
++    };
++    shell.set_last_exit_status(status.unwrap_or_else(|| pipeline_status.into()));
++    let stages = if let Some(previous) = previous_statuses {
++        std::mem::replace(shell.last_pipeline_statuses_mut(), previous)
++    } else {
++        shell.last_pipeline_statuses().to_vec()
++    };
++    let trap = shell.invoke_trap_handler(signal, params).await;
++    *shell.last_pipeline_statuses_mut() = stages;
++    trap
++}
++
+ async fn spawn_pipeline_processes(
+     pipeline: &ast::Pipeline,
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
+index 334c3a4e1a136a9f03e664e86cf37ffa3fb754fd..19626edd9cbdbf787d3c5ad642b32aff33749082 100644
+--- a/brush-core/src/processes.rs
++++ b/brush-core/src/processes.rs
+@@ -103,7 +103,7 @@ impl ChildProcess {
+                         break Ok(ProcessWaitResult::Stopped);
+                     }
+                 },
+-                _ = sys::signal::await_ctrl_c() => {
++                _ = sys::signal::await_child_interrupt() => {
+                     // SIGINT got thrown. Handle it and continue looping. The child should
+                     // have received it as well, and either handled it or ended up getting
+                     // terminated (in which case we'll see the child exit).
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index ffb6ea9a22c061441d49d6cac897baea0bb0092f..f40c11bc21e3d31ff8abf3b54c027c4f03105a09 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -104,6 +104,8 @@ pub async fn await_ctrl_c() -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++pub(crate) use await_ctrl_c as await_child_interrupt;
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     Ok(())
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index bca87ca23b9bf247e89ea31ad93087b87cc60c39..e5514c7869e4368626d08e6b86d41a2f947ac50d 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -122,6 +122,29 @@ pub(crate) fn chld_signal_listener() -> Result<tokio::signal::unix::Signal, erro
+ 
+ pub use tokio::signal::ctrl_c as await_ctrl_c;
+ 
++pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
++    let listener = {
++        let observed = scoped::WATCHERS[scoped::signal_index(Signal::SIGINT)]
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        // Creating Tokio's first listener installs a handler. Coordinate that
++        // step with the scoped observer and leave inherited SIG_IGN in effect.
++        if observed.is_some() || scoped::disposition_is_ignored(Signal::SIGINT)? {
++            None
++        } else {
++            Some(tokio::signal::unix::signal(
++                tokio::signal::unix::SignalKind::interrupt(),
++            )?)
++        }
++    };
++    if let Some(mut listener) = listener {
++        listener.recv().await;
++        Ok(())
++    } else {
++        std::future::pending().await
++    }
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     let ignore = nix::sys::signal::SigAction::new(
+         nix::sys::signal::SigHandler::SigIgn,
+diff --git a/brush-core/src/sys/windows.rs b/brush-core/src/sys/windows.rs
+index 0406ce0dba33e750c31d99d984fdea2e4dcaec69..d4e985f375da018371831d211fded986fcccb767 100644
+--- a/brush-core/src/sys/windows.rs
++++ b/brush-core/src/sys/windows.rs
+@@ -13,6 +13,7 @@ pub use crate::sys::stubs::resource;
+ pub mod signal {
+     pub(crate) use crate::sys::stubs::signal::*;
+     pub use tokio::signal::ctrl_c as await_ctrl_c;
++    pub(crate) use tokio::signal::ctrl_c as await_child_interrupt;
+ }
+ 
+ pub use crate::sys::stubs::terminal;
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 07921cdc29fdae0046e344d5c0918e22b08bae1a..c85bbc71faf54742bdf0d6181ff1d8cd17938d67 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -352,7 +352,6 @@ cases:
+       echo "$result"
+ 
+   - name: "command substitution does not fire inherited signal trap"
+-    known_failure: true # TODO(signals): signal handling in command substitution
+     stdin: |
+       trap 'echo "[int]" >&2' INT
+       result=$(kill -INT $$; echo "after kill")
+@@ -440,7 +439,6 @@ cases:
+   # The job writes before it signals the shell: the trapped signal interrupts bash's `wait`,
+   # so anything the job wrote after it would race the shell's own output.
+   - name: "background job does not fire inherited signal trap"
+-    known_failure: true # TODO(signals): background job signal handling
+     stdin: |
+       trap 'echo "[int]" >&2' INT
+       { echo "before kill"; kill -INT $$; } &
+@@ -635,7 +633,6 @@ cases:
+       trap -p INT
+ 
+   - name: "trap '' ignores signal"
+-    known_failure: true # TODO(signals): signal handling
+     stdin: |
+       trap '' INT
+       trap -p INT
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index 50f8fca5ebc10b29eacd82d119b3698c95635443..d68afdc5b57c52e8f13e13ef381158a3c78f20fc 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -197,14 +197,12 @@ cases:
+       echo "after=$?"
+ 
+   - name: "INT trap runs though the program handled SIGINT"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo int-trap' INT
+       sh -c 'trap "" INT; sleep 0.1; kill -INT $PPID; echo child-done'
+       echo "after=$?"
+ 
+   - name: "INT trap runs when the program died of SIGINT"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo int-trap' INT
+       sh -c 'kill -INT $PPID; kill -INT $$'
+@@ -227,7 +225,6 @@ cases:
+   # runs once the subshell is done. (Untrapped, a non-interactive shell dies of a SIGINT
+   # that arrives before it begins to wait.)
+   - name: "signal sent to the shell isn't the subshell's"
+-    known_failure: true # TODO(signals): a subshell shares its parent's signals
+     stdin: |
+       trap 'echo T' INT
+       ( trap 'echo sub-int' INT; kill -INT $$; echo sub-after )
+@@ -525,7 +522,6 @@ cases:
+       #send:Ctrl+D
+ 
+   - name: "INT trap runs and the loop goes on"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     pty: true
+     ignore_stdout: true
+     ignore_whitespace: true

@@ -1,0 +1,95 @@
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index ea3d202f100fc11c038386a05f69869aff18ec12..43b53679f16a65e4c51f7b17691a0decbaa4cb12 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -78,7 +78,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for WaitCommand {
+             let result = self.wait_for_jobs(&mut context).await?;
+             return Ok(self.finish_wait(&mut context, result));
+         }
+-        let Some(pending) = context.shell.traps().watch_wait_traps()? else {
++        let Some(pending) = context.shell.watch_wait_signals()? else {
+             let result = self.wait_for_jobs(&mut context).await?;
+             return Ok(self.finish_wait(&mut context, result));
+         };
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 44fe86caa0c033ef7d3e0f1d6aecf095a3dfc445..064853ef4aef28ac482e120c0ee5353ec5e1360c 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -116,6 +116,18 @@ impl JobManager {
+         self.ended_children.clone()
+     }
+ 
++    /// Takes one ended child, whose `CHLD` trap ran.
++    pub(crate) fn take_ended_child(&self) {
++        if self
++            .ended_children
++            .load(std::sync::atomic::Ordering::Acquire)
++            > 0
++        {
++            self.ended_children
++                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
++        }
++    }
++
+     /// Returns how many children ended since the last call.
+     pub(crate) fn take_ended_children(&self) -> usize {
+         self.ended_children
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index c4e2affbca60c6adda9736f7371f6b3f95cc91f4..22c9ff217d311b3e75419790ac574591b05e328a 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -289,6 +289,32 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             .count()
+     }
+ 
++    /// Watches the signals that end an explicit job wait, as
++    /// [`crate::traps::TrapHandlerConfig::watch_wait_traps`] does. In POSIX mode, a child
++    /// that ends while the shell has a `CHLD` trap ends it too.
++    pub fn watch_wait_signals(
++        &self,
++    ) -> std::io::Result<Option<impl Fn() -> Option<TrapSignal> + use<SE>>> {
++        let traps = self.traps.watch_wait_traps()?;
++        let chld = TrapSignal::try_from("SIGCHLD").ok().filter(|chld| {
++            self.options().posix_mode
++                && self
++                    .traps
++                    .get_handler(*chld)
++                    .is_some_and(|handler| !handler.command.is_empty())
++        });
++        let ended = chld.map(|chld| (chld, self.jobs.ended_children()));
++        if traps.is_none() && ended.is_none() {
++            return Ok(None);
++        }
++        Ok(Some(move || {
++            traps.as_ref().and_then(|pending| pending()).or_else(|| {
++                let (chld, ended) = ended.as_ref()?;
++                (ended.load(std::sync::atomic::Ordering::Acquire) > 0).then_some(*chld)
++            })
++        }))
++    }
++
+     /// Runs the trap for a signal that interrupted an explicit job wait.
+     ///
+     /// The trap sees the interrupted status. If it returns normally the wait
+@@ -305,6 +331,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         if self.traps.ends_after_exit_trap(signal) {
+             return self.end_for_signal(signal).await;
+         }
++        if signal.as_str() == "SIGCHLD" {
++            self.jobs.take_ended_child();
++        }
+         self.set_last_exit_status(status);
+         let stages = std::mem::replace(self.last_pipeline_statuses_mut(), vec![status]);
+         let result = self.invoke_trap_handler(signal, params).await;
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index c17ae1848455affb1835b37fbf6b590381997491..44b415735688e3e62747aa11ea7ac290f3ec40f4 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -389,7 +389,6 @@ cases:
+       echo done
+ 
+   - name: "CHLD trap interrupts wait in POSIX mode"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       set -o posix
+       trap 'echo chld' CHLD

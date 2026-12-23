@@ -1,0 +1,44 @@
+name: "Compat patch sigint-aborts-interactive-line"
+cases:
+  - name: "SIGINT breaks out of a loop to the prompt"
+    pty: true
+    ignore_stdout: true # pty transcripts differ in echo and escape-sequence details
+    ignore_whitespace: true
+    # N.B. The markers are computed, so that the terminal's echo of the line can't match.
+    stdin: |
+      #expect-prompt
+      n=0; while :; do n=$((n + 1)); [ "$n" = 3 ] && kill -INT $$; done; echo "unreached"
+      #send:Enter
+      #expect-prompt
+      echo "N[$n] S[$?]"
+      #send:Enter
+      #expect:N[3] S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "Ctrl+C ends a loop running a program"
+    pty: true
+    ignore_stdout: true
+    ignore_whitespace: true
+    stdin: |
+      #expect-prompt
+      echo "L[$((1 + 1))]"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; done; exit 7
+      #send:Enter
+      #expect:L[2]
+      #send:Ctrl+C
+      #expect-prompt
+      echo "S[$?]"
+      #send:Enter
+      #expect:S[130]
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "SIGINT ends the command an interactive shell is running"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      kill -INT $$; touch went-on.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D

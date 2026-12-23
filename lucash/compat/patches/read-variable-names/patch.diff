@@ -1,0 +1,112 @@
+diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
+index a9ee545d71a939a5a66de4a1f04e3050d3d30acc..59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a 100644
+--- a/brush-builtins/src/read.rs
++++ b/brush-builtins/src/read.rs
+@@ -74,7 +74,7 @@ pub(crate) struct ReadCommand {
+     fd_num_to_read: Vec<u8>,
+ 
+     /// Optionally, names of variables to receive read input.
+-    #[arg(positional)]
++    #[arg(positional, stop_flags)]
+     variable_names: Vec<String>,
+ }
+ 
+@@ -116,6 +116,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+         }
+ 
++        if let Some(name) = self.variable_names.first() {
++            check_name(name)?;
++        }
++
+         // Retrieve the file.
+         let input_stream = context
+             .try_fd(fd_num)
+@@ -180,6 +184,7 @@ fn assign_input_to_variables(
+     variable_names: &[String],
+ ) -> Result<(), brush_core::Error> {
+     if let Some(array_variable) = array_variable {
++        check_name(array_variable)?;
+         let literal_fields = build_array_fields(input_line, ifs, skip_ifs_splitting);
+         shell.env_mut().update_or_add(
+             array_variable,
+@@ -219,6 +224,7 @@ fn assign_to_named_variables(
+ 
+     for (i, name) in variable_names.iter().enumerate() {
+         let is_last = i == variable_names.len() - 1;
++        check_name(name)?;
+ 
+         let value = if fields.is_empty() {
+             String::new()
+@@ -229,8 +235,9 @@ fn assign_to_named_variables(
+             fields.pop_front().unwrap_or_default()
+         };
+ 
++        let name = assigned_name(shell, name);
+         shell.env_mut().update_or_add(
+-            name,
++            &name,
+             variables::ShellValueLiteral::Scalar(value),
+             |_| Ok(()),
+             env::EnvironmentLookup::Anywhere,
+@@ -244,6 +251,40 @@ fn assign_to_named_variables(
+     Ok(())
+ }
+ 
++/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
++/// directly or by a name reference, that element with its subscript evaluated, as an
++/// assignment does.
++fn assigned_name(
++    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    name: &str,
++) -> String {
++    let lookup = env::EnvironmentLookup::Anywhere;
++    let target = match shell.env().resolve_nameref(name, lookup) {
++        Ok(Some(target)) => target,
++        _ => name.to_owned(),
++    };
++    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
++        return target;
++    };
++    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
++        return target;
++    }
++    let value = brush_parser::arithmetic::parse(index).ok();
++    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
++        Some(value) => format!("{array}[{value}]"),
++        None => target,
++    }
++}
++
++/// Fails unless `name` is a variable name, or one with a subscript.
++fn check_name(name: &str) -> Result<(), brush_core::Error> {
++    let array = name.strip_suffix(']').and_then(|n| n.split_once('['));
++    if env::valid_variable_name(array.map_or(name, |(array, _)| array)) {
++        return Ok(());
++    }
++    Err(ErrorKind::NotValidIdentifier(name.to_owned()).into())
++}
++
+ /// Builds array field values from input, optionally splitting by IFS.
+ fn build_array_fields(
+     input_line: Option<&str>,
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index 2e1aa69ed20641382db14c048382ba09d82f05c4..2b5182bc3e9855da700a005c826bbfc6ae1d6c1c 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -461,7 +461,6 @@ cases:
+       printf '\\\xc3\xa9\xed\x85\x8cx\n' | { read -n 2 x; echo "[$x]"; }
+ 
+   - name: "read into an invalid variable name fails"
+-    known_failure: true # TODO(read): an invalid variable name is accepted
+     ignore_stderr: true
+     stdin: |
+       read 1x <<< "hello"
+@@ -594,7 +593,6 @@ cases:
+       read -p -x x <<< 'a'; echo "x=[$x] rc=$?"
+ 
+   - name: "read takes words after the first name as names"
+-    known_failure: true # TODO(read): a later option-like word is taken for an option
+     ignore_stderr: true
+     stdin: |
+       read x -r <<< 'a b'; echo "x=[$x] rc=$?"

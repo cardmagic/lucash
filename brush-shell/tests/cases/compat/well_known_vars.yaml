@@ -163,7 +163,6 @@ cases:
       echo $(echo "Command substitution BASH_SUBSHELL: $BASH_SUBSHELL")
 
   - name: "BASH_SUBSHELL counts a subshell in a pipeline stage once"
-    known_failure: true # TODO(pipeline): a subshell that is a pipeline stage counts as two levels
     stdin: |
       : | ( echo "last stage: $BASH_SUBSHELL" )
       ( echo "first stage: $BASH_SUBSHELL" ) | cat
@@ -283,14 +282,12 @@ cases:
       SECONDS+=100 f
 
   - name: "SECONDS has the integer attribute"
-    known_failure: true # TODO(variables): SECONDS has no integer attribute, so declare -p and export -p list it without -i
     stdin: |
       declare -p SECONDS | sed 's/=.*//'
       export SECONDS
       export -p | grep ' SECONDS=' | sed 's/=.*//'
 
   - name: "BASH_SOURCE, BASH_LINENO, and BASH_ARGV can't be unset"
-    known_failure: true # TODO(variables): unset removes them with status 0
     ignore_stderr: true
     stdin: |
       unset BASH_SOURCE; echo "BASH_SOURCE: $?"

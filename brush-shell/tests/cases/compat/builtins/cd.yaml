@@ -171,7 +171,6 @@ cases:
       env | grep -o "^OLDPWD="
 
   - name: "cd .. from a deleted directory"
-    known_failure: true # TODO(cd): `cd ..` fails from a working directory that's been deleted
     stdin: |
       start=$PWD
       mkdir gone
@@ -208,7 +207,6 @@ cases:
       [[ -n $(cd -h 2>&1 >/dev/null) ]] && echo "error on stderr"
 
   - name: "cd --help after an operand is an operand"
-    known_failure: true # TODO(cd): --help anywhere is taken as a request for help
     ignore_stderr: true
     stdin: |
       cd /tmp --help; echo "rc=$?"

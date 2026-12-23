@@ -1,13 +1,15 @@
 //! Filesystem interaction in the shell.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use normalize_path::NormalizePath as _;
 
 use crate::{
     ExecutionParameters, ShellFd,
     env::{EnvironmentLookup, EnvironmentScope},
-    error, openfiles, pathsearch,
+    error, openfiles,
+    pathcache::CachedOrigin,
+    pathsearch,
     sys::users,
     variables,
 };
@@ -19,7 +21,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     ///
     /// * `target_dir` - The path to set as the working directory.
     pub fn set_working_dir(&mut self, target_dir: impl AsRef<Path>) -> Result<(), error::Error> {
-        let abs_path = self.absolute_path(target_dir.as_ref());
+        let abs_path = self.logical_dir(target_dir.as_ref());
 
         match std::fs::metadata(&abs_path) {
             Ok(m) => {
@@ -57,6 +59,35 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         Ok(())
     }
 
+    /// Resolves `target` as `cd -L` does: each `..` drops the component before it, which must
+    /// name a directory. When that fails, `target` resolves physically, and a deleted working
+    /// directory still has its parent.
+    fn logical_dir(&self, target: &Path) -> PathBuf {
+        let abs_path = self.absolute_path(target);
+        if let Some(lexical) = lexical_dir(&abs_path) {
+            return lexical;
+        }
+        let cwd = self.working_dir();
+        let cwd = std::fs::read_link(cwd).map_or_else(
+            |_| cwd.to_path_buf(),
+            |link| cwd.parent().unwrap_or(cwd).join(link),
+        );
+        let after_parent = target
+            .strip_prefix(".")
+            .unwrap_or(target)
+            .strip_prefix("..");
+        let physical = match (cwd.parent(), after_parent) {
+            (Some(parent), Ok(rest)) if !cwd.exists() => parent.join(rest),
+            _ => abs_path,
+        };
+        if physical.is_dir()
+            && let Ok(canonical) = physical.canonicalize()
+        {
+            return canonical;
+        }
+        physical
+    }
+
     /// Tilde-shortens the given string, replacing the user's home directory with a tilde.
     ///
     /// # Arguments
@@ -83,6 +114,24 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         }
     }
 
+    /// Returns the directories of the shell's current PATH in search order. An empty entry
+    /// names the working directory, as `.`. A relative entry is searched in the shell's
+    /// working directory.
+    fn command_search_dirs(&self) -> CommandSearchDirs {
+        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
+        let reported: Vec<PathBuf> = crate::sys::fs::split_paths(path_var.as_ref())
+            .map(|dir| {
+                if dir.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    dir
+                }
+            })
+            .collect();
+        let searched = reported.iter().map(|dir| self.absolute_path(dir)).collect();
+        CommandSearchDirs { reported, searched }
+    }
+
     /// Finds executables with the given name in the shell's current PATH, yielding each match
     /// in search order.
     ///
@@ -93,10 +142,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         &'a self,
         filename: &'a str,
     ) -> impl Iterator<Item = PathBuf> + 'a {
-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
-
-        pathsearch::search_for_executable(paths, filename)
+        let dirs = self.command_search_dirs();
+        dirs.reported
+            .into_iter()
+            .zip(dirs.searched)
+            .flat_map(move |(reported, searched)| {
+                pathsearch::search_for_executable(std::iter::once(searched), filename)
+                    .filter_map(move |found| Some(reported.join(found.file_name()?)))
+            })
     }
 
     /// Finds executables in the shell's current default PATH, with filenames matching the
@@ -147,11 +200,28 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
         if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
             Some(cached_path)
         } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
+            let origin = self.search_origin(&found_path);
             self.program_location_cache
-                .set(candidate_name, found_path.clone());
+                .set_with_origin(candidate_name, found_path.clone(), origin);
             Some(found_path)
         } else {
             None
+        }
+    }
+
+    /// Responds to an assignment to the variable `name`, or to its unset: a change of `PATH`
+    /// empties the table of hashed programs, as each program may now be found elsewhere, and
+    /// a change of `GLOBIGNORE` sets `dotglob` at the next check, also for the same value.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable.
+    pub fn note_variable_assignment(&mut self, name: &str) {
+        if name == "PATH" {
+            self.program_location_cache.reset();
+        }
+        if name == "GLOBIGNORE" {
+            self.globignore_seen = Some("\0".to_owned());
         }
     }
 
@@ -165,9 +235,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     ///
     /// * `candidate_name` - The name of the command to resolve.
     pub fn resolve_command_in_path<S: AsRef<str>>(&self, candidate_name: S) -> Option<PathBuf> {
-        let path_var = self.env.get_str("PATH", self).unwrap_or_default();
-        let paths = crate::sys::fs::split_paths(path_var.as_ref());
-        pathsearch::resolve_command(paths, candidate_name.as_ref())
+        let dirs = self.command_search_dirs();
+        pathsearch::resolve_command(&dirs.searched, candidate_name.as_ref())
+            .map(|found| dirs.report(found))
     }
 
     /// Like [`Self::resolve_command_in_path`], but consults the shell's hash-based path cache
@@ -183,15 +253,69 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
     where
         String: From<S>,
     {
-        if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
+        let name = String::from(candidate_name);
+        if let Some(cached_path) = self.hashed_program(&name) {
+            self.program_location_cache.hit(&name);
             return Some(cached_path);
         }
 
-        let found_path = self.resolve_command_in_path(candidate_name.as_ref())?;
+        let found_path = self.resolve_command_in_path(&name)?;
+        if let Some((crate::env::EnvironmentScope::Command, _)) = self.env().get("PATH") {
+            return Some(found_path);
+        }
+        let origin = self.search_origin(&found_path);
         self.program_location_cache
-            .set(candidate_name, found_path.clone());
+            .set_with_origin(name.as_str(), found_path, origin);
+        self.program_location_cache.hit(name)
+    }
 
-        Some(found_path)
+    /// Returns how a search of PATH came to `found`: past the working directory when a
+    /// relative entry that names the working directory is the entry of `found` or comes
+    /// before it.
+    fn search_origin(&self, found: &Path) -> CachedOrigin {
+        let Ok(working_dir) = self.working_dir.canonicalize() else {
+            return CachedOrigin::Searched;
+        };
+        let dirs = self.command_search_dirs();
+        for (reported, searched) in dirs.reported.iter().zip(&dirs.searched) {
+            if reported.is_relative() && searched.canonicalize().is_ok_and(|dir| dir == working_dir)
+            {
+                return CachedOrigin::SearchedPastWorkingDir;
+            }
+            if found.parent() == Some(reported.as_path()) {
+                break;
+            }
+        }
+        CachedOrigin::Searched
+    }
+
+    /// Returns the path that the hash table gives for the command `name`, as the shell runs
+    /// it. A path that a search found through a relative PATH entry is given from the working
+    /// directory, such as `./bin/prog`, and is left out once no file has it there.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the command.
+    pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
+        let entry = self.program_location_cache.entry(name)?;
+        let path = entry.path();
+        if entry.origin() == CachedOrigin::SearchedPastWorkingDir
+            && pathsearch::search_for_executable(std::iter::once(self.working_dir()), name)
+                .next()
+                .is_some()
+        {
+            return Some(Path::new(".").join(name));
+        }
+        if entry.origin() == CachedOrigin::Given || path.is_absolute() {
+            return Some(path.to_owned());
+        }
+        if !self.absolute_path(path).is_file() {
+            return None;
+        }
+        match path.components().next() {
+            Some(std::path::Component::CurDir) => Some(path.to_owned()),
+            _ => Some(Path::new(".").join(path)),
+        }
     }
 
     /// Resolves the name of an external command to the program to run, as running
@@ -259,7 +383,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(open_file);
         }
 
-        Ok(options.open(path_to_open)?.into())
+        Ok(crate::sys::resource::with_more_open_files(|| options.open(&path_to_open))?.into())
     }
 
     /// Replaces the shell's currently configured open files with the given set.
@@ -295,5 +419,42 @@ fn shell_fd_path_to_fd(path: &Path) -> Option<ShellFd> {
         filename.to_string_lossy().parse::<ShellFd>().ok()
     } else {
         None
+    }
+}
+
+/// Drops each `..` of `path` with the component before it, which must name a directory.
+/// Returns the result if it names a directory.
+fn lexical_dir(path: &Path) -> Option<PathBuf> {
+    let mut lexical = PathBuf::new();
+    for component in path.components() {
+        if component != Component::ParentDir {
+            lexical.push(component);
+        } else if lexical.is_dir() {
+            lexical.pop();
+        } else {
+            return None;
+        }
+    }
+    lexical.is_dir().then_some(lexical)
+}
+
+/// The directories of PATH as the shell searches them, and as it reports what it finds in
+/// them: a command found through a relative entry keeps the relative form of the entry.
+struct CommandSearchDirs {
+    reported: Vec<PathBuf>,
+    searched: Vec<PathBuf>,
+}
+
+impl CommandSearchDirs {
+    /// Gives a path found in one of the directories the form of its PATH entry.
+    fn report(&self, found: PathBuf) -> PathBuf {
+        let (Some(parent), Some(name)) = (found.parent(), found.file_name()) else {
+            return found;
+        };
+        self.searched
+            .iter()
+            .zip(&self.reported)
+            .find(|(searched, _)| searched.as_path() == parent)
+            .map_or_else(|| found.clone(), |(_, reported)| reported.join(name))
     }
 }

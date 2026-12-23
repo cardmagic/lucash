@@ -1,0 +1,15 @@
+name: "Compat patch error-color-terminal"
+cases:
+  - name: "Error messages are uncolored when stderr is not a terminal"
+    removed_default_args: ["--disable-color"]
+    stdin: |
+      out=$(missing_command 2>&1)
+      [[ $out == *$'\e'* ]] && echo "command not found: colored" || echo "command not found: plain"
+      out=$(cd /no/such/dir 2>&1)
+      [[ $out == *$'\e'* ]] && echo "builtin error: colored" || echo "builtin error: plain"
+
+  - name: "An error message on a pipe has no escape sequences"
+    removed_default_args: ["--disable-color"]
+    stdin: |
+      out=$( (readonly r=1; r=2) 2>&1 )
+      [[ $out == *$'\e'* ]] && echo "assignment error: colored" || echo "assignment error: plain"

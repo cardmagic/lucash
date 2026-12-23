@@ -1,0 +1,40 @@
+name: "Compat patch exit-return-operands"
+cases:
+  - name: "return with a non-numeric argument returns 2"
+    ignore_stderr: true
+    stdin: |
+      f() { return abc; echo "still in f"; }
+      f
+      echo "f returned $?"
+
+  - name: "return with too many arguments abandons the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      f() { return 1 2; echo "still in f"; }
+      f; echo "same line: $?"
+      echo "next line: $?"
+
+  - name: "exit with too many arguments abandons the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      exit 1 2; echo "same line: $?"
+      echo "next line: $?"
+
+  - name: "return and exit read one number with blanks, and fail on more words"
+    ignore_stderr: true
+    stdin: |
+      f() { return " 3"; }; f; echo "blanks: $?"
+      f() { return 0x3; echo "still in f"; }; f; echo "hex: $?"
+      f() { return -- abc 2; echo "still in f"; }; f; echo "not numeric first: $?"
+      g() { f() { return 1 2; }; f; echo "in g"; }; g; echo "same line: $?"
+      echo "next line: $?"
+      (exit 1 2; echo "same line"); echo "subshell: $?"
+      exit abc; echo "exit abc: $?"
+      exit -- 3 4 || echo "ran ||"; echo "same line"
+      echo "last line: $?"
+
+  - name: "return with an operand that starts with a dash"
+    stdin: |
+      f() { return -Z; echo "not here"; }
+      f 2>&1 | grep -o "numeric argument required"; f 2>/dev/null; echo "status $?"
+      g() { return -- 3; }; g; echo "after --: $?"

@@ -1,0 +1,31 @@
+name: "Compat patch unset-v-invalid-name"
+cases:
+  - name: "unset -v rejects a name that isn't a variable's"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      a=(1 2)
+      unset -v 1x 'a[1' 'b c' 'a[0]' 2>errors.txt
+      echo "unset -v: $? ${#a[@]}"
+      strip <errors.txt
+      rm errors.txt
+      unset 1x
+      echo "unset: $?"
+
+  - name: "unset -v's invalid name is fatal in POSIX mode, and plain unset's isn't"
+    ignore_stderr: true
+    stdin: |
+      set -o posix
+      (unset -v 1x; echo "survived: $?"); echo "unset -v 1x: $?"
+      (unset -v 'a[1'; echo "survived: $?"); echo "unset -v 'a[1': $?"
+      (unset 1x; echo "survived: $?"); echo "unset 1x: $?"
+      (unset -f 1x; echo "survived: $?"); echo "unset -f 1x: $?"
+
+  - name: "unset -v rejects positional and special parameters"
+    ignore_stderr: true
+    stdin: |
+      a=(1 2 3)
+      unset -v 1; echo "1: $?"
+      unset -v @; echo "@: $?"
+      unset 1; echo "plain 1: $?"
+      unset -n 1x; echo "-n: $?"
+      unset -vn 1x; echo "-vn: $?"

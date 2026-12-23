@@ -1,0 +1,490 @@
+diff --git a/brush-builtins/src/jobs.rs b/brush-builtins/src/jobs.rs
+index 363d3c217541e17d47f44d95d828fc0d759e8989..5895ae9061be7bce25d3e1bc317cea74a1744f56 100644
+--- a/brush-builtins/src/jobs.rs
++++ b/brush-builtins/src/jobs.rs
+@@ -49,22 +49,44 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+         }
+ 
+         if self.job_specs.is_empty() {
++            let mut ended = vec![];
+             for job in &mut context.shell.jobs_mut().jobs {
+-                job.poll_done()?;
++                if let Some(Ok(result)) = job.poll_done()? {
++                    ended.push((job.id, result.exit_code));
++                }
+             }
+             for job in &context.shell.jobs().jobs {
+                 self.display_job(&context, job)?;
+             }
+-            let done = |job: &jobs::Job| matches!(job.state, jobs::JobState::Done);
+-            context.shell.jobs_mut().jobs.retain(|job| !done(job));
++            for (id, exit_code) in ended {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
++            let done = |job: &&jobs::Job| matches!(job.state, jobs::JobState::Done);
++            let done: Vec<usize> = context
++                .shell
++                .jobs()
++                .jobs
++                .iter()
++                .filter(done)
++                .map(|job| job.id)
++                .collect();
++            for id in done {
++                context.shell.jobs_mut().remove_job(id);
++            }
+             return Ok(ExecutionResult::success());
+         }
+ 
+         let mut result = ExecutionResult::success();
+         for spec in &self.job_specs {
+-            let id = match context.shell.jobs_mut().resolve_job_spec(spec) {
+-                Some(job) => job.poll_done().map(|_| Some(job.id))?,
+-                None => None,
++            let (id, ended) = match context.shell.jobs_mut().resolve_job_spec(spec) {
++                Some(job) => {
++                    let ended = job
++                        .note_final_status()
++                        .ok()
++                        .and_then(|()| job.final_status());
++                    (Some(job.id), ended)
++                }
++                None => (None, None),
+             };
+             let Some(job) = context
+                 .shell
+@@ -82,6 +104,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for JobsCommand {
+                 continue;
+             };
+             self.display_job(&context, job)?;
++            if let (Some(id), Some(exit_code)) = (id, ended) {
++                context.shell.jobs_mut().remove_ended(id, exit_code);
++            }
+         }
+         Ok(result)
+     }
+@@ -101,7 +126,7 @@ impl JobsCommand {
+         }
+ 
+         if self.show_pids_only {
+-            if let Some(pid) = job.representative_pid() {
++            if let Some(pid) = job.pid() {
+                 writeln!(context.stdout(), "{pid}")?;
+             }
+         } else {
+diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
+index 4d7541c1da168afec5a746858f6b5bbfadd6b874..3866250736468c270419676c069479e39c7379ee 100644
+--- a/brush-builtins/src/kill.rs
++++ b/brush-builtins/src/kill.rs
+@@ -144,6 +144,15 @@ fn send_signal(
+     let Ok(pid) = operand.parse() else {
+         return Err(format!("`{operand}': not a pid or valid job spec"));
+     };
++    let job_id = shell
++        .jobs()
++        .jobs
++        .iter()
++        .find(|job| job.pid() == Some(pid))
++        .map(|job| job.id);
++    if let Some(id) = job_id {
++        return send_signal(shell, &format!("%{id}"), signal);
++    }
+     let sent = signal.map_or_else(
+         || sys::signal::check_signalable(pid),
+         |signal| sys::signal::kill_process(pid, signal),
+diff --git a/brush-builtins/src/wait.rs b/brush-builtins/src/wait.rs
+index 064ee67818fca6636bbfa35ebf2237a64fb6af87..ea3d202f100fc11c038386a05f69869aff18ec12 100644
+--- a/brush-builtins/src/wait.rs
++++ b/brush-builtins/src/wait.rs
+@@ -1,8 +1,6 @@
+ use std::io::Write;
+ 
+-use brush_core::{
+-    ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager, jobs::JobState,
+-};
++use brush_core::{ExecutionExitCode, ExecutionResult, builtins, error, jobs::JobManager};
+ 
+ /// Wait for jobs to terminate.
+ #[derive(winnow_args::Args)]
+@@ -34,6 +32,8 @@ enum Operand {
+     Job(usize),
+     /// A job spec that names no job.
+     NoSuchJob,
++    /// The process ID of an ended job that `wait` returned, with its status.
++    Ended(ExecutionExitCode),
+     /// A process ID that is no job's.
+     NotAChild,
+     /// Neither a process ID nor a job spec.
+@@ -53,11 +53,10 @@ impl Operand {
+         let Ok(pid) = operand.parse() else {
+             return Self::NotAChild;
+         };
+-        let job = jobs
+-            .jobs
+-            .iter()
+-            .find(|job| job.representative_pid() == Some(pid));
+-        job.map_or(Self::NotAChild, |job| Self::Job(job.id))
++        if let Some(job) = jobs.jobs.iter().find(|job| job.pid() == Some(pid)) {
++            return Self::Job(job.id);
++        }
++        jobs.waited_status(pid).map_or(Self::NotAChild, Self::Ended)
+     }
+ }
+ 
+@@ -131,8 +130,13 @@ impl WaitCommand {
+                     };
+                     // Take the job's status, but not its control flow: an `exit` in a
+                     // background job ends only that job.
+-                    result = job.wait().await?.exit_code.into();
+-                    jobs.retain(|job| job.id != job_id || !matches!(job.state, JobState::Done));
++                    let exit_code = job.wait().await?.exit_code;
++                    context.shell.jobs_mut().remove_ended(job_id, exit_code);
++                    result = exit_code.into();
++                    continue;
++                }
++                Operand::Ended(exit_code) => {
++                    result = exit_code.into();
+                     continue;
+                 }
+                 Operand::NoSuchJob => (format!("{id}: no such job"), ExecutionExitCode::NotFound),
+@@ -193,7 +197,7 @@ impl WaitCommand {
+                     continue;
+                 }
+                 Operand::NoSuchJob => format!("{id}: no such job"),
+-                Operand::NotAChild | Operand::Invalid => {
++                Operand::Ended(_) | Operand::NotAChild | Operand::Invalid => {
+                     format!("`{id}': not a pid or valid job spec")
+                 }
+             };
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 21f6a435add828671a0cb412b9a46c949d48b921..2f447017af4e1cff7ba4a45bb9408b64bf05258a 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2702,12 +2702,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                 Expansion::from(sys::process::id().to_string())
+             }
+             brush_parser::word::SpecialParameter::LastBackgroundProcessId => {
+-                if let Some(job) = self.shell.jobs().current_job()
+-                    && let Some(pid) = job.representative_pid()
+-                {
+-                    return Expansion::from(pid.to_string());
+-                }
+-                Expansion::from(String::new())
++                let pid = self.shell.jobs().last_background_pid();
++                pid.map_or_else(Expansion::undefined, |pid| Expansion::from(pid.to_string()))
+             }
+             brush_parser::word::SpecialParameter::ShellName => Expansion::from(
+                 self.shell
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 7b039d55e3079093af1235ac33a37bb88ffc28ab..69b277f82e212b9b94c0bb0c12e90c4bcabac4a6 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -370,7 +370,7 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
+     });
+ 
+-    shell.jobs_mut().add_as_current(jobs::Job::new(
++    shell.jobs_mut().add_background(jobs::Job::new(
+         [jobs::JobTask::Internal(join_handle)],
+         ao_list.to_string(),
+         jobs::JobState::Running,
+@@ -1044,12 +1044,12 @@ impl Execute for ast::CoprocessCommand {
+             }
+         });
+ 
+-        let job = shell.jobs_mut().add_as_current(jobs::Job::new(
++        let job = shell.jobs_mut().add_background(jobs::Job::new(
+             [jobs::JobTask::Internal(join_handle)],
+             format!("coproc {name}"),
+             jobs::JobState::Running,
+         ));
+-        let job_id = job.id;
++        let job_id = job.pid().unwrap_or_default();
+ 
+         // Fill out the fd variable.
+         let arr_value = ShellValue::from(vec![stdout_fd.to_string(), stdin_fd.to_string()]);
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 9fc64e968cc18357c6a841ac455a123185f571ea..84502dbff830738b7ffb89ed0117b2627c37daf2 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -6,6 +6,7 @@ use std::fmt::Display;
+ 
+ use futures::FutureExt;
+ 
++use crate::ExecutionExitCode;
+ use crate::ExecutionResult;
+ use crate::error;
+ use crate::processes;
+@@ -16,11 +17,24 @@ use crate::traps;
+ 
+ pub(crate) type JobResult = (Job, Result<ExecutionResult, error::Error>);
+ 
++/// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
++/// highest process ID of each system, so that no process has one.
++const FIRST_OWN_PID: sys::process::ProcessId = 1 << 22;
++
+ /// Manages the jobs that are currently managed by the shell.
+ #[derive(Default)]
+ pub struct JobManager {
+     /// The jobs that are currently managed by the shell.
+     pub jobs: Vec<Job>,
++
++    /// The number of IDs of the shell's own that jobs got.
++    own_pids: sys::process::ProcessId,
++
++    /// The process ID of the last job started in the background: `$!`.
++    last_background_pid: Option<sys::process::ProcessId>,
++
++    /// The process IDs and statuses of the ended jobs that `wait` returned.
++    waited: Vec<(sys::process::ProcessId, ExecutionExitCode)>,
+ }
+ 
+ /// Represents a task that is part of a job.
+@@ -108,6 +122,53 @@ impl JobManager {
+         self.jobs.last().unwrap()
+     }
+ 
++    /// Adds a job started in the background, as `add_as_current` does, and makes its process
++    /// ID the one that `$!` gives. A job with no process of its own gets an ID of the shell's
++    /// own, which `wait` and `kill` take.
++    pub(crate) fn add_background(&mut self, mut job: Job) -> &Job {
++        self.own_pids += 1;
++        job.own_pid = Some(FIRST_OWN_PID + self.own_pids);
++        self.last_background_pid = job.pid();
++        self.add_as_current(job)
++    }
++
++    /// Returns the process ID of the last job started in the background: `$!`.
++    pub const fn last_background_pid(&self) -> Option<sys::process::ProcessId> {
++        self.last_background_pid
++    }
++
++    /// Stops managing the job with the given ID if it has ended, and keeps its status for a
++    /// later `wait` on its process ID, as bash does. Returns whether the job had ended.
++    ///
++    /// # Arguments
++    ///
++    /// * `id` - The ID of the job.
++    /// * `exit_code` - The status of the job.
++    pub fn remove_ended(&mut self, id: usize, exit_code: ExecutionExitCode) -> bool {
++        let ended = |job: &Job| job.id == id && matches!(job.state, JobState::Done);
++        let Some(index) = self.jobs.iter().position(ended) else {
++            return false;
++        };
++        let job = self.jobs.remove(index);
++        if job.is_current()
++            && let Some(previous) = self.prev_job_mut()
++        {
++            previous.annotation = JobAnnotation::Current;
++        }
++        self.waited.extend(job.pid().map(|pid| (pid, exit_code)));
++        true
++    }
++
++    /// Returns the status of the ended job with the given process ID that `wait` returned.
++    pub fn waited_status(&self, pid: sys::process::ProcessId) -> Option<ExecutionExitCode> {
++        let waited = self
++            .waited
++            .iter()
++            .rev()
++            .find(|(waited_pid, _)| *waited_pid == pid);
++        waited.map(|(_, exit_code)| *exit_code)
++    }
++
+     /// Returns the current job, if there is one.
+     pub fn current_job(&self) -> Option<&Job> {
+         self.jobs
+@@ -181,6 +242,7 @@ impl JobManager {
+         for job in &mut self.jobs {
+             let _ = job.wait().await?;
+         }
++        self.waited.clear();
+         Ok(())
+     }
+ 
+@@ -208,9 +270,7 @@ impl JobManager {
+ 
+             let ((job_id, result), _, _) = futures::future::select_all(waits).await;
+             let result = result?;
+-            let ended = |job: &Job| job.id == job_id && matches!(job.state, JobState::Done);
+-            if let Some(index) = self.jobs.iter().position(ended) {
+-                self.jobs.remove(index);
++            if self.remove_ended(job_id, result.exit_code) {
+                 return Ok(Some(result));
+             }
+         }
+@@ -327,6 +387,9 @@ pub struct Job {
+     pub state: JobState,
+     final_status: Option<crate::ExecutionExitCode>,
+     wait_interrupted: bool,
++
++    /// The ID of the shell's own that `$!` gives for the job when it has no process.
++    own_pid: Option<sys::process::ProcessId>,
+ }
+ 
+ impl Display for Job {
+@@ -359,6 +422,7 @@ impl Job {
+             state,
+             final_status: None,
+             wait_interrupted: false,
++            own_pid: None,
+         }
+     }
+ 
+@@ -505,6 +569,8 @@ impl Job {
+             sys::signal::check_process_group_signalable(pgid)
+         } else if let Some(pid) = self.representative_pid() {
+             sys::signal::check_signalable(pid)
++        } else if self.own_pid.is_some() && !matches!(self.state, JobState::Done) {
++            Ok(())
+         } else {
+             Err(error::ErrorKind::FailedToSendSignal.into())
+         }
+@@ -534,6 +600,12 @@ impl Job {
+         Ok(())
+     }
+ 
++    /// Returns the process ID of the job for `$!`, `wait`, and `kill`: that of its first process,
++    /// or else its ID of the shell's own.
++    pub fn pid(&self) -> Option<sys::process::ProcessId> {
++        self.representative_pid().or(self.own_pid)
++    }
++
+     /// Tries to retrieve a "representative" pid for the job.
+     pub fn representative_pid(&self) -> Option<sys::process::ProcessId> {
+         for task in &self.tasks {
+diff --git a/brush-shell/tests/cases/compat/background_jobs.yaml b/brush-shell/tests/cases/compat/background_jobs.yaml
+index a5040dae40104ce443473b3bf543693bf8c17cd7..da5e62a7eb029dae575815b51d22f0f52cdb23df 100644
+--- a/brush-shell/tests/cases/compat/background_jobs.yaml
++++ b/brush-shell/tests/cases/compat/background_jobs.yaml
+@@ -98,7 +98,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "$! names the last background job's process"
+-    known_failure: true # TODO(jobs): a background job isn't tied to its processes, so `$!` is empty
+     stdin: |
+       sleep 0.1 &
+       if [ -n "$!" ] && kill -0 "$!"; then echo "running"; fi
+diff --git a/brush-shell/tests/cases/compat/builtins/wait.yaml b/brush-shell/tests/cases/compat/builtins/wait.yaml
+index 621b64317c9a0ac069ab47124d20aa2d6d9cdd94..44a6055da1dcdaf9acfe453e68d86a89b10b031f 100644
+--- a/brush-shell/tests/cases/compat/builtins/wait.yaml
++++ b/brush-shell/tests/cases/compat/builtins/wait.yaml
+@@ -1,7 +1,6 @@
+ name: "Builtins: wait"
+ cases:
+   - name: "wait for specific failed PID"
+-    known_failure: true # TODO(jobs): wait should return job's exit status
+     stdin: |
+       (exit 5) &
+       pid=$!
+@@ -16,7 +15,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "wait in conditional for failed PID"
+-    known_failure: true # TODO(jobs): wait should return job's exit status
+     stdin: |
+       (exit 5) &
+       pid=$!
+@@ -43,7 +41,6 @@ cases:
+       echo "second done, status: $?"
+ 
+   - name: "Background job failure with wait"
+-    known_failure: true # TODO(jobs): wait should return job's exit status
+     stdin: |
+       { sleep 0.01; exit 3; } &
+       pid=$!
+@@ -105,7 +102,6 @@ cases:
+       echo "status: $?"
+ 
+   - name: "wait for a job's $! once it has finished"
+-    known_failure: true # TODO(signals): a job's shell code isn't a process to wait for or signal
+     stdin: |
+       (exit 5) &
+       pid=$!
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml b/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
+index c7eb7545dd49f9a46301b6c38d32f0a46139cdb4..a12413c653cc71ce98ee2a410ae4bf1eacbc9e78 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/coproc.yaml
+@@ -806,7 +806,6 @@ cases:
+   # coprocess ends only once told to (by a file): bash drops its variables once it has reaped it.
+   #
+   - name: "Wait for specific coproc PID"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     test_files:
+       - path: "test.sh"
+         contents: |
+@@ -820,7 +819,6 @@ cases:
+     args: ["./test.sh"]
+ 
+   - name: "Coproc with failing body - wait captures exit status"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     test_files:
+       - path: "test.sh"
+         contents: |
+@@ -832,7 +830,6 @@ cases:
+     args: ["./test.sh"]
+ 
+   - name: "Wait for named coproc PID"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     test_files:
+       - path: "test.sh"
+         contents: |
+diff --git a/brush-shell/tests/cases/compat/options/set-e.yaml b/brush-shell/tests/cases/compat/options/set-e.yaml
+index 23f9ea1fbaac91696da3c1f7dc45722a3f962b1d..18f823a1d1383da9dfe0e376758a13fe25a73630 100644
+--- a/brush-shell/tests/cases/compat/options/set-e.yaml
++++ b/brush-shell/tests/cases/compat/options/set-e.yaml
+@@ -1184,28 +1184,32 @@ cases:
+ 
+   # Coproc with errexit
+   - name: "coproc with failing command"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     stdin: |
+       set -e
+-      coproc { exit 5; }
+-      wait $COPROC_PID
++      coproc { read -r _; exit 5; }
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      wait "$pid"
+       echo "after coproc wait, status: $?"
+ 
+   - name: "coproc with successful command"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     stdin: |
+       set -e
+-      coproc { echo "from coproc"; }
+-      cat <&${COPROC[0]}
+-      wait $COPROC_PID
++      coproc { echo "from coproc"; read -r _; }
++      read -r line <&"${COPROC[0]}"
++      echo "$line"
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      wait "$pid"
+       echo "after coproc"
+ 
+   - name: "coproc in conditional"
+-    known_failure: true # TODO(wait): wait with job specs not implemented
+     stdin: |
+       set -e
+-      coproc { exit 1; }
+-      if wait $COPROC_PID; then
++      coproc { read -r _; exit 1; }
++      pid=$COPROC_PID
++      echo >&"${COPROC[1]}"
++      if wait "$pid"; then
+         echo "then"
+       else
+         echo "else"
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 157d0c05142ddba816a93ab951c90fdd26f0ede9..056ff281608fe60d529a162c230a1d436fe4fe0e 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -948,7 +948,6 @@ cases:
+       echo "rc=$? x=$x"
+ 
+   - name: "Braced last background process ID"
+-    known_failure: true # TODO(expansion): '${!}' (not followed by a name) is taken as indirection, so it doesn't parse
+     stdin: |
+       echo "[${!:-none}]"
+       true &

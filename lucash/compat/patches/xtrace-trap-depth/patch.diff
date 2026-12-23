@@ -1,0 +1,32 @@
+diff --git a/brush-core/src/shell/io.rs b/brush-core/src/shell/io.rs
+index ef3d4aba57b457433508f12ac006d6e46c94aaa2..84eb8235dcacea0e4a241aa4039f9582544a19ac 100644
+--- a/brush-core/src/shell/io.rs
++++ b/brush-core/src/shell/io.rs
+@@ -44,6 +44,15 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+ 
+         // Add additional depth-based prefixes using the first character of PS4.
+         let additional_depth = self.call_stack.script_source_depth() + self.depth;
++        let additional_depth = additional_depth
++            + self
++                .call_stack
++                .iter()
++                .filter(|f| {
++                    matches!(f.frame_type, crate::callstack::FrameType::TrapHandler(s)
++                        if s != crate::traps::TrapSignal::Exit)
++                })
++                .count();
+         if let Some(c) = prefix.chars().next() {
+             for _ in 0..additional_depth {
+                 prefix.insert(0, c);
+diff --git a/brush-shell/tests/cases/compat/options/set-x.yaml b/brush-shell/tests/cases/compat/options/set-x.yaml
+index 447ea3da977d8f43c7af21ad6d338de45f10687d..622f3c8fb2b5785886f91b09a1316fde99e703cd 100644
+--- a/brush-shell/tests/cases/compat/options/set-x.yaml
++++ b/brush-shell/tests/cases/compat/options/set-x.yaml
+@@ -93,7 +93,6 @@ cases:
+           for n in x y z; do echo $n; done
+ 
+   - name: "trap"
+-    known_failure: true # TODO(traps): review this
+     stdin: |
+       set -x
+ 

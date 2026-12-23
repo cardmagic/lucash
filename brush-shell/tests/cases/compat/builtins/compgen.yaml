@@ -194,7 +194,7 @@ cases:
       done
 
   - name: "compgen -f with quoted tilde"
-    known_failure: true
+    known_failure_platforms: ["macos"] # Homebrew bash on macOS expands ~ with the HOME that it started with
     stdin: |
       touch item1
       HOME=$(pwd)
@@ -205,7 +205,6 @@ cases:
       done
 
   - name: "compgen -f with quoted var"
-    known_failure: true
     stdin: |
       touch item1
       HOME=$(pwd)
@@ -216,7 +215,6 @@ cases:
       done
 
   - name: "compgen -f with quoted + escaped var"
-    known_failure: true
     stdin: |
       touch item1
       HOME=$(pwd)
@@ -486,12 +484,10 @@ cases:
       compgen -F f x 2>/dev/null
 
   - name: "compgen -A helptopic includes keywords"
-    known_failure: true # brush's help topics are only its builtins
     stdin: |
       compgen -A helptopic whil
 
   - name: "compgen -V"
-    known_failure: true # brush's compgen doesn't take -V
     min_oracle_version: 5.3
     stdin: |
       compgen -V out -W 'a b c' -- b; echo "rc=$?"
@@ -517,7 +513,6 @@ cases:
       compgen -W "\$(echo \$'\\x41') \`echo \$'\\x42'\`"
 
   - name: "compgen -W with an expansion error"
-    known_failure: true # brush's compgen fails with status 1, and the line carries on
     ignore_stderr: true
     stdin: |
       w='a $(echo b'; compgen -W "$w"; echo "rc=$?"
@@ -526,7 +521,6 @@ cases:
       echo next2
 
   - name: "compgen -W with an unset variable under set -u"
-    known_failure: true # brush's compgen fails with status 1, and the script carries on
     ignore_stderr: true
     stdin: |
       set -u
@@ -534,14 +528,12 @@ cases:
       echo next
 
   - name: "compgen -W with ${x?} on an unset variable"
-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the script carries on
     ignore_stderr: true
     stdin: |
       compgen -W '${nope?boom}'; echo "rc=$?"
       echo next
 
   - name: "compgen -W with an unset variable under set -u, in a function"
-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the function and script carry on
     ignore_stderr: true
     stdin: |
       set -u
@@ -550,7 +542,6 @@ cases:
       echo next
 
   - name: "compgen -W with an unset variable under set -u, before ||"
-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and || handles it
     ignore_stderr: true
     stdin: |
       set -u
@@ -558,26 +549,22 @@ cases:
       echo next
 
   - name: "command compgen -W with ${x?} on an unset variable"
-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the script carries on
     ignore_stderr: true
     stdin: |
       command compgen -W '${nope?boom}'; echo "rc=$?"
       echo next
 
   - name: "compgen -W with an unset variable under set -u ends only its subshell"
-    known_failure: true # TODO(builtins): brush's compgen fails with status 1, and the subshell carries on
     ignore_stderr: true
     stdin: |
       ( set -u; compgen -W '$nope'; echo in-sub ); echo "rc=$?"
       echo next
 
   - name: "compgen -A shopt lists names in order"
-    known_failure: true # TODO(compgen): shopt names come out in a different order on each run
     stdin: |
       compgen -A shopt | grep -E '^(ext|exp|exe|cdable|cdspell|checkhash|checkwinsize|cmdhist)'
 
   - name: "compgen -A setopt lists names in order"
-    known_failure: true # TODO(compgen): set -o names come out in a different order on each run
     stdin: |
       compgen -A setopt | grep -E '^(allexport|braceexpand|emacs|errexit|errtrace|functrace|hashall|histexpand|history|ignoreeof)$'
 
@@ -622,13 +609,11 @@ cases:
       done
 
   - name: "compgen ignores words after the first"
-    known_failure: true # TODO(compgen): brush rejects them with a usage error
     stdin: |
       compgen -W 'ab ac' a zz; echo "rc=$?"
       compgen -W 'ab ac' -- a zz; echo "rc=$?"
 
   - name: "compgen with no options succeeds"
-    known_failure: true # TODO(compgen): brush returns 1
     stdin: |
       compgen; echo "rc=$?"
       compgen x; echo "rc=$?"
@@ -636,7 +621,6 @@ cases:
       compgen -o nospace x; echo "rc=$?"
 
   - name: "compgen -F and -C warn that they may not work as expected"
-    known_failure: true # TODO(compgen): brush prints no warning
     stdin: |
       strip() { sed -E 's/^.*compgen:/compgen:/'; }
       f() { COMPREPLY=(a); }
@@ -644,12 +628,10 @@ cases:
       compgen -C 'echo b' 2>&1 | strip
 
   - name: "compgen -A signal lists signals by number, with DEBUG, ERR, and RETURN last"
-    known_failure: true # TODO(compgen): brush sorts the names, so DEBUG and ERR come first, and leaves out RETURN
     stdin: |
       compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
 
   - name: "compgen -A variable lists names sorted"
-    known_failure: true # TODO(compgen): variable names come out in a different order on each run
     stdin: |
       zv5=1 zv3=1 zv8=1 zv1=1 zv7=1 zv2=1 zv6=1 zv4=1
       compgen -v zv

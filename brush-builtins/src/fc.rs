@@ -142,7 +142,10 @@ impl FcCommand {
             .shell
             .history_mut()
             .ok_or_else(|| brush_core::Error::from(brush_core::ErrorKind::HistoryNotEnabled))?;
-        history_mut.remove_nth_item(history_mut.count().saturating_sub(1));
+        let replaces_line = std::mem::take(&mut history_mut.has_current_line);
+        if replaces_line {
+            history_mut.remove_nth_item(history_mut.count().saturating_sub(1));
+        }
 
         let source_info = brush_core::SourceInfo::from("(history)");
 
@@ -153,7 +156,9 @@ impl FcCommand {
             .await?;
 
         // Add the executed command to history.
-        context.shell.add_to_history(&final_cmd)?;
+        if replaces_line {
+            context.shell.add_to_history(&final_cmd)?;
+        }
 
         Ok(result)
     }
@@ -222,13 +227,18 @@ impl FcCommand {
         // Try to parse it as a number. If it's not parseable, then we need to assume
         // it's a string prefix we need to search for.
         let num = match spec.parse::<i64>() {
-            Ok(num) => num,
+            Ok(num) => num.max(-i64::MAX),
             // A number too large for i64 is still a number, and past either end anyway.
             Err(e) if *e.kind() == std::num::IntErrorKind::PosOverflow => i64::MAX,
-            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => i64::MIN,
+            Err(e) if *e.kind() == std::num::IntErrorKind::NegOverflow => -i64::MAX,
             // Not a number, treat as string prefix
             Err(_) => return Self::find_command_by_prefix(history, spec),
         };
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "bash keeps the low 32 bits"
+        )]
+        let num = i64::from(num as i32);
 
         let effective_count = effective_history_count(history);
 
@@ -316,5 +326,7 @@ impl FcCommand {
 
 /// Returns the effective history count (excluding the fc command itself).
 fn effective_history_count(history: &history::History) -> usize {
-    history.count().saturating_sub(1)
+    history.count().saturating_sub(usize::from(
+        history.has_current_line || history.replaced_line,
+    ))
 }

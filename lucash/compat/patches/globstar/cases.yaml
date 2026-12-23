@@ -1,0 +1,44 @@
+name: "Compat patch globstar"
+cases:
+  - name: "Globstar recursive matching"
+    test_files:
+      - path: "a/b/c.txt"
+      - path: "a/d.txt"
+      - path: "e.txt"
+    stdin: |
+      shopt -s globstar
+      echo **/*.txt
+
+  - name: "Globstar alone, before a slash, and after a directory"
+    stdin: |
+      mkdir -p a/b z a-b .hdir
+      touch a/b/c.txt a/d.txt e.txt a-b/x.txt .hid.txt a/.hd.txt .hdir/f.txt
+      ln -s a lnk
+      shopt -s globstar
+      echo 1 **
+      echo 2 **/
+      echo 3 a/**
+      echo 4 a/**/
+      echo 5 a/**/*.txt
+      echo 6 **/b/*
+      echo 7 */**
+      echo 8 x** **x *** .**
+      echo 9 **/**/*.txt
+      echo 10 a/**/b/**
+      echo 11 "**"/*.txt
+      shopt -s dotglob
+      echo 12 **/*.txt
+      shopt -u globstar
+      echo 13 **/b/*.txt
+
+  - name: "A second ** does not match the working directory itself"
+    stdin: |
+      mkdir -p d/e; touch d/e/f
+      shopt -s globstar
+      for p in **/**; do [[ $p == "$PWD" ]] && echo cwd; echo "[$p]"; done
+
+  - name: "** after an expanded directory prefix is a globstar"
+    stdin: |
+      mkdir -p src/a/b; touch src/a/b/f.rs src/f.rs
+      shopt -s globstar
+      d=src/; echo "$d"**/f.rs

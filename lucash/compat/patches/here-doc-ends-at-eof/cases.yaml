@@ -1,0 +1,21 @@
+name: "Compat patch here-doc-ends-at-eof"
+cases:
+  - name: "Here doc delimited by end of input"
+    ignore_stderr: true
+    stdin: |
+      cat <<EOF
+      body
+
+  - name: "Two here docs delimited by end of input"
+    ignore_stderr: true
+    stdin: |
+      echo before
+      cat <<A <<-'B C'
+      a
+      A
+      	b $HOME
+      	c
+
+  - name: "Here doc delimited by the end of a command string"
+    ignore_stderr: true
+    args: ["-c", "cat <<EOF\nbody\n  EOF"]

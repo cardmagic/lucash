@@ -1,0 +1,28 @@
+name: "Compat patch exec-full-path"
+cases:
+  - name: "exec starts a program by its full path"
+    test_files:
+      - path: "sub/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "$0"
+    stdin: |
+      cd sub
+      started_by=$("$0" -c 'exec ./prog')
+      [[ ${started_by} == "${PWD}/prog" ]] && echo "full path" || echo "other: ${started_by}"
+
+  - name: "exec gives a program found by a relative path or PATH entry its full path"
+    test_files:
+      - path: "sub/prog"
+        executable: true
+        contents: |
+          #!/bin/sh
+          echo "${0#"$PWD"/}"
+    stdin: |
+      ("$0" -c 'exec ./sub/prog')
+      ("$0" -c 'exec sub/../sub/prog')
+      ("$0" -c 'exec sub//prog')
+      (PATH=sub:$PATH; exec prog)
+      (PATH=./sub:$PATH; exec prog)
+      (exec ./sub/prog)

@@ -1,0 +1,35 @@
+name: "Compat patch mapfile-option-values"
+cases:
+  - name: "mapfile rejects a bad origin or line count with status 1"
+    ignore_stderr: true
+    stdin: |
+      mapfile -O abc arr < /dev/null; echo "-O abc: $?"
+      mapfile -O 9223372036854775808 arr < /dev/null; echo "-O 2^63: $?"
+      mapfile -n 4294967296 arr < /dev/null; echo "-n 2^32: $?"
+      mapfile -s 4294967296 arr < /dev/null; echo "-s 2^32: $?"
+
+  - name: "mapfile with an invalid count fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      mapfile -t -n abc arr <<< a; echo "rc=$?"
+      mapfile -t -n -1 arr <<< a; echo "rc=$?"
+      mapfile -t -s -1 arr <<< a; echo "rc=$?"
+      mapfile -t -s abc arr <<< a; echo "rc=$?"
+      mapfile -t -O abc arr <<< a; echo "rc=$?"
+      mapfile -t -c 0 arr <<< a; echo "rc=$?"
+      mapfile -t -c abc arr <<< a; echo "rc=$?"
+      mapfile -t -u -1 arr <<< a; echo "rc=$?"
+
+  - name: "mapfile takes counts and an origin of 32 bits"
+    ignore_stderr: true
+    stdin: |
+      mapfile -n 4294967295 -s 4294967295 arr <<< a; echo "max: $? ${#arr[@]}"
+      mapfile -O 4294967296 arr <<< a; echo "-O 2^32: $?"
+      mapfile -u abc arr <<< a; echo "-u abc: $?"
+      mapfile -t -c 1 arr <<< a; echo "-c alone: $? ${arr[*]}"
+      mapfile -t -n +1 arr <<< $'a\nb'; echo "+1: $? ${arr[*]}"
+
+  - name: "mapfile -u with a descriptor past 31 bits fails and reads nothing"
+    ignore_stderr: true
+    stdin: |
+      printf 'data\n' | { mapfile -u 2147483648; echo "s=$?"; read line; echo "$line"; }

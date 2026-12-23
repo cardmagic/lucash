@@ -1,0 +1,93 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index c5908fe93e63ec0de371e9dfc6937d8e1c709c7d..30b88d6823571782c361ab03072de6a651ecafc1 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1145,8 +1145,11 @@ impl Execute for ast::CoprocessCommand {
+             .open_files
+             .set_fd(OpenFiles::STDOUT_FD, stdout_writer.into());
+ 
++        let processes =
++            matches!(*self.body, ast::Command::Simple(_)).then(jobs::JobProcesses::default);
++        child_params.job_processes.clone_from(&processes);
+         let body = self.body.clone();
+-        let join_handle = shell.task_spawner().spawn(async move {
++        let coprocess = async move {
+             let pipeline_context = PipelineExecutionContext {
+                 shell: commands::ShellForCommand::ParentShell(&mut child_shell),
+                 process_group_id: None,
+@@ -1158,13 +1161,21 @@ impl Execute for ast::CoprocessCommand {
+                 ExecutionWaitResult::Completed(result) => Ok(result),
+                 ExecutionWaitResult::Stopped(child) => Ok(child.stopped_result()),
+             }
++        };
++        let (abort, registration) = futures::future::AbortHandle::new_pair();
++        let join_handle = shell.task_spawner().spawn(async move {
++            let killed = Ok(ExecutionResult::success());
++            futures::future::Abortable::new(coprocess, registration)
++                .await
++                .unwrap_or(killed)
+         });
+ 
+         let mut job = jobs::Job::new(
+             [jobs::JobTask::Internal(join_handle)],
+             format!("coproc {name}"),
+             jobs::JobState::Running,
+-        );
++        )
++        .with_abort(abort, processes);
+         job.coprocess = Some((name.to_string(), [stdout_fd, stdin_fd]));
+         let job = shell.jobs_mut().add_background(job);
+         let job_id = job.pid().unwrap_or_default();
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 796ca40646dc3f219f9ac00c28eb0dcae9e34e75..1bc916eb28b6faddee18fcd8a6e5b67ccb286cf0 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -26,6 +26,9 @@ pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
+ pub(crate) struct JobPrograms {
+     /// The process IDs of the running programs.
+     pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
++    /// The signal that ended the job before it ran a program, which a program that starts later
++    /// gets.
++    pub(crate) ended_by: std::sync::OnceLock<traps::TrapSignal>,
+     stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
+ }
+ 
+@@ -773,11 +776,11 @@ impl Job {
+             return Ok(());
+         }
+         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
+-            processes
+-                .running
+-                .lock()
+-                .unwrap_or_else(PoisonError::into_inner)
+-                .clone()
++            let running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
++            if running.is_empty() {
++                let _ = processes.ended_by.set(signal);
++            }
++            running.clone()
+         });
+         for pid in &programs {
+             let _ = sys::signal::kill_process(*pid, signal);
+diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
+index e39c99deef3c81ed5cb032f586d2e974741279ec..f6599ea36affb80dab5b421c96d4a18fe04a3e5b 100644
+--- a/brush-core/src/processes.rs
++++ b/brush-core/src/processes.rs
+@@ -67,11 +67,12 @@ impl ChildProcess {
+     /// shell is done with it.
+     pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
+         if let (Some(processes), Some(pid)) = (processes, self.pid) {
+-            processes
+-                .running
+-                .lock()
+-                .unwrap_or_else(PoisonError::into_inner)
+-                .push(pid);
++            let mut running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
++            running.push(pid);
++            if let Some(signal) = processes.ended_by.get() {
++                let _ = sys::signal::kill_process(pid, *signal);
++            }
++            drop(running);
+             self.job_processes = Some(processes.clone());
+         }
+         self

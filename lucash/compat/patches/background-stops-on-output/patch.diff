@@ -1,0 +1,94 @@
+diff --git a/brush-core/src/sys/stubs/commands.rs b/brush-core/src/sys/stubs/commands.rs
+index f54d4f1debb90eef55f079752a7dfc944e30bda9..13e2c8ac02a6ee1b176281d361345aedc9e61415 100644
+--- a/brush-core/src/sys/stubs/commands.rs
++++ b/brush-core/src/sys/stubs/commands.rs
+@@ -107,6 +107,8 @@ pub trait CommandFgControlExt {
+     fn take_foreground(&mut self);
+     /// Arranges for the command to become a session leader when it is executed.
+     fn lead_session(&mut self);
++    /// Arranges for the command to take the default action for SIGTTOU.
++    fn restore_sigttou(&mut self);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
+@@ -117,4 +119,6 @@ impl CommandFgControlExt for std::process::Command {
+     fn lead_session(&mut self) {
+         // NOTE: This is a no-op.
+     }
++
++    fn restore_sigttou(&mut self) {}
+ }
+diff --git a/brush-core/src/sys/tokio_process.rs b/brush-core/src/sys/tokio_process.rs
+index 568ff37d006dfed2a378d2b16fed0b572ba5a12d..bc48f8be7dc3f55b4b6c0b35c17ab0dad4890270 100644
+--- a/brush-core/src/sys/tokio_process.rs
++++ b/brush-core/src/sys/tokio_process.rs
+@@ -100,6 +100,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
+             if take_foreground {
+                 cmd.take_foreground();
+             }
++            cmd.restore_sigttou();
+         }
+         // setsid() makes a new process group too.
+         ProcessGroup::NewSession => cmd.lead_session(),
+diff --git a/brush-core/src/sys/unix/commands.rs b/brush-core/src/sys/unix/commands.rs
+index 18f07858d46cc3c578cf2041614d29285d974083..5d30a0a9692a77cfc5eb002e3fc3b0abad08c866 100644
+--- a/brush-core/src/sys/unix/commands.rs
++++ b/brush-core/src/sys/unix/commands.rs
+@@ -71,6 +71,10 @@ pub trait CommandFgControlExt {
+     fn take_foreground(&mut self);
+     /// Arranges for the command to become a session leader when it is executed.
+     fn lead_session(&mut self);
++    /// Arranges for the command to take the default action for SIGTTOU, which the shell
++    /// ignores while it controls the terminal, so that it stops on writing to the terminal
++    /// from the background, with `tostop` set.
++    fn restore_sigttou(&mut self);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
+@@ -93,6 +97,24 @@ impl CommandFgControlExt for std::process::Command {
+             self.pre_exec(pre_exec_lead_session);
+         }
+     }
++
++    fn restore_sigttou(&mut self) {
++        // SAFETY:
++        // The function only sets the action of a signal to its default.
++        unsafe {
++            self.pre_exec(pre_exec_restore_sigttou);
++        }
++    }
++}
++
++fn pre_exec_restore_sigttou() -> Result<(), std::io::Error> {
++    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
++
++    let default = SigAction::new(SigHandler::SigDfl, SaFlags::empty(), SigSet::empty());
++    // SAFETY:
++    // The default action runs no handler in the process.
++    unsafe { sigaction(Signal::SIGTTOU, &default) }?;
++    Ok(())
+ }
+ 
+ fn pre_exec_take_foreground() -> Result<(), std::io::Error> {
+diff --git a/brush-shell/tests/cases/compat/background_jobs.yaml b/brush-shell/tests/cases/compat/background_jobs.yaml
+index 80f0bc8d9fb7977bab7c06eb20fd86d926fced67..3664c51b5294e6000c81affca7e4d31547d29986 100644
+--- a/brush-shell/tests/cases/compat/background_jobs.yaml
++++ b/brush-shell/tests/cases/compat/background_jobs.yaml
+@@ -110,7 +110,6 @@ cases:
+       echo "done"
+ 
+   - name: "A background program stops on writing to the terminal, with tostop set"
+-    known_failure: true # TODO(jobs): programs inherit the ignored SIGTTOU an interactive shell sets for itself, so the program writes instead
+     pty: true
+     ignore_stdout: true # Prompts and job notices don't line up
+     stdin: |
+@@ -127,6 +126,9 @@ cases:
+       kill -9 %1; stty -tostop
+       #send:Enter
+       #expect-prompt
++      sleep 1
++      #send:Enter
++      #expect-prompt
+       #send:Ctrl+D
+ 
+   - name: "A background job started in a command substitution runs during it"

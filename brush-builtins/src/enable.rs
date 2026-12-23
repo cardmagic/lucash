@@ -60,7 +60,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for EnableCommand {
                 if let Some(builtin) = context.shell.builtins_mut().get_mut(name) {
                     builtin.set_enabled(!self.disable);
                 } else {
-                    writeln!(context.stderr(), "{name}: not a shell builtin")?;
+                    let command = &context.command_name;
+                    writeln!(context.stderr(), "{command}: {name}: not a shell builtin")?;
                     result = ExecutionResult::general_error();
                 }
             }

@@ -1,0 +1,14 @@
+name: "Compat patch prompt-shell-name"
+cases:
+  - name: "Shell name when running a script"
+    stdin: |
+      echo 'prompt="\s"; [[ ${prompt@P} == "$(basename "$1")" ]] && echo "names the shell"' > script.sh
+      "$0" script.sh "$0"
+      rm script.sh
+
+  - name: "Shell name in a function of a script and in a sourced file"
+    stdin: |
+      echo 'p="\s"; f() { echo "${p@P}"; }; f; . ./sourced.sh' > script.sh
+      echo 'echo "sourced: ${p@P}"' > sourced.sh
+      "$0" script.sh | sed "s/$(basename "$0")/SHELL/"
+      rm script.sh sourced.sh

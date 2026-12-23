@@ -2,13 +2,11 @@ name: "PATH search"
 
 #
 # An empty entry in PATH names the working directory, so a command found through one is
-# reported with a leading "./". brush finds the command but reports the bare name; the
-# `known_failure` cases below cover each surface that exposes the difference. They share
-# one root cause in the path search, so they should be retired together.
+# reported with a leading "./". The cases below cover each surface that shows it, as
+# regression cases. They share one root cause in the path search.
 #
 cases:
   - name: "empty PATH entry is reported as the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
@@ -26,7 +24,6 @@ cases:
       command -v prog; echo "rc=$?"
 
   - name: "empty PATH entry is reported the same wherever it appears"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
@@ -47,7 +44,6 @@ cases:
       command -v prog; echo "rc=$?"
 
   - name: "empty PATH entry is hashed as the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       printf '#!/bin/sh\necho ran\n' > prog
       chmod +x prog
@@ -58,7 +54,6 @@ cases:
       hash -t prog; echo "rc=$?"
 
   - name: "empty PATH entry is passed to the command as the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     stdin: |
       # A copy of env, found through the empty entry before the real one, reports the _
       # it's started with: the path the shell ran it by. (It keeps env's name, which a
@@ -69,7 +64,6 @@ cases:
       env | grep '^_='
 
   - name: "relative PATH entry is relative to the working directory"
-    known_failure: true # TODO(path): a relative PATH entry is searched relative to the directory brush started in, not the shell's working directory
     test_files:
       - path: "sub/bin/prog"
         executable: true
@@ -88,7 +82,6 @@ cases:
       exec prog
 
   - name: "script run by a relative path sees that path as its $0"
-    known_failure: true # TODO(path): a relative PATH entry is searched relative to the directory brush started in, not the shell's working directory
     test_files:
       - path: "sub/prog"
         executable: true
@@ -107,7 +100,6 @@ cases:
       prog
 
   - name: "empty PATH entry runs the program in the working directory"
-    known_failure: true # TODO(path): an empty PATH entry should resolve as "."
     test_files:
       - path: "sub/id"
         executable: true
@@ -130,7 +122,6 @@ cases:
       type only-here
 
   - name: "command found through an empty PATH entry is searched for again after cd"
-    known_failure: true # TODO(hash): a command hashed as found in the working directory isn't searched for again after cd
     test_files:
       - path: "a/prog"
         executable: true
@@ -159,7 +150,6 @@ cases:
       done
 
   - name: "PATH entry for the working directory written another way"
-    known_failure: true # TODO(path): a PATH entry such as `./` or `../dir` isn't taken to be the working directory
     test_files:
       - path: "a/prog"
         executable: true
@@ -200,7 +190,6 @@ cases:
       prog
 
   - name: "PATH entry starting with a dot is the working directory only if it's the same"
-    known_failure: true # TODO(path): a PATH entry that's the working directory under another name isn't taken to be it
     test_files:
       - path: "a/prog"
         executable: true
@@ -254,7 +243,6 @@ cases:
       prog
 
   - name: "relative PATH entry is hashed as bash hashes it"
-    known_failure: true # TODO(hash): bash hashes a command found through a relative PATH entry as ./entry/name
     test_files:
       - path: "sub/bin/prog"
         executable: true

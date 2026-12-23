@@ -184,12 +184,28 @@ impl ShellEnvironment {
     }
 
     /// Tries to retrieve an immutable reference to the variable with the given name
-    /// in the environment.
+    /// in the environment. A name reference is followed to the variable it refers to.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the variable to retrieve.
     pub fn get<S: AsRef<str>>(&self, name: S) -> Option<(EnvironmentScope, &ShellVariable)> {
+        let name = self
+            .resolved_name(name.as_ref(), EnvironmentLookup::Anywhere)
+            .ok()?;
+        self.get_unresolved(name.as_ref())
+    }
+
+    /// Tries to retrieve an immutable reference to the variable with the given name
+    /// in the environment, without following a name reference.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to retrieve.
+    pub fn get_unresolved<S: AsRef<str>>(
+        &self,
+        name: S,
+    ) -> Option<(EnvironmentScope, &ShellVariable)> {
         // Look through scopes, from the top of the stack on down.
         for (scope_type, map) in self.scopes.iter().rev() {
             if let Some(var) = map.get(name.as_ref()) {
@@ -200,8 +216,66 @@ impl ShellEnvironment {
         None
     }
 
+    /// Follows the name references that start at the variable with the given name, and
+    /// returns the name at the end of the chain. Returns `None` when the variable is not
+    /// a name reference to another variable. The name can have a subscript (`arr[1]`).
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to start at.
+    /// * `lookup_policy` - The policy to use when looking up the first variable.
+    pub fn resolve_nameref(
+        &self,
+        name: &str,
+        lookup_policy: EnvironmentLookup,
+    ) -> Result<Option<String>, error::Error> {
+        let Some(mut target) = self
+            .get_unresolved_using_policy(name, lookup_policy)
+            .and_then(nameref_target)
+        else {
+            return Ok(None);
+        };
+
+        for _ in 1..MAX_NAMEREF_DEPTH {
+            if target == name {
+                return Err(error::ErrorKind::CircularNameReference(name.to_owned()).into());
+            }
+            match self
+                .get_unresolved(&target)
+                .and_then(|(_, v)| nameref_target(v))
+            {
+                Some(next) => target = next,
+                None => return Ok(Some(target)),
+            }
+        }
+
+        if target == name {
+            Err(error::ErrorKind::CircularNameReference(name.to_owned()).into())
+        } else if self
+            .get_unresolved(&target)
+            .and_then(|(_, v)| nameref_target(v))
+            .is_some()
+        {
+            Err(error::ErrorKind::NamerefDepthExceeded(name.to_owned()).into())
+        } else {
+            Ok(Some(target))
+        }
+    }
+
+    /// Returns the name that the given name refers to: the end of its chain of name
+    /// references, or the name itself.
+    fn resolved_name<'a>(
+        &self,
+        name: &'a str,
+        lookup_policy: EnvironmentLookup,
+    ) -> Result<Cow<'a, str>, error::Error> {
+        Ok(self
+            .resolve_nameref(name, lookup_policy)?
+            .map_or(Cow::Borrowed(name), Cow::Owned))
+    }
+
     /// Tries to retrieve a mutable reference to the variable with the given name
-    /// in the environment.
+    /// in the environment. A name reference is followed to the variable it refers to.
     ///
     /// # Arguments
     ///
@@ -210,6 +284,10 @@ impl ShellEnvironment {
         &mut self,
         name: S,
     ) -> Option<(EnvironmentScope, &mut ShellVariable)> {
+        let name = self
+            .resolved_name(name.as_ref(), EnvironmentLookup::Anywhere)
+            .ok()?;
+
         // Look through scopes, from the top of the stack on down.
         for (scope_type, map) in self.scopes.iter_mut().rev() {
             if let Some(var) = map.get_mut(name.as_ref()) {
@@ -254,12 +332,30 @@ impl ShellEnvironment {
     //
 
     /// Tries to unset the variable with the given name in the environment, returning
-    /// whether or not such a variable existed.
+    /// whether or not such a variable existed. A name reference is followed to the
+    /// variable it refers to; a circular one is unset itself.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the variable to unset.
     pub fn unset(&mut self, name: &str) -> Result<Option<ShellVariable>, error::Error> {
+        let name = self
+            .resolved_name(name, EnvironmentLookup::Anywhere)
+            .unwrap_or(Cow::Borrowed(name));
+        if let Some((array, index)) = split_subscript(&name) {
+            self.unset_index(array, index)?;
+            return Ok(None);
+        }
+        self.unset_unresolved(&name)
+    }
+
+    /// Tries to unset the variable with the given name in the environment, without
+    /// following a name reference. Returns whether or not such a variable existed.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to unset.
+    pub fn unset_unresolved(&mut self, name: &str) -> Result<Option<ShellVariable>, error::Error> {
         let mut local_count = 0;
         for (scope_type, map) in self.scopes.iter_mut().rev() {
             if matches!(scope_type, EnvironmentScope::Local) {
@@ -315,13 +411,30 @@ impl ShellEnvironment {
     }
 
     /// Tries to retrieve an immutable reference to a variable from the environment,
-    /// using the given name and lookup policy.
+    /// using the given name and lookup policy. A name reference that the policy finds
+    /// is followed, and the policy then applies to the name it refers to.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the variable to retrieve.
     /// * `lookup_policy` - The policy to use when looking up the variable.
     pub fn get_using_policy<N: AsRef<str>>(
+        &self,
+        name: N,
+        lookup_policy: EnvironmentLookup,
+    ) -> Option<&ShellVariable> {
+        let name = self.resolved_name(name.as_ref(), lookup_policy).ok()?;
+        self.get_unresolved_using_policy(name.as_ref(), lookup_policy)
+    }
+
+    /// Tries to retrieve an immutable reference to a variable from the environment,
+    /// using the given name and lookup policy, without following a name reference.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to retrieve.
+    /// * `lookup_policy` - The policy to use when looking up the variable.
+    pub fn get_unresolved_using_policy<N: AsRef<str>>(
         &self,
         name: N,
         lookup_policy: EnvironmentLookup,
@@ -335,13 +448,30 @@ impl ShellEnvironment {
     }
 
     /// Tries to retrieve a mutable reference to a variable from the environment,
-    /// using the given name and lookup policy.
+    /// using the given name and lookup policy. A name reference that the policy finds
+    /// is followed, and the policy then applies to the name it refers to.
     ///
     /// # Arguments
     ///
     /// * `name` - The name of the variable to retrieve.
     /// * `lookup_policy` - The policy to use when looking up the variable.
     pub fn get_mut_using_policy<N: AsRef<str>>(
+        &mut self,
+        name: N,
+        lookup_policy: EnvironmentLookup,
+    ) -> Option<&mut ShellVariable> {
+        let name = self.resolved_name(name.as_ref(), lookup_policy).ok()?;
+        self.get_mut_unresolved_using_policy(name.as_ref(), lookup_policy)
+    }
+
+    /// Tries to retrieve a mutable reference to a variable from the environment,
+    /// using the given name and lookup policy, without following a name reference.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the variable to retrieve.
+    /// * `lookup_policy` - The policy to use when looking up the variable.
+    pub fn get_mut_unresolved_using_policy<N: AsRef<str>>(
         &mut self,
         name: N,
         lookup_policy: EnvironmentLookup,
@@ -372,9 +502,24 @@ impl ShellEnvironment {
         scope_if_creating: EnvironmentScope,
     ) -> Result<(), error::Error> {
         let name = name.into();
+        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
+
+        if let Some((array, index)) = split_subscript(&name) {
+            let variables::ShellValueLiteral::Scalar(value) = value else {
+                return Err(error::ErrorKind::AssigningListToArrayMember.into());
+            };
+            return self.update_or_add_array_element(
+                array,
+                index.to_owned(),
+                value,
+                updater,
+                lookup_policy,
+                scope_if_creating,
+            );
+        }
 
         let auto_export = self.export_variables_on_modification;
-        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
+        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
             var.assign(value, false)?;
             if auto_export {
                 var.export();
@@ -412,8 +557,9 @@ impl ShellEnvironment {
         scope_if_creating: EnvironmentScope,
     ) -> Result<(), error::Error> {
         let name = name.into();
+        let name = self.resolve_nameref(&name, lookup_policy)?.unwrap_or(name);
 
-        if let Some(var) = self.get_mut_using_policy(&name, lookup_policy) {
+        if let Some(var) = self.get_mut_unresolved_using_policy(&name, lookup_policy) {
             var.assign_at_index(index, value, false)?;
             updater(var)
         } else {
@@ -535,6 +681,27 @@ impl ShellVariableMap {
     pub fn set<N: Into<String>>(&mut self, name: N, var: ShellVariable) -> Option<ShellVariable> {
         self.variables.insert(name.into(), var)
     }
+}
+
+/// The most name references that one lookup follows.
+const MAX_NAMEREF_DEPTH: usize = 8;
+
+/// Returns the name that a variable refers to, if it is a name reference with a target.
+fn nameref_target(var: &ShellVariable) -> Option<String> {
+    match var.value() {
+        ShellValue::String(target) if var.is_treated_as_nameref() && !target.is_empty() => {
+            Some(target.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Splits the name of an array element, such as `arr[1]`, into the array name and the
+/// subscript.
+fn split_subscript(name: &str) -> Option<(&str, &str)> {
+    let (array, rest) = name.split_once('[')?;
+    let index = rest.strip_suffix(']')?;
+    valid_variable_name(array).then_some((array, index))
 }
 
 /// Checks if the given name is a valid variable name.

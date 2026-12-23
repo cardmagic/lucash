@@ -188,6 +188,16 @@ impl TokenizerError {
 pub(crate) struct Tokens<'a> {
     /// Sequence of tokens.
     pub tokens: &'a [Token],
+    pub alias_probe: Option<&'a crate::parser::aliases::AliasProbe<'a>>,
+}
+
+impl<'a> Tokens<'a> {
+    pub const fn new(tokens: &'a [Token]) -> Self {
+        Self {
+            tokens,
+            alias_probe: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -262,6 +272,8 @@ enum NestedExpansion {
     LegacyArithmeticExpansion,
     /// `${...}`
     ParameterExpansion,
+    /// `${ command; }` or `${| command; }`, whose contents are commands
+    FunctionSubstitution,
 }
 
 impl NestedExpansion {
@@ -270,7 +282,7 @@ impl NestedExpansion {
         match self {
             Self::CommandSubstitution | Self::ArithmeticExpansion => ')',
             Self::LegacyArithmeticExpansion => ']',
-            Self::ParameterExpansion => '}',
+            Self::ParameterExpansion | Self::FunctionSubstitution => '}',
         }
     }
 
@@ -289,6 +301,7 @@ impl NestedExpansion {
             Self::CommandSubstitution | Self::ArithmeticExpansion => Some('('),
             Self::LegacyArithmeticExpansion => Some('['),
             Self::ParameterExpansion => None,
+            Self::FunctionSubstitution => Some('{'),
         }
     }
 
@@ -335,14 +348,140 @@ struct ExpansionFrame {
     /// arithmetic expansion's contents, `<<` is always a shift; see
     /// [`NestedExpansion::is_arithmetic`].)
     arithmetic_command_parens: usize,
+    /// The `case` commands open in a command substitution's contents, innermost last.
+    cases: Vec<CaseState>,
+    /// Whether the last token was a word that leaves the next one out of command position.
+    after_word: bool,
+    /// Whether the tokens are in a `[[ ... ]]` command, whose words start no command.
+    in_conditional: bool,
+    /// How many `{ ... }` groups are open in a function substitution's contents.
+    groups: usize,
+}
+
+/// Where a `case` command in a command substitution is, as far as its parens go.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CaseState {
+    /// Before the word that the command tests.
+    Subject,
+    /// Before `in`.
+    In,
+    /// Before a pattern, or `esac`.
+    Pattern,
+    /// In a pattern, which a `)` ends.
+    InPattern,
+    /// In the commands after a pattern.
+    Body,
 }
 
 impl ExpansionFrame {
+    /// Follows the `case` commands of a command substitution's contents, token by token. As in
+    /// bash, the `)` that ends a pattern does not end the substitution, so a pattern with no
+    /// `(` before it needs one more closing char.
+    fn note_case_token(&mut self, token: &Token) {
+        if !matches!(
+            self.expansion,
+            Some(NestedExpansion::CommandSubstitution | NestedExpansion::FunctionSubstitution)
+        ) {
+            return;
+        }
+        let (text, is_word) = match token {
+            Token::Word(text, _) => (text.trim_matches([' ', '\t']), true),
+            Token::Operator(text, _) => (text.trim_matches([' ', '\t']), false),
+        };
+        if text.is_empty() {
+            return;
+        }
+        if self.in_conditional {
+            self.in_conditional = !(is_word && text == "]]");
+            self.after_word = self.in_conditional;
+            return;
+        }
+        let command_start = !self.after_word;
+        if command_start && is_word && !self.in_case_pattern() {
+            match text {
+                "{" => self.groups += 1,
+                "}" => self.groups = self.groups.saturating_sub(1),
+                _ => {}
+            }
+        }
+        if command_start && is_word && text == "[[" && !self.in_case_pattern() {
+            self.in_conditional = true;
+            return;
+        }
+        self.after_word = is_word
+            && !(command_start
+                && matches!(
+                    text,
+                    "then"
+                        | "do"
+                        | "else"
+                        | "elif"
+                        | "if"
+                        | "while"
+                        | "until"
+                        | "!"
+                        | "{"
+                        | "}"
+                        | "fi"
+                        | "done"
+                        | "esac"
+                        | "time"
+                ));
+        let next = match (self.cases.last(), is_word, text) {
+            (Some(CaseState::Subject), true, _) => Some(CaseState::In),
+            (Some(CaseState::In), true, "in") => Some(CaseState::Pattern),
+            (Some(CaseState::Pattern), true, "esac") => {
+                self.cases.pop();
+                None
+            }
+            (Some(CaseState::Body), true, "esac") if command_start => {
+                self.cases.pop();
+                None
+            }
+            (Some(CaseState::Pattern), false, "(") => Some(CaseState::InPattern),
+            (Some(CaseState::Pattern), _, text) if text != "\n" => {
+                if self.expansion == Some(NestedExpansion::CommandSubstitution) {
+                    self.closers_needed += 1;
+                }
+                Some(CaseState::InPattern)
+            }
+            (Some(CaseState::InPattern), false, ")") => Some(CaseState::Body),
+            (Some(CaseState::Body), false, ";;" | ";&" | ";;&") => Some(CaseState::Pattern),
+            (None | Some(CaseState::Body), true, "case") if command_start => {
+                self.cases.push(CaseState::Subject);
+                None
+            }
+            _ => None,
+        };
+        if let (Some(next), Some(top)) = (next, self.cases.last_mut()) {
+            *top = next;
+        }
+    }
+
+    /// Whether a closing char ends the expansion here: in a function substitution, as in
+    /// bash, only a `}` that starts a word in command position, outside a group and a `case`
+    /// pattern, does.
+    fn may_close(&self, in_word: bool) -> bool {
+        self.expansion != Some(NestedExpansion::FunctionSubstitution)
+            || (!in_word && !self.after_word && self.groups == 0 && !self.in_case_pattern())
+    }
+
+    /// Whether the tokens are in a pattern of a `case` command.
+    fn in_case_pattern(&self) -> bool {
+        matches!(
+            self.cases.last(),
+            Some(CaseState::Pattern | CaseState::InPattern)
+        )
+    }
+
     /// Notes that `c` was read unquoted from the frame's own contents (not from anything
     /// nested in them), keeping count of the closing chars the expansion needs: an opener
     /// needs one more, and a closing char that doesn't end the expansion closes an opener.
     fn note_unquoted_char(&mut self, c: char) {
-        let Some(expansion) = self.expansion else {
+        let Some(expansion) = self
+            .expansion
+            .filter(|expansion| *expansion != NestedExpansion::FunctionSubstitution)
+        else {
             return;
         };
         if expansion.opening_char() == Some(c) {
@@ -741,6 +880,15 @@ pub(crate) fn command_substitution_body<'a>(
     expansion_body(input, options, NestedExpansion::CommandSubstitution)
 }
 
+/// Given the text following the `${` that opens a function substitution (`${ command; }`),
+/// returns the command's text up to (but not including) the `}` that closes it.
+pub(crate) fn function_substitution_body<'a>(
+    input: &'a str,
+    options: &TokenizerOptions,
+) -> Result<&'a str, TokenizerError> {
+    expansion_body(input, options, NestedExpansion::FunctionSubstitution)
+}
+
 /// Given the text following `$[`, returns the arithmetic expression before its closing `]`.
 /// The tokenizer counts nested brackets without recursing and skips quoted brackets and
 /// nested expansions. Arithmetic syntax is checked separately when the expression is evaluated.
@@ -775,6 +923,10 @@ fn expansion_body<'a>(
 
 impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
     pub fn new(reader: &'a mut R, options: &TokenizerOptions) -> Self {
+        Self::new_at_line(reader, options, 1)
+    }
+
+    pub fn new_at_line(reader: &'a mut R, options: &TokenizerOptions, line: usize) -> Self {
         Tokenizer {
             options: options.clone(),
             char_reader: CharReader::new(reader.chars()),
@@ -783,7 +935,7 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
             cross_state: CrossTokenParseState {
                 cursor: SourcePosition {
                     byte_offset: 0,
-                    line: 1,
+                    line,
                     column: 1,
                 },
                 queued_tokens: vec![],
@@ -951,6 +1103,9 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
 
         loop {
             let result = self.next_token()?;
+            if let Some(token) = &result.token {
+                self.cross_state.frame.note_case_token(token);
+            }
 
             match result.reason {
                 // The bodies set aside go after the rest of the line holding their tags.
@@ -1089,7 +1244,12 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                     // Consume the '{' and add it to the token.
                     state.append_char(self.next_char()?.unwrap());
 
-                    self.consume_nested_expansion(state, NestedExpansion::ParameterExpansion)?;
+                    let expansion = if matches!(self.peek_char()?, Some(' ' | '\t' | '\n' | '|')) {
+                        NestedExpansion::FunctionSubstitution
+                    } else {
+                        NestedExpansion::ParameterExpansion
+                    };
+                    self.consume_nested_expansion(state, expansion)?;
                 }
                 // `$$` is a parameter of its own; whatever follows it starts nothing.
                 Some('$') => {
@@ -1273,6 +1433,18 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
             // Handle being in a here document.
             //
             } else if matches!(self.cross_state.frame.here_state, HereState::InHereDocs) {
+                if c != '\n'
+                    && matches!(
+                        self.cross_state.frame.expansion,
+                        Some(NestedExpansion::CommandSubstitution)
+                    )
+                    && self.line_is_here_tag(&state)
+                    && self.rest_of_line_closes_substitution()?
+                    && self.remove_here_end_tag(&mut state, &mut result, false)?
+                {
+                    continue;
+                }
+
                 //
                 // For now, just include the character in the current token. We also check
                 // if there are leading tabs to be removed.
@@ -1319,6 +1491,10 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
                 && !state.in_operator()
                 && closing_char == Some(c)
                 && self.cross_state.frame.closers_needed == 1
+                && self
+                    .cross_state
+                    .frame
+                    .may_close(!state.current_token().trim_matches([' ', '\t']).is_empty())
             {
                 let reason = if state.started_token() {
                     TokenEndReason::Other
@@ -1607,6 +1783,50 @@ impl<'a, R: ?Sized + std::io::BufRead> Tokenizer<'a, R> {
         Ok(result)
     }
 
+    /// Returns whether the body line read so far is the tag of the next here-document.
+    fn line_is_here_tag(&self, state: &TokenParseState) -> bool {
+        let Some(tag) = self.cross_state.frame.current_here_tags.first() else {
+            return false;
+        };
+        let tag = if tag.tag_was_escaped_or_quoted {
+            unquote_str(tag.tag.as_str())
+        } else {
+            tag.tag.clone()
+        };
+        let line = state
+            .current_token()
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default();
+        !line.is_empty() && line == tag.trim_end_matches('\n')
+    }
+
+    /// Returns whether the rest of the current line closes the command substitution that the
+    /// tokenizer is in, reading the line ahead and putting it back.
+    fn rest_of_line_closes_substitution(&mut self) -> Result<bool, TokenizerError> {
+        let start = self.cross_state.cursor.clone();
+        let mut line = vec![];
+        while let Some(c) = self.next_char()? {
+            line.push(c);
+            if c == '\n' {
+                break;
+            }
+        }
+        let closes = closes_substitution(&line);
+        line.reverse();
+        let resume_at = std::mem::replace(&mut self.cross_state.cursor, start);
+        match self.unread.as_mut() {
+            Some(unread) => unread.chars.extend(line),
+            None => {
+                self.unread = Some(UnreadChars {
+                    chars: line,
+                    resume_at,
+                });
+            }
+        }
+        Ok(closes)
+    }
+
     fn remove_here_end_tag(
         &mut self,
         state: &mut TokenParseState,
@@ -1765,6 +1985,32 @@ const fn is_quoting_char(c: char) -> bool {
     matches!(c, '\\' | '\'' | '\"')
 }
 
+/// Returns whether shell text holds a `)` outside quotes, a comment, and the parentheses that
+/// the text opens: a `)` that closes a command substitution around the text.
+fn closes_substitution(text: &[char]) -> bool {
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut word_start = true;
+    let mut chars = text.iter().copied();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('"') | None, '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '#') if word_start => return false,
+            (None, '(') => depth += 1,
+            (None, ')') if depth == 0 => return true,
+            (None, ')') => depth -= 1,
+            _ => {}
+        }
+        word_start = quote.is_none() && matches!(c, ' ' | '\t' | ';' | '&' | '|' | '(' | ')');
+    }
+    false
+}
+
 /// Returns `s` with its quoting removed, as the shell's quote removal does.
 ///
 /// Removes quote chars that open or close a quote, and backslashes that escape the char
@@ -1792,12 +2038,82 @@ pub fn unquote_str(s: &str) -> String {
                 result.extend(chars.next());
             }
             (_, Some(q)) if c == q => quote = None,
+            ('$', None) if chars.peek() == Some(&'\'') => {
+                chars.next();
+                push_ansi_c_quoted(&mut chars, &mut result);
+            }
+            ('$', None) if chars.peek() == Some(&'"') => {
+                chars.next();
+                quote = Some('"');
+            }
             ('\'' | '"', None) => quote = Some(c),
             _ => result.push(c),
         }
     }
 
     result
+}
+
+/// Decodes the text of `$'...'` after its opening quote, through its closing quote, and
+/// pushes it onto `result`.
+fn push_ansi_c_quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, result: &mut String) {
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            return;
+        }
+        if c != '\\' {
+            result.push(c);
+            continue;
+        }
+        let Some(escaped) = chars.next() else {
+            result.push(c);
+            return;
+        };
+        let decoded = match escaped {
+            'a' => Some('\x07'),
+            'b' => Some('\x08'),
+            'e' | 'E' => Some('\x1b'),
+            'f' => Some('\x0c'),
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            'v' => Some('\x0b'),
+            '\\' | '\'' | '"' | '?' => Some(escaped),
+            '0'..='7' => code_point(escaped, chars, 8, 2),
+            'x' => code_point('0', chars, 16, 2),
+            'u' => code_point('0', chars, 16, 4),
+            'U' => code_point('0', chars, 16, 8),
+            'c' => chars
+                .next()
+                .map(|c| char::from(c.to_ascii_uppercase() as u8 ^ 0x40)),
+            _ => None,
+        };
+        if let Some(decoded) = decoded {
+            result.push(decoded);
+        } else {
+            result.push('\\');
+            result.push(escaped);
+        }
+    }
+}
+
+/// Reads up to `max_digits` more digits in `radix` after `first`, and returns the char with
+/// that code.
+fn code_point(
+    first: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    radix: u32,
+    max_digits: usize,
+) -> Option<char> {
+    let mut value = first.to_digit(radix)?;
+    for _ in 0..max_digits {
+        let Some(digit) = chars.peek().and_then(|c| c.to_digit(radix)) else {
+            break;
+        };
+        chars.next();
+        value = value * radix + digit;
+    }
+    char::from_u32(value)
 }
 
 #[cfg(test)]

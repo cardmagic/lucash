@@ -324,3 +324,15 @@ cases:
           __lucash_check Stag test "${BASH_SOURCE[0]}"; echo "status $?"
     expected_stdout: "status 0\nmust be \"build\" | \"deploy\", but \"test\" is not \"build\" | \"deploy\"\nstatus 1\nstatus 2\n"
     expected_stderr: "unknown type `Stag`\n"
+
+  - name: "A type error in a group with redirected stderr shows once, on that stderr"
+    args: ["set-port"]
+    test_files:
+      - path: "set-port"
+        contents: |
+          var port: number = 80
+          ( { port="web"; } 2>errors.txt )
+          echo "status: $?"
+          while IFS= read -r line; do echo "$line"; done <errors.txt
+    expected_stdout: "status: 2\nset-port:2: error: `port` must be a number, but \"web\" is not a number\n"
+    expected_stderr: ""

@@ -1,0 +1,47 @@
+diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
+index 04ee4edac8339d97e92f10d419d9c796dddb5709..7c7c320a95f73c76a85c1837277dccd01d493adb 100644
+--- a/brush-builtins/src/exec.rs
++++ b/brush-builtins/src/exec.rs
+@@ -57,6 +57,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+             let error = ErrorKind::CommandNotFound(self.args[0].clone()).into();
+             return Err(fatal_unless_kept(context.shell.options(), error));
+         };
++        let relative = program.strip_prefix(".").unwrap_or(&program);
++        let program = context.shell.absolute_path(relative);
+ 
+         let request = commands::compose_launch_request(
+             &context,
+diff --git a/brush-builtins/tests/process_launcher_tests.rs b/brush-builtins/tests/process_launcher_tests.rs
+index 64e91ea98f9764f752b37aea82b0c10b75643c79..191717e50af467c96b457c8b2234cc4144caf5b8 100644
+--- a/brush-builtins/tests/process_launcher_tests.rs
++++ b/brush-builtins/tests/process_launcher_tests.rs
+@@ -303,7 +303,7 @@ async fn exec_hands_the_launcher_its_request() -> Result<()> {
+ 
+     let launch = run_one(&launcher, "exec -a NAME ./prog x").await?;
+     assert_eq!(launch.how, How::Exec);
+-    assert_eq!(launch.program, Path::new("./prog"));
++    assert_eq!(launch.program, std::env::current_dir()?.join("prog"));
+     assert_eq!(launch.argv0, "NAME");
+     assert_eq!(launch.args, ["x"]);
+ 
+@@ -328,7 +328,7 @@ async fn exec_launches_the_program_running_it_would() -> Result<()> {
+     let launches = launcher.take()?;
+     let hows: Vec<_> = launches.iter().map(|l| &l.how).collect();
+     assert_eq!(hows, [&How::Spawn, &How::Exec]);
+-    assert_eq!(launches[1].program, launches[0].program);
++    assert_eq!(launches[1].program, std::env::current_dir()?.join("prog"));
+ 
+     Ok(())
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/exec.yaml b/brush-shell/tests/cases/compat/builtins/exec.yaml
+index 0ea4e9a31acda03486881b53f1212cc43c1ce0fe..854fd9ead82afa796e3f7e3a811b59d0f339da2e 100644
+--- a/brush-shell/tests/cases/compat/builtins/exec.yaml
++++ b/brush-shell/tests/cases/compat/builtins/exec.yaml
+@@ -95,7 +95,6 @@ cases:
+       rm err.txt
+ 
+   - name: "exec starts a program by its full path"
+-    known_failure: true # TODO(exec): exec starts a program by the path it was found by, not its full path, so a script sees that as its $0
+     test_files:
+       - path: "sub/prog"
+         executable: true

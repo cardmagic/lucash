@@ -1,0 +1,29 @@
+name: "Compat patch prompt-command-number"
+cases:
+  - name: "Current command number"
+    stdin: |
+      prompt='\#'
+      expanded=${prompt@P}
+      echo "${expanded}"
+
+  - name: "Current command number skips blank and comment-only lines"
+    args: ["-i"]
+    ignore_stderr: true
+    env:
+      n: '\#'
+      PROMPT_COMMAND: 'echo "prompt: ${n@P}"'
+    stdin: |
+      true
+
+      # comment only
+      true
+
+  - name: "Current command number while a command runs"
+    stdin: |
+      n='\#'
+      echo "${n@P}"; echo "${n@P}"
+        # indented comment
+      if true; then
+        echo "${n@P}"
+      fi
+      echo "${n@P}" # trailing comment

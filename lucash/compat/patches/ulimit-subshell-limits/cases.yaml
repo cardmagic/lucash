@@ -1,0 +1,31 @@
+name: "Compat patch ulimit-subshell-limits"
+cases:
+  - name: "ulimit in a subshell stays there"
+    stdin: |
+      ulimit -S -n 512
+      ( ulimit -S -n 256 )
+      echo "after a subshell: $(ulimit -S -n)"
+      ulimit -S -n 256 | true
+      echo "after a pipeline stage: $(ulimit -S -n)"
+
+  - name: "ulimit in a nested subshell stays in that subshell"
+    stdin: |
+      ulimit -S -n 512
+      ( ulimit -S -n 400; ( ulimit -S -n 300 ); echo "outer: $(ulimit -S -n)" )
+      x=$(ulimit -S -n 350; ulimit -S -n)
+      echo "inner: $x, shell: $(ulimit -S -n)"
+
+  - name: "a command in a subshell gets the limit of the subshell"
+    stdin: |
+      ulimit -S -n 512
+      ( ulimit -S -n 256; /bin/sh -c 'ulimit -n' )
+      ( ulimit -S -n 300; ulimit -S -n 280; ulimit -S -n )
+      echo "after: $(ulimit -S -n)"
+
+  - name: "ulimit in the shell itself stays set"
+    stdin: |
+      f() { ulimit -S -n 300; }
+      f
+      echo "after a function: $(ulimit -S -n)"
+      { ulimit -S -n 290; }
+      echo "after a group: $(ulimit -S -n)"

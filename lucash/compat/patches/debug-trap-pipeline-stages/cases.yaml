@@ -1,0 +1,37 @@
+name: "Compat patch debug-trap-pipeline-stages"
+cases:
+  - name: "DEBUG trap - before each stage of a pipeline"
+    stdin: |
+      trap 'echo "debug: $BASH_COMMAND"' DEBUG
+      true | false
+      echo done
+      trap - DEBUG
+
+  - name: "DEBUG trap - does not fire in pipeline without set -T"
+    stdin: |
+      trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+      echo "before"
+      echo "hello" | cat | cat
+      echo "after"
+
+  - name: "DEBUG trap - fires in pipeline with set -T"
+    stdin: |
+      set -T
+      trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+      echo "before"
+      echo "hello" | cat | cat
+      echo "after"
+
+  - name: "The DEBUG trap of a pipeline stage runs in the shell"
+    stdin: |
+      count=0
+      trap 'count=$((count + 1))' DEBUG
+      true | true | true
+      echo "count: $count"
+
+  - name: "The DEBUG trap doesn't run in a compound stage of a pipeline"
+    stdin: |
+      trap 'echo "debug: $BASH_COMMAND" >&2' DEBUG
+      { echo a; echo b; } | cat
+      echo x | (cat; echo y)
+      trap - DEBUG

@@ -2,6 +2,7 @@ use itertools::Itertools;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use brush_core::traps::TrapSignal;
 use brush_core::{ErrorKind, builtins, env, error, variables};
 
 use std::io::{Read, Write};
@@ -10,6 +11,8 @@ use utf8_chars::BufReadCharsExt;
 /// Exit code returned when `read` times out.
 /// This is 128 + SIGALRM (14) = 142, matching bash behavior.
 const TIMEOUT_EXIT_CODE: u8 = 142;
+/// How long a read waits for input before it looks again for a signal that ends it.
+const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// ASCII control character for Ctrl+C (ETX - End of Text).
 const CTRL_C: char = '\x03';
@@ -40,28 +43,28 @@ pub(crate) struct ReadCommand {
 
     /// Optionally, name of an array variable to receive read words
     /// of input.
-    #[arg(short = 'a', value_name = "VAR_NAME")]
+    #[arg(short = 'a', value_name = "VAR_NAME", allow_hyphen_values)]
     array_variable: Option<String>,
 
     /// Optionally, a delimiter to use other than a newline character.
-    #[arg(short = 'd')]
+    #[arg(short = 'd', allow_hyphen_values)]
     delimiter: Option<String>,
 
     /// Provide text to use as initial input for readline.
-    #[arg(short = 'i', value_name = "STR")]
+    #[arg(short = 'i', value_name = "STR", allow_hyphen_values)]
     initial_text: Option<String>,
 
     /// Read only the first N characters or until a specified
     /// delimiter is reached, whichever happens first.
-    #[arg(short = 'n', value_name = "COUNT")]
-    return_after_n_chars: Option<usize>,
+    #[arg(short = 'n', value_name = "COUNT", allow_hyphen_values)]
+    return_after_n_chars: Vec<String>,
 
     /// Read exactly N characters, ignoring any specified delimiter.
-    #[arg(short = 'N', value_name = "COUNT")]
-    return_after_n_chars_no_delimiter: Option<usize>,
+    #[arg(short = 'N', value_name = "COUNT", allow_hyphen_values)]
+    return_after_n_chars_no_delimiter: Vec<String>,
 
     /// Prompt to display before reading.
-    #[arg(short = 'p')]
+    #[arg(short = 'p', allow_hyphen_values)]
     prompt: Option<String>,
 
     /// Specify timeout in seconds; fail if the timeout elapses before
@@ -70,11 +73,11 @@ pub(crate) struct ReadCommand {
     timeout_in_seconds: Vec<String>,
 
     /// File descriptor to read from instead of stdin.
-    #[arg(short = 'u', value_name = "FD")]
-    fd_num_to_read: Vec<u8>,
+    #[arg(short = 'u', value_name = "FD", allow_hyphen_values)]
+    fd_num_to_read: Vec<String>,
 
     /// Optionally, names of variables to receive read input.
-    #[arg(positional)]
+    #[arg(positional, stop_flags)]
     variable_names: Vec<String>,
 }
 
@@ -108,12 +111,36 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
             timeout = Some(parsed);
         }
 
+        let counts = (self.return_after_n_chars.iter())
+            .chain(&self.return_after_n_chars_no_delimiter)
+            .map(|text| (text, "number"));
+        let fds = self
+            .fd_num_to_read
+            .iter()
+            .map(|text| (text, "file descriptor specification"));
+        if let Some((text, what)) = counts.chain(fds).find(|(t, _)| count(t).is_none()) {
+            writeln!(
+                context.stderr(),
+                "{}: {text}: invalid {what}",
+                context.command_name
+            )?;
+            return Ok(brush_core::ExecutionResult::general_error());
+        }
+
         let mut fd_num = brush_core::openfiles::OpenFiles::STDIN_FD;
         for fd in &self.fd_num_to_read {
-            fd_num = brush_core::ShellFd::from(*fd);
+            fd_num = count(fd)
+                .and_then(|fd| fd.try_into().ok())
+                .unwrap_or_default();
             context
                 .try_fd(fd_num)
                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+        }
+
+        if let Some(name) = self.variable_names.first()
+            && timeout != Some(Duration::ZERO)
+        {
+            check_name(name)?;
         }
 
         // Retrieve the file.
@@ -128,11 +155,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
 
         // Perform the read operation (potentially with timeout).
         let read_result = self
-            .read_line(input_stream, context.stderr(), timeout)
+            .read_line(
+                input_stream,
+                context.stderr(),
+                timeout,
+                context.shell.signals_interrupting_read(),
+            )
             .await?;
 
         // Determine whether to skip IFS splitting (for -N option).
-        let skip_ifs_splitting = self.return_after_n_chars_no_delimiter.is_some();
+        let skip_ifs_splitting = !self.return_after_n_chars_no_delimiter.is_empty();
 
         // Extract the input line and determine exit code based on result.
         let (input_line, result) = match &read_result {
@@ -141,25 +173,33 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
                 Some(line.clone()),
                 brush_core::ExecutionResult::general_error(),
             ),
-            ReadResult::Eof(None) | ReadResult::Interrupted | ReadResult::InputNotReady => {
+            ReadResult::Eof(None) | ReadResult::Interrupted => {
                 (None, brush_core::ExecutionResult::general_error())
             }
+            ReadResult::InputNotReady => return Ok(brush_core::ExecutionResult::general_error()),
             ReadResult::TimedOut(partial) => (
                 partial.clone(),
                 brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
             ),
-            ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
+            ReadResult::InputReady => return Ok(brush_core::ExecutionResult::success()),
+            ReadResult::Signaled(signal) => {
+                let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
+                let status = u8::try_from(status).unwrap_or(1);
+                (None, brush_core::ExecutionResult::new(status))
+            }
         };
 
         // Assign input to variables based on options.
         assign_input_to_variables(
             context.shell,
+            &context.params,
             input_line.as_deref(),
             &ifs,
             skip_ifs_splitting,
             self.array_variable.as_deref(),
             &self.variable_names,
-        )?;
+        )
+        .await?;
 
         Ok(result)
     }
@@ -171,8 +211,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
 /// - Array mode (`-a`): Split input by IFS and assign to array elements
 /// - Named variables: Split input by IFS and assign to each variable, with remainder to last
 /// - Default (`REPLY`): Assign entire input line to the `REPLY` variable
-fn assign_input_to_variables(
+async fn assign_input_to_variables(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
     input_line: Option<&str>,
     ifs: &str,
     skip_ifs_splitting: bool,
@@ -180,6 +221,7 @@ fn assign_input_to_variables(
     variable_names: &[String],
 ) -> Result<(), brush_core::Error> {
     if let Some(array_variable) = array_variable {
+        check_name(array_variable)?;
         let literal_fields = build_array_fields(input_line, ifs, skip_ifs_splitting);
         shell.env_mut().update_or_add(
             array_variable,
@@ -189,7 +231,15 @@ fn assign_input_to_variables(
             env::EnvironmentScope::Global,
         )?;
     } else if !variable_names.is_empty() {
-        assign_to_named_variables(shell, input_line, ifs, skip_ifs_splitting, variable_names)?;
+        assign_to_named_variables(
+            shell,
+            params,
+            input_line,
+            ifs,
+            skip_ifs_splitting,
+            variable_names,
+        )
+        .await?;
     } else {
         shell.env_mut().update_or_add(
             "REPLY",
@@ -207,8 +257,9 @@ fn assign_input_to_variables(
 /// Fields are assigned one per variable, with any remaining fields joined by space
 /// and assigned to the last variable. If there are more variables than fields,
 /// the extra variables are set to empty strings.
-fn assign_to_named_variables(
+async fn assign_to_named_variables(
     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
     input_line: Option<&str>,
     ifs: &str,
     skip_ifs_splitting: bool,
@@ -219,6 +270,7 @@ fn assign_to_named_variables(
 
     for (i, name) in variable_names.iter().enumerate() {
         let is_last = i == variable_names.len() - 1;
+        check_name(name)?;
 
         let value = if fields.is_empty() {
             String::new()
@@ -229,8 +281,9 @@ fn assign_to_named_variables(
             fields.pop_front().unwrap_or_default()
         };
 
+        let name = assigned_name(shell, params, name).await?;
         shell.env_mut().update_or_add(
-            name,
+            &name,
             variables::ShellValueLiteral::Scalar(value),
             |_| Ok(()),
             env::EnvironmentLookup::Anywhere,
@@ -244,6 +297,45 @@ fn assign_to_named_variables(
     Ok(())
 }
 
+/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
+/// a name reference, that element with its subscript expanded, and evaluated for an indexed
+/// array, as an assignment does, in the order of the assignments. A subscript that fails to
+/// evaluate abandons the line, as in bash.
+async fn assigned_name(
+    shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
+    params: &brush_core::ExecutionParameters,
+    name: &str,
+) -> Result<String, brush_core::Error> {
+    let lookup = env::EnvironmentLookup::Anywhere;
+    let target = match shell.env().resolve_nameref(name, lookup) {
+        Ok(Some(target)) => target,
+        _ => name.to_owned(),
+    };
+    let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+        return Ok(target);
+    };
+    let index = shell.basic_expand_string(params, index).await?;
+    if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+        return Ok(format!("{array}[{index}]"));
+    }
+    let value = brush_parser::arithmetic::parse(&index)
+        .map_err(brush_core::Error::from)
+        .and_then(|expr| shell.eval_arithmetic(&expr));
+    Ok(format!(
+        "{array}[{}]",
+        value.map_err(brush_core::Error::into_line_abandoning)?
+    ))
+}
+
+/// Fails unless `name` is a variable name, or one with a subscript.
+fn check_name(name: &str) -> Result<(), brush_core::Error> {
+    let array = name.strip_suffix(']').and_then(|n| n.split_once('['));
+    if env::valid_variable_name(array.map_or(name, |(array, _)| array)) {
+        return Ok(());
+    }
+    Err(ErrorKind::NotValidIdentifier(name.to_owned()).into())
+}
+
 /// Builds array field values from input, optionally splitting by IFS.
 fn build_array_fields(
     input_line: Option<&str>,
@@ -251,7 +343,7 @@ fn build_array_fields(
     skip_ifs_splitting: bool,
 ) -> Vec<(Option<String>, String)> {
     match input_line {
-        Some(line) if skip_ifs_splitting => {
+        Some(line) if skip_ifs_splitting && !line.is_empty() => {
             // With -N, don't split - put entire input as single element.
             vec![(None, line.to_string())]
         }
@@ -291,6 +383,8 @@ enum ReadResult {
     Eof(Option<String>),
     /// Input was interrupted (e.g., Ctrl+C). No content is returned.
     Interrupted,
+    /// A signal that the shell caught ended the read. No content is returned.
+    Signaled(TrapSignal),
     /// The operation timed out. Contains any partial content read before timeout.
     TimedOut(Option<String>),
     /// For `-t 0`: input is immediately available (exit 0).
@@ -322,6 +416,8 @@ enum InputEvent {
     Timeout,
     /// Ctrl+C was pressed.
     CtrlC,
+    /// The shell caught a signal that ends the read.
+    Signal(TrapSignal),
     /// Ctrl+D was pressed.
     CtrlD,
     /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
@@ -335,6 +431,7 @@ impl InputReader {
         input: brush_core::openfiles::OpenFile,
         timeout: Option<Duration>,
         term_mode: Option<brush_core::terminal::AutoModeGuard>,
+        interrupting: Vec<TrapSignal>,
     ) -> Self {
         Self {
             input: std::io::BufReader::with_capacity(
@@ -344,6 +441,8 @@ impl InputReader {
                     // A deadline too far off to represent is no deadline at all.
                     deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
                     unread: VecDeque::new(),
+                    interrupting,
+                    signal: None,
                 },
             ),
             pending: VecDeque::new(),
@@ -384,6 +483,9 @@ impl InputReader {
                         if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
                             return Ok(InputEvent::Timeout);
                         }
+                        if let Some(signal) = self.input.get_ref().signal {
+                            return Ok(InputEvent::Signal(signal));
+                        }
                         return Err(e.into_io_error().into());
                     }
                     self.pending
@@ -415,12 +517,36 @@ struct PolledInput {
     deadline: Option<Instant>,
     /// Bytes given back after a read that would have blocked, to read again first.
     unread: VecDeque<u8>,
+    /// The signals that end the read before input comes.
+    interrupting: Vec<TrapSignal>,
+    /// The signal that ended the read.
+    signal: Option<TrapSignal>,
 }
 
 impl Read for PolledInput {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         if !self.unread.is_empty() {
             return self.unread.read(buf);
+        }
+        while !self.interrupting.is_empty() {
+            let slice = self.deadline.map_or(SIGNAL_POLL_INTERVAL, |deadline| {
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(SIGNAL_POLL_INTERVAL)
+            });
+            if brush_core::sys::poll::poll_for_input(&self.input, slice)? {
+                break;
+            }
+            self.signal = brush_core::sys::signal::caught_signal(&self.interrupting);
+            if self.signal.is_some() {
+                return Err(std::io::Error::other("a signal ended the read"));
+            }
+            if self
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
         }
         if let Some(deadline) = self.deadline {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -491,6 +617,8 @@ async fn read_line_with_reader(
             InputEvent::CtrlC => {
                 return Ok(ReadResult::Interrupted);
             }
+
+            InputEvent::Signal(signal) => return Ok(ReadResult::Signaled(signal)),
 
             // Let whatever feeds the input (on wasm, another task writing to the
             // pipe) run, then try again.
@@ -576,6 +704,7 @@ impl ReadCommand {
         input_file: brush_core::openfiles::OpenFile,
         mut stderr_file: impl std::io::Write,
         timeout: Option<Duration>,
+        interrupting: Vec<TrapSignal>,
     ) -> Result<ReadResult, brush_core::Error> {
         let term_mode = self.setup_terminal_settings(&input_file)?;
 
@@ -588,7 +717,7 @@ impl ReadCommand {
         }
 
         // Determine delimiter based on options.
-        let delimiter = if self.return_after_n_chars_no_delimiter.is_some() {
+        let delimiter = if !self.return_after_n_chars_no_delimiter.is_empty() {
             None
         } else if let Some(delimiter_str) = &self.delimiter {
             if delimiter_str.is_empty() {
@@ -602,10 +731,15 @@ impl ReadCommand {
 
         let char_limit = self
             .return_after_n_chars_no_delimiter
-            .or(self.return_after_n_chars);
+            .last()
+            .or_else(|| self.return_after_n_chars.last())
+            .and_then(|text| count(text));
+        if char_limit == Some(0) {
+            return Ok(ReadResult::Line(String::new()));
+        }
 
         // Create the input reader.
-        let mut reader = InputReader::new(input_file, timeout, term_mode);
+        let mut reader = InputReader::new(input_file, timeout, term_mode, interrupting);
 
         // Handle -t 0 special case: just check if input is available without reading.
         if timeout == Some(Duration::ZERO) {
@@ -654,7 +788,12 @@ impl ReadCommand {
 ///
 /// TODO(read): Bash uses $TMOUT as a default timeout for `read` when -t is not specified.
 fn parse_timeout(spec: &str) -> Option<Duration> {
-    let secs: f64 = spec.parse().ok()?;
+    let unsigned = spec.strip_prefix(['+', '-']).unwrap_or(spec);
+    if !unsigned.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    let zero = matches!(unsigned, "" | ".");
+    let secs: f64 = if zero { 0.0 } else { spec.parse().ok()? };
 
     // -0 is a zero timeout; other negatives, infinities and NaN are invalid.
     if !secs.is_finite() || secs < 0.0 {
@@ -746,6 +885,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
     fields
 }
 
+/// A count or a descriptor of read: a number from 0 to 2^31 - 1.
+fn count(text: &str) -> Option<usize> {
+    let n = i32::try_from(text.parse::<i64>().ok()?).ok()?;
+    usize::try_from(n).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use itertools::assert_equal;
@@ -766,7 +911,8 @@ mod tests {
         let (rx, mut tx) = std::io::pipe().unwrap();
         tx.write_all(b"\xc3").unwrap();
 
-        let mut reader = InputReader::new(rx.into(), Some(Duration::from_millis(100)), None);
+        let mut reader =
+            InputReader::new(rx.into(), Some(Duration::from_millis(100)), None, vec![]);
         let config = LineReaderConfig {
             delimiter: Some(DEFAULT_DELIMITER),
             char_limit: None,
@@ -795,7 +941,7 @@ mod tests {
             None,
             Some(b"\xa9d\nrest".as_slice()),
         ]);
-        let mut reader = InputReader::new(file, None, None);
+        let mut reader = InputReader::new(file, None, None, vec![]);
         let config = LineReaderConfig {
             delimiter: Some(DEFAULT_DELIMITER),
             char_limit: None,

@@ -1,0 +1,25 @@
+name: "Compat patch list-in-nested-replacement"
+cases:
+  - name: "$@ in a replacement nested in a parameter expansion word"
+    stdin: |
+      y='a  b'; arr=('m  n' o); set -- 'p  q' r
+      echo "[${u:-${y/a/$@}}] [${u:-${y/a/${arr[@]}}}]"
+
+  - name: "Where $@ in a replacement splits into words joined with spaces"
+    stdin: |
+      y='a  b'; set -- 'p  q' r
+      f() { printf '<%s>' "$@"; echo; }
+      f "${u:-${v:-$@}}"
+      f "${u:+${y/a/$@}}" "${y:+${y/a/$@}}"
+      f "${u:-${y//a/$@}}" "${u:-x${y/a/$@}}"
+      f "${y/a/${u:-$@}}" "${y/a/$@}"
+      f "${u:-${y/a/${u:-$@}}}"
+      v=${u:-${y/a/$@}}; f "$v"
+      f ${u:-"${y/a/$@}"}
+      f "${u:-${y/a/"$@"}}" "${u:-${y/a/$*}}"
+      IFS=:; f "${u:-${y/a/$@}}"
+      IFS=; f "${u:-${y/a/$@}}"
+
+  - name: "An empty pattern still expands the replacement"
+    ignore_stderr: true
+    args: ["-c", "v=abc; p=; unset s; echo \"${v/$p/${s:?oops}}\"; echo after"]

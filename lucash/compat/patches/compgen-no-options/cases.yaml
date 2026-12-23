@@ -1,0 +1,16 @@
+name: "Compat patch compgen-no-options"
+cases:
+  - name: "compgen with no options succeeds"
+    stdin: |
+      compgen; echo "rc=$?"
+      compgen x; echo "rc=$?"
+      compgen -- -x; echo "rc=$?"
+      compgen -o nospace x; echo "rc=$?"
+
+  - name: "compgen with any option and no candidates fails"
+    stdin: |
+      for cmd in 'compgen -P a x' 'compgen -S a' 'compgen -X a' "compgen -W ''" \
+          'compgen -A alias zzq' 'compgen -a zzq' 'compgen -G zzq*' 'compgen -o default zzq'; do
+        $cmd; echo "$cmd: rc=$?"
+      done
+      compgen -W ''; echo "compgen -W with no words: rc=$?"

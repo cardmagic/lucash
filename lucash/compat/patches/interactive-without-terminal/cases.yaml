@@ -1,0 +1,16 @@
+name: "Compat patch interactive-without-terminal"
+cases:
+  - name: "An interactive shell without a terminal has no job control"
+    ignore_stderr: true # bash says why it has no job control
+    args:
+      - "-i"
+      - "-c"
+      - 'case $- in *m*) echo "job control";; *) echo "no job control";; esac'
+
+  - name: "An interactive shell that reads a script without a terminal has no job control"
+    ignore_stderr: true
+    args:
+      - "-i"
+    stdin: |
+      case $- in *m*) echo "job control";; *) echo "no job control";; esac
+      fg; echo "fg: $?"

@@ -54,6 +54,9 @@ pub trait ErrorFormatter: Clone + Default + Send + Sync + 'static {
         shell: &Shell<impl extensions::ShellExtensions>,
     ) -> String {
         let _ = shell;
+        if error.is_reported() {
+            return String::new();
+        }
         std::format!("error: {error:#}\n")
     }
 }

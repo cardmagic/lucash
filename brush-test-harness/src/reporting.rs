@@ -437,6 +437,7 @@ pub fn report_results(results: Vec<TestCaseSetResults>, options: &TestOptions) -
         OutputFormat::Pretty => report_results_pretty(results, options),
         OutputFormat::Junit => report_results_junit(results, options),
         OutputFormat::Terse => Ok(()),
+        OutputFormat::Outcomes => Ok(crate::lucash::write_outcomes(&results, std::io::stdout())?),
     }
 }
 

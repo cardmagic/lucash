@@ -16,12 +16,23 @@ pub struct Error {
     /// Whether or not the error should be considered a "fatal" error that would
     /// result in abnormal exit of a non-interactive shell.
     fatal: bool,
+
+    /// Whether the error drops the rest of the line, also in the callers of a function.
+    abandons_line: bool,
+
+    /// Whether the error was shown on the standard error of the redirections around it.
+    reported: bool,
 }
 
 /// Monolithic error type for the shell
 #[derive(thiserror::Error, Debug)]
 #[non_exhaustive]
 pub enum ErrorKind {
+    /// A function substitution ended with `exit`, `break`, or `continue`, which acts on the
+    /// command that holds it, with the given status.
+    #[error("a function substitution ended its command")]
+    FunctionSubstitutionFlow(results::ExecutionControlFlow, results::ExecutionExitCode),
+
     /// A tilde expression was used without a valid HOME variable
     #[error("cannot expand tilde expression with HOME not set")]
     TildeWithoutValidHome,
@@ -58,9 +69,29 @@ pub enum ErrorKind {
     #[error("cannot assign in this way")]
     CannotAssignToSpecialParameter,
 
+    /// A chain of name references leads back to the variable it starts at.
+    #[error("warning: {0}: circular name reference")]
+    CircularNameReference(String),
+
+    /// A chain of name references is longer than the shell follows.
+    #[error("warning: {0}: maximum nameref depth (8) exceeded")]
+    NamerefDepthExceeded(String),
+
+    /// A name is not a valid variable name for the operation.
+    #[error("`{0}': not a valid identifier")]
+    NotValidIdentifier(String),
+
+    /// An array subscript is not valid for the operation.
+    #[error("{0}: bad array subscript")]
+    BadArraySubscript(String),
+
     /// Checked expansion error.
     #[error("expansion error: {0}")]
     CheckedExpansionError(String),
+
+    /// The command of a command substitution failed to parse.
+    #[error("command substitution: {0}")]
+    CommandSubstitutionParseError(brush_parser::ParseError),
 
     /// A reference was made to an unknown shell function.
     #[error("function not found: {0}")]
@@ -69,6 +100,10 @@ pub enum ErrorKind {
     /// Command was not found.
     #[error("command not found: {0}")]
     CommandNotFound(String),
+
+    /// The program to run is not at the path the shell runs it by.
+    #[error("{}: No such file or directory", .0.display())]
+    ProgramNotFound(PathBuf),
 
     /// Not a builtin.
     #[error("not a shell builtin: {0}")]
@@ -260,6 +295,10 @@ pub enum ErrorKind {
     #[error("interrupted")]
     Interrupted,
 
+    /// A foreground interrupt ended the current input unit.
+    #[error("input interrupted")]
+    InputAbortedByInterrupt,
+
     /// Maximum function call depth was exceeded.
     #[error("maximum function call depth exceeded")]
     MaxFunctionCallDepthExceeded,
@@ -334,6 +373,10 @@ pub enum ErrorKind {
     /// A glob pattern failed to match any files (failglob).
     #[error("no match: {0}")]
     NoMatch(String),
+
+    /// A builtin was given more operands than it takes.
+    #[error("too many arguments")]
+    TooManyArguments,
 }
 
 /// Trait implementable by built-in commands to represent errors.
@@ -371,12 +414,16 @@ where
 impl From<&ErrorKind> for results::ExecutionExitCode {
     fn from(value: &ErrorKind) -> Self {
         match value {
-            ErrorKind::CommandNotFound(..) => Self::NotFound,
+            ErrorKind::FunctionSubstitutionFlow(_, exit_code) => *exit_code,
+            ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
+            ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
             ErrorKind::Unimplemented(..) => Self::Unimplemented,
             ErrorKind::ParseError(..) => Self::InvalidUsage,
+            ErrorKind::CommandSubstitutionParseError(..) => Self::InvalidUsage,
             ErrorKind::FunctionParseError(..) => Self::InvalidUsage,
             ErrorKind::TestCommandParseError(..) => Self::InvalidUsage,
             ErrorKind::IntegerExpressionExpected(..) => Self::InvalidUsage,
+            ErrorKind::TooManyArguments => Self::InvalidUsage,
             ErrorKind::FailedToExecuteCommand(..) => Self::CannotExecute,
             ErrorKind::FunctionNameShadowsSpecialBuiltin { .. } => Self::InvalidUsage,
             ErrorKind::IoError(io_err) => io_err.into(),
@@ -411,6 +458,8 @@ where
         Self {
             kind: Box::new(convertible_to_kind.into()),
             fatal: false,
+            abandons_line: false,
+            reported: false,
         }
     }
 }
@@ -428,9 +477,57 @@ impl Error {
         self.fatal
     }
 
+    /// Marks this error as one that drops the rest of the line, also in the callers of a
+    /// function, as an assignment error does in bash.
+    #[must_use]
+    pub const fn into_line_abandoning(mut self) -> Self {
+        self.abandons_line = true;
+        self
+    }
+
+    /// Shows this error on `stderr`, the standard error of the redirections around the command
+    /// that met it, as bash does, and marks it so that it is not shown again.
+    pub(crate) fn report_on(
+        mut self,
+        shell: &Shell<impl extensions::ShellExtensions>,
+        mut stderr: impl std::io::Write,
+    ) -> Self {
+        let _ = shell.display_error(&mut stderr, &self);
+        self.reported = true;
+        self
+    }
+
+    /// Marks this error as shown, for a builtin that wrote its own message.
+    #[must_use]
+    pub const fn into_reported(mut self) -> Self {
+        self.reported = true;
+        self
+    }
+
+    /// Returns whether this error was shown already, so the shell does not show it again.
+    pub const fn is_reported(&self) -> bool {
+        self.reported
+    }
+
+    /// Returns whether this error drops the rest of the line, also in the callers of a function.
+    pub const fn abandons_line(&self) -> bool {
+        self.abandons_line
+    }
+
     /// Returns a reference to the error kind.
     pub fn kind(&self) -> &ErrorKind {
         &self.kind
+    }
+
+    /// Whether the input loop can discard the interrupted input and read the next command.
+    pub fn is_input_aborted_by_interrupt(&self) -> bool {
+        match self.kind() {
+            ErrorKind::InputAbortedByInterrupt => true,
+            ErrorKind::BuiltinError(inner, _) => (inner.as_ref() as &dyn std::error::Error)
+                .downcast_ref::<Self>()
+                .is_some_and(Self::is_input_aborted_by_interrupt),
+            _ => false,
+        }
     }
 
     /// Try to extract a reference to the underlying `std::io::Error`, if any.
@@ -459,6 +556,23 @@ impl Error {
         }
     }
 
+    /// Returns whether this error is about an unset or null parameter, also in an arithmetic
+    /// expression or under the error of a builtin.
+    fn is_parameter_error(&self) -> bool {
+        match &*self.kind {
+            ErrorKind::CheckedExpansionError(_)
+            | ErrorKind::ExpandingUnsetVariable(_)
+            | ErrorKind::EvalError(crate::arithmetic::EvalError::ExpandingUnsetVariable(_)) => true,
+            ErrorKind::BuiltinError(inner, _) => {
+                let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
+                inner
+                    .downcast_ref::<Self>()
+                    .is_some_and(Self::is_parameter_error)
+            }
+            _ => false,
+        }
+    }
+
     /// Converts this error into an execution result for the shell.
     ///
     /// # Arguments
@@ -468,8 +582,27 @@ impl Error {
         self,
         shell: &Shell<impl extensions::ShellExtensions>,
     ) -> results::ExecutionResult {
+        if let ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code) = *self.kind {
+            return results::ExecutionResult {
+                next_control_flow,
+                exit_code,
+            };
+        }
         let next_control_flow = self.to_control_flow(shell);
-        let exit_code = results::ExecutionExitCode::from(&self);
+        let exit_code = if self.fatal
+            && self.is_parameter_error()
+            && !shell.options().interactive
+            && !shell.options().exit_on_nonzero_command_exit
+            && !shell.is_subshell()
+            && shell
+                .call_stack()
+                .iter()
+                .any(|f| f.frame_type.is_command_string())
+        {
+            results::ExecutionExitCode::NotFound
+        } else {
+            results::ExecutionExitCode::from(&self)
+        };
 
         results::ExecutionResult {
             next_control_flow,

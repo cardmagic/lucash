@@ -1,0 +1,74 @@
+diff --git a/brush-builtins/src/popd.rs b/brush-builtins/src/popd.rs
+index c6bab903bb55c8b3669a444e6e22e6c76c7b9a2e..97318b9a62cc3c053122b50bc706e26b4229f2a2 100644
+--- a/brush-builtins/src/popd.rs
++++ b/brush-builtins/src/popd.rs
+@@ -1,4 +1,5 @@
+ use brush_core::{ExecutionResult, builtins};
++use winnow_args::value::Signed;
+ 
+ /// Pop a path from the current directory stack.
+ #[derive(winnow_args::Args)]
+@@ -7,7 +8,11 @@ pub(crate) struct PopdCommand {
+     /// Pop the path without changing the current working directory.
+     #[arg(short = 'n')]
+     no_directory_change: bool,
+-    // TODO(popd): implement +N and -N
++
++    /// Remove the `+N`th directory from the left of the listing of `dirs`, or
++    /// the `-N`th from the right. If repeated, the last one is used.
++    #[arg(positional, numeric, value_name = "INDEX")]
++    indices: Vec<Signed<usize>>,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(PopdCommand);
+@@ -19,19 +24,26 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PopdCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        if let Some(popped) = context.shell.directory_stack_mut().pop() {
+-            if !self.no_directory_change {
+-                context.shell.set_working_dir(&popped)?;
+-            }
++        let len = context.shell.directory_stack().len();
++        if len == 0 {
++            return Err(crate::dirs::DirError::DirStackEmpty);
++        }
++        let index = self.indices.last().copied().unwrap_or(Signed::Plus(0));
++        let Some(i) = crate::dirs::resolve(index, len + 1) else {
++            return Ok(crate::dirs::report_out_of_range(&context, index)?);
++        };
++        let position = len - i.max(1);
++        if i == 0 && !self.no_directory_change {
++            let target = context.shell.directory_stack().get(position).cloned();
++            context.shell.set_working_dir(target.unwrap_or_default())?;
++        }
++        context.shell.directory_stack_mut().remove(position);
+ 
+-            // Display dirs.
+-            let dirs_cmd = crate::dirs::DirsCommand::default();
+-            // The change to the stack decides the status, not the listing.
+-            let _ = dirs_cmd.execute(context).await?;
++        // Display dirs.
++        let dirs_cmd = crate::dirs::DirsCommand::default();
++        // The change to the stack decides the status, not the listing.
++        let _ = dirs_cmd.execute(context).await?;
+ 
+-            Ok(ExecutionResult::success())
+-        } else {
+-            Err(crate::dirs::DirError::DirStackEmpty)
+-        }
++        Ok(ExecutionResult::success())
+     }
+ }
+diff --git a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+index 5f207fcfe2806280726838b5b98fe5874e8571ed..83281acffba09a8416e9733dab188839faeb4b93 100644
+--- a/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/pushd_popd_dirs.yaml
+@@ -168,7 +168,6 @@ cases:
+       pushd +9 >/dev/null; echo "rc=$?"
+ 
+   - name: "popd takes +N and -N"
+-    known_failure: true # TODO(popd): +N and -N are not implemented
+     ignore_stderr: true
+     stdin: |
+       cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null

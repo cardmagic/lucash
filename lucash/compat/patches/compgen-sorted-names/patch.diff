@@ -1,0 +1,93 @@
+diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
+index b504a861d2d4da6f13fa83325d2cbfac51416a3e..09bdbb5da75e96841916d8fb840bdeb639b551a5 100644
+--- a/brush-core/src/completion.rs
++++ b/brush-core/src/completion.rs
+@@ -756,8 +756,8 @@ impl Spec {
+         for action in &self.actions {
+             let c = &mut candidates;
+             match action {
+-                // Aliases and functions are stored unordered; bash enumerates them sorted
+-                // by name.
++                // Aliases, functions, variables, and options are stored unordered; bash
++                // enumerates them sorted by name.
+                 CompleteAction::Alias => {
+                     extend_matching(c, shell.aliases().keys().sorted(), prefix);
+                 }
+@@ -767,7 +767,8 @@ impl Spec {
+                         .env()
+                         .iter()
+                         .filter(|(_, var)| var.value().is_array())
+-                        .map(|(name, _)| name),
++                        .map(|(name, _)| name)
++                        .sorted(),
+                     prefix,
+                 ),
+                 CompleteAction::Binding => extend_matching(
+@@ -809,7 +810,8 @@ impl Spec {
+                         .env()
+                         .iter()
+                         .filter(|(_, var)| var.is_exported())
+-                        .map(|(name, _)| name),
++                        .map(|(name, _)| name)
++                        .sorted(),
+                     prefix,
+                 ),
+                 CompleteAction::File => {
+@@ -853,14 +855,16 @@ impl Spec {
+                     c,
+                     namedoptions::options(namedoptions::ShellOptionKind::SetO)
+                         .iter()
+-                        .map(|option| option.name),
++                        .map(|option| option.name)
++                        .sorted(),
+                     prefix,
+                 ),
+                 CompleteAction::ShOpt => extend_matching(
+                     c,
+                     namedoptions::options(namedoptions::ShellOptionKind::Shopt)
+                         .iter()
+-                        .map(|option| option.name),
++                        .map(|option| option.name)
++                        .sorted(),
+                     prefix,
+                 ),
+                 CompleteAction::Signal => extend_matching(
+@@ -880,7 +884,12 @@ impl Spec {
+                 ),
+                 CompleteAction::User => extend_matching(c, users::get_all_users()?, prefix),
+                 CompleteAction::Variable => {
+-                    extend_matching(c, shell.env().iter().map(|(name, _)| name), prefix);
++                    let names = shell.env().iter().map(|(name, _)| name);
++                    extend_matching(
++                        c,
++                        names.filter(|name| name.starts_with(prefix)).sorted(),
++                        prefix,
++                    );
+                 }
+             }
+         }
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index e8d9a339bab94a5cc3943a69c59cec3fe57a7344..8fae801e55b0bc884133530482f0bfdcb35d3a76 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -572,12 +572,10 @@ cases:
+       echo next
+ 
+   - name: "compgen -A shopt lists names in order"
+-    known_failure: true # TODO(compgen): shopt names come out in a different order on each run
+     stdin: |
+       compgen -A shopt | grep -E '^(ext|exp|exe|cdable|cdspell|checkhash|checkwinsize|cmdhist)'
+ 
+   - name: "compgen -A setopt lists names in order"
+-    known_failure: true # TODO(compgen): set -o names come out in a different order on each run
+     stdin: |
+       compgen -A setopt | grep -E '^(allexport|braceexpand|emacs|errexit|errtrace|functrace|hashall|histexpand|history|ignoreeof)$'
+ 
+@@ -649,7 +647,6 @@ cases:
+       compgen -A signal | grep -E '^(EXIT|SIGHUP|SIGINT|SIGKILL|SIGTERM|DEBUG|ERR|RETURN)$'
+ 
+   - name: "compgen -A variable lists names sorted"
+-    known_failure: true # TODO(compgen): variable names come out in a different order on each run
+     stdin: |
+       zv5=1 zv3=1 zv8=1 zv1=1 zv7=1 zv2=1 zv6=1 zv4=1
+       compgen -v zv

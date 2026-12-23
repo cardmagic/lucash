@@ -395,6 +395,28 @@ pub enum ParameterExpr {
         /// Optionally provides a pattern to match.
         pattern: Option<String>,
     },
+    /// Toggle the case of the first character of the given parameter.
+    ToggleCaseFirstChar {
+        /// The parameter.
+        parameter: Parameter,
+        /// Whether to treat the expanded parameter as an indirect
+        /// reference, which should be subsequently dereferenced
+        /// for the expansion.
+        indirect: bool,
+        /// Optionally provides a pattern to match.
+        pattern: Option<String>,
+    },
+    /// Toggle the case of the portion of the given parameter matching the given pattern.
+    ToggleCasePattern {
+        /// The parameter.
+        parameter: Parameter,
+        /// Whether to treat the expanded parameter as an indirect
+        /// reference, which should be subsequently dereferenced
+        /// for the expansion.
+        indirect: bool,
+        /// Optionally provides a pattern to match.
+        pattern: Option<String>,
+    },
     /// Replace occurrences of the given pattern in the given parameter.
     ReplaceSubstring {
         /// The parameter.
@@ -416,6 +438,14 @@ pub enum ParameterExpr {
         prefix: String,
         /// Whether to concatenate the results.
         concatenate: bool,
+    },
+    /// Run a command in the current shell, and give its output, or the value that it leaves
+    /// in `REPLY` (`${ command; }` and `${| command; }`, from bash 5.3).
+    FunctionSubstitution {
+        /// The command to run.
+        command: String,
+        /// Whether the value is the one that the command leaves in `REPLY`.
+        reply: bool,
     },
     /// Select member keys from the named array.
     MemberKeys {
@@ -661,6 +691,10 @@ pub fn parse_double_quoted_text(
     kind: DoubleQuotedTextKind,
     options: &ParserOptions,
 ) -> Result<Vec<WordPieceWithSource>, error::WordParseError> {
+    let joined = (kind == DoubleQuotedTextKind::WordInHereDocOrPrompt)
+        .then(|| expansion_parser::quotes_joined_text(text, options).ok())
+        .flatten();
+    let text = joined.as_deref().unwrap_or(text);
     expansion_parser::unexpanded_double_quoted_text(text, options, &kind.rules())
         .map_err(|err| error::WordParseError::Word(text.to_owned(), err.into()))
 }
@@ -741,11 +775,7 @@ pub fn parse_scalar_assignment(
 /// * `value` - The candidate compound value text, including its enclosing parentheses.
 /// * `options` - The parser options to use.
 #[must_use]
-#[allow(
-    dead_code,
-    reason = "kept for upcoming callers; crate-private until its error handling is settled"
-)]
-pub(crate) fn parse_compound_assignment_value(
+pub fn parse_compound_assignment_value(
     value: &str,
     options: &ParserOptions,
 ) -> Option<Vec<(Option<ast::Word>, ast::Word)>> {
@@ -837,6 +867,17 @@ fn parse_array_elements<'a>(
         .collect()
 }
 
+/// Joins the chars of a backquoted command.
+fn backquoted_text(chars: Vec<&str>) -> String {
+    let mut command: String = chars.into_iter().collect();
+    // TODO(tokenizer): A backslash ending the input is reported as an unterminated
+    // escape, where bash takes it literally; escape it so it stays literal.
+    if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
+        command.push('\\');
+    }
+    command
+}
+
 peg::parser! {
     grammar expansion_parser(parser_options: &ParserOptions) for str {
         // Helper rule that enables pegviz to be used to visualize debug peg traces.
@@ -876,10 +917,31 @@ peg::parser! {
             } /
             text:$(non_brace_expr_text(<stop_condition()>)+) { BraceExpressionOrText::Text(text.to_owned()) }
 
-        // Parses text that is not considered to contain a brace expression.
+        // Parses text that is not considered to contain a brace expression. As in bash, the
+        // braces of a parameter expansion pair up first, so none of them is the brace
+        // expression's.
         rule non_brace_expr_text<T>(stop_condition: rule<T>) -> () =
+            "${" brace_paired_text()* "}" {} /
             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
             !brace_expr() !stop_condition() "{" {}
+
+        rule brace_paired_text() =
+            "{" brace_paired_text()* "}" /
+            "$(" paren_paired_text()* ")" /
+            quoted_paired_text() /
+            [^'{' | '}' | '\\' | '\'' | '"' | '`']
+
+        rule paren_paired_text() =
+            "(" paren_paired_text()* ")" /
+            "${" brace_paired_text()* "}" /
+            quoted_paired_text() /
+            [^'(' | ')' | '\\' | '\'' | '"' | '`']
+
+        rule quoted_paired_text() =
+            "\\" [_] /
+            "'" [^'\'']* "'" /
+            "\"" ("\\" [_] / [^'"' | '\\'])* "\"" /
+            "`" ("\\" [_] / [^'`' | '\\'])* "`"
 
         // Parses a complete brace expression, with no prefix or suffix.
         // Cached: each `{` is tried both as the start of a brace expression and as plain text,
@@ -1020,6 +1082,7 @@ peg::parser! {
         rule double_quoted_word_piece() -> WordPiece =
             arithmetic_expansion() /
             legacy_arithmetic_expansion() /
+            "`" c:double_quoted_backquoted_command() "`" { WordPiece::BackquotedCommandSubstitution(c) } /
             command_substitution() /
             parameter_expansion() /
             double_quoted_escape_sequence() /
@@ -1079,6 +1142,18 @@ peg::parser! {
         // prompt, a word nested in a parameter expansion that is itself double-quoted).
         pub(crate) rule unexpanded_double_quoted_text(o: &DoubleQuotedTextRules) -> Vec<WordPieceWithSource> =
             runs:quoted_text_run(o)* ![_] { runs.into_iter().flatten().collect() }
+
+        pub(crate) rule quotes_joined_text() -> String =
+            runs:quotes_joined_run()* ![_] { runs.concat() }
+
+        rule quotes_joined_run() -> String =
+            "\"" pieces:quotes_joined_piece(true)* "\""? { pieces.concat() } /
+            quotes_joined_piece(false)
+
+        rule quotes_joined_piece(quoted: bool) -> String =
+            s:$(dollar_sign_word_piece()) { s.to_owned() } /
+            "\\" c:$([^ '$' | '`' | '\\' | '"' | '}' | '\n']) {? if quoted { Ok(c.to_owned()) } else { Err("kept") } } /
+            s:$("\\" [_] / [^ '"']) { s.to_owned() }
 
         // Either the text between a pair of quotes that are themselves removed, or one piece.
         // (A pair left open runs to the end of the text.)
@@ -1176,7 +1251,7 @@ peg::parser! {
             "-" n:$(['0'..='9']*) &tilde_terminator() {? n.parse().map_or_else(|_| Err("dir stack index out of range"), |n| Ok(TildeExpr::NthDirFromBottomOfDirStack { n })) } /
             user:$(portable_filename_char()*) &tilde_terminator() { TildeExpr::UserHome(user.to_owned()) }
 
-        rule tilde_terminator() = ['/' | ':' | ';' | '}'] / ![_]
+        rule tilde_terminator() = ['/' | ':'] / ![_]
 
         rule portable_filename_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '.' | '_' | '-']
 
@@ -1187,6 +1262,13 @@ peg::parser! {
         // at every enclosing level, taking time exponential in the nesting depth.
         #[cache]
         rule parameter_expansion() -> WordPiece =
+            "${" reply:("|" { true } / &[' ' | '\t' | '\n'] { false })
+                command:function_substitution_body() "}" {
+                WordPiece::ParameterExpansion(ParameterExpr::FunctionSubstitution {
+                    command: command.to_owned(),
+                    reply,
+                })
+            } /
             "${" e:parameter_expression() "}" {
                 WordPiece::ParameterExpansion(e)
             } /
@@ -1200,8 +1282,7 @@ peg::parser! {
         // As in bash, these always start an expansion, whose end the tokenizer finds (so it
         // always does, in a word the tokenizer accepted). If none parses, the text is malformed
         // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
-        // TODO(expansion): #540: the same holds for `${`, which is still taken as text.
-        rule expansion_opener() = "$" ['(' | '[']
+        rule expansion_opener() = "$" ['(' | '[' | '{']
 
         rule parameter_expression() -> ParameterExpr =
             indirect:parameter_indirection() parameter:parameter() test_type:parameter_test_type() "-" default_value:parameter_expression_word()? {
@@ -1288,10 +1369,16 @@ peg::parser! {
             } /
             indirect:parameter_indirection() parameter:parameter() "," pattern:parameter_expression_word()? {
                 ParameterExpr::LowercaseFirstChar { parameter, indirect, pattern }
+            } /
+            indirect:parameter_indirection() parameter:parameter() "~~" pattern:parameter_expression_word()? {
+                ParameterExpr::ToggleCasePattern { parameter, indirect, pattern }
+            } /
+            indirect:parameter_indirection() parameter:parameter() "~" pattern:parameter_expression_word()? {
+                ParameterExpr::ToggleCaseFirstChar { parameter, indirect, pattern }
             }
 
         rule parameter_indirection() -> bool =
-            non_posix_extensions_enabled() "!" { true } /
+            non_posix_extensions_enabled() "!" !"-" &parameter() { true } /
             { false }
 
         rule non_posix_parameter_transformation_op() -> ParameterTransformOp =
@@ -1357,16 +1444,19 @@ peg::parser! {
             }
         }}
 
-        rule backquoted_command() -> String =
-            chars:(backquoted_char()*) {
-                let mut command: String = chars.into_iter().collect();
-                // TODO(tokenizer): A backslash ending the input is reported as an unterminated
-                // escape, where bash takes it literally; escape it so it stays literal.
-                if command.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
-                    command.push('\\');
-                }
-                command
+        rule function_substitution_body() -> &'input str = #{|input, pos| {
+            let rest = input.split_at(pos).1;
+            match crate::tokenizer::function_substitution_body(rest, &parser_options.tokenizer_options()) {
+                Ok(body) => peg::RuleResult::Matched(pos + body.len(), body),
+                Err(_) => peg::RuleResult::Failed,
             }
+        }}
+
+        rule backquoted_command() -> String =
+            chars:(backquoted_char()*) { backquoted_text(chars) }
+
+        rule double_quoted_backquoted_command() -> String =
+            chars:(("\\" s:$("\"") { s } / backquoted_char())*) { backquoted_text(chars) }
 
         // As in bash, a backslash is removed only before `$`, `` ` ``, or `\`. (The tokenizer
         // already removed line continuations.)
@@ -1851,10 +1941,7 @@ mod tests {
         use DoubleQuotedTextKind::WordInHereDocOrPrompt as Word;
 
         // The word's own quotes are removed.
-        assert_eq!(
-            quoted_text(r#"a"b c"d"#, Word)?,
-            [text("a"), text("b c"), text("d")]
-        );
+        assert_eq!(quoted_text(r#"a"b c"d"#, Word)?, [text("ab cd")]);
         assert_eq!(quoted_text(r#""it's""#, Word)?, [text("it's")]);
         assert_eq!(quoted_text(r#""""#, Word)?, []);
         assert_eq!(quoted_text("", Word)?, []);
@@ -1870,24 +1957,15 @@ mod tests {
                 text("d")
             ]
         );
-        assert_eq!(
-            quoted_text(r#""a\zb\'c""#, Word)?,
-            [
-                text("a"),
-                escape(r"\z"),
-                text("b"),
-                escape(r"\'"),
-                text("c")
-            ]
-        );
+        assert_eq!(quoted_text(r#""a\zb\'c""#, Word)?, [text("azb'c")]);
 
         // A pair of quotes may enclose expansions, and a pair left open runs to the end.
         let pieces = quoted_text(r#"x"a $y b"z"#, Word)?;
-        assert_eq!(pieces.len(), 5);
-        assert_eq!(pieces[1], text("a "));
-        assert_matches!(pieces[2], WordPiece::ParameterExpansion(_));
-        assert_eq!(pieces[3], text(" b"));
-        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("a"), text("b")]);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0], text("xa "));
+        assert_matches!(pieces[1], WordPiece::ParameterExpansion(_));
+        assert_eq!(pieces[2], text(" bz"));
+        assert_eq!(quoted_text(r#"a"b"#, Word)?, [text("ab")]);
 
         // `$'...'` is text, as in the body.
         assert_eq!(quoted_text(r"a$'b\tc'd", Word)?, [text(r"a$'b\tc'd")]);

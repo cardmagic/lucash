@@ -13,36 +13,54 @@ use crate::{
 
 #[allow(clippy::double_must_use)]
 #[async_recursion::async_recursion]
+/// Evaluates the expression of a `[[ ]]` command to its exit status: 0 when it is true, 1
+/// when it is false, and 2 when an `=~` operand is not a valid regular expression.
 pub(crate) async fn eval_extended_test_expr(
     expr: &ast::ExtendedTestExpr,
     shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
-) -> Result<bool, error::Error> {
+) -> Result<u8, error::Error> {
     match expr {
-        ast::ExtendedTestExpr::UnaryTest(op, operand) => {
-            apply_unary_predicate(op, operand, shell, params).await
-        }
+        ast::ExtendedTestExpr::UnaryTest(op, operand) => Ok(status(
+            apply_unary_predicate(op, operand, shell, params).await?,
+        )),
         ast::ExtendedTestExpr::BinaryTest(op, left, right) => {
-            apply_binary_predicate(op, left, right, shell, params).await
+            match apply_binary_predicate(op, left, right, shell, params).await {
+                Ok(result) => Ok(status(result)),
+                Err(err)
+                    if matches!(op, ast::BinaryPredicate::StringMatchesRegex)
+                        && matches!(err.kind(), error::ErrorKind::InvalidRegexError(..)) =>
+                {
+                    let _ = shell.display_error(&mut params.stderr(shell), &err);
+                    Ok(2)
+                }
+                Err(err) => Err(err),
+            }
         }
         ast::ExtendedTestExpr::And(left, right) => {
-            let result = eval_extended_test_expr(left, shell, params).await?
-                && eval_extended_test_expr(right, shell, params).await?;
-            Ok(result)
+            match eval_extended_test_expr(left, shell, params).await? {
+                0 => eval_extended_test_expr(right, shell, params).await,
+                left => Ok(left),
+            }
         }
         ast::ExtendedTestExpr::Or(left, right) => {
-            let result = eval_extended_test_expr(left, shell, params).await?
-                || eval_extended_test_expr(right, shell, params).await?;
-            Ok(result)
+            match eval_extended_test_expr(left, shell, params).await? {
+                0 => Ok(0),
+                _ => eval_extended_test_expr(right, shell, params).await,
+            }
         }
-        ast::ExtendedTestExpr::Not(expr) => {
-            let result = !eval_extended_test_expr(expr, shell, params).await?;
-            Ok(result)
-        }
+        ast::ExtendedTestExpr::Not(expr) => Ok(status(
+            eval_extended_test_expr(expr, shell, params).await? != 0,
+        )),
         ast::ExtendedTestExpr::Parenthesized(expr) => {
             eval_extended_test_expr(expr, shell, params).await
         }
     }
+}
+
+/// Returns the exit status of a test result.
+const fn status(result: bool) -> u8 {
+    if result { 0 } else { 1 }
 }
 
 async fn apply_unary_predicate(
@@ -74,14 +92,47 @@ async fn apply_unary_predicate(
             .await;
     }
 
+    let expanded_operand = match expanded_operand
+        .strip_suffix(']')
+        .and_then(|operand| operand.split_once('['))
+    {
+        Some((name, subscript))
+            if matches!(op, ast::UnaryPredicate::ShellVariableIsSetAndAssigned)
+                && !matches!(subscript, "@" | "*")
+                && !has_bracket_outside_single_quotes(&operand.value) =>
+        {
+            let subscript = expansion::basic_expand_word(shell, params, subscript).await?;
+            format!("{name}[{subscript}]")
+        }
+        _ => expanded_operand,
+    };
     apply_unary_predicate_to_str(op, expanded_operand.as_str(), shell, params)
+}
+
+/// Whether the text of a word has a `[` outside single quotes and not escaped.
+fn has_bracket_outside_single_quotes(text: &str) -> bool {
+    let mut quote = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('\''), _) => {}
+            (_, '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"') => quote = Some(c),
+            (_, '[') => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 #[expect(clippy::too_many_lines)]
 pub(crate) fn apply_unary_predicate_to_str(
     op: &ast::UnaryPredicate,
     operand: &str,
-    shell: &Shell<impl extensions::ShellExtensions>,
+    shell: &mut Shell<impl extensions::ShellExtensions>,
     params: &ExecutionParameters,
 ) -> Result<bool, error::Error> {
     match op {
@@ -194,12 +245,52 @@ pub(crate) fn apply_unary_predicate_to_str(
                 Ok(false)
             }
         }
-        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => Ok(shell.env().is_set(operand)),
-        ast::UnaryPredicate::ShellVariableIsSetAndNameRef => match shell.env().get(operand) {
-            Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
-            None => Ok(false),
-        },
+        ast::UnaryPredicate::ShellVariableIsSetAndAssigned => is_set_with_subscript(shell, operand),
+        ast::UnaryPredicate::ShellVariableIsSetAndNameRef => {
+            match shell.env().get_unresolved(operand) {
+                Some((_, reffed)) => Ok(reffed.value().is_set() && reffed.is_treated_as_nameref()),
+                None => Ok(false),
+            }
+        }
     }
+}
+
+/// Checks if the variable that the operand names is set. An operand with a subscript, such
+/// as `arr[1]`, checks that element of the array, after a name reference in its name is
+/// followed.
+fn is_set_with_subscript(
+    shell: &mut Shell<impl extensions::ShellExtensions>,
+    operand: &str,
+) -> Result<bool, error::Error> {
+    let (name, index) = match brush_parser::word::parse_parameter(operand, &shell.parser_options())
+    {
+        Ok(brush_parser::word::Parameter::NamedWithIndex { name, index }) => (name, index),
+        Ok(brush_parser::word::Parameter::NamedWithAllIndices { name, concatenate }) => {
+            (name, if concatenate { "*" } else { "@" }.to_owned())
+        }
+        _ => return Ok(shell.env().is_set(operand)),
+    };
+
+    let Some((_, var)) = shell.env().get(&name) else {
+        return Ok(false);
+    };
+    let index = if var.value().is_associative_array() {
+        index
+    } else if matches!(index.as_str(), "@" | "*") {
+        return Ok(!var.value().element_keys(shell).is_empty());
+    } else {
+        let scalar = !var.resolve_value(shell).is_array();
+        let index = shell.eval_arithmetic(&brush_parser::arithmetic::parse(&index)?)?;
+        if scalar && index < 0 {
+            return Ok(false);
+        }
+        index.to_string()
+    };
+
+    let Some((_, var)) = shell.env().get(&name) else {
+        return Ok(false);
+    };
+    Ok(var.value().get_at(&index, shell).is_ok_and(|v| v.is_some()))
 }
 
 #[expect(clippy::too_many_lines)]
@@ -226,9 +317,10 @@ async fn apply_binary_predicate(
             let (matches, captures) = match regex.matches(s.as_str()) {
                 Ok(Some(captures)) => (true, captures),
                 Ok(None) => (false, vec![]),
-                // If we can't compile the regex, don't abort the whole operation but make sure to
-                // report it.
-                // TODO(test): Docs indicate we should yield 2 on an invalid regex (not 1).
+                // The caller reports an invalid regex, and gives the command status 2.
+                Err(e) if matches!(e.kind(), error::ErrorKind::InvalidRegexError(..)) => {
+                    return Err(e);
+                }
                 Err(e) => {
                     tracing::warn!("error using regex: {}", e);
                     (false, vec![])

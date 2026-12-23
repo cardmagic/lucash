@@ -1,0 +1,333 @@
+diff --git a/brush-builtins/src/kill.rs b/brush-builtins/src/kill.rs
+index 3866250736468c270419676c069479e39c7379ee..f8e2502ca76b02c606b443f8b9f9a1302c3f61d1 100644
+--- a/brush-builtins/src/kill.rs
++++ b/brush-builtins/src/kill.rs
+@@ -144,6 +144,9 @@ fn send_signal(
+     let Ok(pid) = operand.parse() else {
+         return Err(format!("`{operand}': not a pid or valid job spec"));
+     };
++    if brush_core::subshells::send(pid, signal) && pid != 0 {
++        return Ok(());
++    }
+     let job_id = shell
+         .jobs()
+         .jobs
+diff --git a/brush-core/src/lib.rs b/brush-core/src/lib.rs
+index 25e5c9af17e80fd75fd3ea09ab79a06d609ab562..a12439f0e0976ab729b2b0caa507f34abf8ec23c 100644
+--- a/brush-core/src/lib.rs
++++ b/brush-core/src/lib.rs
+@@ -40,6 +40,7 @@ mod regex;
+ pub mod results;
+ mod shell;
+ pub mod sourceinfo;
++pub mod subshells;
+ pub mod sys;
+ pub mod tasks;
+ pub mod terminal;
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index 0ee29fc10457ed4b16d43a38fec9f8f93329fff1..3a2abd544da8bf14b64d2475a7dac25f03c760e0 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -117,6 +117,10 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
+     /// interactive loop has run.
+     command_number: usize,
+ 
++    /// The process ID of a subshell, and the signals that `kill` sent to it.
++    #[cfg_attr(feature = "serde", serde(skip))]
++    subshell_process: Option<crate::subshells::SubshellProcess>,
++
+     /// Shell name
+     name: Option<String>,
+ 
+@@ -165,7 +169,7 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
+ 
+ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+     fn clone(&self) -> Self {
+-        Self {
++        let mut subshell = Self {
+             error_formatter: self.error_formatter.clone(),
+             process_launcher: self.process_launcher.clone(),
+             task_spawner: self.task_spawner.clone(),
+@@ -214,7 +218,10 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+             history: self.history.clone(),
+             depth: self.depth + 1,
+             command_number: self.command_number,
+-        }
++            subshell_process: Some(crate::subshells::SubshellProcess::new()),
++        };
++        subshell.update_bash_pid();
++        subshell
+     }
+ }
+ 
+diff --git a/brush-core/src/shell/builder.rs b/brush-core/src/shell/builder.rs
+index c8b2e65071e1226868a7b6a88253ec3e6ee68bb0..b38be1827f636a2b8829392c9dacc66bdcf9ccde 100644
+--- a/brush-core/src/shell/builder.rs
++++ b/brush-core/src/shell/builder.rs
+@@ -278,6 +278,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
+             last_pipeline_statuses: vec![0],
+             depth: 0,
+             command_number: 1,
++            subshell_process: None,
+             name: None,
+             args: vec![],
+             version: None,
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index f0ec45f17999b86c7908afb022f86c2bef37b574..c4e2affbca60c6adda9736f7371f6b3f95cc91f4 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -36,6 +36,60 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Returns the process ID of the shell, `$BASHPID`: a subshell has one of its own.
++    pub fn bash_pid(&self) -> crate::sys::process::ProcessId {
++        self.subshell_process.as_ref().map_or_else(
++            || crate::sys::process::ProcessId::try_from(crate::sys::process::id()).unwrap_or(0),
++            crate::subshells::SubshellProcess::pid,
++        )
++    }
++
++    /// Gives `$BASHPID` the process ID of the shell.
++    pub(crate) fn update_bash_pid(&mut self) {
++        let pid = self.bash_pid().to_string();
++        let _ = self.env_mut().update_or_add(
++            "BASHPID",
++            crate::variables::ShellValueLiteral::Scalar(pid),
++            |_| Ok(()),
++            crate::env::EnvironmentLookup::Anywhere,
++            crate::env::EnvironmentScope::Global,
++        );
++    }
++
++    /// Acts on each signal that `kill` sent to this subshell: runs its trap, or ignores it, or
++    /// ends the subshell with the status of the signal. Returns the result that ends it.
++    async fn run_subshell_signals(
++        &mut self,
++        params: &ExecutionParameters,
++    ) -> Result<Option<ExecutionResult>, error::Error> {
++        while let Some(signal) = self
++            .subshell_process
++            .as_ref()
++            .and_then(crate::subshells::SubshellProcess::take_signal)
++        {
++            if self.traps.runs_handler(signal) {
++                if self
++                    .traps
++                    .get_handler(signal)
++                    .is_some_and(|h| !h.command.is_empty())
++                {
++                    let result = self.invoke_trap_handler(signal, params).await?;
++                    if !result.is_normal_flow() {
++                        return Ok(Some(result));
++                    }
++                }
++                continue;
++            }
++            if crate::sys::signal::ends_subshell(signal) {
++                let status = i32::try_from(signal).map_or(1, |number| 128 + number);
++                let mut result = ExecutionResult::new(u8::try_from(status).unwrap_or(1));
++                result.next_control_flow = crate::ExecutionControlFlow::ExitShell;
++                return Ok(Some(result));
++            }
++        }
++        Ok(None)
++    }
++
+     /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
+     /// command, ignore it while the trap is empty, and gives the signal back its action
+     /// otherwise. A subshell leaves the process as it is.
+@@ -60,7 +114,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         params: &ExecutionParameters,
+     ) -> Result<Option<ExecutionResult>, error::Error> {
+         if self.is_subshell() {
+-            return Ok(None);
++            return self.run_subshell_signals(params).await;
+         }
+         for signal in self.traps.caught_signals() {
+             let TrapSignal::Signal(native) = signal else {
+diff --git a/brush-core/src/subshells.rs b/brush-core/src/subshells.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea18327cbe584bb77b0160ba82e8c988afecf056
+--- /dev/null
++++ b/brush-core/src/subshells.rs
+@@ -0,0 +1,84 @@
++//! The process IDs of subshells, which run in the shell's process, and the signals that
++//! `kill` sends to them.
++
++use std::sync::atomic::{AtomicI32, Ordering};
++use std::sync::{Arc, Mutex, PoisonError, Weak};
++
++use crate::{sys::process::ProcessId, traps::TrapSignal};
++
++/// The first process ID that a subshell gets. It is above the highest process ID of each
++/// system, and above the IDs that jobs get, so that no process has one.
++const FIRST_SUBSHELL_PID: ProcessId = 1 << 23;
++
++static NEXT_PID: AtomicI32 = AtomicI32::new(FIRST_SUBSHELL_PID);
++
++/// The running subshells, by process ID.
++static SUBSHELLS: Mutex<Vec<(ProcessId, Weak<Mailbox>)>> = Mutex::new(Vec::new());
++
++/// The signals sent to a subshell that it hasn't acted on yet.
++#[derive(Default)]
++struct Mailbox(Mutex<Vec<TrapSignal>>);
++
++/// The process ID of a subshell, and the signals sent to it.
++pub(crate) struct SubshellProcess {
++    pid: ProcessId,
++    mailbox: Arc<Mailbox>,
++}
++
++impl SubshellProcess {
++    /// Gives a new subshell a process ID of its own.
++    pub(crate) fn new() -> Self {
++        let pid = NEXT_PID.fetch_add(1, Ordering::Relaxed);
++        let mailbox = Arc::new(Mailbox::default());
++        let mut subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
++        subshells.retain(|(_, mailbox)| mailbox.strong_count() > 0);
++        subshells.push((pid, Arc::downgrade(&mailbox)));
++        drop(subshells);
++        Self { pid, mailbox }
++    }
++
++    /// Returns the process ID of the subshell: `$BASHPID`.
++    pub(crate) const fn pid(&self) -> ProcessId {
++        self.pid
++    }
++
++    /// Takes the first signal sent to the subshell that it hasn't acted on, if any.
++    pub(crate) fn take_signal(&self) -> Option<TrapSignal> {
++        let mut signals = self
++            .mailbox
++            .0
++            .lock()
++            .unwrap_or_else(PoisonError::into_inner);
++        (!signals.is_empty()).then(|| signals.remove(0))
++    }
++}
++
++/// Sends a signal to each running subshell that `pid` names.
++///
++/// For a process ID, that's the subshell with it. For 0, that's each subshell, as a signal
++/// to the process group reaches each one. For `None`, sends nothing, as signal 0 does.
++/// Returns whether `pid` names a running subshell.
++///
++/// # Arguments
++///
++/// * `pid` - The process ID, or 0.
++/// * `signal` - The signal to send, if any.
++pub fn send(pid: ProcessId, signal: Option<TrapSignal>) -> bool {
++    let subshells = SUBSHELLS.lock().unwrap_or_else(PoisonError::into_inner);
++    let mut found = false;
++    for (subshell, mailbox) in subshells.iter() {
++        let Some(mailbox) = mailbox.upgrade().filter(|_| pid == 0 || pid == *subshell) else {
++            continue;
++        };
++        found = true;
++        if let Some(signal) = signal {
++            mailbox
++                .0
++                .lock()
++                .unwrap_or_else(PoisonError::into_inner)
++                .push(signal);
++        }
++    }
++    drop(subshells);
++    found
++}
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 6166d88bf4f43370f9934b881761612e57bef71b..a125e628e184f421c93d4e55153c50658507c447 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -114,6 +114,10 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+ 
++pub(crate) const fn ends_subshell(_trap: traps::TrapSignal) -> bool {
++    false
++}
++
+ pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 357ea16f5ad356a16c335734f73a41e53550be95..bbd78040891b2711c2a657fb1823eb8c7190d075 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -183,6 +183,15 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+     ))
+ }
+ 
++/// Returns whether the default action of the signal ends a subshell.
++pub(crate) const fn ends_subshell(trap: traps::TrapSignal) -> bool {
++    ends_background_job(trap)
++        || matches!(
++            trap,
++            traps::TrapSignal::Signal(Signal::SIGINT | Signal::SIGQUIT)
++        )
++}
++
+ /// Returns whether the signal ends a non-interactive shell after its `EXIT` trap, when the
+ /// signal has no trap.
+ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index ee24b662d89733815d35507cd2366ada773e2cc7..c17ae1848455affb1835b37fbf6b590381997491 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -210,7 +210,6 @@ cases:
+       echo "after=$?"
+ 
+   - name: "a subshell resets the signal traps it inherits"
+-    known_failure: true # TODO(signals): a subshell's own process isn't addressable apart from its parent's
+     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+     stdin: |
+       trap 'echo T' USR1
+@@ -218,7 +217,6 @@ cases:
+       echo "after=$?"
+ 
+   - name: "a subshell's own trap handles a signal sent to it"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       ( trap 'echo sub' USR1; kill -USR1 $BASHPID )
+       echo "after=$?"
+@@ -246,7 +244,6 @@ cases:
+   # The inner subshell writes to a file, shown once it's there: bash's outer subshell dies at
+   # once, and the shell's report would otherwise race the orphaned inner one's output.
+   - name: "a signal sent to a subshell waits for the subshell it runs"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+     stdin: |
+       ( x=$BASHPID; ( kill -TERM $x; echo inner-after > inner.txt ); echo mid-after )
+@@ -257,7 +254,6 @@ cases:
+ 
+   # bash ignores SIGQUIT, and an interactive bash SIGTERM; its subshells don't.
+   - name: "SIGQUIT ends a subshell, though the shell ignores it"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+     stdin: |
+       ( kill -QUIT $BASHPID; echo not-reached )
+@@ -273,7 +269,6 @@ cases:
+   # A stage runs on a thread of its own, and the kernel may run the process's handler on
+   # another, after `kill` returns.
+   - name: "kill 0 in a pipeline stage ends the stage at once"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     ignore_stderr: true # bash may report the death of `cat`, which the signal reaches too, or not
+     stdin: |
+       trap 'echo T' USR1
+@@ -294,7 +289,6 @@ cases:
+         echo "status=${PIPESTATUS[*]}"
+ 
+   - name: "SIGTERM ends an interactive shell's subshell, though the shell ignores it"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     ignore_stderr: true # bash also reports the subshell's death; that's job reporting
+     args:
+       - "-i"
+@@ -308,7 +302,6 @@ cases:
+         echo "shell survives"
+ 
+   - name: "a subshell has a BASHPID of its own"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       [ "$BASHPID" = "$$" ] && echo same
+       ( [ "$BASHPID" != "$$" ] && echo differ )

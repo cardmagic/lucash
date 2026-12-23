@@ -1,0 +1,150 @@
+name: "Compat patch declare-compound-reparse"
+cases:
+  - name: "Single-quoted array assignment with -a"
+    stdin: |
+      declare -a 'arr=(1 2 3)'
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Single-quoted array assignment with deferred expansion"
+    stdin: |
+      X="a b"
+      declare -a 'arr=(${X})'
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Single-quoted array assignment with IFS splitting"
+    stdin: |
+      X="a,b"
+      IFS=, declare -a 'arr=(${X})'
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Double-quoted compound assignment with escaped expansion"
+    stdin: |
+      X="a b"
+      declare -a "arr=(\${X})"
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Variable-generated compound assignment syntax"
+    stdin: |
+      X="a b"
+      value='(${X})'
+      declare -a "arr=$value"
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Command-substitution-generated compound assignment syntax"
+    stdin: |
+      X="a b"
+      declare -a "arr=$(printf '(%s)' '${X}')"
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Single-quoted compound value in parsed assignment is reparsed"
+    stdin: |
+      X="a b"
+      declare -a arr='(${X})'
+      echo "${arr[@]}"
+      echo "${#arr[@]}"
+
+  - name: "Single-quoted array assignment Gentoo rpm.eclass pattern"
+    stdin: |
+      RPM_COMPRESS_TYPE="lzma zstd"
+      IFS=, declare -a 'types=(${RPM_COMPRESS_TYPE})'
+      echo "${types[@]}"
+      echo "${#types[@]}"
+
+  - name: "local -a single-quoted array assignment"
+    stdin: |
+      f() {
+        X="a b"
+        local -a 'arr=(${X})'
+        echo "${arr[@]}"
+      }
+      f
+
+  - name: "Quoted array assignment applies uppercase attribute"
+    stdin: |
+      declare -au 'arr=(ab Cd)'
+      declare -p arr
+
+  - name: "Quoted assignment uses existing indexed array type"
+    stdin: |
+      arr=(old)
+      declare 'arr=(new values)'
+      declare -p arr
+
+  - name: "Quoted assignment uses existing associative array type"
+    stdin: |
+      declare -A map=([old]=value)
+      declare 'map=([new]=value [other]=two)'
+      declare -p map
+
+  - name: "Quoted assignment uses declaration target scope"
+    stdin: |
+      arr=(global)
+      f() {
+        local arr=scalar
+        declare -g 'arr=(new values)'
+        declare -p arr
+      }
+      f
+      declare -p arr
+
+  - name: "Single-quoted associative array assignment"
+    stdin: |
+      declare -A 'map=([alpha]=one [beta]=two)' 2>/dev/null
+      echo "status: $?"
+      declare -p map 2>/dev/null
+
+  - name: "Temporary IFS does split a quoted compound declare operand"
+    stdin: |
+      X="a,b"
+      IFS=, declare -a 'arr=(${X})'
+      declare -p arr
+
+  - name: "A reparsed compound value takes quotes and subscripts"
+    stdin: |
+      X="a b"
+      declare -a arr='( ${X} "q r" [5]=z )'
+      declare -p arr
+      v="(c d)"
+      declare -a w=$v
+      declare -p w
+
+  - name: "local -a and readonly -A reparse a compound value"
+    stdin: |
+      f() { local -a l='(1 2)'; declare -p l; }
+      f
+      readonly -A 'm=([k]=v)'
+      declare -p m
+
+  - name: "readonly does not reparse a compound value for an existing array"
+    stdin: |
+      arr=(x)
+      readonly 'arr=(a b)'
+      declare -p arr
+
+  - name: "An empty or multi-line compound value is reparsed"
+    stdin: |
+      declare -a 'e=()'
+      declare -p e
+      declare -a 'n=(a
+      b # c
+      d)'
+      declare -p n
+
+  - name: "A value with text outside its parentheses is a scalar"
+    stdin: |
+      declare -a s='(1 2) '
+      declare -p s
+      declare -a t=' (1 2)'
+      declare -p t
+
+  - name: "A reparsed compound value appends with +="
+    stdin: |
+      arr=(x)
+      declare 'arr+=(y z)'
+      declare -p arr

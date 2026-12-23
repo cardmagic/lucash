@@ -1,0 +1,60 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index dc1eef75b9779a124daeafae845b084068c15156..5e66b2e65375d8db583bbe411b55c2bfde85dfc8 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -906,24 +906,15 @@ impl DeclareCommand {
+         // Dump all declarations. Use attribute flags to filter which variables are dumped.
+         //
+ 
+-        // We start by excluding all variables that are not enumerable.
++        // We start by excluding all variables that are not enumerable, and for readonly, all
++        // that are not readonly. Like bash, a variable with any of the other attributes
++        // matches, but -a and -A must each match.
++        let readonly = matches!(verb, DeclareVerb::Readonly);
+         #[expect(clippy::type_complexity)]
+-        let mut filters: Vec<Box<dyn Fn((&String, &ShellVariable)) -> bool>> =
+-            vec![Box::new(|(_, v)| v.is_enumerable())];
+-
+-        // Add filters depending on verb.
+-        if matches!(verb, DeclareVerb::Readonly) {
+-            filters.push(Box::new(|(_, v)| v.is_readonly()));
+-        }
++        let mut filters: Vec<Box<dyn Fn((&String, &ShellVariable)) -> bool>> = vec![];
+ 
+         // Add filters depending on attribute flags. Only `-X` filters; `+X` doesn't.
+         let given = |options: &[bool]| options.contains(&true);
+-        if given(&self.make_indexed_array) {
+-            filters.push(Box::new(|(_, v)| v.value().is_indexed_array()));
+-        }
+-        if given(&self.make_associative_array) {
+-            filters.push(Box::new(|(_, v)| v.value().is_associative_array()));
+-        }
+         if given(&self.make_integer) {
+             filters.push(Box::new(|(_, v)| v.is_treated_as_integer()));
+         }
+@@ -976,7 +967,12 @@ impl DeclareCommand {
+             .shell
+             .env()
+             .iter_using_policy(iter_policy)
+-            .filter(|pair| filters.iter().all(|f| f(*pair)))
++            .filter(|(_, v)| v.is_enumerable() && (!readonly || v.is_readonly()))
++            .filter(|(_, v)| !given(&self.make_indexed_array) || v.value().is_indexed_array())
++            .filter(|(_, v)| {
++                !given(&self.make_associative_array) || v.value().is_associative_array()
++            })
++            .filter(|pair| filters.is_empty() || filters.iter().any(|f| f(*pair)))
+             .sorted_by_key(|v| v.0)
+         {
+             if self.print() {
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 15ceacc034c43253a5895d91c338e85d49e7c8da..76b646393dc53901972b425b82d1620c927ec4ab 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1169,7 +1169,6 @@ cases:
+   - name: "Display filtered by several attributes lists any that match"
+     # A shell combines attribute filters as a union: `declare -rt` lists variables that are
+     # readonly or traced. brush intersects them, listing only variables that are both.
+-    known_failure: true
+     stdin: |
+       declare -r zzro=1
+       declare -t zztr=2

@@ -115,8 +115,8 @@ fn login_shell_as_grandchild_starts_promptly() -> anyhow::Result<()> {
     // `sh` implementations drop it from the environment of non-interactive shells.
     cmd.args([
         "-c",
-        "PS1='brush> ' \"$BRUSH_BIN\" -l --norc --noprofile --no-config \
-         --disable-bracketed-paste --disable-color; exit $?",
+        "PS1='brush> ' \"$BRUSH_BIN\" --norc --noprofile --no-config \
+         --disable-bracketed-paste --disable-color -l; exit $?",
     ]);
     cmd.env("BRUSH_BIN", shell_path);
     cmd.env("TERM", "linux");

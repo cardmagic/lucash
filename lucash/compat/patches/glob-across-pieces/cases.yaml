@@ -1,0 +1,23 @@
+name: "Compat patch glob-across-pieces"
+cases:
+  - name: "Pathname expansion: extglob containing parameter expansion"
+    stdin: |
+      shopt -s extglob
+      touch x
+      u=x
+      echo @($u) @(a|$u) @(a|${u:-y}) @(a|${v:-x})
+
+  - name: "Pathname expansion of extglob containing backquoted command"
+    stdin: |
+      shopt -s extglob
+      touch x
+      echo @(`case x in x) echo x;; esac`)
+
+  - name: "A glob whose metacharacters and expansions are in separate pieces"
+    stdin: |
+      shopt -s extglob
+      touch x ab
+      u=x
+      echo @("$u") @(a|$(echo x)) +(x|$u) !($u)
+      u="a b"; echo @($u|x)
+      c=a; echo [$c]b [x"$c"] "["$c"]"b

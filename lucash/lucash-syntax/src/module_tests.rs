@@ -32,7 +32,7 @@ fn an_exported_typed_function_also_calls_the_export_builtin() {
 
     assert!(
         translated.starts_with(
-            "__lucash_export greet; __lucash_signature_define greet name 'string' required ''; function greet { local name=\"$1\";\n"
+            "__lucash_export greet; __lucash_signature_define greet name 'string' required ''; function greet { __lucash_local name=\"$1\";\n"
         ),
         "{translated}"
     );

@@ -1,0 +1,115 @@
+diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
+index 59aa95d2361cd242e8b23bce9c17fb90b5f3bd6a..e40cd42a74ff2cf32641db155f43ef15a5127cb8 100644
+--- a/brush-builtins/src/read.rs
++++ b/brush-builtins/src/read.rs
+@@ -53,12 +53,12 @@ pub(crate) struct ReadCommand {
+ 
+     /// Read only the first N characters or until a specified
+     /// delimiter is reached, whichever happens first.
+-    #[arg(short = 'n', value_name = "COUNT")]
+-    return_after_n_chars: Option<usize>,
++    #[arg(short = 'n', value_name = "COUNT", allow_hyphen_values)]
++    return_after_n_chars: Vec<String>,
+ 
+     /// Read exactly N characters, ignoring any specified delimiter.
+-    #[arg(short = 'N', value_name = "COUNT")]
+-    return_after_n_chars_no_delimiter: Option<usize>,
++    #[arg(short = 'N', value_name = "COUNT", allow_hyphen_values)]
++    return_after_n_chars_no_delimiter: Vec<String>,
+ 
+     /// Prompt to display before reading.
+     #[arg(short = 'p', allow_hyphen_values)]
+@@ -70,8 +70,8 @@ pub(crate) struct ReadCommand {
+     timeout_in_seconds: Vec<String>,
+ 
+     /// File descriptor to read from instead of stdin.
+-    #[arg(short = 'u', value_name = "FD")]
+-    fd_num_to_read: Vec<u8>,
++    #[arg(short = 'u', value_name = "FD", allow_hyphen_values)]
++    fd_num_to_read: Vec<String>,
+ 
+     /// Optionally, names of variables to receive read input.
+     #[arg(positional, stop_flags)]
+@@ -108,9 +108,27 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+             timeout = Some(parsed);
+         }
+ 
++        let counts = (self.return_after_n_chars.iter())
++            .chain(&self.return_after_n_chars_no_delimiter)
++            .map(|text| (text, "number"));
++        let fds = self
++            .fd_num_to_read
++            .iter()
++            .map(|text| (text, "file descriptor specification"));
++        if let Some((text, what)) = counts.chain(fds).find(|(t, _)| count(t).is_none()) {
++            writeln!(
++                context.stderr(),
++                "{}: {text}: invalid {what}",
++                context.command_name
++            )?;
++            return Ok(brush_core::ExecutionResult::general_error());
++        }
++
+         let mut fd_num = brush_core::openfiles::OpenFiles::STDIN_FD;
+         for fd in &self.fd_num_to_read {
+-            fd_num = brush_core::ShellFd::from(*fd);
++            fd_num = count(fd)
++                .and_then(|fd| fd.try_into().ok())
++                .unwrap_or_default();
+             context
+                 .try_fd(fd_num)
+                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+@@ -136,7 +154,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+             .await?;
+ 
+         // Determine whether to skip IFS splitting (for -N option).
+-        let skip_ifs_splitting = self.return_after_n_chars_no_delimiter.is_some();
++        let skip_ifs_splitting = !self.return_after_n_chars_no_delimiter.is_empty();
+ 
+         // Extract the input line and determine exit code based on result.
+         let (input_line, result) = match &read_result {
+@@ -629,7 +647,7 @@ impl ReadCommand {
+         }
+ 
+         // Determine delimiter based on options.
+-        let delimiter = if self.return_after_n_chars_no_delimiter.is_some() {
++        let delimiter = if !self.return_after_n_chars_no_delimiter.is_empty() {
+             None
+         } else if let Some(delimiter_str) = &self.delimiter {
+             if delimiter_str.is_empty() {
+@@ -643,7 +661,9 @@ impl ReadCommand {
+ 
+         let char_limit = self
+             .return_after_n_chars_no_delimiter
+-            .or(self.return_after_n_chars);
++            .last()
++            .or_else(|| self.return_after_n_chars.last())
++            .and_then(|text| count(text));
+         if char_limit == Some(0) {
+             return Ok(ReadResult::Line(String::new()));
+         }
+@@ -795,6 +815,12 @@ fn split_line_by_ifs(ifs: &str, line: &str, max_fields: Option<usize>) -> VecDeq
+     fields
+ }
+ 
++/// A count or a descriptor of read: a number from 0 to 2^31 - 1.
++fn count(text: &str) -> Option<usize> {
++    let n = i32::try_from(text.parse::<i64>().ok()?).ok()?;
++    usize::try_from(n).ok()
++}
++
+ #[cfg(test)]
+ mod tests {
+     use itertools::assert_equal;
+diff --git a/brush-shell/tests/cases/compat/builtins/read.yaml b/brush-shell/tests/cases/compat/builtins/read.yaml
+index 2b5182bc3e9855da700a005c826bbfc6ae1d6c1c..0ee8c3e8cfed952c722f717c6264025e4c6fb85a 100644
+--- a/brush-shell/tests/cases/compat/builtins/read.yaml
++++ b/brush-shell/tests/cases/compat/builtins/read.yaml
+@@ -558,7 +558,6 @@ cases:
+       read -n; echo "rc=$?"
+ 
+   - name: "read with an invalid count or descriptor fails with status 1"
+-    known_failure: true # TODO(read): fails with status 2
+     ignore_stderr: true
+     stdin: |
+       read -n abc x <<< 'a'; echo "rc=$?"

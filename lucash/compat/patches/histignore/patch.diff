@@ -1,0 +1,77 @@
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index 31d509cf2e664018eb0c589edef77efde590d364..70af7411d41fc3f5634e028ad91128d4f585b531 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -89,6 +89,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             BTreeSet::new()
+         };
+ 
++        let ignore = self
++            .env_str("HISTIGNORE")
++            .filter(|_| self.options.interactive);
++        let ignore = ignore.map(|patterns| patterns.into_owned());
++        let extglob = self.options.extended_globbing;
+         let Some(history) = &mut self.history else {
+             return Ok(());
+         };
+@@ -114,6 +119,9 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         {
+             return Ok(());
+         }
++        if ignore.is_some_and(|ignore| history_ignores(&ignore, command, history, extglob)) {
++            return Ok(());
++        }
+         if controls.contains(&HistoryControl::EraseDups) {
+             history.retain(|item| item.command_line != command);
+         }
+@@ -129,3 +137,38 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         Ok(())
+     }
+ }
++
++/// Returns whether one of the colon-separated patterns of `HISTIGNORE` matches all of
++/// `command`. `&` matches the newest entry. A colon in brackets, or after `\`, is part of
++/// a pattern.
++fn history_ignores(
++    ignore: &str,
++    command: &str,
++    history: &crate::history::History,
++    extglob: bool,
++) -> bool {
++    let mut patterns = vec![String::new()];
++    let (mut escaped, mut brackets) = (false, 0_usize);
++    for c in ignore.chars() {
++        if c == ':' && !escaped && brackets == 0 {
++            patterns.push(String::new());
++        } else if let Some(pattern) = patterns.last_mut() {
++            pattern.push(c);
++        }
++        match c {
++            '[' if !escaped => brackets += 1,
++            ']' if !escaped => brackets = brackets.saturating_sub(1),
++            _ => (),
++        }
++        escaped = c == '\\' && !escaped;
++    }
++    patterns.into_iter().any(|pattern| match pattern.as_str() {
++        "&" => history
++            .last()
++            .is_some_and(|last| last.command_line == command),
++        _ => crate::patterns::Pattern::from(pattern)
++            .set_extended_globbing(extglob)
++            .exactly_matches(command)
++            .unwrap_or(false),
++    })
++}
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 11479b0c5a54a670913c0050319c9fefa040222f..8dfe16527c71825d6f912cd4fadcf8cba30ef2c7 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -621,7 +621,6 @@ cases:
+       history
+ 
+   - name: "HISTIGNORE"
+-    known_failure: true # brush doesn't implement HISTIGNORE
+     ignore_stderr: true # Ignore job control warnings from interactive shell without a tty
+     args: ["-i"]
+     env:

@@ -1,0 +1,19 @@
+name: "Compat patch xtrace-trap-depth"
+cases:
+  - name: "trap"
+    stdin: |
+      set -x
+
+      trap 'echo "In trap"' DEBUG
+
+      echo "Doing something"
+
+  - name: "xtrace traces the commands of a trap handler one level deeper, except EXIT"
+    stdin: |
+      set -x
+      trap 'echo exit-trap' EXIT
+      trap 'echo err-trap' ERR
+      false
+      f() { trap 'echo ret-trap' RETURN; echo in-f; }
+      f
+      trap - RETURN

@@ -11,8 +11,10 @@ pub use crate::sys::stubs::resource;
 
 /// Signal processing utilities
 pub mod signal {
+    pub use crate::sys::stubs::signal::caught_signal;
     pub(crate) use crate::sys::stubs::signal::*;
     pub use tokio::signal::ctrl_c as await_ctrl_c;
+    pub(crate) use tokio::signal::ctrl_c as await_child_interrupt;
 }
 
 pub use crate::sys::stubs::terminal;

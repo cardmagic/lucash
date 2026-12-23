@@ -1,0 +1,58 @@
+name: "Compat patch declare-plus-mode-options"
+cases:
+  - name: "declare +f drops the function restriction"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      f() { :; }
+      { declare +fp f; echo "status: $?"; } 2>&1 | strip
+
+  - name: "declare +F drops names-only display and declares a variable instead"
+    stdin: |
+      f() { :; }
+      declare -F f
+      declare +F f
+      echo "status: $?"
+      declare -p f
+
+  - name: "declare +g declares locally inside a function"
+    stdin: |
+      g=outer
+      f() { declare +g g=inner; echo "inside: $g"; }
+      f
+      echo "outside: $g"
+
+  - name: "declare +p displays just as -p does"
+    stdin: |
+      x=1
+      declare -p x
+      declare +p x
+      echo "status: $?"
+
+  - name: "-g wins over +g in either order"
+    stdin: |
+      g=1
+      f() { declare -g +g g=2; echo "in: $g"; }
+      f
+      echo "out: $g"
+      h() { declare +g -g g=3; echo "in: $g"; }
+      h
+      echo "out: $g"
+
+  - name: "+p with -p displays, and +p with an assignment displays it"
+    stdin: |
+      strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+      x=1
+      declare -p +p x
+      declare +p -p x
+      { declare +p x=2; echo "status: $?"; } 2>&1 | strip
+      declare -p x
+
+  - name: "-f or -F with its plus form changes and shows nothing"
+    stdin: |
+      f() { echo body; }
+      declare -f +f f
+      echo "status: $?"
+      declare +F -F f
+      echo "status: $?"
+      declare -p f 2>/dev/null
+      echo "status: $?"

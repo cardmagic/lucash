@@ -1,0 +1,430 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 0d1cfa4e2bb05e58fba471a1123f2cf9a054184d..a7530742a989b38cca9431f0c8079453d99eee5b 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::{
+     borrow::Cow,
+-    fmt::{Display, Write as _},
++    fmt::Display,
+     path::{Path, PathBuf},
+ };
+ 
+@@ -10,16 +10,20 @@ use brush_parser::ast;
+ 
+ use crate::{
+     ErrorKind, ExecutionControlFlow, ExecutionExitCode, ExecutionParameters, ExecutionResult,
+-    Shell, ShellFd, builtins, commands, env, error, escape,
++    Shell, ShellFd, builtins, error, escape,
+     extensions::{self, ProcessLauncher as _, ShellExtensions, TaskSpawner as _},
+     functions,
+     interp::{self, Execute, ProcessGroupPolicy},
+     openfiles::{self, OpenFiles},
+     pathsearch, processes,
+     results::ExecutionSpawnResult,
+-    sys, trace_categories, traps, variables,
++    sys, trace_categories, variables,
+ };
+ 
++mod text;
++
++pub(crate) use text::simple_command_text;
++
+ /// Encapsulates the result of waiting for a command to complete.
+ pub enum CommandWaitResult {
+     /// The command completed.
+@@ -156,13 +160,6 @@ impl From<CommandArg> for String {
+ }
+ 
+ impl CommandArg {
+-    const fn to_string_len_hint(&self) -> usize {
+-        match self {
+-            Self::String(s) => s.len(),
+-            Self::Assignment(_) => 0,
+-        }
+-    }
+-
+     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
+         match self {
+             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
+@@ -305,49 +302,6 @@ fn compose_env(
+     env
+ }
+ 
+-pub(crate) async fn on_preexecute(
+-    cmd: &mut commands::SimpleCommand<'_, impl extensions::ShellExtensions>,
+-) -> Result<(), error::Error> {
+-    // Set BASH_COMMAND before invoking the DEBUG trap (and generally before
+-    // executing commands).
+-    let full_cmd = format_command_args(&cmd.args);
+-    cmd.shell.env_mut().update_or_add(
+-        "BASH_COMMAND",
+-        variables::ShellValueLiteral::Scalar(full_cmd),
+-        |_| Ok(()),
+-        env::EnvironmentLookup::Anywhere,
+-        env::EnvironmentScope::Global,
+-    )?;
+-
+-    // Fire the DEBUG trap if one is registered.
+-    if cmd.shell.traps().handles(traps::TrapSignal::Debug) {
+-        let _ = cmd
+-            .shell
+-            .invoke_trap_handler(traps::TrapSignal::Debug, &cmd.params)
+-            .await?;
+-    }
+-
+-    Ok(())
+-}
+-
+-fn format_command_args(args: &[CommandArg]) -> String {
+-    let capacity = args
+-        .iter()
+-        .map(CommandArg::to_string_len_hint)
+-        .sum::<usize>()
+-        + args.len().saturating_sub(1);
+-    let mut result = String::with_capacity(capacity);
+-
+-    for (i, arg) in args.iter().enumerate() {
+-        if i > 0 {
+-            result.push(' ');
+-        }
+-        let _ = write!(result, "{arg}");
+-    }
+-
+-    result
+-}
+-
+ /// Represents a simple command to be executed.
+ pub struct SimpleCommand<'a, SE: extensions::ShellExtensions> {
+     /// The shell to run the command in.
+diff --git a/brush-core/src/commands/text.rs b/brush-core/src/commands/text.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2741d03c640fbba6493b3839b223aae96998899
+--- /dev/null
++++ b/brush-core/src/commands/text.rs
+@@ -0,0 +1,109 @@
++//! The text of a command as `BASH_COMMAND` shows it: each word as the script wrote it, before
++//! any expansion, with each redirection in a normal form.
++
++use brush_parser::ast::{
++    self, CommandPrefixOrSuffixItem, IoFileRedirectKind, IoFileRedirectTarget, IoRedirect,
++};
++
++/// Returns the text of a simple command. `name` replaces the command word when an alias
++/// gives the words that the command runs.
++pub(crate) fn simple_command_text(command: &ast::SimpleCommand, name: Option<String>) -> String {
++    let prefix = command.prefix.iter().flat_map(|prefix| prefix.0.iter());
++    let suffix = command.suffix.iter().flat_map(|suffix| suffix.0.iter());
++    let name = name.or_else(|| command.word_or_name.as_ref().map(|word| word.value.clone()));
++
++    let mut here_documents = vec![];
++    let mut words: Vec<String> = prefix
++        .map(|item| item_text(item, &mut here_documents))
++        .collect();
++    words.extend(name);
++    words.extend(suffix.map(|item| item_text(item, &mut here_documents)));
++
++    let mut text = words.join(" ");
++    for here_document in here_documents {
++        text.push('\n');
++        text.push_str(&here_document.doc.value);
++        text.push_str(&unquoted(&here_document.here_end.value));
++        text.push('\n');
++    }
++    text
++}
++
++fn item_text<'a>(
++    item: &'a CommandPrefixOrSuffixItem,
++    here_documents: &mut Vec<&'a ast::IoHereDocument>,
++) -> String {
++    match item {
++        CommandPrefixOrSuffixItem::Word(word)
++        | CommandPrefixOrSuffixItem::AssignmentWord(_, word) => word.value.clone(),
++        CommandPrefixOrSuffixItem::ProcessSubstitution(kind, subshell) => {
++            std::format!("{kind}({})", subshell.list)
++        }
++        CommandPrefixOrSuffixItem::IoRedirect(redirect) => match redirect {
++            IoRedirect::File(fd, kind, target) => file_redirect_text(*fd, kind, target),
++            IoRedirect::HereString(fd, word) => std::format!("{}<<< {word}", fd_text(*fd, 0)),
++            IoRedirect::OutputAndError(word, true) => std::format!("&>> {word}"),
++            IoRedirect::OutputAndError(word, false) => std::format!("&> {word}"),
++            IoRedirect::HereDocument(fd, here_document) => {
++                here_documents.push(here_document);
++                let dash = if here_document.remove_tabs { "-" } else { "" };
++                std::format!("{}<<{dash}{}", fd_text(*fd, 0), here_document.here_end)
++            }
++        },
++    }
++}
++
++fn file_redirect_text(
++    fd: Option<ast::IoFd>,
++    kind: &IoFileRedirectKind,
++    target: &IoFileRedirectTarget,
++) -> String {
++    let target = match target {
++        IoFileRedirectTarget::Filename(word) | IoFileRedirectTarget::Duplicate(word) => {
++            word.value.clone()
++        }
++        IoFileRedirectTarget::Fd(fd) => fd.to_string(),
++        IoFileRedirectTarget::ProcessSubstitution(kind, subshell) => {
++            std::format!("{kind}({})", subshell.list)
++        }
++    };
++
++    let default_fd = match kind {
++        IoFileRedirectKind::Read
++        | IoFileRedirectKind::ReadAndWrite
++        | IoFileRedirectKind::DuplicateInput => 0,
++        _ => 1,
++    };
++
++    match kind {
++        IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput
++            if names_fd(&target) =>
++        {
++            std::format!("{}{kind}{target}", fd.unwrap_or(default_fd))
++        }
++        IoFileRedirectKind::DuplicateInput | IoFileRedirectKind::DuplicateOutput => {
++            std::format!("{}{kind}{target}", fd_text(fd, default_fd))
++        }
++        _ => std::format!("{}{kind} {target}", fd_text(fd, default_fd)),
++    }
++}
++
++/// Returns the text of an explicit fd, but none for the fd that the operator uses by default.
++fn fd_text(fd: Option<ast::IoFd>, default_fd: ast::IoFd) -> String {
++    fd.filter(|fd| *fd != default_fd)
++        .map(|fd| fd.to_string())
++        .unwrap_or_default()
++}
++
++/// Returns whether the target of a duplication is a literal fd, `-`, or an fd and a `-`.
++fn names_fd(target: &str) -> bool {
++    let digits = target.strip_suffix('-').unwrap_or(target);
++    digits.chars().all(|c| c.is_ascii_digit())
++}
++
++fn unquoted(here_end: &str) -> String {
++    here_end
++        .chars()
++        .filter(|c| !matches!(c, '\'' | '"' | '\\'))
++        .collect()
++}
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 81343b6076db81c600bd37be9fab6aa2dfd2acfd..b8a84c2bfb8738d4daed97950f557414aebc9ccf 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1211,6 +1211,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+         mut context: PipelineExecutionContext<'_, SE>,
+         mut params: ExecutionParameters,
+     ) -> Result<ExecutionSpawnResult, error::Error> {
++        // The DEBUG trap runs before the words expand and before the redirections apply.
++        let text = simple_command_text(&context.shell, self);
++        let _ = context.shell.before_simple_command(text, &params).await;
++
+         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
+         let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
+         let cmd_name_items = self
+@@ -1462,14 +1466,27 @@ async fn execute_command(
+     let mut cmd = commands::SimpleCommand::new(shell, params, cmd_name, args);
+     cmd.process_group_id = context.process_group_id;
+ 
+-    // Run through any pre-execution hooks as best effort.
+-    let _ = commands::on_preexecute(&mut cmd).await;
+-
+     // Execute
+     // TODO(jobs): do we need to move self back to foreground on error here?
+     cmd.execute().await
+ }
+ 
++/// Returns the text of `command` for `BASH_COMMAND`. An alias of the command word shows as the
++/// words of its body.
++fn simple_command_text(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    command: &ast::SimpleCommand,
++) -> String {
++    let alias_words = command
++        .word_or_name
++        .as_ref()
++        .filter(|_| shell.options().expand_aliases)
++        .and_then(|word| shell.aliases().get(word.value.as_str()))
++        .map(|alias_value| tokenize_alias_body(shell, alias_value).join(" "));
++
++    commands::simple_command_text(command, alias_words)
++}
++
+ /// Tokenizes the body of an alias into the unexpanded words that should replace the aliased command
+ /// name.
+ ///
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 54ee0a5a0d155a2b9d9d064bfdba48a195df8985..3a93eb62d64efd7cb5e13fd64ba4bbff3c3c982c 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -32,6 +32,36 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Runs the steps before a simple command: sets `BASH_COMMAND` to the command's
++    /// `text`, then invokes the `DEBUG` trap handler, if any. A trap handler, and each
++    /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
++    pub(crate) async fn before_simple_command(
++        &mut self,
++        text: String,
++        params: &ExecutionParameters,
++    ) -> Result<ExecutionResult, error::Error> {
++        let in_trap_handler = self
++            .call_stack()
++            .iter()
++            .any(|frame| frame.frame_type.is_trap_handler());
++
++        if !in_trap_handler {
++            self.env_mut().update_or_add(
++                "BASH_COMMAND",
++                crate::variables::ShellValueLiteral::Scalar(text),
++                |_| Ok(()),
++                crate::env::EnvironmentLookup::Anywhere,
++                crate::env::EnvironmentScope::Global,
++            )?;
++        }
++
++        if !self.traps.handles(TrapSignal::Debug) {
++            return Ok(ExecutionResult::success());
++        }
++
++        self.invoke_trap_handler(TrapSignal::Debug, params).await
++    }
++
+     /// Invokes the handler registered for `signal`, if any.
+     ///
+     /// Behavior varies by signal type:
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 89cc0fbbdd241dda2454c09fea0f243fc3b6b70b..5fceb58030ff0d337e6ffecbb6714fce190d1ab7 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -270,7 +270,6 @@ cases:
+       echo "after"
+ 
+   - name: "trap ERR - has access to BASH_COMMAND"
+-    known_failure: true # TODO(traps): ERR trap basic execution not implemented
+     stdin: |
+       trap 'echo "ERR for: $BASH_COMMAND"' ERR
+       nonexistent_command_xyz 2>/dev/null
+@@ -723,7 +722,6 @@ cases:
+   # DEBUG trap - basic behavior
+   #
+   - name: "DEBUG trap - sees BASH_COMMAND"
+-    known_failure: true # TODO(BASH_COMMAND): not showing assignment, quotes differ
+     stdin: |
+       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+       x=1
+@@ -741,7 +739,6 @@ cases:
+       greet there
+ 
+   - name: "DEBUG trap - output is not captured by the command's own redirection"
+-    known_failure: true # TODO(traps): the DEBUG trap runs after the command's redirections are applied
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+       echo hidden >/dev/null
+@@ -755,7 +752,6 @@ cases:
+       echo second
+ 
+   - name: "DEBUG trap - fires before each simple command"
+-    known_failure: true # TODO(traps): DEBUG trap not firing for trap command itself
+     stdin: |
+       count=0
+       trap '((count++))' DEBUG
+@@ -875,7 +871,6 @@ cases:
+       echo "done"
+ 
+   - name: "DEBUG trap - BASH_COMMAND reports commands before expansion"
+-    known_failure: true # TODO: BASH_COMMAND improvements required
+     stdin: |
+       value=world
+       trap 'case $BASH_COMMAND in echo*|declare*|printf*) echo "cmd: <$BASH_COMMAND>";; esac' DEBUG
+diff --git a/brush-shell/tests/cases/compat/options/extdebug.yaml b/brush-shell/tests/cases/compat/options/extdebug.yaml
+index 416f92653fe90cf8edcb740ea30a24f66755aba0..e14d99cc4fcf270d0fdb311fb7070c13baa7f025 100644
+--- a/brush-shell/tests/cases/compat/options/extdebug.yaml
++++ b/brush-shell/tests/cases/compat/options/extdebug.yaml
+@@ -295,7 +295,6 @@ cases:
+       recurse 3
+ 
+   - name: "BASH_COMMAND shows compound command"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       shopt -s extdebug
+       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+diff --git a/brush-shell/tests/cases/compat/options/functrace.yaml b/brush-shell/tests/cases/compat/options/functrace.yaml
+index 44f9a20a8e2c7685a9941a585942c73cfd4b0d17..4399126e14ae9b98cfe5891c69e0377ee4bf7465 100644
+--- a/brush-shell/tests/cases/compat/options/functrace.yaml
++++ b/brush-shell/tests/cases/compat/options/functrace.yaml
+@@ -14,7 +14,6 @@ cases:
+   # DEBUG trap inheritance in functions
+   #
+   - name: "DEBUG trap - does not fire in function without set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+       myfunc() {
+@@ -40,7 +39,6 @@ cases:
+   # DEBUG trap inheritance in subshells
+   #
+   - name: "DEBUG trap - does not fire in subshell without set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+       echo "before subshell"
+@@ -48,7 +46,6 @@ cases:
+       echo "after subshell"
+ 
+   - name: "DEBUG trap - fires in subshell with set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+@@ -60,7 +57,6 @@ cases:
+   # DEBUG trap inheritance in command substitution
+   #
+   - name: "DEBUG trap - does not fire in command substitution without set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+       echo "before"
+@@ -68,7 +64,6 @@ cases:
+       echo "result: $result"
+ 
+   - name: "DEBUG trap - fires in command substitution with set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+@@ -88,7 +83,6 @@ cases:
+       echo "after"
+ 
+   - name: "DEBUG trap - fires in pipeline with set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       set -T
+       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+@@ -144,7 +138,6 @@ cases:
+   # Function-specific trace attribute (declare -t)
+   #
+   - name: "declare -t - enables trace for specific function"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+       traced_func() {
+diff --git a/brush-shell/tests/cases/compat/options/set-x.yaml b/brush-shell/tests/cases/compat/options/set-x.yaml
+index d8bb2a263369374a5e67329ffa7c3b29d5575737..e7f434751f4482f0908a4df22613658741191943 100644
+--- a/brush-shell/tests/cases/compat/options/set-x.yaml
++++ b/brush-shell/tests/cases/compat/options/set-x.yaml
+@@ -204,7 +204,6 @@ cases:
+   - name: "DEBUG trap fires for a bare assignment statement"
+     # brush only fires the DEBUG trap for commands that reach command execution, so a standalone
+     # assignment statement is skipped.
+-    known_failure: true
+     stdin: |
+       trap 'echo "<$BASH_COMMAND>"' DEBUG
+       x=1

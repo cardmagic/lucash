@@ -74,6 +74,10 @@ pub(crate) const fn continue_stopped_on(_signal: traps::TrapSignal) -> bool {
     false
 }
 
+pub(crate) const fn ends_background_job(_signal: traps::TrapSignal) -> bool {
+    false
+}
+
 pub(crate) fn lead_new_process_group() -> Result<(), error::Error> {
     Ok(())
 }
@@ -104,16 +108,99 @@ pub async fn await_ctrl_c() -> std::io::Result<()> {
     Ok(())
 }
 
+pub(crate) use await_ctrl_c as await_child_interrupt;
+
+pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+pub(crate) const fn ends_subshell(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+/// Returns the first of the signals that the process caught, if any.
+pub const fn caught_signal(_signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
+    None
+}
+
+pub(crate) async fn caught_one_of(_signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+    std::future::pending().await
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn end_process(_trap: traps::TrapSignal) -> Result<(), error::Error> {
+    Ok(())
+}
+
+pub(crate) const fn is_ignored(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+pub(crate) const fn can_catch(_trap: traps::TrapSignal) -> bool {
+    false
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn catch(_signal: Signal) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn discard_in_shell(_signal: Signal) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn ignore(_signal: Signal) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+pub(crate) const fn release(_signal: Signal) -> std::io::Result<()> {
+    Ok(())
+}
+
+pub(crate) const fn take_caught(_signal: Signal) -> bool {
+    false
+}
+
+pub(crate) const fn ended_program_description(_signal: i32) -> Option<String> {
+    None
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }
 
 pub(crate) fn poll_for_stopped_children(
     _pid: sys::process::ProcessId,
-) -> Result<bool, error::Error> {
-    Ok(false)
+) -> Result<Option<i32>, error::Error> {
+    Ok(None)
 }
 
-pub(crate) fn poll_for_stopped_child(_pid: sys::process::ProcessId) -> Result<bool, error::Error> {
-    Ok(false)
+pub(crate) fn poll_for_stopped_child(
+    _pid: sys::process::ProcessId,
+) -> Result<Option<i32>, error::Error> {
+    Ok(None)
+}
+
+pub(crate) struct ScopedSignal;
+
+impl ScopedSignal {
+    #[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
+    pub(crate) const fn watch_with_disposition(
+        _signal: traps::TrapSignal,
+        _ignore: bool,
+    ) -> std::io::Result<Option<Self>> {
+        Ok(None)
+    }
+
+    #[allow(clippy::unused_self, reason = "shares the Unix interface")]
+    pub(crate) const fn take(&self) -> Option<traps::TrapSignal> {
+        None
+    }
 }

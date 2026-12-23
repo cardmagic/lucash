@@ -1,0 +1,55 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index b8a84c2bfb8738d4daed97950f557414aebc9ccf..63f23b488db531e7995688bf813d326fe4435ad1 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -522,6 +522,12 @@ async fn spawn_pipeline_processes(
+                 && shell.options().run_last_pipeline_cmd_in_current_shell
+                 && !shell.options().enable_job_control);
+ 
++        // A simple command in a shell of its own has its DEBUG trap run in this shell first.
++        if let (false, ast::Command::Simple(simple)) = (run_in_current_shell, command) {
++            let text = simple_command_text(shell, simple);
++            let _ = shell.before_simple_command(text, params).await;
++        }
++
+         // Set up parameters appropriate for this command.
+         let mut cmd_params = params.clone();
+ 
+@@ -1211,9 +1217,10 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+         mut context: PipelineExecutionContext<'_, SE>,
+         mut params: ExecutionParameters,
+     ) -> Result<ExecutionSpawnResult, error::Error> {
+-        // The DEBUG trap runs before the words expand and before the redirections apply.
+-        let text = simple_command_text(&context.shell, self);
+-        let _ = context.shell.before_simple_command(text, &params).await;
++        if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
++            let text = simple_command_text(shell, self);
++            let _ = shell.before_simple_command(text, &params).await;
++        }
+ 
+         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
+         let suffix_iter = self.suffix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 5fceb58030ff0d337e6ffecbb6714fce190d1ab7..cd4c3252f6b36afb567307cd928b212fb0ac0400 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -880,7 +880,6 @@ cases:
+       trap - DEBUG
+ 
+   - name: "DEBUG trap - before each stage of a pipeline"
+-    known_failure: true # TODO(pipeline): the DEBUG trap doesn't run before the commands of a pipeline of more than one command
+     stdin: |
+       trap 'echo "debug: $BASH_COMMAND"' DEBUG
+       true | false
+diff --git a/brush-shell/tests/cases/compat/options/functrace.yaml b/brush-shell/tests/cases/compat/options/functrace.yaml
+index 9529a23a31a7fed2a216a369990f9b0053ea44b7..e0337bc34e90caa7ffe67224bf6b9f910a640ca5 100644
+--- a/brush-shell/tests/cases/compat/options/functrace.yaml
++++ b/brush-shell/tests/cases/compat/options/functrace.yaml
+@@ -74,7 +74,6 @@ cases:
+   # DEBUG trap inheritance in pipelines
+   #
+   - name: "DEBUG trap - does not fire in pipeline without set -T"
+-    known_failure: true # TODO(BASH_COMMAND): quotes differ
+     stdin: |
+       trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+       echo "before"

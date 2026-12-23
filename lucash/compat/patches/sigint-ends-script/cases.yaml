@@ -1,0 +1,34 @@
+name: "Compat patch sigint-ends-script"
+cases:
+  - name: "SIGINT ends a non-interactive shell, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      kill -INT $$
+      echo after
+
+  - name: "SIGINT a program died of ends the shell"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      sh -c 'kill -INT $PPID; kill -INT $$'
+      echo "after=$?"
+
+  - name: "SIGINT ends the shell after it waited for a program"
+    stdin: |
+      sh -c true
+      kill -INT $$
+      echo after
+
+  - name: "SIGINT that a program handled doesn't end the shell"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      sh -c 'trap "" INT; kill -INT $PPID; sleep 0.2; echo child-done'
+      echo "after=$?"
+      sh -c 'trap "" INT; kill -INT $PPID; sleep 0.2; exit 130'
+      echo "after=$?"
+
+  - name: "SIGINT ends a shell blocked in read, after its EXIT trap"
+    stdin: |
+      trap 'echo exit-trap' EXIT
+      sh -c 'sleep 0.3; kill -INT $PPID' &
+      read -r x < <(sleep 1; echo line)
+      echo "after x=$x"

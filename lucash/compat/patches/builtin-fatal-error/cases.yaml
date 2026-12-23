@@ -1,0 +1,54 @@
+name: "Compat patch builtin-fatal-error"
+cases:
+  - name: "compgen -W with an unset variable under set -u"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      compgen -W '$nope'; echo "rc=$?"
+      echo next
+
+  - name: "compgen -W with ${x?} on an unset variable"
+    ignore_stderr: true
+    stdin: |
+      compgen -W '${nope?boom}'; echo "rc=$?"
+      echo next
+
+  - name: "compgen -W with an unset variable under set -u, in a function"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      f() { compgen -W '$nope'; echo "in f: $?"; }
+      f; echo "rc=$?"
+      echo next
+
+  - name: "compgen -W with an unset variable under set -u, before ||"
+    ignore_stderr: true
+    stdin: |
+      set -u
+      compgen -W '$nope' || echo handled; echo "rc=$?"
+      echo next
+
+  - name: "command compgen -W with ${x?} on an unset variable"
+    ignore_stderr: true
+    stdin: |
+      command compgen -W '${nope?boom}'; echo "rc=$?"
+      echo next
+
+  - name: "compgen -W with an unset variable under set -u ends only its subshell"
+    ignore_stderr: true
+    stdin: |
+      ( set -u; compgen -W '$nope'; echo in-sub ); echo "rc=$?"
+      echo next
+
+  - name: "compgen -W with ${x:?} in a pipeline ends only its stage"
+    ignore_stderr: true
+    stdin: |
+      compgen -W '${nope:?boom}' | cat; echo "rc=${PIPESTATUS[0]}"
+      echo next
+
+  - name: "compgen -W with an unset variable under set -u, in a sourced script"
+    ignore_stderr: true
+    stdin: |
+      echo 'set -u; compgen -W "\$nope"; echo in-source' > script.sh
+      . ./script.sh; echo "rc=$?"
+      echo next

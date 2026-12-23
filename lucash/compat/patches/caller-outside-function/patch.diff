@@ -1,0 +1,115 @@
+diff --git a/brush-builtins/src/caller.rs b/brush-builtins/src/caller.rs
+index 2d73fe7b7433558000320f61def6dde77d62f70d..c5f07bd776274fb0b79b0adbe600a780ef9de50a 100644
+--- a/brush-builtins/src/caller.rs
++++ b/brush-builtins/src/caller.rs
+@@ -1,4 +1,4 @@
+-use brush_core::{ExecutionResult, builtins, callstack};
++use brush_core::{ExecutionExitCode, ExecutionResult, builtins, callstack};
+ use std::io::Write;
+ 
+ /// Return the context of the current subroutine call.
+@@ -7,11 +7,15 @@ use std::io::Write;
+ pub(crate) struct CallerCommand {
+     /// The number of call frames to go back.
+     // Signed as in bash: a number too large for i64 is invalid, not just a missing frame.
+-    #[arg(positional)]
+-    expr: Option<i64>,
++    #[arg(positional, allow_negative_numbers)]
++    expr: Vec<String>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(CallerCommand);
++brush_winnow_args_adapter::impl_parse_args!(
++    CallerCommand,
++    parse =
++        |invocation| crate::loop_count::take_words::<Self>(invocation).map(|expr| Self { expr })
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+     type Error = brush_core::Error;
+@@ -22,15 +26,36 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+     ) -> Result<ExecutionResult, Self::Error> {
+         let stack = context.shell.call_stack();
+ 
++        let is_call =
++            |f: &&callstack::Frame| f.frame_type.is_function() || f.frame_type.is_script();
++        let frames: Vec<_> = stack.iter().filter(is_call).collect();
++        if frames.is_empty() {
++            return Ok(ExecutionResult::general_error());
++        }
++
+         // See how far back we need to look. Frame N represents the Nth caller
+         // (e.g., 0 = immediate caller, 1 = caller's caller, etc.).
+-        let expr = self.expr.unwrap_or(0);
+-
+-        // Get all frames into a vector we can easily index into.
+-        let frames: Vec<_> = stack
+-            .iter()
+-            .filter(|frame| frame.frame_type.is_function() || frame.frame_type.is_script())
+-            .collect();
++        let operand = match self.expr.as_slice() {
++            [first, rest @ ..] if first == "--" => rest.first(),
++            [first, ..] if first.len() > 1 && first.starts_with('-') => {
++                let name = &context.command_name;
++                writeln!(context.stderr(), "{name}: {first}: invalid option")?;
++                return Ok(ExecutionExitCode::InvalidUsage.into());
++            }
++            operands => operands.first(),
++        };
++        let expr = match operand.map(|text| (text, text.trim().parse::<i64>())) {
++            None => 0,
++            Some((_, Ok(n))) => n,
++            Some((text, _)) => {
++                writeln!(
++                    context.stderr(),
++                    "{}: {text}: invalid number",
++                    context.command_name
++                )?;
++                return Ok(ExecutionExitCode::InvalidUsage.into());
++            }
++        };
+ 
+         // Look for the last-known location in the parent of frame N.
+         let Some(calling_frame) = usize::try_from(expr)
+@@ -38,6 +63,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+             .and_then(|n| n.checked_add(1))
+             .and_then(|n| frames.get(n))
+         else {
++            let top = stack.iter().skip_while(|f| !is_call(f)).nth(1);
++            if let (None, [_]) = (operand, frames.as_slice()) {
++                let line = top.map_or(0, |top| top.current_line().unwrap_or(1));
++                writeln!(context.stdout(), "{line} NULL")?;
++                return Ok(ExecutionResult::success());
++            }
+             return Ok(ExecutionResult::general_error());
+         };
+ 
+@@ -46,7 +77,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CallerCommand {
+ 
+         // When the expr is provided, we display "LINE FUNCTION_NAME FILENAME"
+         // When the expr is omitted, we only display "LINE FILENAME"
+-        if self.expr.is_some() {
++        if operand.is_some() {
+             let function_name = match &calling_frame.frame_type {
+                 callstack::FrameType::Function(func_call) => func_call.name(),
+                 callstack::FrameType::Script(..) => "source".into(),
+diff --git a/brush-shell/tests/cases/compat/builtins/caller.yaml b/brush-shell/tests/cases/compat/builtins/caller.yaml
+index 7ed1015fb735178ac688b71fcabb655a450d5db8..bce0c67ade9bb22539c6fb405bd412dec5f5c95f 100644
+--- a/brush-shell/tests/cases/compat/builtins/caller.yaml
++++ b/brush-shell/tests/cases/compat/builtins/caller.yaml
+@@ -23,7 +23,6 @@ cases:
+       outer
+ 
+   - name: "caller no args"
+-    known_failure: true # TODO(caller): needs investigation
+     test_files:
+       - path: script.sh
+         contents: |
+@@ -78,7 +77,6 @@ cases:
+       caller
+ 
+   - name: "caller outside a function fails with status 1 whatever its operand"
+-    known_failure: true # TODO(caller): brush checks the operand first and fails a bad one with status 2
+     ignore_stderr: true
+     stdin: |
+       caller notanumber; echo "caller notanumber: $?"

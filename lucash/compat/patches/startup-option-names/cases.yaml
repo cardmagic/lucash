@@ -1,0 +1,115 @@
+name: "Compat patch startup-option-names"
+common_test_files:
+  # Announces that it ran, so cases can prove a script was *not* executed.
+  - path: "announce.sh"
+    contents: |
+      echo "RAN-SCRIPT count=[$#] one=[$1] two=[$2]"
+      case $- in *i*) echo "interactive";; *) echo "not-interactive";; esac
+      case $- in *s*) echo "stdin-flag";; *) echo "no-stdin-flag";; esac
+  # Only sourced by an *interactive* shell, and only via `--rcfile`. Both effects it has
+  # -- the variable and the alias -- are things a non-interactive shell does not get.
+  - path: "testrc"
+    contents: |
+      # Re-assert the harness's prompt: cases that load this file drop `--norc`, which
+      # lets a system-wide /etc/bash.bashrc (Debian/Ubuntu) clobber the inherited PS1.
+      PS1='test$ '
+      RC_MARKER=loaded
+      alias aliascheck='echo ALIAS-EXPANDED'
+  - path: "announce-rc"
+    contents: |
+      echo "RAN-RC"
+
+cases:
+  - name: "-oc with -- takes its option name from the next word"
+    ignore_stderr: true
+    args:
+      - "-oc"
+      - "--"
+      - "echo"
+
+  - name: "-s with a lone -"
+    args: ["-s", "-"]
+    stdin: |
+      echo "count=[$#] one=[$1] all=[$@]"
+
+  - name: "- before a script path"
+    ignore_stderr: true
+    args: ["-", "announce.sh"]
+
+  - name: "--rcfile does not take an attached file name"
+    ignore_stderr: true
+    args: ["--rcfile=testrc", "-c", "echo hi"]
+
+  - name: "-o with an unknown option name"
+    ignore_stderr: true
+    args: ["-o", "nosuch", "-c", "echo after"]
+
+  - name: "-O with an unknown option name"
+    ignore_stderr: true
+    args: ["-O", "nosuch", "-c", "echo after"]
+
+  - name: "-O takes its option name from the next word"
+    ignore_stderr: true
+    args: ["-Onullglob", "-c", "shopt nullglob"]
+
+  - name: "-c without a command string under errexit"
+    ignore_stderr: true
+    args: ["-e", "-c"]
+
+  - name: "a Bash long flag after a short flag is rejected before running the command"
+    ignore_stderr: true
+    args: ["-x", "--posix", "-c", "echo unexpected"]
+
+  - name: "a usage error after enabling errexit returns the errexit status"
+    ignore_stderr: true
+    args: ["-o", "errexit", "--posix", "-c", "echo unexpected"]
+
+  - name: "a usage error after clearing errexit returns the standard status"
+    ignore_stderr: true
+    args: ["-e", "+e", "-Z", "-c", "echo unexpected"]
+
+  - name: "an unknown option name after enabling errexit returns status 2"
+    ignore_stderr: true
+    args: ["-e", "-o", "nosuch", "-c", "echo unexpected"]
+
+  - name: "--help ends the invocation before parsing short options"
+    ignore_stdout: true
+    args: ["--help", "-o", "nosuch"]
+
+  - name: "--help with an unknown long option is rejected"
+    ignore_stderr: true
+    args: ["--help", "--bogus"]
+
+  - name: "--help with a missing rcfile is rejected"
+    ignore_stderr: true
+    args: ["--help", "--rcfile"]
+
+  - name: "--version ends the invocation before parsing short options"
+    ignore_stdout: true # The product and version output differ.
+    args: ["--version", "-o", "nosuch"]
+
+  - name: "an invalid option name before --version fails as an option name"
+    ignore_stderr: true
+    args: ["-o", "nosuch", "--version"]
+
+  - name: "+o with an unknown option name"
+    ignore_stderr: true
+    args: ["+o", "nosuch", "-c", "echo after"]
+
+  - name: "+O with an unknown option name"
+    ignore_stderr: true
+    args: ["+O", "nosuch", "-c", "echo after"]
+
+  - name: "an invalid option name is rejected before loading the rc file"
+    incompatible_configs: ["sh"]
+    removed_default_args: ["--norc"]
+    ignore_stderr: true
+    args: ["--rcfile", "announce-rc", "-i", "-o", "nosuch", "-c", "echo after"]
+
+  - name: "-o with no option name lists the options"
+    ignore_stdout: true # Brush and Bash list different sets of supported options.
+    args: ["-o"]
+
+  - name: "-O with no option name lists the shopt options"
+    ignore_stdout: true # Brush and Bash list different sets of supported options.
+    args: ["-O"]

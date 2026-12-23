@@ -1,0 +1,18 @@
+name: "Compat patch shift-too-many-arguments"
+cases:
+  - name: "shift with too many arguments abandons the rest of the line"
+    ignore_stderr: true
+    stdin: |
+      set -- a b
+      shift 1 2; echo "same line: $?"
+      echo "next line: $? $#"
+
+  - name: "shift reads its count before it counts its operands"
+    ignore_stderr: true
+    stdin: |
+      set -- a b c
+      shift x 2; echo "same line: $?"
+      echo "next line: $? $#"
+      f() { shift 1 2; echo "in f"; }
+      f a b; echo "after f: $?"
+      echo "next: $?"

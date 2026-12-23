@@ -73,7 +73,6 @@ cases:
       echo "dirs: $?"
 
   - name: "pushd and popd succeed when the stack listing can't be written"
-    known_failure: true # TODO(dirs): a failed write of the listing fails pushd and popd
     incompatible_platforms: ["macos"] # no /dev/full
     ignore_stderr: true # the write error's wording is tracked separately
     stdin: |
@@ -160,7 +159,6 @@ cases:
       dirs -c foo; echo "rc=$?"; dirs
 
   - name: "pushd takes +N and -N"
-    known_failure: true # TODO(pushd): +N and -N are not implemented
     ignore_stderr: true
     stdin: |
       cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
@@ -169,7 +167,6 @@ cases:
       pushd +9 >/dev/null; echo "rc=$?"
 
   - name: "popd takes +N and -N"
-    known_failure: true # TODO(popd): +N and -N are not implemented
     ignore_stderr: true
     stdin: |
       cd /; pushd -n /usr >/dev/null; pushd -n /tmp >/dev/null
@@ -182,7 +179,6 @@ cases:
   # elements. brush's dynamic DIRSTACK omits the current directory.
   #
   - name: "DIRSTACK includes the current directory"
-    known_failure: true # TODO: the DIRSTACK getter omits the current directory
     stdin: |
       cd /usr
       echo "empty=${#DIRSTACK[@]}"

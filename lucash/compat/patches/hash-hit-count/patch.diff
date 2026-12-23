@@ -1,0 +1,100 @@
+diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
+index e091cd1e397e3b14e642b7b4ee2512bf51ab8bc0..97e6dfbaacfd46e10fe2aa8974fbd6298a1032f7 100644
+--- a/brush-builtins/src/hash.rs
++++ b/brush-builtins/src/hash.rs
+@@ -166,7 +166,7 @@ fn list_table<SE: brush_core::ShellExtensions>(
+             let name = quote_if_needed(name, QuoteMode::SingleQuote);
+             writeln!(stdout, "builtin hash -p {path} {name}")?;
+         } else {
+-            writeln!(stdout, "{:4}\t{path}", 0)?;
++            writeln!(stdout, "{:4}\t{path}", entry.hits())?;
+         }
+     }
+     Ok(ExecutionResult::success())
+diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
+index fb656cb95562225261f00ca751548b7a7e9a113d..9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41 100644
+--- a/brush-core/src/pathcache.rs
++++ b/brush-core/src/pathcache.rs
+@@ -20,6 +20,7 @@ pub struct PathCache {
+ pub struct CachedPath {
+     path: PathBuf,
+     order: u64,
++    hits: usize,
+ }
+ 
+ impl CachedPath {
+@@ -27,6 +28,11 @@ impl CachedPath {
+     pub fn path(&self) -> &Path {
+         &self.path
+     }
++
++    /// Returns how many times the shell has run a command by this path.
++    pub const fn hits(&self) -> usize {
++        self.hits
++    }
+ }
+ 
+ impl PathCache {
+@@ -55,7 +61,25 @@ impl PathCache {
+     pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
+         self.added += 1;
+         let order = self.added;
+-        self.cache.insert(name.into(), CachedPath { path, order });
++        self.cache.insert(
++            name.into(),
++            CachedPath {
++                path,
++                order,
++                hits: 0,
++            },
++        );
++    }
++
++    /// Returns the path associated with the given name, and counts a hit on it.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name to look up.
++    pub fn hit<S: AsRef<str>>(&mut self, name: S) -> Option<PathBuf> {
++        let entry = self.cache.get_mut(name.as_ref())?;
++        entry.hits += 1;
++        Some(entry.path.clone())
+     }
+ 
+     /// Returns the names and the paths of the cache, in the order they were added.
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index d58ed3caf01f9bf9dd03d82810720b0c1efbde93..4cc85624c9bc13effdd028ad65b47b7833267538 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -195,15 +195,14 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     where
+         String: From<S>,
+     {
+-        if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
++        if let Some(cached_path) = self.program_location_cache.hit(&candidate_name) {
+             return Some(cached_path);
+         }
+ 
+         let found_path = self.resolve_command_in_path(candidate_name.as_ref())?;
+-        self.program_location_cache
+-            .set(candidate_name, found_path.clone());
+-
+-        Some(found_path)
++        let name = String::from(candidate_name);
++        self.program_location_cache.set(name.as_str(), found_path);
++        self.program_location_cache.hit(name)
+     }
+ 
+     /// Resolves the name of an external command to the program to run, as running
+diff --git a/brush-shell/tests/cases/compat/builtins/hash.yaml b/brush-shell/tests/cases/compat/builtins/hash.yaml
+index 565d2cfca34bff530838705a238376b00104ab4e..8fab6062dec1d06d255c8f2ee1cd6b93f1fb6db3 100644
+--- a/brush-shell/tests/cases/compat/builtins/hash.yaml
++++ b/brush-shell/tests/cases/compat/builtins/hash.yaml
+@@ -133,7 +133,6 @@ cases:
+       hash -l; echo "rc=$?"
+ 
+   - name: "Count hits per hashed command"
+-    known_failure: true # TODO(hash): hit counts are not tracked
+     stdin: |
+       # Normalize away the temporary directory the test runs in.
+       scrub() { sed -E "s|$PWD|<TMPDIR>|g"; }

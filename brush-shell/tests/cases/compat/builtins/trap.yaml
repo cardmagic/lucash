@@ -155,7 +155,6 @@ cases:
       echo "total: $count"
 
   - name: "A trap leaves PIPESTATUS as it found it"
-    known_failure: true # TODO(signals): PIPESTATUS isn't kept across a trap
     stdin: |
       trap 'true | false | true' USR1
       true | false | false; kill -USR1 $$; echo "signal: ${PIPESTATUS[*]}"
@@ -208,7 +207,6 @@ cases:
       echo "g: $?"
 
   - name: "trap ERR - break in the handler ends the loop"
-    known_failure: true # TODO(traps): a break or continue in the ERR trap handler is dropped
     stdin: |
       for i in 1 2; do
         trap 'break' ERR
@@ -270,14 +268,12 @@ cases:
       echo "after"
 
   - name: "trap ERR - has access to BASH_COMMAND"
-    known_failure: true # TODO(traps): ERR trap basic execution not implemented
     stdin: |
       trap 'echo "ERR for: $BASH_COMMAND"' ERR
       nonexistent_command_xyz 2>/dev/null
       echo "after"
 
   - name: "trap ERR - has access to LINENO"
-    known_failure: true # TODO(traps): ERR trap basic execution not implemented
     stdin: |
       trap 'echo "ERR at line: $LINENO"' ERR
       false
@@ -332,7 +328,6 @@ cases:
       echo "back in parent"
 
   - name: "subshell can set its own EXIT trap"
-    known_failure: true # TODO(traps): EXIT trap in subshell
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       echo "parent"
@@ -356,7 +351,6 @@ cases:
       echo "$result"
 
   - name: "command substitution does not fire inherited signal trap"
-    known_failure: true # TODO(signals): signal handling in command substitution
     stdin: |
       trap 'echo "[int]" >&2' INT
       result=$(kill -INT $$; echo "after kill")
@@ -375,7 +369,6 @@ cases:
       echo "result: $result"
 
   - name: "command substitution can have its own EXIT trap"
-    known_failure: true # TODO: EXIT trap in command substitution subshell
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       result=$(trap 'echo "[sub exit]"' EXIT; echo "inside")
@@ -415,7 +408,6 @@ cases:
   # Subshell trap inheritance in process substitution
   #
   - name: "process substitution inherits signal trap"
-    known_failure: true # TODO: process substitution trap inheritance
     stdin: |
       trap 'echo "[int]"' INT
       cat <(trap -p INT)
@@ -429,7 +421,6 @@ cases:
       wait
 
   - name: "process substitution can set own EXIT trap"
-    known_failure: true # TODO: EXIT trap in process substitution
     stdin: |
       trap 'echo "[parent exit]"' EXIT
       cat <(trap 'echo "[sub exit]"' EXIT; echo "inside")
@@ -447,7 +438,6 @@ cases:
   # The job writes before it signals the shell: the trapped signal interrupts bash's `wait`,
   # so anything the job wrote after it would race the shell's own output.
   - name: "background job does not fire inherited signal trap"
-    known_failure: true # TODO(signals): background job signal handling
     stdin: |
       trap 'echo "[int]" >&2' INT
       { echo "before kill"; kill -INT $$; } &
@@ -534,7 +524,6 @@ cases:
       echo "after func"
 
   - name: "RETURN trap - fires on sourced script completion"
-    known_failure: true # TODO(traps): RETURN trap not firing for sourced scripts
     test_files:
       - path: "sourced.sh"
         contents: |
@@ -559,7 +548,6 @@ cases:
       echo "done"
 
   - name: "RETURN trap - inherited with functrace"
-    known_failure: true # TODO(traps): RETURN trap inheritance with functrace not implemented
     stdin: |
       set -T
       trap 'echo "[return: ${FUNCNAME[0]:-main}]"' RETURN
@@ -600,7 +588,6 @@ cases:
   # Signal trap execution verification
   #
   - name: "trap SIGUSR1"
-    known_failure: true # TODO(signals): signal handling
     stdin: |
       trap 'echo "[usr1 received]"' USR1
       trap -p USR1
@@ -608,7 +595,6 @@ cases:
       echo "after signal"
 
   - name: "trap SIGUSR2"
-    known_failure: true # TODO(signals): signal handling
     stdin: |
       trap 'echo "[usr2 received]"' SIGUSR2
       trap -p USR2
@@ -616,7 +602,6 @@ cases:
       echo "after signal"
 
   - name: "trap multiple signals with same handler"
-    known_failure: true # TODO(signals): signal handling
     stdin: |
       trap 'echo "[signal received]"' USR1 USR2
       kill -USR1 $$
@@ -624,7 +609,6 @@ cases:
       echo "done"
 
   - name: "trap handler can inspect signal"
-    known_failure: true # TODO(signals): signal handling
     stdin: |
       handler() {
         echo "handler called"
@@ -644,7 +628,6 @@ cases:
       trap -p INT
 
   - name: "trap '' ignores signal"
-    known_failure: true # TODO(signals): signal handling
     stdin: |
       trap '' INT
       trap -p INT
@@ -698,7 +681,6 @@ cases:
   # Trap handler quoting
   #
   - name: "trap handler - single quotes preserved"
-    known_failure: true # TODO(traps): quote escaping in trap -p output differs
     stdin: |
       trap 'echo '\''quoted'\''' INT
       trap -p INT
@@ -723,7 +705,6 @@ cases:
   # DEBUG trap - basic behavior
   #
   - name: "DEBUG trap - sees BASH_COMMAND"
-    known_failure: true # TODO(BASH_COMMAND): not showing assignment, quotes differ
     stdin: |
       trap 'echo "cmd: $BASH_COMMAND"' DEBUG
       x=1
@@ -741,21 +722,18 @@ cases:
       greet there
 
   - name: "DEBUG trap - output is not captured by the command's own redirection"
-    known_failure: true # TODO(traps): the DEBUG trap runs after the command's redirections are applied
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       echo hidden >/dev/null
       echo visible
 
   - name: "DEBUG trap - sees LINENO"
-    known_failure: true # TODO(traps): LINENO in DEBUG trap not accurate
     stdin: |
       trap 'echo "line: $LINENO"' DEBUG
       echo first
       echo second
 
   - name: "DEBUG trap - fires before each simple command"
-    known_failure: true # TODO(traps): DEBUG trap not firing for trap command itself
     stdin: |
       count=0
       trap '((count++))' DEBUG
@@ -765,7 +743,6 @@ cases:
       echo "count: $count"
 
   - name: "DEBUG trap - in loop"
-    known_failure: true # TODO(BASH_COMMAND): quotes differ
     stdin: |
       trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
       for i in 1 2; do
@@ -875,7 +852,6 @@ cases:
       echo "done"
 
   - name: "DEBUG trap - BASH_COMMAND reports commands before expansion"
-    known_failure: true # TODO: BASH_COMMAND improvements required
     stdin: |
       value=world
       trap 'case $BASH_COMMAND in echo*|declare*|printf*) echo "cmd: <$BASH_COMMAND>";; esac' DEBUG
@@ -885,7 +861,6 @@ cases:
       trap - DEBUG
 
   - name: "DEBUG trap - before each stage of a pipeline"
-    known_failure: true # TODO(pipeline): the DEBUG trap doesn't run before the commands of a pipeline of more than one command
     stdin: |
       trap 'echo "debug: $BASH_COMMAND"' DEBUG
       true | false
@@ -912,7 +887,6 @@ cases:
       trap - EXIT
 
   - name: "ERR trap runs once for a failing brace group"
-    known_failure: true # TODO(trap): the ERR trap runs for the group and again for its last command
     stdin: |
       trap 'echo err' ERR
       { false; }
@@ -920,7 +894,6 @@ cases:
       echo done
 
   - name: "ERR trap runs twice for a failing subshell that ends a pipeline"
-    known_failure: true # TODO(trap): the ERR trap runs once, not twice, when a pipeline's last stage is a failing subshell
     stdin: |
       trap 'echo "err $?"' ERR
       : | ( exit 3 )
@@ -930,13 +903,11 @@ cases:
       echo "status: $?"
 
   - name: "ERR trap set inside a function runs there"
-    known_failure: true # TODO(trap): an ERR trap set in a function body doesn't fire in it
     stdin: |
       f() { trap 'echo err' ERR; false; echo in-f; }
       f
 
   - name: "ERR trap doesn't run for the call that set it"
-    known_failure: true # TODO(trap): the ERR trap runs for the failing call of the function that set it
     stdin: |
       f() { trap 'echo err' ERR; return 3; }
       f
@@ -945,19 +916,16 @@ cases:
       echo "second call: $?"
 
   - name: "ERR trap set inside a subshell runs there"
-    known_failure: true # TODO(trap): an ERR trap set in a subshell doesn't fire in it
     stdin: |
       (trap 'echo err' ERR; false; echo in-sub)
       echo after
 
   - name: "EXIT trap - exit in the handler sets a subshell's status"
-    known_failure: true # TODO(trap): a subshell ignores its EXIT trap's exit status
     stdin: |
       (trap 'exit 5' EXIT; true)
       echo "rc=$?"
 
   - name: "DEBUG trap - exit in the handler ends the shell"
-    known_failure: true # TODO(trap): an exit in the DEBUG trap is ignored
     stdin: |
       trap 'exit 4' DEBUG
       echo not-reached
@@ -990,12 +958,10 @@ cases:
       echo "done"
 
   - name: "trap -l lists the signals in columns"
-    known_failure: true # TODO(trap): one signal a line, starting with EXIT, not bash's table
     stdin: |
       trap -l | head -n 1
 
   - name: "trap -P prints the action alone"
-    known_failure: true # TODO(trap): -P is an unknown flag
     min_oracle_version: "5.3"
     stdin: |
       trap 'echo x' USR1

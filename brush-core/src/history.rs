@@ -20,6 +20,18 @@ pub struct History {
     /// finds an item by ID (by binary search) without a separate map from IDs to items.
     items: rpds::VectorSync<Item>,
     next_id: ItemId,
+    /// Whether the newest item is the command line that runs now, which `history -s` and
+    /// `fc` replace.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub has_current_line: bool,
+    /// Whether the newest item is the one that `history -s` put in place of the command line
+    /// that runs now, which `fc` takes as that line, but a second `history -s` doesn't replace.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub replaced_line: bool,
+    /// The count of history file lines that the shell has read, or appended to the file.
+    /// `history -n` reads the lines after them.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub lines_read: usize,
 }
 
 impl History {
@@ -41,6 +53,7 @@ impl History {
 
         let mut next_timestamp = None;
         for line_result in buf_reader.lines() {
+            history.lines_read += 1;
             let line = match line_result {
                 Ok(line) => line,
                 // If we couldn't decode the line due to invalid data (perhaps it wasn't
@@ -65,6 +78,9 @@ impl History {
                     next_timestamp = None;
                 }
 
+                continue;
+            }
+            if line.is_empty() {
                 continue;
             }
 
@@ -114,6 +130,7 @@ impl History {
         if n >= len {
             return false;
         }
+        let saved = self.items.get(n).is_some_and(|item| !item.dirty);
 
         // Take off the items from the nth on, and put back those after it: so removing a
         // recent item (as `fc -s` does its own) touches only the few after it.
@@ -125,6 +142,12 @@ impl History {
         }
         for item in after {
             self.items.push_back_mut(item);
+        }
+        if saved
+            && let Some(index) = self.items.iter().position(|item| item.dirty)
+            && let Some(item) = self.items.get_mut(index)
+        {
+            item.dirty = false;
         }
 
         true
@@ -162,6 +185,8 @@ impl History {
 
         item.id = id;
         self.next_id += 1;
+        self.has_current_line = false;
+        self.replaced_line = false;
 
         self.items.push_back_mut(item);
 
@@ -217,6 +242,7 @@ impl History {
             std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
 
         let mut written = Vec::new();
+        let mut lines_written = 0;
         for (index, item) in self.items.iter().enumerate() {
             if unsaved_items_only && !item.dirty {
                 continue;
@@ -224,9 +250,11 @@ impl History {
 
             if write_timestamps && let Some(timestamp) = item.timestamp {
                 writeln!(file, "#{}", timestamp.as_unix_seconds())?;
+                lines_written += 1;
             }
 
             writeln!(file, "{}", item.command_line)?;
+            lines_written += 1;
 
             if unsaved_items_only {
                 written.push(index);
@@ -241,6 +269,9 @@ impl History {
             if let Some(item) = self.items.get_mut(index) {
                 item.dirty = false;
             }
+        }
+        if append {
+            self.lines_read += lines_written;
         }
 
         Ok(())
@@ -378,15 +409,15 @@ impl ItemTimestamp {
         }
     }
 
-    /// Formats the timestamp in local time (the system time zone), using a `strftime`-style
-    /// format string, as the C library does in the POSIX locale. A directive that can't be
-    /// rendered is left as written.
+    /// Formats the timestamp in local time, using a `strftime`-style format string, as the C
+    /// library does in the POSIX locale. A directive that can't be rendered is left as written.
     ///
     /// # Arguments
     ///
     /// * `format` - The `strftime`-style format string.
-    pub fn format_local(self, format: &str) -> String {
-        crate::timing::strftime(&crate::timing::to_local(self.0), format)
+    /// * `tz` - The value of the shell's `TZ`, which names the local time zone.
+    pub fn format_local(self, format: &str, tz: Option<&str>) -> String {
+        crate::timing::strftime(&crate::timing::to_local(self.0, tz), format)
     }
 
     /// Converts from whole seconds since the Unix epoch (as history files record them),
@@ -643,6 +674,43 @@ mod tests {
 
     fn command_lines<'a>(items: impl Iterator<Item = &'a Item>) -> Vec<&'a str> {
         items.map(|item| item.command_line.as_str()).collect()
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_current_line_flag_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("has_current_line");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert!(!loaded.has_current_line);
+        assert_eq!(loaded.count(), 1);
+        Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_count_of_read_lines_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("lines_read");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert_eq!(loaded.lines_read, 0);
+        Ok(())
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_history_saved_before_the_replaced_line_flag_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("replaced_line");
+        }
+        let loaded: History = serde_json::from_value(saved)?;
+        assert!(!loaded.replaced_line);
+        Ok(())
     }
 
     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
@@ -1178,7 +1246,7 @@ mod tests {
     fn format_local_renders_the_format() {
         let timestamp = ItemTimestamp::from_unix_seconds(1_700_000_000);
         assert_eq!(
-            timestamp.map(|ts| ts.format_local("at %s.")),
+            timestamp.map(|ts| ts.format_local("at %s.", None)),
             Some("at 1700000000.".to_owned())
         );
     }

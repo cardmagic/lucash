@@ -1,0 +1,31 @@
+name: "Compat patch finished-jobs-kept"
+cases:
+  - name: "wait -n not implemented"
+    stdin: |
+      (sleep 0.5; exit 5) &
+      (sleep 1.5; exit 0) &
+      wait -n
+      echo "first done, status: $?"
+      wait -n
+      echo "second done, status: $?"
+
+  - name: "wait %job for a job that already finished"
+    stdin: |
+      set -m
+      (exit 3) &
+      sleep 0.1
+      wait %1
+      echo "status: $?"
+
+  - name: "jobs reports a finished job once"
+    stdin: |
+      (exit 3) &
+      sleep 0.2
+      jobs >out.txt; echo "listed: $(( $(wc -l <out.txt) ))"
+      jobs >out.txt; echo "again: $(( $(wc -l <out.txt) ))"
+      wait %1 2>/dev/null; echo "wait %1: $?"
+      rm out.txt
+
+  - name: "a new job gets the number after the highest job number"
+    stdin: |
+      { sleep 0.2; exit 1; } & (exit 2) & { sleep 0.2; exit 3; } & wait -n %2; (exit 4) & wait %4; echo "%4: $?"; wait %3; echo "%3: $?"; wait

@@ -1,0 +1,272 @@
+diff --git a/brush-builtins/src/hash.rs b/brush-builtins/src/hash.rs
+index af48b16790edfeedda023d1649f89ae58f3e0b1b..65d9a345ceb97c50426c960f2e780af645530225 100644
+--- a/brush-builtins/src/hash.rs
++++ b/brush-builtins/src/hash.rs
+@@ -68,7 +68,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
+             }
+         } else if self.display_paths {
+             for name in &self.names {
+-                if let Some(path) = context.shell.program_location_cache().get(name) {
++                if let Some(path) = context.shell.hashed_program(name) {
+                     if self.display_as_usable_input {
+                         writeln!(
+                             context.stdout(),
+diff --git a/brush-builtins/src/lookup.rs b/brush-builtins/src/lookup.rs
+index ae8267493b35c11ba0efac8e9b3db3a6aa8d4c2d..b9a6ef949195825829ef2c02883e69cf104ef1da 100644
+--- a/brush-builtins/src/lookup.rs
++++ b/brush-builtins/src/lookup.rs
+@@ -114,7 +114,7 @@ fn resolve_in_filesystem<SE: ShellExtensions>(
+     // Reporting every location is a strict search for executables; reporting just the one the
+     // name resolves to matches what the shell would actually try to run, which can be a
+     // non-executable file if the search turns up nothing better.
+-    if let Some(path) = shell.program_location_cache().get(name) {
++    if let Some(path) = shell.hashed_program(name) {
+         resolved.push(Resolved::File { path, hashed: true });
+         if !options.all_locations {
+             return;
+diff --git a/brush-core/src/pathcache.rs b/brush-core/src/pathcache.rs
+index 9e19e96f02f96a5d0bc49176ac99ce82f2cc8a41..40f4fb29265f3df3bdc67609453f8ec34be10051 100644
+--- a/brush-core/src/pathcache.rs
++++ b/brush-core/src/pathcache.rs
+@@ -17,10 +17,63 @@ pub struct PathCache {
+ /// A path in a [`PathCache`].
+ #[derive(Clone, Debug)]
+ #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
++#[cfg_attr(feature = "serde", serde(from = "SavedPath"))]
+ pub struct CachedPath {
+     path: PathBuf,
+     order: u64,
+     hits: usize,
++    origin: CachedOrigin,
++}
++
++/// How the shell came to cache a path.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
++pub enum CachedOrigin {
++    /// The path was given, as with `hash -p`.
++    #[default]
++    Given,
++    /// A search of PATH found the path.
++    Searched,
++}
++
++/// A [`CachedPath`] as a snapshot holds it: a bare path in a snapshot from before the
++/// cache kept its order, hits, and origin.
++#[cfg(feature = "serde")]
++#[derive(serde::Deserialize)]
++#[serde(untagged)]
++enum SavedPath {
++    Entry {
++        path: PathBuf,
++        order: u64,
++        hits: usize,
++        origin: CachedOrigin,
++    },
++    Bare(PathBuf),
++}
++
++#[cfg(feature = "serde")]
++impl From<SavedPath> for CachedPath {
++    fn from(saved: SavedPath) -> Self {
++        match saved {
++            SavedPath::Entry {
++                path,
++                order,
++                hits,
++                origin,
++            } => Self {
++                path,
++                order,
++                hits,
++                origin,
++            },
++            SavedPath::Bare(path) => Self {
++                path,
++                order: 0,
++                hits: 0,
++                origin: CachedOrigin::Searched,
++            },
++        }
++    }
+ }
+ 
+ impl CachedPath {
+@@ -29,6 +82,11 @@ impl CachedPath {
+         &self.path
+     }
+ 
++    /// Returns how the shell came to cache the path.
++    pub const fn origin(&self) -> CachedOrigin {
++        self.origin
++    }
++
+     /// Returns how many times the shell has run a command by this path.
+     pub const fn hits(&self) -> usize {
+         self.hits
+@@ -59,6 +117,22 @@ impl PathCache {
+     /// * `name` - The name to set.
+     /// * `path` - The path to associate with the name.
+     pub fn set<T: Into<String>>(&mut self, name: T, path: PathBuf) {
++        self.set_with_origin(name, path, CachedOrigin::Given);
++    }
++
++    /// Sets the path associated with the given name, and how the shell came to it.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name to set.
++    /// * `path` - The path to associate with the name.
++    /// * `origin` - How the shell came to the path.
++    pub fn set_with_origin<T: Into<String>>(
++        &mut self,
++        name: T,
++        path: PathBuf,
++        origin: CachedOrigin,
++    ) {
+         self.added += 1;
+         let order = self.added;
+         self.cache.insert(
+@@ -67,10 +141,20 @@ impl PathCache {
+                 path,
+                 order,
+                 hits: 0,
++                origin,
+             },
+         );
+     }
+ 
++    /// Returns the entry of the given name.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name to look up.
++    pub fn entry(&self, name: &str) -> Option<&CachedPath> {
++        self.cache.get(name)
++    }
++
+     /// Returns the path associated with the given name, and counts a hit on it.
+     ///
+     /// # Arguments
+@@ -89,7 +173,7 @@ impl PathCache {
+             .iter()
+             .map(|(name, entry)| (name.as_str(), entry))
+             .collect();
+-        entries.sort_by_key(|(_, entry)| entry.order);
++        entries.sort_by_key(|(name, entry)| (entry.order, *name));
+         entries
+     }
+ 
+@@ -114,3 +198,23 @@ impl PathCache {
+         self.cache.remove(name.as_ref()).is_some()
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
++mod tests {
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_cache_saved_with_bare_paths_loads() -> anyhow::Result<()> {
++        use super::{CachedOrigin, PathBuf, PathCache};
++        let saved = serde_json::json!({ "cache": { "ls": "/bin/ls", "cat": "/bin/cat" } });
++        let cache: PathCache = serde_json::from_value(saved)?;
++        assert_eq!(cache.get("ls"), Some(PathBuf::from("/bin/ls")));
++        let entries = cache.entries();
++        let names: Vec<_> = entries.iter().map(|(name, _)| *name).collect();
++        assert_eq!(names, ["cat", "ls"]);
++        let searched =
++            |(_, entry): &(&str, &super::CachedPath)| entry.origin() == CachedOrigin::Searched;
++        assert!(entries.iter().all(searched));
++        Ok(())
++    }
++}
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index 98be1748c91641880898f18d14ef08319edfd6f1..073d1e22c0aaedaec9ff33cff1c814413aaa53b6 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -7,7 +7,9 @@ use normalize_path::NormalizePath as _;
+ use crate::{
+     ExecutionParameters, ShellFd,
+     env::{EnvironmentLookup, EnvironmentScope},
+-    error, openfiles, pathsearch,
++    error, openfiles,
++    pathcache::CachedOrigin,
++    pathsearch,
+     sys::users,
+     variables,
+ };
+@@ -169,8 +171,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         if let Some(cached_path) = self.program_location_cache.get(&candidate_name) {
+             Some(cached_path)
+         } else if let Some(found_path) = self.find_first_executable_in_path(&candidate_name) {
+-            self.program_location_cache
+-                .set(candidate_name, found_path.clone());
++            self.program_location_cache.set_with_origin(
++                candidate_name,
++                found_path.clone(),
++                CachedOrigin::Searched,
++            );
+             Some(found_path)
+         } else {
+             None
+@@ -217,16 +222,43 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+     where
+         String: From<S>,
+     {
+-        if let Some(cached_path) = self.program_location_cache.hit(&candidate_name) {
++        let name = String::from(candidate_name);
++        if let Some(cached_path) = self.hashed_program(&name) {
++            self.program_location_cache.hit(&name);
+             return Some(cached_path);
+         }
+ 
+-        let found_path = self.resolve_command_in_path(candidate_name.as_ref())?;
+-        let name = String::from(candidate_name);
+-        self.program_location_cache.set(name.as_str(), found_path);
++        let found_path = self.resolve_command_in_path(&name)?;
++        self.program_location_cache.set_with_origin(
++            name.as_str(),
++            found_path,
++            CachedOrigin::Searched,
++        );
+         self.program_location_cache.hit(name)
+     }
+ 
++    /// Returns the path that the hash table gives for the command `name`, as the shell runs
++    /// it. A path that a search found through a relative PATH entry is given from the working
++    /// directory, such as `./bin/prog`, and is left out once no file has it there.
++    ///
++    /// # Arguments
++    ///
++    /// * `name` - The name of the command.
++    pub fn hashed_program(&self, name: &str) -> Option<PathBuf> {
++        let entry = self.program_location_cache.entry(name)?;
++        let path = entry.path();
++        if entry.origin() == CachedOrigin::Given || path.is_absolute() {
++            return Some(path.to_owned());
++        }
++        if !self.absolute_path(path).is_file() {
++            return None;
++        }
++        match path.components().next() {
++            Some(std::path::Component::CurDir) => Some(path.to_owned()),
++            _ => Some(Path::new(".").join(path)),
++        }
++    }
++
+     /// Resolves the name of an external command to the program to run, as running
+     /// the command would: a name with a path separator is a path, relative to the
+     /// working directory; any other is looked up in `PATH`, as
+diff --git a/brush-shell/tests/cases/compat/path_search.yaml b/brush-shell/tests/cases/compat/path_search.yaml
+index b8cca1b6001b213c8db31f316994cfc92a087306..ef36a620d61b7bc227fdb420fae96ed3bfa80742 100644
+--- a/brush-shell/tests/cases/compat/path_search.yaml
++++ b/brush-shell/tests/cases/compat/path_search.yaml
+@@ -246,7 +246,6 @@ cases:
+       prog
+ 
+   - name: "relative PATH entry is hashed as bash hashes it"
+-    known_failure: true # TODO(hash): bash hashes a command found through a relative PATH entry as ./entry/name
+     test_files:
+       - path: "sub/bin/prog"
+         executable: true

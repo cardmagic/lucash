@@ -1,0 +1,323 @@
+diff --git a/brush-core/src/arithmetic.rs b/brush-core/src/arithmetic.rs
+index ac217d5410abc80cb3173f51e896cd40cc6ac880..4c4b0ca2951a344716f4b75dc72f743643f790de 100644
+--- a/brush-core/src/arithmetic.rs
++++ b/brush-core/src/arithmetic.rs
+@@ -12,6 +12,11 @@ const MAX_VARIABLE_DEREF_DEPTH: u32 = 1024;
+ /// Represents an error that occurs during evaluation of an arithmetic expression.
+ #[derive(Debug, thiserror::Error)]
+ pub enum EvalError {
++    /// A function substitution in the expression ended with `exit`, `break`, or `continue`,
++    /// which acts on the command that holds the expression.
++    #[error("a function substitution ended its command")]
++    SubstitutionFlow(crate::ExecutionControlFlow, crate::ExecutionExitCode),
++
+     /// Division by zero.
+     #[error("division by zero")]
+     DivideByZero,
+@@ -109,7 +114,12 @@ async fn expand_and_eval_as(
+     };
+     let expanded_self = expansion::basic_expand_word_with_options(shell, params, expr, &options)
+         .await
+-        .map_err(|_e| EvalError::FailedToExpandExpression(expr.to_owned()))?;
++        .map_err(|e| match *e.kind() {
++            crate::ErrorKind::FunctionSubstitutionFlow(flow, exit_code) => {
++                EvalError::SubstitutionFlow(flow, exit_code)
++            }
++            _ => EvalError::FailedToExpandExpression(expr.to_owned()),
++        })?;
+ 
+     // Now parse.
+     let expr = brush_parser::arithmetic::parse(&expanded_self)
+diff --git a/brush-core/src/callstack.rs b/brush-core/src/callstack.rs
+index fe63fa5a6a592a27f2ef42b50ca87e246074622b..7d18e4f78d1474b52f1c01f6c64739410a70ef8a 100644
+--- a/brush-core/src/callstack.rs
++++ b/brush-core/src/callstack.rs
+@@ -293,6 +293,8 @@ pub struct CallStack {
+     loop_depth: usize,
+     #[cfg_attr(feature = "serde", serde(default))]
+     eval_depth: usize,
++    #[cfg_attr(feature = "serde", serde(default))]
++    function_substitution_depth: usize,
+ }
+ 
+ impl CallStack {
+@@ -657,9 +659,17 @@ impl CallStack {
+         self.trap_delivery_suppress_count = self.trap_delivery_suppress_count.saturating_sub(1);
+     }
+ 
+-    /// Returns whether or not the shell is actively executing in a shell function.
++    /// Returns whether or not the shell is actively executing in a shell function, or in a
++    /// function substitution, which `local` and `return` take as a function.
+     pub fn in_function(&self) -> bool {
+-        self.iter_function_calls().next().is_some()
++        self.function_substitution_depth > 0 || self.iter_function_calls().next().is_some()
++    }
++
++    /// Adds `change` to the count of function substitutions that run now.
++    pub(crate) const fn change_function_substitution_depth(&mut self, change: isize) {
++        self.function_substitution_depth = self
++            .function_substitution_depth
++            .saturating_add_signed(change);
+     }
+ 
+     /// Returns the current depth of the call stack.
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 7ee20a44e53706a1f751388d0d1a4453d3ae4a95..adf0e39ee64130d567ef8f52c2b333391e4de10e 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -1011,7 +1011,9 @@ async fn run_substitution_command(
+     if let Ok(program) = &parse_result {
+         if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
+             if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
+-                if err.is_fatal() {
++                if err.is_fatal()
++                    || matches!(err.kind(), error::ErrorKind::FunctionSubstitutionFlow(..))
++                {
+                     return Err(err);
+                 }
+                 let _ = shell.display_error(&mut params.stderr(&shell), &err);
+diff --git a/brush-core/src/error.rs b/brush-core/src/error.rs
+index cf058979a94a4306b500eb1524a244b7468a5b7a..af69f799211394af739c274ff1b2ecde5b5daa42 100644
+--- a/brush-core/src/error.rs
++++ b/brush-core/src/error.rs
+@@ -28,6 +28,11 @@ pub struct Error {
+ #[derive(thiserror::Error, Debug)]
+ #[non_exhaustive]
+ pub enum ErrorKind {
++    /// A function substitution ended with `exit`, `break`, or `continue`, which acts on the
++    /// command that holds it, with the given status.
++    #[error("a function substitution ended its command")]
++    FunctionSubstitutionFlow(results::ExecutionControlFlow, results::ExecutionExitCode),
++
+     /// A tilde expression was used without a valid HOME variable
+     #[error("cannot expand tilde expression with HOME not set")]
+     TildeWithoutValidHome,
+@@ -405,6 +410,7 @@ where
+ impl From<&ErrorKind> for results::ExecutionExitCode {
+     fn from(value: &ErrorKind) -> Self {
+         match value {
++            ErrorKind::FunctionSubstitutionFlow(_, exit_code) => *exit_code,
+             ErrorKind::CommandNotFound(..) | ErrorKind::ProgramNotFound(..) => Self::NotFound,
+             ErrorKind::InputAbortedByInterrupt => Self::Interrupted,
+             ErrorKind::Unimplemented(..) => Self::Unimplemented,
+@@ -571,6 +577,12 @@ impl Error {
+         self,
+         shell: &Shell<impl extensions::ShellExtensions>,
+     ) -> results::ExecutionResult {
++        if let ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code) = *self.kind {
++            return results::ExecutionResult {
++                next_control_flow,
++                exit_code,
++            };
++        }
+         let next_control_flow = self.to_control_flow(shell);
+         let exit_code = if self.fatal
+             && self.is_parameter_error()
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 4af66edbbc34b8dfe48e9ecabb5b451fb4561762..d33f5453aa5545105d637d2da5aba5a7a44e3065 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2278,35 +2278,57 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+             .await;
+         let mut params = self.params.clone();
+         params.set_fd(crate::openfiles::OpenFiles::STDOUT_FD, writer.into());
+-        let source_info = crate::SourceInfo::from("main");
+-        let result = self.shell.run_string(command, &source_info, &params).await;
++        let result = self
++            .run_function_substitution(command, &params, false)
++            .await;
+         drop(params);
+         let mut output: String = output.await??;
+-        self.shell.set_last_exit_status(result?.exit_code.into());
++        result?;
+         output.truncate(output.trim_end_matches('\n').len());
+         Ok(output)
+     }
+ 
+-    /// Runs the command of `${| command; }` in this shell, with `REPLY` unset, and returns the
+-    /// value that it leaves in `REPLY`. `REPLY` then gets its value from before.
++    /// Runs the command of `${| command; }` in this shell, with a local `REPLY` that starts
++    /// unset, and returns the value that it leaves in `REPLY`.
+     async fn reply_substitution(&mut self, command: String) -> Result<String, error::Error> {
+-        let saved = self.shell.env_mut().unset("REPLY")?;
++        let params = self.params;
++        self.run_function_substitution(command, params, true).await
++    }
++
++    /// Runs the command of a function substitution as bash does: in this shell, in a scope of
++    /// its own for local variables, where `return` ends it. An `exit`, `break`, or `continue`
++    /// acts on the command that holds it. Returns the value of a local `REPLY`, if `reply`.
++    async fn run_function_substitution(
++        &mut self,
++        command: String,
++        params: &ExecutionParameters,
++        reply: bool,
++    ) -> Result<String, error::Error> {
+         let source_info = crate::SourceInfo::from("main");
+-        let result = self
+-            .shell
+-            .run_string(command, &source_info, self.params)
+-            .await;
+-        let value = self
+-            .shell
+-            .env_str("REPLY")
+-            .map(|value| value.into_owned())
+-            .unwrap_or_default();
+-        self.shell.env_mut().unset("REPLY")?;
+-        if let Some(saved) = saved {
+-            self.shell.env_mut().set_global("REPLY", saved)?;
++        let mut shell = self.shell.enter_function_substitution();
++        if reply {
++            let unset = ShellVariable::new(ShellValue::Unset(ShellValueUnsetType::Untyped));
++            shell
++                .env_mut()
++                .add("REPLY", unset, crate::env::EnvironmentScope::Local)?;
++        }
++        let result = shell.run_string(command, &source_info, params).await;
++        let value = shell.env_str("REPLY").filter(|_| reply).unwrap_or_default();
++        let value = value.into_owned();
++        drop(shell);
++        let result = result?;
++        self.shell.set_last_exit_status(result.exit_code.into());
++        match result.next_control_flow {
++            crate::ExecutionControlFlow::Normal
++            | crate::ExecutionControlFlow::ReturnFromFunctionOrScript => Ok(value),
++            flow => Err(
++                error::Error::from(error::ErrorKind::FunctionSubstitutionFlow(
++                    flow,
++                    result.exit_code,
++                ))
++                .into_reported(),
++            ),
+         }
+-        self.shell.set_last_exit_status(result?.exit_code.into());
+-        Ok(value)
+     }
+ 
+     async fn assign_to_parameter<T: Into<String>>(
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 3e9c28be69001563532f599b10cb3cc97b86972d..b1488f54b8adddc1e301382634c7a6a372334b8a 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -844,6 +844,28 @@ async fn spawn_pipeline_processes(
+     Ok(spawn_results)
+ }
+ 
++/// Turns the error with which a function substitution ends with `exit`, `break`, or `continue`
++/// back into its result, for the command that holds the substitution.
++fn with_substitution_flow<T: From<ExecutionResult>>(
++    result: Result<T, error::Error>,
++) -> Result<T, error::Error> {
++    let Err(error) = result else {
++        return result;
++    };
++    match *error.kind() {
++        error::ErrorKind::FunctionSubstitutionFlow(next_control_flow, exit_code)
++        | error::ErrorKind::EvalError(arithmetic::EvalError::SubstitutionFlow(
++            next_control_flow,
++            exit_code,
++        )) => Ok(ExecutionResult {
++            next_control_flow,
++            exit_code,
++        }
++        .into()),
++        _ => Err(error),
++    }
++}
++
+ /// Applies a SIGINT that reached the foreground job alone.
+ fn foreground_interrupt_exit(
+     shell: &Shell<impl extensions::ShellExtensions>,
+@@ -1018,7 +1040,9 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+         pipeline_context.shell.set_current_cmd(self);
+ 
+         match self {
+-            Self::Simple(simple) => simple.execute_in_pipeline(pipeline_context, params).await,
++            Self::Simple(simple) => {
++                with_substitution_flow(simple.execute_in_pipeline(pipeline_context, params).await)
++            }
+             Self::Compound(compound, redirects) => {
+                 // Set up any additional redirects.
+                 if let Some(redirects) = redirects {
+@@ -1035,7 +1059,7 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::Command {
+                         Ok(ExecutionSpawnResult::StartedTask(task.await))
+                     }
+                     commands::ShellForCommand::ParentShell(shell) => {
+-                        match compound.execute(shell, &params).await {
++                        match with_substitution_flow(compound.execute(shell, &params).await) {
+                             Err(e) if redirects.is_some() => {
+                                 Err(e.report_on(shell, params.stderr(shell)))
+                             }
+@@ -1504,6 +1528,9 @@ fn arithmetic_command_failure(
+     ) {
+         return Err(error::Error::from(err).into_fatal());
+     }
++    if matches!(err, arithmetic::EvalError::SubstitutionFlow(..)) {
++        return Err(err.into());
++    }
+     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
+     let result = ExecutionResult::general_error();
+     shell.set_last_exit_status(result.exit_code.into());
+diff --git a/brush-core/src/results.rs b/brush-core/src/results.rs
+index c39be3b15a68eb5101cfefa9a412b9233fa38362..b2df3b6cfe6f06e1ebee81587ff0f0a5b897d745 100644
+--- a/brush-core/src/results.rs
++++ b/brush-core/src/results.rs
+@@ -134,7 +134,7 @@ impl From<std::process::Output> for ExecutionResult {
+ }
+ 
+ /// Represents an exit code from execution.
+-#[derive(Clone, Copy, Default)]
++#[derive(Clone, Copy, Debug, Default)]
+ pub enum ExecutionExitCode {
+     /// Indicates successful execution.
+     #[default]
+@@ -203,7 +203,7 @@ impl From<&ExecutionExitCode> for u8 {
+ }
+ 
+ /// Represents a control flow transition to apply.
+-#[derive(Clone, Copy, Default)]
++#[derive(Clone, Copy, Debug, Default)]
+ pub enum ExecutionControlFlow {
+     /// Continue normal execution.
+     #[default]
+diff --git a/brush-core/src/shell/callstack.rs b/brush-core/src/shell/callstack.rs
+index c43c7e901733fe67ab277ab005189b91e1dc2c5e..377ec4d744c528553e10622a05ca4c9d31815aa4 100644
+--- a/brush-core/src/shell/callstack.rs
++++ b/brush-core/src/shell/callstack.rs
+@@ -151,6 +151,15 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         self.call_stack.set_loop_depth(0);
+     }
+ 
++    /// Enters the command of a function substitution on the shell, with its own scope for local
++    /// variables but no frame, until the returned guard is dropped.
++    pub(crate) fn enter_function_substitution(&mut self) -> ShellGuard<'_, SE> {
++        self.call_stack.change_function_substitution_depth(1);
++        self.env.push_scope(env::EnvironmentScope::Local);
++        let scopes = self.env.scope_depth();
++        ShellGuard::new(self, Leave::FunctionSubstitution { scopes })
++    }
++
+     /// Enters the string of an `eval` on the shell, until the returned guard is dropped.
+     pub(crate) const fn enter_eval(&mut self) -> ShellGuard<'_, SE> {
+         self.call_stack.change_eval_depth(1);
+@@ -254,6 +263,9 @@ enum Leave {
+         loops: usize,
+     },
+     Eval,
++    FunctionSubstitution {
++        scopes: usize,
++    },
+ }
+ 
+ impl<'a, SE: crate::extensions::ShellExtensions> ShellGuard<'a, SE> {
+@@ -369,6 +381,10 @@ impl<SE: crate::extensions::ShellExtensions> Drop for ShellGuard<'_, SE> {
+                 self.shell.call_stack.change_eval_depth(-1);
+                 true
+             }
++            Leave::FunctionSubstitution { scopes } => {
++                self.shell.call_stack.change_function_substitution_depth(-1);
++                self.pop_scope(scopes, env::EnvironmentScope::Local)
++            }
+         };
+ 
+         if !left {

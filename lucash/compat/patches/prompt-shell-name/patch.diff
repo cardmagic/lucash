@@ -1,0 +1,44 @@
+diff --git a/brush-core/src/prompt.rs b/brush-core/src/prompt.rs
+index 0c419973266b827b5a168132d6f6c9beb0ea0d24..6b482f6771cfa25e9ab73f8df8a5f930175b1ea2 100644
+--- a/brush-core/src/prompt.rs
++++ b/brush-core/src/prompt.rs
+@@ -132,8 +132,8 @@ fn format_prompt_piece(
+             shell.jobs().jobs.len().to_string()
+         }
+         brush_parser::prompt::PromptPiece::ShellBaseName => {
+-            if let Some(shell_name) = shell.current_shell_name() {
+-                Path::new(shell_name.as_ref())
++            if let Some(shell_name) = shell.shell_name() {
++                Path::new(shell_name)
+                     .file_name()
+                     .map(|name| name.to_string_lossy().to_string())
+                     .unwrap_or_default()
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index 7ba264b4a9c60ec9adb7813627dc313d4209860a..ad3c8ef34ac222de310f91ec06ffc3b8d7c5732c 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -425,6 +425,12 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+         self.last_exit_status_change_count
+     }
+ 
++    /// Returns the name that the shell started with, which a script that it runs doesn't
++    /// shadow.
++    pub(crate) fn shell_name(&self) -> Option<&str> {
++        self.name.as_deref()
++    }
++
+     pub(crate) const fn command_number(&self) -> usize {
+         self.command_number
+     }
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 8c610d60bb260858cace3aa7f8239ce1dc9a88dd..aedc5958bd77a5cdc1eb648d4c4135e66f2b67ab 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -147,7 +147,6 @@ cases:
+       rm 'na$x`echo hi`\$x'
+ 
+   - name: "Shell name when running a script"
+-    known_failure: true # bash names the shell itself; brush names the script
+     stdin: |
+       echo 'prompt="\s"; [[ ${prompt@P} == "$(basename "$1")" ]] && echo "names the shell"' > script.sh
+       "$0" script.sh "$0"

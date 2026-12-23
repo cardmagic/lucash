@@ -1,0 +1,141 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 7b8b86ca24af195d8d5a56dd77f6d3b50ac08e0d..a62b53d9ba9aad5d3e1e3537107a2e2569b67d34 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -371,6 +371,9 @@ impl DeclareCommand {
+         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+             return Ok(false);
+         };
++        if let (DeclareVerb::Readonly, Some(value)) = (verb, &initial_value) {
++            crate::export::trace_assignment(context, &name, value, append).await;
++        }
+ 
+         // `-g` names the global, but an element operand still finds a local of the same name.
+         let lookup = if !create_var_local && given(&self.create_global) && assigned_index.is_none()
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index 31b13c17f21779e8bc54537e80d52fa3102aaf1b..d9c53affd639ee44afd93ce44c55f294328b592b 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -249,6 +249,7 @@ impl ExportCommand {
+         if !env::valid_variable_name(name) {
+             return Self::element(context, (written, name), &value, append).await;
+         }
++        trace_assignment(context, name, &value, append).await;
+ 
+         // With `-a`, a value in parentheses is a compound value.
+         let mut value = match value {
+@@ -368,3 +369,19 @@ fn display_all_exported_vars(
+ 
+     Ok(())
+ }
++
++/// Like bash, traces an assignment of `export` or `readonly` on its own line under `set -x`.
++pub(crate) async fn trace_assignment(
++    context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++    name: &str,
++    value: &variables::ShellValueLiteral,
++    append: bool,
++) {
++    if context.shell.options().print_commands_and_arguments
++        && matches!(value, variables::ShellValueLiteral::Scalar(_))
++    {
++        let op = if append { "+=" } else { "=" };
++        let line = format!("{name}{op}{value}");
++        context.shell.trace_command(&context.params, line).await;
++    }
++}
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 6dd778a845f9cf7949ed3e7ff6daa9d58e479395..1c0062dab5a8b0359dd43160aafdcd57378c80c8 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -166,15 +166,13 @@ impl CommandArg {
+     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
+         match self {
+             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
++            // Like bash, an assignment operand is quoted as one word.
+             Self::Assignment(a) => {
+-                let mut s = a.name.to_string();
+                 let op = if a.append { "+=" } else { "=" };
+-                s.push_str(op);
+-                s.push_str(&escape::quote_if_needed(
+-                    a.value.to_string().as_str(),
+-                    escape::QuoteMode::SingleQuote,
+-                ));
+-                s.into()
++                let word = std::format!("{}{op}{}", a.name, a.value);
++                escape::quote_if_needed(&word, escape::QuoteMode::SingleQuote)
++                    .into_owned()
++                    .into()
+             }
+         }
+     }
+diff --git a/brush-core/src/shell/io.rs b/brush-core/src/shell/io.rs
+index fff7496f1f8b0b921e2e1d84814bc6a8c4ca2ccb..ef3d4aba57b457433508f12ac006d6e46c94aaa2 100644
+--- a/brush-core/src/shell/io.rs
++++ b/brush-core/src/shell/io.rs
+@@ -29,7 +29,7 @@ impl<SE: extensions::ShellExtensions> crate::Shell<SE> {
+     /// # Arguments
+     ///
+     /// * `command` - The command to trace.
+-    pub(crate) async fn trace_command<S: AsRef<str>>(
++    pub async fn trace_command<S: AsRef<str>>(
+         &mut self,
+         params: &crate::interp::ExecutionParameters,
+         command: S,
+diff --git a/brush-core/src/variables.rs b/brush-core/src/variables.rs
+index aa896a7035a4d24a16180d2b6d65f6d83d852299..a7589dd004d166b110c7bb45d896e22cb6a74626 100644
+--- a/brush-core/src/variables.rs
++++ b/brush-core/src/variables.rs
+@@ -698,6 +698,8 @@ pub enum ShellValueLiteral {
+ impl ShellValueLiteral {
+     pub(crate) fn fmt_for_tracing(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
++            // Like bash, an empty value is traced with no quotes (`x=`).
++            Self::Scalar(s) if s.is_empty() => Ok(()),
+             Self::Scalar(s) => Self::fmt_scalar_for_tracing(s.as_str(), f),
+             Self::Array(elements) => {
+                 write!(f, "(")?;
+diff --git a/brush-shell/tests/cases/compat/options/set-x.yaml b/brush-shell/tests/cases/compat/options/set-x.yaml
+index e7f434751f4482f0908a4df22613658741191943..447ea3da977d8f43c7af21ad6d338de45f10687d 100644
+--- a/brush-shell/tests/cases/compat/options/set-x.yaml
++++ b/brush-shell/tests/cases/compat/options/set-x.yaml
+@@ -64,7 +64,6 @@ cases:
+       echo "After function call"
+ 
+   - name: "declaration assignments show expanded values"
+-    known_failure: true # TODO: xtrace improvements required
+     stdin: |
+       value=world
+       set -x
+@@ -134,7 +133,6 @@ cases:
+       set +x
+ 
+   - name: "wrappers trace the full invocation for declaration targets"
+-    known_failure: true # TODO: xtrace improvements required
+     stdin: |
+       value=world
+       set -x
+@@ -146,7 +144,6 @@ cases:
+       set +x
+ 
+   - name: "export and readonly echo assignments but not bare names"
+-    known_failure: true # TODO: xtrace improvements required
+     stdin: |
+       set -x
+       export a=1 b=2
+@@ -158,7 +155,6 @@ cases:
+       set +x
+ 
+   - name: "export and readonly echo assignments recognized from strings"
+-    known_failure: true # TODO: xtrace improvements required
+     stdin: |
+       set -x
+       readonly 'q=1'
+@@ -166,7 +162,6 @@ cases:
+       set +x
+ 
+   - name: "assignment operands are traced as single quoted words"
+-    known_failure: true # TODO: xtrace improvements required
+     stdin: |
+       v="a b"
+       set -x

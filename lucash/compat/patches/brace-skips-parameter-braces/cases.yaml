@@ -1,0 +1,16 @@
+name: "Compat patch brace-skips-parameter-braces"
+cases:
+  - name: "A parameter expansion with braces inside a brace expression"
+    stdin: |
+      echo x{a,${u:-{1..2}}}y
+
+  - name: "Brace expansion pairs the braces of a parameter expansion member"
+    stdin: |
+      echo x{a,${u:-{1..2}z}}y
+      echo {a,${u:-{b,c}}}
+      echo {a,${u:-${v:-{c}}}}
+      echo x{a,${u:-\}}}y x{a,${u:-"}"}}y
+      echo {${u:-x},y}{1..2} a{b,${u:-c}d}e{f,g}
+      echo x{a,${u:-$(printf foo})}}y
+      echo x{a,${u:-`printf bar}`}}y
+      echo x{a,${u:-$(echo ${x:-foo)bar})}}y

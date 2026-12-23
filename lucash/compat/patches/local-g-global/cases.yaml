@@ -1,0 +1,41 @@
+name: "Compat patch local-g-global"
+cases:
+  - name: "local -g creates a global rather than a local"
+    stdin: |
+      f() { local -g g=1; }
+      f
+      declare -p g
+
+  - name: "local -g updates the global while a same-name local shadows it"
+    stdin: |
+      h=outer
+      f() {
+          local h=inner
+          local -g h=global
+          echo "inside: $h"
+      }
+      f
+      echo "outside: $h"
+
+  - name: "local -g carries its attributes and array kind to the global"
+    stdin: |
+      f() {
+          local -gx s=str
+          local -g -a arr=(x y)
+      }
+      f
+      declare -p s arr
+
+  - name: "local -g with a bare name declares an unset global"
+    stdin: |
+      f() { local -g bare; }
+      f
+      declare -p bare
+      echo "status=$?"
+  - name: "local -g is still refused outside a function, and local +g stays local"
+    ignore_stderr: true
+    stdin: |
+      local -g out=1; echo "outside: $? ${out-unset}"
+      f() { local +g p=1; local -g -i n=2+3; }
+      f
+      echo "p=${p-unset}"; declare -p n

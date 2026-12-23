@@ -1,0 +1,14 @@
+name: "Compat patch ulimit-value-after-separator"
+cases:
+  - name: "ulimit takes a limit's value after --"
+    stdin: |
+      ulimit -n -- 100; echo "ulimit -n -- 100: $?"; ulimit -n
+
+  - name: "ulimit gives the value after -- to the last resource"
+    stdin: |
+      ulimit -S -n -t -- 1000; echo "rc=$?"; ulimit -S -t
+
+  - name: "ulimit ignores the value after -- when the last resource has a value"
+    stdin: |
+      ulimit -S -n 50 -- 100; echo "rc=$?"; ulimit -S -n
+      ulimit -S -t -n 60 -- 2000; echo "rc=$?"; ulimit -S -n

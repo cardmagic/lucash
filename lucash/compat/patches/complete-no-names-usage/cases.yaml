@@ -1,0 +1,28 @@
+name: "Compat patch complete-no-names-usage"
+cases:
+  - name: "complete with options but no names is a usage error"
+    stdin: |
+      complete -W x 2>/dev/null; echo "rc=$?"
+      complete -o nospace 2>/dev/null; echo "rc=$?"
+      complete -p
+
+  - name: "complete with no names lists or removes the specs, or sets a special spec"
+    stdin: |
+      complete -W q c1
+      complete; echo "rc=$?"
+      complete --; echo "rc=$?"
+      complete -p -W x; echo "rc=$?"
+      complete -E; echo "rc=$?"
+      complete -p -E
+      complete -D -W d; echo "rc=$?"
+      complete -p -D
+      complete -r -W x; echo "rc=$?"
+      complete -p; echo "rc=$?"
+
+  - name: "complete with an action, a generator, or a filter but no names is a usage error"
+    stdin: |
+      for cmd in 'complete -a' 'complete -A alias' 'complete -F f' 'complete -C c' 'complete -G g' \
+          'complete -X a' 'complete -P a' 'complete -S a' 'complete -W x --'; do
+        $cmd 2>/dev/null; echo "$cmd: rc=$?"
+      done
+      complete -p

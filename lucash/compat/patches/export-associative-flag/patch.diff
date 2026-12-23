@@ -1,0 +1,55 @@
+diff --git a/brush-builtins/src/export.rs b/brush-builtins/src/export.rs
+index d8002d878928f5e36d72037ef56f4b03d5b6fd07..881df1526f802d8233456cbcb9e8a793f70d3a44 100644
+--- a/brush-builtins/src/export.rs
++++ b/brush-builtins/src/export.rs
+@@ -16,6 +16,10 @@ pub(crate) struct ExportCommand {
+     #[arg(short = 'a')]
+     make_indexed_array: bool,
+ 
++    /// Use associative arrays for assignments.
++    #[arg(short = 'A')]
++    make_associative_array: bool,
++
+     /// Names are treated as function names.
+     #[arg(short = 'f')]
+     names_are_functions: bool,
+@@ -263,7 +267,9 @@ impl ExportCommand {
+         // With `-a`, a value in parentheses is a compound value.
+         let mut value = match value {
+             variables::ShellValueLiteral::Scalar(text)
+-                if self.make_indexed_array && text.starts_with('(') && text.ends_with(')') =>
++                if (self.make_indexed_array || self.make_associative_array)
++                    && text.starts_with('(')
++                    && text.ends_with(')') =>
+             {
+                 let Some(literal) = context
+                     .shell
+@@ -282,6 +288,7 @@ impl ExportCommand {
+             value => value,
+         };
+         if let variables::ShellValueLiteral::Array(literal) = &mut value
++            && !self.make_associative_array
+             && !context
+                 .shell
+                 .env()
+@@ -318,6 +325,8 @@ impl ExportCommand {
+ 
+         let converted = if self.make_indexed_array {
+             var.convert_to_indexed_array()
++        } else if self.make_associative_array {
++            var.convert_to_associative_array()
+         } else {
+             Ok(())
+         };
+diff --git a/brush-shell/tests/cases/compat/builtins/export.yaml b/brush-shell/tests/cases/compat/builtins/export.yaml
+index 8dafbcb910038004aca2a3501f3422a12ef71261..6e6e42185504477eec9d3d4fbda5aa361b9f8bd3 100644
+--- a/brush-shell/tests/cases/compat/builtins/export.yaml
++++ b/brush-shell/tests/cases/compat/builtins/export.yaml
+@@ -243,7 +243,6 @@ cases:
+       declare -p v
+ 
+   - name: "Export -A exports associative arrays"
+-    known_failure: true # TODO(export): -A is rejected as an unknown flag
+     stdin: |
+       export -A map=([key]=value) plain
+       echo "status: $?"

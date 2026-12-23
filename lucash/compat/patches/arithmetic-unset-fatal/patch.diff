@@ -1,0 +1,100 @@
+diff --git a/brush-builtins/src/let_.rs b/brush-builtins/src/let_.rs
+index af3b6ca1983c554d9509163a279ad7417ef20be5..7511b959f54e5bc59ab44b90c3ed7e42bca32ce5 100644
+--- a/brush-builtins/src/let_.rs
++++ b/brush-builtins/src/let_.rs
+@@ -1,6 +1,10 @@
+ use std::io::Write;
+ 
+-use brush_core::{ExecutionResult, arithmetic::Evaluatable, builtins};
++use brush_core::{
++    ExecutionResult,
++    arithmetic::{EvalError, Evaluatable},
++    builtins,
++};
+ 
+ /// Evaluate arithmetic expressions.
+ #[derive(winnow_args::Args)]
+@@ -38,7 +42,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for LetCommand {
+ 
+         for expr in &self.exprs {
+             let parsed = brush_parser::arithmetic::parse(expr.as_str())?;
+-            let evaluated = parsed.eval(context.shell)?;
++            let evaluated = parsed.eval(context.shell).map_err(|e| match e {
++                EvalError::ExpandingUnsetVariable(_) => brush_core::Error::from(e).into_fatal(),
++                e => e.into(),
++            })?;
+ 
+             if evaluated == 0 {
+                 result = ExecutionResult::general_error();
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index dd8687ffd2b689dd868ee28d2c29d2d2b708ca33..371942d96ae46c3b0b2965358b4177b2a4b2b3d9 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -2754,7 +2754,15 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         &mut self,
+         expr: brush_parser::ast::UnexpandedArithmeticExpr,
+     ) -> Result<String, error::Error> {
+-        let value = expr.eval(self.shell, self.params, false).await?;
++        let value = expr
++            .eval(self.shell, self.params, false)
++            .await
++            .map_err(|err| match err {
++                crate::arithmetic::EvalError::ExpandingUnsetVariable(_) => {
++                    error::Error::from(err).into_fatal()
++                }
++                err => err.into(),
++            })?;
+         Ok(value.to_string())
+     }
+ 
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 96bcfe31b1bb394695e57b2c7aaed4e2e9bc3921..e68e13805e125a5e43a26f83b03de363982c114e 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1378,14 +1378,19 @@ impl Execute for ast::ArithmeticCommand {
+ }
+ 
+ /// Reports an error in the expression of an arithmetic command: as in bash, it fails the
+-/// command alone. An expression that fails to expand stays an error of the shell.
++/// command alone. An expression that fails to expand, or that names an unset variable under
++/// `set -u`, is a fatal error of the shell.
+ fn arithmetic_command_failure(
+     shell: &mut Shell<impl extensions::ShellExtensions>,
+     params: &ExecutionParameters,
+     err: arithmetic::EvalError,
+ ) -> Result<ExecutionResult, error::Error> {
+-    if matches!(err, arithmetic::EvalError::FailedToExpandExpression(_)) {
+-        return Err(err.into());
++    if matches!(
++        err,
++        arithmetic::EvalError::FailedToExpandExpression(_)
++            | arithmetic::EvalError::ExpandingUnsetVariable(_)
++    ) {
++        return Err(error::Error::from(err).into_fatal());
+     }
+     let _ = shell.display_error(&mut params.stderr(shell), &err.into());
+     let result = ExecutionResult::general_error();
+diff --git a/brush-shell/tests/cases/compat/builtins/let.yaml b/brush-shell/tests/cases/compat/builtins/let.yaml
+index fa36f193371d668a28b4544a4179b3d929c86cce..c892cff4da2489663337c563bd9082a3ee9610ec 100644
+--- a/brush-shell/tests/cases/compat/builtins/let.yaml
++++ b/brush-shell/tests/cases/compat/builtins/let.yaml
+@@ -41,7 +41,6 @@ cases:
+       rm err.txt
+ 
+   - name: "let with an unset variable under set -u ends the shell"
+-    known_failure: true # TODO(let): fails with status 1, and the script carries on
+     ignore_stderr: true
+     stdin: |
+       set -u
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
+index 409cf6a70db2419758f9d8196a44ce20345d5178..7a8a83c383b35a2f42e82eb8182f566f3ae51b9b 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/arithmetic.yaml
+@@ -16,7 +16,6 @@ cases:
+       (( (1) != 0 )) && echo "1 != 0"
+ 
+   - name: "A failed expansion in an arithmetic command ends a script"
+-    known_failure: true # TODO(arithmetic): after `(( ${u:?} ))` the script carries on with its next line
+     ignore_stderr: true # error wording differs
+     stdin: |
+       echo '(( ${u:?gone} )) || echo "or-ran"' > script.sh

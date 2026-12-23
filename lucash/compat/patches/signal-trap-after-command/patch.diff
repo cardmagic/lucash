@@ -1,0 +1,395 @@
+diff --git a/brush-builtins/src/trap.rs b/brush-builtins/src/trap.rs
+index c96673602d950846ea6fe140520e20117fd2a38b..5b7e4bb30b55c9523c1a14254991409b38e83dbd 100644
+--- a/brush-builtins/src/trap.rs
++++ b/brush-builtins/src/trap.rs
+@@ -61,12 +61,15 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for TrapCommand {
+             let mut result = ExecutionResult::success();
+             for signal in signals {
+                 match signal.parse() {
+-                    Ok(signal) => match handler {
+-                        Some(handler) => {
+-                            Self::register_handler(&mut context, [signal], handler);
++                    Ok(signal) => {
++                        match handler {
++                            Some(handler) => {
++                                Self::register_handler(&mut context, [signal], handler);
++                            }
++                            None => Self::remove_all_handlers(&mut context, signal),
+                         }
+-                        None => Self::remove_all_handlers(&mut context, signal),
+-                    },
++                        context.shell.update_signal_action(signal)?;
++                    }
+                     Err(e) => {
+                         writeln!(context.stderr(), "{}: {e}", context.command_name)?;
+                         result = ExecutionResult::general_error();
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index b3b43cf0aea29a1855e9824763a304de46441bdd..668fda3603c0ffd62fb78853a998d383fa34b20e 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -558,6 +558,12 @@ impl Execute for ast::Pipeline {
+             }
+         }
+ 
++        if result.is_normal_flow()
++            && let Some(trap) = shell.run_caught_signal_traps(&params).await?
++        {
++            return Ok(trap);
++        }
++
+         // Fire the ERR trap if the pipeline failed in a non-conditional context.
+         // We reuse `suppress_errexit` here because bash suppresses the ERR trap in
+         // exactly the same contexts it suppresses errexit (conditionals, `!`-prefixed
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 902d11e77d1653dfddcb973319bcbb89e0885f7c..ef3729c6d7844498a6f193a471c90e7cb2261952 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -32,6 +32,46 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Makes the shell's process catch `signal` while this shell has a trap for it that runs a
++    /// command, and gives the signal back its action otherwise. A subshell leaves the process
++    /// as it is.
++    pub fn update_signal_action(&self, signal: TrapSignal) -> Result<(), error::Error> {
++        if !self.is_subshell() {
++            self.traps.update_process_signal(signal)?;
++        }
++        Ok(())
++    }
++
++    /// Runs the trap of each signal that the shell's process caught, once for each signal, and
++    /// keeps `$?` and the pipeline statuses. A subshell runs none. Returns the result of a trap
++    /// that changed the flow of control.
++    pub(crate) async fn run_caught_signal_traps(
++        &mut self,
++        params: &ExecutionParameters,
++    ) -> Result<Option<ExecutionResult>, error::Error> {
++        if self.is_subshell() {
++            return Ok(None);
++        }
++        for signal in self.traps.caught_signals() {
++            let TrapSignal::Signal(native) = signal else {
++                continue;
++            };
++            if self.call_stack().is_trap_signal_active(signal)
++                || !crate::sys::signal::take_caught(native)
++            {
++                continue;
++            }
++            let stages = self.last_pipeline_statuses().to_vec();
++            let result = self.invoke_trap_handler(signal, params).await;
++            *self.last_pipeline_statuses_mut() = stages;
++            let result = result?;
++            if !result.is_normal_flow() {
++                return Ok(Some(result));
++            }
++        }
++        Ok(None)
++    }
++
+     /// Runs the trap for a signal that interrupted an explicit job wait.
+     ///
+     /// The trap sees the interrupted status. If it returns normally the wait
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 4a04ec0a4cd96e0bd96caed94ee24ea36c10d1f6..add7b0ba772de02a9d797c2822569a869560146b 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -114,6 +114,24 @@ pub(crate) const fn can_observe_wait_trap(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+ 
++pub(crate) const fn can_catch(_trap: traps::TrapSignal) -> bool {
++    false
++}
++
++#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
++pub(crate) const fn catch(_signal: Signal) -> std::io::Result<()> {
++    Ok(())
++}
++
++#[allow(clippy::unnecessary_wraps, reason = "shares the Unix interface")]
++pub(crate) const fn release(_signal: Signal) -> std::io::Result<()> {
++    Ok(())
++}
++
++pub(crate) const fn take_caught(_signal: Signal) -> bool {
++    false
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     Ok(())
+ }
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 4aa60ab79c9ddadff1d3b233092aba290788635f..5fa08dcb212f2993244fdc879b594c668629241f 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -6,6 +6,7 @@ mod scoped;
+ 
+ pub(crate) use nix::sys::signal::Signal;
+ pub(crate) use scoped::ScopedSignal;
++pub(crate) use scoped::{catch, release, take_caught};
+ 
+ pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
+     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
+@@ -32,8 +33,12 @@ pub fn kill_process(
+     pid: sys::process::ProcessId,
+     signal: traps::TrapSignal,
+ ) -> Result<(), error::Error> {
+-    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)
+-        .map_err(signal_error)?;
++    let signal = real_signal(signal)?;
++    if pid == nix::unistd::getpid().as_raw() {
++        nix::sys::signal::raise(signal).map_err(signal_error)?;
++    } else {
++        nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), signal).map_err(signal_error)?;
++    }
+ 
+     Ok(())
+ }
+@@ -175,6 +180,22 @@ pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+     ))
+ }
+ 
++/// Returns whether the shell's process can catch the signal for its trap: not a signal that
++/// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
++pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
++    can_observe_wait_trap(trap)
++        && !matches!(
++            trap,
++            traps::TrapSignal::Signal(
++                Signal::SIGINT
++                    | Signal::SIGTSTP
++                    | Signal::SIGTTIN
++                    | Signal::SIGTTOU
++                    | Signal::SIGWINCH
++            )
++        )
++}
++
+ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
+     let ignore = nix::sys::signal::SigAction::new(
+         nix::sys::signal::SigHandler::SigIgn,
+diff --git a/brush-core/src/sys/unix/signal/scoped.rs b/brush-core/src/sys/unix/signal/scoped.rs
+index 6bbe9b7631d8cb89d8e8123c78a111e1f41d2a38..cae18acbeaee26722252edc88b4270d2e74367f7 100644
+--- a/brush-core/src/sys/unix/signal/scoped.rs
++++ b/brush-core/src/sys/unix/signal/scoped.rs
+@@ -17,6 +17,8 @@ use crate::traps::TrapSignal;
+ 
+ const SLOTS: usize = 128;
+ static PENDING: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
++static CAUGHT: [AtomicBool; SLOTS] = [const { AtomicBool::new(false) }; SLOTS];
++static BASE: [Mutex<Option<SigAction>>; SLOTS] = [const { Mutex::new(None) }; SLOTS];
+ pub(super) static WATCHERS: [Mutex<Option<(usize, SigAction)>>; SLOTS] =
+     [const { Mutex::new(None) }; SLOTS];
+ 
+@@ -52,7 +54,9 @@ impl ScopedSignal {
+             if disposition_is_ignored(signal)? {
+                 return Ok(None);
+             }
+-            PENDING[index].store(false, Ordering::Relaxed);
++            if !CAUGHT[index].load(Ordering::Acquire) {
++                PENDING[index].store(false, Ordering::Relaxed);
++            }
+             let action = SigAction::new(
+                 if ignore {
+                     SigHandler::SigIgn
+@@ -93,6 +97,57 @@ impl Drop for ScopedSignal {
+     }
+ }
+ 
++/// Makes the process catch the signal outside each scope, until [`release`].
++pub(crate) fn catch(signal: Signal) -> io::Result<()> {
++    set_base(signal, Some(SigHandler::Handler(receive)))
++}
++
++/// Gives the signal back the action that it had before [`catch`].
++pub(crate) fn release(signal: Signal) -> io::Result<()> {
++    set_base(signal, None)
++}
++
++/// Returns whether the process caught the signal since the last call, outside a scope too.
++pub(crate) fn take_caught(signal: Signal) -> bool {
++    let index = signal_index(signal);
++    CAUGHT[index].load(Ordering::Acquire) && PENDING[index].swap(false, Ordering::AcqRel)
++}
++
++/// Sets the action that the signal has outside each scope: `handler`, or for `None`, the
++/// action from before the first one set here. A scope in progress gets it when it ends.
++fn set_base(signal: Signal, handler: Option<SigHandler>) -> io::Result<()> {
++    let index = signal_index(signal);
++    let mut watchers = WATCHERS[index]
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    let mut base = BASE[index]
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    let action = match handler {
++        Some(handler) => SigAction::new(handler, SaFlags::SA_RESTART, SigSet::empty()),
++        None => match base.take() {
++            Some(action) => action,
++            None => return Ok(()),
++        },
++    };
++    CAUGHT[index].store(
++        matches!(handler, Some(SigHandler::Handler(_))),
++        Ordering::Release,
++    );
++    let previous = match &mut *watchers {
++        Some((_, previous)) => std::mem::replace(previous, action),
++        // SAFETY: the action is one that the process had, or receive, which only stores to a
++        // static atomic flag.
++        None => unsafe { sigaction(signal, &action) }?,
++    };
++    drop(watchers);
++    if handler.is_some() && base.is_none() {
++        *base = Some(previous);
++    }
++    drop(base);
++    Ok(())
++}
++
+ pub(super) fn signal_index(signal: Signal) -> usize {
+     usize::try_from(signal as i32).unwrap_or_default()
+ }
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 8e2f4e242a2d11965d67454f00a46c67b03247ba..f1170d9a5a7c7974432cfe9a3025a1482b9a7231 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -263,6 +263,35 @@ impl TrapHandlerConfig {
+         Ok(None)
+     }
+ 
++    /// Makes the process catch the signal while it has a handler that runs a command, and gives
++    /// it back its action otherwise.
++    pub(crate) fn update_process_signal(&self, signal: TrapSignal) -> std::io::Result<()> {
++        let TrapSignal::Signal(native) = signal else {
++            return Ok(());
++        };
++        if !self.observe_process_signals || !sys::signal::can_catch(signal) {
++            return Ok(());
++        }
++        match self.get_handler(signal) {
++            Some(handler) if !handler.command.is_empty() => sys::signal::catch(native),
++            _ => sys::signal::release(native),
++        }
++    }
++
++    /// Returns the signals with a handler that runs a command and that the process caught since
++    /// the last call, in the order of their numbers.
++    pub(crate) fn caught_signals(&self) -> Vec<TrapSignal> {
++        let mut signals: Vec<TrapSignal> = self
++            .iter_handlers()
++            .filter(|(signal, handler)| {
++                !handler.command.is_empty() && sys::signal::can_catch(*signal)
++            })
++            .map(|(signal, _)| signal)
++            .collect();
++        signals.sort_by_key(|signal| i32::try_from(*signal).unwrap_or_default());
++        signals
++    }
++
+     /// Returns whether a handler is registered for the given signal and runs: a subshell
+     /// lists the handlers that it doesn't inherit, but doesn't run them.
+     pub fn runs_handler(&self, signal_type: TrapSignal) -> bool {
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index c85bbc71faf54742bdf0d6181ff1d8cd17938d67..54184e5510eaeb30fd158b7594b3e301bd14d465 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -589,7 +589,6 @@ cases:
+   # Signal trap execution verification
+   #
+   - name: "trap SIGUSR1"
+-    known_failure: true # TODO(signals): signal handling
+     stdin: |
+       trap 'echo "[usr1 received]"' USR1
+       trap -p USR1
+@@ -597,7 +596,6 @@ cases:
+       echo "after signal"
+ 
+   - name: "trap SIGUSR2"
+-    known_failure: true # TODO(signals): signal handling
+     stdin: |
+       trap 'echo "[usr2 received]"' SIGUSR2
+       trap -p USR2
+@@ -605,7 +603,6 @@ cases:
+       echo "after signal"
+ 
+   - name: "trap multiple signals with same handler"
+-    known_failure: true # TODO(signals): signal handling
+     stdin: |
+       trap 'echo "[signal received]"' USR1 USR2
+       kill -USR1 $$
+@@ -613,7 +610,6 @@ cases:
+       echo "done"
+ 
+   - name: "trap handler can inspect signal"
+-    known_failure: true # TODO(signals): signal handling
+     stdin: |
+       handler() {
+         echo "handler called"
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index c0bdfb7353b9630a78decb36fda716cf0a491bab..732771a6dd69d789d46792c8a5650a0c607d3db1 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -8,14 +8,12 @@ cases:
+   # When traps run
+   #
+   - name: "trap runs once for signals that arrive while a program runs"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo got' USR1
+       sh -c 'kill -USR1 $PPID; kill -USR1 $PPID; kill -USR1 $PPID; echo child-done'
+       echo done
+ 
+   - name: "trap runs for each signal that arrives between commands"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo got' USR1
+       kill -USR1 $$
+@@ -41,7 +39,6 @@ cases:
+       n=0; trap 'n=$((n + 1)); [ $n -lt 20 ] && kill -USR1 $$' USR1; kill -USR1 $$; echo "n=$n"
+ 
+   - name: "trapped signal interrupts wait"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo got' USR1
+       sleep 3 &
+@@ -53,7 +50,6 @@ cases:
+ 
+   # The process substitution signals the shell while `read` waits for its line.
+   - name: "trapped signal doesn't interrupt read"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo got' USR1
+       exec 3< <(sleep 0.5; kill -USR1 $$; sleep 0.3; echo line)
+@@ -245,14 +241,12 @@ cases:
+ 
+   # Another program sends it, so it reaches the shell through the kernel.
+   - name: "a signal sent to the shell's process isn't its command substitution's"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo trapped' USR2
+-      x=$(/bin/kill -USR2 $$; echo sub)
++      x=$(sh -c 'kill -USR2 "$1"' sh $$; echo sub)
+       echo "x=$x"
+ 
+   - name: "a trapped signal sent to the shell waits for its subshell"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo T' TERM
+       ( kill -TERM $$; echo sub-after )
+@@ -369,11 +363,10 @@ cases:
+ 
+   # Another program sends it to the shell alone, while it waits for the pipeline's last stage.
+   - name: "a signal sent to the shell alone leaves its pipeline stages running"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo T' USR2
+-      ( sleep 0.2; /bin/kill -USR2 $$ ) &
+-      echo in | { /bin/sleep 0.6; echo stage-done; }
++      ( sleep 0.2; sh -c 'kill -USR2 "$1"' sh $$ ) &
++      echo in | { env sleep 0.6; echo stage-done; }
+       echo "status=$?"
+       wait
+ 

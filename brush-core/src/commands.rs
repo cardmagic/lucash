@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    fmt::{Display, Write as _},
+    fmt::Display,
     path::{Path, PathBuf},
 };
 
@@ -10,14 +10,21 @@ use brush_parser::ast;
 
 use crate::{
     ErrorKind, ExecutionControlFlow, ExecutionExitCode, ExecutionParameters, ExecutionResult,
-    Shell, ShellFd, builtins, commands, env, error, escape,
+    Shell, ShellFd, builtins, error, escape,
     extensions::{self, ProcessLauncher as _, ShellExtensions, TaskSpawner as _},
     functions,
     interp::{self, Execute, ProcessGroupPolicy},
     openfiles::{self, OpenFiles},
     pathsearch, processes,
     results::ExecutionSpawnResult,
-    sys, trace_categories, traps, variables,
+    sys, trace_categories, variables,
+};
+
+mod text;
+
+pub(crate) use text::{
+    arithmetic_for_part_text, arithmetic_text, case_text, extended_test_text, for_text,
+    simple_command_text,
 };
 
 /// Encapsulates the result of waiting for a command to complete.
@@ -156,25 +163,42 @@ impl From<CommandArg> for String {
 }
 
 impl CommandArg {
-    const fn to_string_len_hint(&self) -> usize {
-        match self {
-            Self::String(s) => s.len(),
-            Self::Assignment(_) => 0,
-        }
+    /// Like bash, a compound assignment operand is traced on a line of its own, with each
+    /// element quoted, before the command, which shows only its name.
+    pub(crate) fn compound_trace(&self) -> Option<String> {
+        let Self::Assignment(a) = self else {
+            return None;
+        };
+        let ast::AssignmentValue::Array(items) = &a.value else {
+            return None;
+        };
+        let quote =
+            |w: &ast::Word| escape::force_quote(&w.flatten(), escape::QuoteMode::SingleQuote);
+        let items = items.iter().map(|(key, value)| {
+            let key = key.as_ref().map(|key| std::format!("[{}]=", quote(key)));
+            std::format!("{}{}", key.unwrap_or_default(), quote(value))
+        });
+        let op = if a.append { "+=" } else { "=" };
+        Some(std::format!(
+            "{}{op}({})",
+            a.name,
+            items.collect::<Vec<_>>().join(" ")
+        ))
     }
 
     pub(crate) fn quote_for_tracing(&self) -> Cow<'_, str> {
         match self {
             Self::String(s) => escape::quote_if_needed(s, escape::QuoteMode::SingleQuote),
+            Self::Assignment(a) if matches!(a.value, ast::AssignmentValue::Array(_)) => {
+                a.name.to_string().into()
+            }
+            // Like bash, an assignment operand is quoted as one word.
             Self::Assignment(a) => {
-                let mut s = a.name.to_string();
                 let op = if a.append { "+=" } else { "=" };
-                s.push_str(op);
-                s.push_str(&escape::quote_if_needed(
-                    a.value.to_string().as_str(),
-                    escape::QuoteMode::SingleQuote,
-                ));
-                s.into()
+                let word = std::format!("{}{op}{}", a.name, a.value);
+                escape::quote_if_needed(&word, escape::QuoteMode::SingleQuote)
+                    .into_owned()
+                    .into()
             }
         }
     }
@@ -261,6 +285,7 @@ pub fn compose_launch_request<S: AsRef<str>, SE: extensions::ShellExtensions>(
         open_files: context.iter_fds().into(),
         process_group: processes::ProcessGroup::Inherit,
         kill_on_drop: context.shell.options().kill_external_commands_on_drop,
+        ignored_signals: context.params.ignored_by_programs(),
     }
 }
 
@@ -305,49 +330,6 @@ fn compose_env(
     }
 
     env
-}
-
-pub(crate) async fn on_preexecute(
-    cmd: &mut commands::SimpleCommand<'_, impl extensions::ShellExtensions>,
-) -> Result<(), error::Error> {
-    // Set BASH_COMMAND before invoking the DEBUG trap (and generally before
-    // executing commands).
-    let full_cmd = format_command_args(&cmd.args);
-    cmd.shell.env_mut().update_or_add(
-        "BASH_COMMAND",
-        variables::ShellValueLiteral::Scalar(full_cmd),
-        |_| Ok(()),
-        env::EnvironmentLookup::Anywhere,
-        env::EnvironmentScope::Global,
-    )?;
-
-    // Fire the DEBUG trap if one is registered.
-    if cmd.shell.traps().handles(traps::TrapSignal::Debug) {
-        let _ = cmd
-            .shell
-            .invoke_trap_handler(traps::TrapSignal::Debug, &cmd.params)
-            .await?;
-    }
-
-    Ok(())
-}
-
-fn format_command_args(args: &[CommandArg]) -> String {
-    let capacity = args
-        .iter()
-        .map(CommandArg::to_string_len_hint)
-        .sum::<usize>()
-        + args.len().saturating_sub(1);
-    let mut result = String::with_capacity(capacity);
-
-    for (i, arg) in args.iter().enumerate() {
-        if i > 0 {
-            result.push(' ');
-        }
-        let _ = write!(result, "{arg}");
-    }
-
-    result
 }
 
 /// Represents a simple command to be executed.
@@ -433,7 +415,19 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         {
             #[allow(clippy::unwrap_used, reason = "we just checked that builtin is Some")]
             let builtin = builtin.unwrap();
-            return self.execute_via_builtin(builtin).await;
+            let fatal = self.use_functions
+                && !self.params.suppress_errexit
+                && !self.shell.options().interactive
+                && !matches!(self.command_name.as_str(), "eval" | ".");
+            let mut result = self.execute_via_builtin(builtin).await?;
+            if let ExecutionSpawnResult::Completed(r) = &mut result
+                && fatal
+                && r.is_normal_flow()
+                && matches!(r.exit_code, ExecutionExitCode::InvalidUsage)
+            {
+                r.next_control_flow = ExecutionControlFlow::ExitShell;
+            }
+            return Ok(result);
         }
 
         // Assuming we weren't requested not to do so, check if it's the name of
@@ -459,7 +453,15 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         // Otherwise, use our default search logic.
         let path = match &self.path_dirs {
             Some(path_dirs) if !sys::fs::contains_path_separator(&self.command_name) => {
-                pathsearch::resolve_command(path_dirs, self.command_name.as_str())
+                let found = pathsearch::resolve_command(path_dirs, self.command_name.as_str());
+                if let Some(found) = &found
+                    && self.shell.options().remember_command_locations
+                {
+                    let cache = self.shell.program_location_cache_mut();
+                    cache.set(self.command_name.as_str(), found.clone());
+                    cache.hit(&self.command_name);
+                }
+                found
             }
             _ => self.shell.resolve_external_command(&self.command_name),
         };
@@ -487,7 +489,8 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         builtin: builtins::Registration<SE>,
     ) -> Result<ExecutionSpawnResult, error::Error> {
         match self.shell {
-            ShellForCommand::OwnedShell { target, .. } => {
+            ShellForCommand::OwnedShell { mut target, parent } => {
+                *target.jobs_mut() = parent.jobs().copy_for_listing();
                 Ok(Self::execute_via_builtin_in_owned_shell(
                     *target,
                     self.params,
@@ -524,6 +527,10 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
             let cmd_context = ExecutionContext::new(&mut shell, command_name, params);
 
             let result = execute_builtin_command(&builtin, cmd_context, args).await;
+            let result = match result {
+                Err(error) if is_broken_pipe(&error) => shell.on_broken_pipe().await,
+                result => result,
+            };
             let result = shell.end_subshell(result, || stderr);
 
             // Update $_ after command execution.
@@ -542,14 +549,27 @@ impl<'a, SE: extensions::ShellExtensions> SimpleCommand<'a, SE> {
         let mut shell = self.shell;
         let last_arg = Self::take_last_arg(&self.args);
 
+        let status_before = shell.last_exit_status();
         let cmd_context = ExecutionContext::new(&mut shell, self.command_name, self.params);
 
         let result = execute_builtin_command(&builtin, cmd_context, self.args).await;
+        let result = match result {
+            Err(error) if is_broken_pipe(&error) => shell.on_broken_pipe().await,
+            result => result,
+        };
 
         // Update $_ after command execution.
         shell.update_last_arg_variable(last_arg);
 
         let result = result?;
+
+        // The RETURN trap sees the status from before a `return`.
+        if matches!(
+            result.next_control_flow,
+            ExecutionControlFlow::ReturnFromFunctionOrScript
+        ) {
+            shell.traps_mut().set_status_before_return(status_before);
+        }
 
         Ok(result.into())
     }
@@ -722,7 +742,9 @@ pub(crate) fn execute_external_command(
             processes::ProcessGroup::NewSession
         } else {
             processes::ProcessGroup::New {
-                take_foreground: child_stdin_is_terminal,
+                take_foreground: child_stdin_is_terminal
+                    || (context.shell.options().interactive
+                        && sys::terminal::get_foreground_pid().is_some()),
             }
         }
     } else if let Some(pgid) = process_group_id {
@@ -741,13 +763,15 @@ pub(crate) fn execute_external_command(
     );
 
     match context.shell.process_launcher().spawn(request) {
-        Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(child)),
+        Ok(child) => Ok(ExecutionSpawnResult::StartedProcess(
+            child.join_job(context.params.job_processes.as_ref()),
+        )),
         Err(spawn_err) => {
             if context.shell.options().interactive {
                 sys::terminal::move_self_to_foreground()?;
             }
 
-            Err(spawn_error(context, spawn_err))
+            Err(spawn_error(context, executable_path, spawn_err))
         }
     }
 }
@@ -755,11 +779,16 @@ pub(crate) fn execute_external_command(
 /// Translates an error from starting an external command into a shell error.
 fn spawn_error(
     context: ExecutionContext<'_, impl extensions::ShellExtensions>,
+    executable_path: &Path,
     spawn_err: std::io::Error,
 ) -> error::Error {
     if spawn_err.kind() == std::io::ErrorKind::NotFound {
         if !context.shell.working_dir().exists() {
             error::ErrorKind::WorkingDirMissing(context.shell.working_dir().to_owned()).into()
+        } else if sys::fs::contains_path_separator(&context.command_name) {
+            error::ErrorKind::ProgramNotFound(context.command_name.into()).into()
+        } else if executable_path.is_absolute() {
+            error::ErrorKind::ProgramNotFound(executable_path.to_owned()).into()
         } else {
             error::ErrorKind::CommandNotFound(context.command_name).into()
         }
@@ -779,15 +808,62 @@ async fn execute_builtin_command<SE: extensions::ShellExtensions>(
     match builtin.execute(context, args).await {
         Ok(result) => Ok(result),
         Err(e) => {
-            // Broken pipe errors should silently return the appropriate exit code
-            if let Some(io_err) = e.as_io_error() {
-                if io_err.kind() == std::io::ErrorKind::BrokenPipe {
-                    return Ok(ExecutionExitCode::from(io_err).into());
-                }
+            if is_broken_pipe(&e) {
+                return Err(e);
             }
 
-            Err(if mark_errors_fatal { e.into_fatal() } else { e })
+            let fatal = mark_errors_fatal || holds_fatal_error(&e);
+            let e = if holds_error(&e, error::Error::is_reported) {
+                e.into_reported()
+            } else {
+                e
+            };
+            Err(if fatal { e.into_fatal() } else { e })
         }
+    }
+}
+
+/// Returns whether `error` is a write to a pipe without a reader.
+fn is_broken_pipe(error: &error::Error) -> bool {
+    error
+        .as_io_error()
+        .is_some_and(|io_err| io_err.kind() == std::io::ErrorKind::BrokenPipe)
+}
+
+/// Returns whether `error`, under the errors of the builtins that returned it, is fatal. The
+/// fatal mark of a builtin's error itself (that of a special builtin in POSIX mode) doesn't
+/// count, as `command` drops it.
+pub(crate) fn holds_fatal_error(error: &error::Error) -> bool {
+    holds_error(error, error::Error::is_fatal)
+}
+
+/// Returns whether `error`, under the errors of the builtins that returned it, drops the rest
+/// of the line, also in the callers of a function.
+pub(crate) fn holds_line_abandoning_error(error: &error::Error) -> bool {
+    holds_error(error, error::Error::abandons_line)
+}
+
+fn holds_error(error: &error::Error, test: fn(&error::Error) -> bool) -> bool {
+    let error::ErrorKind::BuiltinError(inner, _) = error.kind() else {
+        return test(error);
+    };
+    let inner: &(dyn std::error::Error + 'static) = inner.as_ref();
+    inner
+        .downcast_ref::<error::Error>()
+        .is_some_and(|inner| holds_error(inner, test))
+}
+
+/// Runs the body of a function, then the `RETURN` trap handler, if the function runs one.
+struct FunctionBodyRunner<'a>(&'a ast::CompoundCommand);
+
+impl FunctionBodyRunner<'_> {
+    async fn execute(
+        &self,
+        shell: &mut Shell<impl extensions::ShellExtensions>,
+        params: &ExecutionParameters,
+    ) -> Result<ExecutionResult, error::Error> {
+        let result = self.0.execute(shell, params).await?;
+        shell.run_return_trap(result, params).await
     }
 }
 
@@ -797,6 +873,7 @@ pub(crate) async fn invoke_shell_function(
     args: &[CommandArg],
 ) -> Result<ExecutionSpawnResult, error::Error> {
     let ast::FunctionBody(body, redirects) = &function.definition().body;
+    let body = FunctionBodyRunner(body);
 
     // Apply any redirects specified at function definition-time.
     if let Some(redirects) = redirects {
@@ -813,6 +890,14 @@ pub(crate) async fn invoke_shell_function(
             .shell
             .enter_function(context.command_name.as_str(), &function, positional_args)?;
 
+    if let Ok(entry) = shell
+        .invoke_trap_handler(crate::traps::TrapSignal::Debug, &context.params)
+        .await
+        && entry.is_exit()
+    {
+        return Ok(entry.into());
+    }
+
     // A function executes within the current shell process and shares its caller's open files,
     // so the parameters are passed through by shared reference rather than cloned. This prevents
     // direct mutation of the caller's `ExecutionParameters` open-file table, though the function
@@ -823,8 +908,14 @@ pub(crate) async fn invoke_shell_function(
     // Leave the function: pop its frame and its local variables.
     drop(shell);
 
-    // Get the actual execution result from the body of the function.
-    let mut result = result?;
+    let shell = &context.shell;
+    let mut result = result.map_err(|e| {
+        if redirects.is_some() || holds_fatal_error(&e) || holds_line_abandoning_error(&e) {
+            e.report_on(shell, context.params.stderr(shell))
+        } else {
+            e
+        }
+    })?;
 
     // Handle control-flow.
     match result.next_control_flow {
@@ -848,6 +939,8 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 ) -> Result<String, error::Error> {
     // Instantiate a subshell to run the command in.
     let mut subshell = shell.clone();
+    *subshell.jobs_mut() = shell.jobs().copy_for_listing();
+    subshell.jobs_mut().unreported_signals = true;
 
     // Command substitutions don't inherit errexit by default. Only inherit it when
     // command_subst_inherits_errexit is enabled, otherwise disable errexit in the subshell.
@@ -857,7 +950,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 
     // Get our own set of parameters we can customize and use.
     let mut params = params.clone();
-    params.process_group_policy = ProcessGroupPolicy::SameProcessGroup;
+    params.set_process_group_policy(ProcessGroupPolicy::SameProcessGroup);
 
     // Set up pipe so we can read the output.
     let (reader, writer) = sys::pipes::pipe()?;
@@ -877,6 +970,7 @@ pub(crate) async fn invoke_command_in_subshell_and_get_output(
 
     // Now observe the command's completion.
     let run_result = cmd_join_handle.await?;
+    shell.jobs().child_ended();
     let cmd_result = run_result?;
 
     // Store the status.
@@ -893,15 +987,41 @@ async fn run_substitution_command(
     mut params: ExecutionParameters,
     command: String,
 ) -> Result<ExecutionResult, error::Error> {
-    // Parse the string into a whole shell program.
-    let parse_result = shell.parse_string(command);
+    shell.options_mut().print_shell_input_lines = false;
+    // Parse the string into a whole shell program. As in bash, a command that fails to
+    // parse fails the expansion, unless only a here doc in it is left open.
+    let parse_result = match shell.parse_string(command.clone()) {
+        Err(err)
+            if !matches!(
+                err,
+                brush_parser::ParseError::Tokenizing {
+                    inner: brush_parser::TokenizerError::UnterminatedHereDocuments(..),
+                    ..
+                }
+            ) =>
+        {
+            return Err(
+                error::Error::from(error::ErrorKind::CommandSubstitutionParseError(err))
+                    .into_fatal(),
+            );
+        }
+        result => result,
+    };
 
     // Check for a command that is only an input redirection ("< file").
     // If detected, emulate `cat file` to stdout and return immediately.
     // If we failed to parse, then we'll fall below and handle it there.
     if let Ok(program) = &parse_result {
         if let Some(redir) = try_unwrap_bare_input_redir_program(program) {
-            interp::setup_redirect(&mut shell, &mut params, redir).await?;
+            if let Err(err) = interp::setup_redirect(&mut shell, &mut params, redir).await {
+                if err.is_fatal()
+                    || matches!(err.kind(), error::ErrorKind::FunctionSubstitutionFlow(..))
+                {
+                    return Err(err);
+                }
+                let _ = shell.display_error(&mut params.stderr(&shell), &err);
+                return Ok(ExecutionResult::general_error());
+            }
             std::io::copy(&mut params.stdin(&shell), &mut params.stdout(&shell))?;
             return Ok(ExecutionResult::new(0));
         }
@@ -910,10 +1030,15 @@ async fn run_substitution_command(
     // TODO(source-info): review this
     let source_info = crate::SourceInfo::from("main");
 
-    // Handle the parse result using default shell behavior.
-    shell
-        .run_parsed_result(parse_result, &source_info, &params)
-        .await
+    let result = match parse_result {
+        Ok(_) => shell.run_string(command, &source_info, &params).await,
+        Err(_) => {
+            shell
+                .run_parsed_result(parse_result, &source_info, &params)
+                .await
+        }
+    };
+    shell.run_subshell_exit_trap(result, &params).await
 }
 
 // Detects a subshell command that consists solely of a single input redirection

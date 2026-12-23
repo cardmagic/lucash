@@ -289,6 +289,12 @@ pub struct CallStack {
     script_source_depth: usize,
     active_trap_signals: HashSet<traps::TrapSignal>,
     trap_delivery_suppress_count: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    loop_depth: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    eval_depth: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    function_substitution_depth: usize,
 }
 
 impl CallStack {
@@ -383,6 +389,26 @@ impl CallStack {
     /// Creates a new empty script call stack.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns whether the string of an `eval` runs now.
+    pub const fn in_eval(&self) -> bool {
+        self.eval_depth > 0
+    }
+
+    /// Adds `change` to the count of `eval` strings that run now.
+    pub(crate) const fn change_eval_depth(&mut self, change: isize) {
+        self.eval_depth = self.eval_depth.saturating_add_signed(change);
+    }
+
+    /// Returns how many loops enclose the command that runs now: the most that a
+    /// `break` or `continue` can leave.
+    pub const fn loop_depth(&self) -> usize {
+        self.loop_depth
+    }
+
+    pub(crate) const fn set_loop_depth(&mut self, loops: usize) {
+        self.loop_depth = loops;
     }
 
     /// Removes the top from from the stack. If the stack is empty, does nothing and
@@ -633,9 +659,17 @@ impl CallStack {
         self.trap_delivery_suppress_count = self.trap_delivery_suppress_count.saturating_sub(1);
     }
 
-    /// Returns whether or not the shell is actively executing in a shell function.
+    /// Returns whether or not the shell is actively executing in a shell function, or in a
+    /// function substitution, which `local` and `return` take as a function.
     pub fn in_function(&self) -> bool {
-        self.iter_function_calls().next().is_some()
+        self.function_substitution_depth > 0 || self.iter_function_calls().next().is_some()
+    }
+
+    /// Adds `change` to the count of function substitutions that run now.
+    pub(crate) const fn change_function_substitution_depth(&mut self, change: isize) {
+        self.function_substitution_depth = self
+            .function_substitution_depth
+            .saturating_add_signed(change);
     }
 
     /// Returns the current depth of the call stack.
@@ -668,6 +702,19 @@ mod tests {
     use super::*;
     use crate::SourceInfo;
     use pretty_assertions::assert_matches;
+
+    #[cfg(feature = "serde")]
+    #[test]
+    #[allow(clippy::panic_in_result_fn, reason = "assertions in a fallible test")]
+    fn a_call_stack_saved_before_loop_depth_loads() -> anyhow::Result<()> {
+        let mut saved = serde_json::to_value(CallStack::new())?;
+        if let Some(fields) = saved.as_object_mut() {
+            fields.remove("loop_depth");
+        }
+        let stack: CallStack = serde_json::from_value(saved)?;
+        assert_eq!(stack.loop_depth, 0);
+        Ok(())
+    }
 
     #[test]
     fn test_call_stack_new() {

@@ -1,0 +1,30 @@
+name: "Compat patch signal-ended-report"
+cases:
+  - name: "A program that a signal ends is reported"
+    stdin: |
+      sh -c 'kill -TERM $$'
+      echo "status: $?"
+
+  - name: "a foreground program's death by a signal is reported"
+    stdin: |
+      sh -c 'kill -TERM $$'
+      echo after
+
+  - name: "A pipeline whose last program a signal ends is reported with the pipeline's text"
+    stdin: |
+      sh -c 'kill -TERM $$' | cat
+      echo "first stage: $?"
+      cat </dev/null | sh -c 'kill -TERM $$'
+      echo "last stage: $?"
+      f() { sh -c 'kill -TERM $$'; }; f
+      echo "function: $?"
+      { sh -c 'kill -TERM $$'; echo "in a stage"; } | cat
+      sh -c 'kill -INT $$'; sh -c 'kill -PIPE $$'
+      echo "int and pipe: $?"
+
+  - name: "A command or process substitution's shell doesn't report a program that a signal ends"
+    stdin: |
+      x=$(sh -c 'kill -TERM $$'); echo "substitution: $?"
+      x=$(sh -c 'kill -TERM $$'; echo hi); echo "x=$x"
+      x=$( (sh -c 'kill -TERM $$'; echo nested) ); echo "x=$x"
+      cat <(sh -c 'kill -TERM $$'; echo "process substitution")

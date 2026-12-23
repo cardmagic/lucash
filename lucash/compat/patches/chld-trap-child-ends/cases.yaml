@@ -1,0 +1,43 @@
+name: "Compat patch chld-trap-child-ends"
+cases:
+  - name: "CHLD trap runs for each background job that ends"
+    stdin: |
+      trap 'echo chld' CHLD
+      sleep 0.1 &
+      sleep 0.2 &
+      wait
+      echo done
+
+  - name: "CHLD trap runs for each background job that ends, with job control"
+    stdin: |
+      set -m
+      trap 'echo chld' CHLD
+      sleep 0.1 &
+      sleep 0.2 &
+      wait
+      echo done
+
+  - name: "CHLD trap runs for each program, subshell, substitution, and pipeline stage"
+    stdin: |
+      trap 'echo chld' CHLD
+      sh -c :
+      sh -c :
+      echo ---
+      (true)
+      echo $(echo a) $(echo b)
+      ( sh -c :; sh -c : )
+      true
+      echo ---
+      echo x | cat
+      echo done
+
+  - name: "a program that ends during the CHLD trap doesn't run it again"
+    stdin: |
+      n=0
+      trap 'n=$((n + 1)); echo "chld $n"; sh -c :' CHLD
+      sh -c :
+      echo "n=$n"
+      trap - CHLD
+      sh -c :
+      trap 'echo late' CHLD
+      echo done

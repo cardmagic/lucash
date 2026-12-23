@@ -350,7 +350,6 @@ cases:
       echo "exit: $?"
 
   - name: "Arithmetic with nameref variable"
-    known_failure: true
     stdin: |
       counter=10
       declare -n ref=counter
@@ -378,7 +377,6 @@ cases:
       echo $[ ${a[1]} + 1 ] $[ ${#a[@]} ] $[ $[1] + 1 ] $[ a[$[1]] ]
 
   - name: "Blanks inside array subscripts in arithmetic"
-    known_failure: true # TODO(arithmetic): the arithmetic parser rejects blanks inside a subscript's brackets
     stdin: |
       a=(1 2)
       echo $(( a[ 1 ] )) $(( a[ a[0] ] ))
@@ -512,7 +510,6 @@ cases:
       echo end
 
   - name: "The list goes on after an arithmetic command fails to parse"
-    known_failure: true # TODO(arithmetic): brush abandons the rest of the list
     ignore_stderr: true # error wording differs
     stdin: |
       (( 1 + )) || echo "or-ran"

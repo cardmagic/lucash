@@ -1,0 +1,61 @@
+name: "Compat patch fatal-error-drops-line"
+incompatible_configs: ["sh"]
+cases:
+  - name: "A fatal error in a builtin drops the rest of the interactive line"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      set -u; compgen -W '$unset_var'; touch went-on.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "A fatal error in a builtin ends an interactive shell's subshell"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      ( set -u; compgen -W '$unset_var'; touch went-on.txt )
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "A fatal error in a function drops the rest of the interactive line"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      f() { set -u; echo "$unset_var"; }; f; touch went-on.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "A fatal error in a function body or its builtin drops the rest of the interactive line"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      f() { echo "${x?}"; touch in-f.txt; }; g() { compgen -W '${x?}'; touch in-g.txt; }
+      #send:Enter
+      #expect-prompt
+      f; touch after-f.txt
+      #send:Enter
+      #expect-prompt
+      g; touch after-g.txt
+      #send:Enter
+      #expect-prompt
+      touch last.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D
+
+  - name: "An error of a special builtin in POSIX mode keeps the rest of the interactive line"
+    pty: true
+    ignore_stdout: true # Prompts don't line up
+    stdin: |
+      #expect-prompt
+      set -o posix; . /nonexistent; touch went-on.txt
+      #send:Enter
+      #expect-prompt
+      #send:Ctrl+D

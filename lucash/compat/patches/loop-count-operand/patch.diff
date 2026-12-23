@@ -1,0 +1,305 @@
+diff --git a/brush-builtins/src/break_.rs b/brush-builtins/src/break_.rs
+index f9559af370b745ea2de0e6b2300d1e6af7c0e177..f1efe895d5c030ec9778b4168fa38cc6637f5758 100644
+--- a/brush-builtins/src/break_.rs
++++ b/brush-builtins/src/break_.rs
+@@ -1,17 +1,22 @@
+-use std::io::Write;
++use brush_core::{ExecutionControlFlow, builtins};
+ 
+-use brush_core::{ExecutionControlFlow, ExecutionResult, builtins};
++use crate::loop_count;
+ 
+ /// Breaks out of a control-flow loop.
+ #[derive(winnow_args::Args)]
+ #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct BreakCommand {
+     /// If specified, indicates which nested loop to break out of.
+-    #[arg(positional, default = "1", allow_negative_numbers)]
+-    which_loop: i8,
++    #[arg(positional)]
++    which_loop: Vec<String>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(BreakCommand);
++brush_winnow_args_adapter::impl_parse_args!(
++    BreakCommand,
++    parse = |invocation| {
++        loop_count::take_words::<Self>(invocation).map(|which_loop| Self { which_loop })
++    }
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+     type Error = brush_core::Error;
+@@ -20,36 +25,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for BreakCommand {
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        let loops = context.shell.call_stack().loop_depth();
+-        if loops == 0 {
+-            writeln!(
+-                context.stderr(),
+-                "{}: only meaningful in a `for', `while', or `until' loop",
+-                context.command_name
+-            )?;
+-            return Ok(ExecutionResult::success());
+-        }
+-
+-        // A count that isn't positive is reported.
+-        if self.which_loop <= 0 {
+-            writeln!(
+-                context.stderr(),
+-                "{}: {}: loop count out of range",
+-                context.command_name,
+-                self.which_loop
+-            )?;
+-            let mut result = ExecutionResult::general_error();
+-            result.next_control_flow = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
+-            return Ok(result);
+-        }
+-
+-        let mut result = ExecutionResult::success();
+-
+-        let count = usize::from(self.which_loop.unsigned_abs());
+-        result.next_control_flow = ExecutionControlFlow::BreakLoop {
+-            levels: count.min(loops) - 1,
+-        };
+-
+-        Ok(result)
++        loop_count::leave_loops(&context, &self.which_loop, |levels| {
++            ExecutionControlFlow::BreakLoop { levels }
++        })
+     }
+ }
+diff --git a/brush-builtins/src/continue_.rs b/brush-builtins/src/continue_.rs
+index d878c78f6273956dfa1ce2c7d8dc34dc9e47301b..def82be95117d9e495283e1822e88c3cbef4f370 100644
+--- a/brush-builtins/src/continue_.rs
++++ b/brush-builtins/src/continue_.rs
+@@ -1,17 +1,22 @@
+-use std::io::Write;
++use brush_core::{ExecutionControlFlow, builtins};
+ 
+-use brush_core::{ExecutionControlFlow, ExecutionResult, builtins};
++use crate::loop_count;
+ 
+ /// Continue to the next iteration of a control-flow loop.
+ #[derive(winnow_args::Args)]
+ #[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
+ pub(crate) struct ContinueCommand {
+     /// If specified, indicates which nested loop to continue to the next iteration of.
+-    #[arg(positional, default = "1", allow_negative_numbers)]
+-    which_loop: i8,
++    #[arg(positional)]
++    which_loop: Vec<String>,
+ }
+ 
+-brush_winnow_args_adapter::impl_parse_args!(ContinueCommand);
++brush_winnow_args_adapter::impl_parse_args!(
++    ContinueCommand,
++    parse = |invocation| {
++        loop_count::take_words::<Self>(invocation).map(|which_loop| Self { which_loop })
++    }
++);
+ 
+ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand {
+     type Error = brush_core::Error;
+@@ -20,36 +25,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ContinueCommand
+         self,
+         context: brush_core::ExecutionContext<'_, SE>,
+     ) -> Result<brush_core::ExecutionResult, Self::Error> {
+-        let loops = context.shell.call_stack().loop_depth();
+-        if loops == 0 {
+-            writeln!(
+-                context.stderr(),
+-                "{}: only meaningful in a `for', `while', or `until' loop",
+-                context.command_name
+-            )?;
+-            return Ok(ExecutionResult::success());
+-        }
+-
+-        // A count that isn't positive is reported.
+-        if self.which_loop <= 0 {
+-            writeln!(
+-                context.stderr(),
+-                "{}: {}: loop count out of range",
+-                context.command_name,
+-                self.which_loop
+-            )?;
+-            let mut result = ExecutionResult::general_error();
+-            result.next_control_flow = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
+-            return Ok(result);
+-        }
+-
+-        let mut result = ExecutionResult::success();
+-
+-        let count = usize::from(self.which_loop.unsigned_abs());
+-        result.next_control_flow = ExecutionControlFlow::ContinueLoop {
+-            levels: count.min(loops) - 1,
+-        };
+-
+-        Ok(result)
++        loop_count::leave_loops(&context, &self.which_loop, |levels| {
++            ExecutionControlFlow::ContinueLoop { levels }
++        })
+     }
+ }
+diff --git a/brush-builtins/src/lib.rs b/brush-builtins/src/lib.rs
+index cad4bbc7c493650d9a7d927cf4eed72834a3b962..86114ac5bd85936bcdf4ca419addefe4279b2f2d 100644
+--- a/brush-builtins/src/lib.rs
++++ b/brush-builtins/src/lib.rs
+@@ -73,6 +73,8 @@ mod jobs;
+ mod kill;
+ #[cfg(feature = "builtin.let")]
+ mod let_;
++#[cfg(any(feature = "builtin.break", feature = "builtin.continue"))]
++mod loop_count;
+ #[cfg(feature = "builtin.mapfile")]
+ mod mapfile;
+ #[cfg(feature = "builtin.popd")]
+diff --git a/brush-builtins/src/loop_count.rs b/brush-builtins/src/loop_count.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..87ba31d821d828a195e5d0685cf77c9e4706bcd8
+--- /dev/null
++++ b/brush-builtins/src/loop_count.rs
+@@ -0,0 +1,114 @@
++//! The loop count that `break` and `continue` read.
++
++use std::io::Write;
++
++use brush_core::builtins::{ContentOptions, ContentType, Invocation, ParseArgs, UsageError};
++use brush_core::{ExecutionControlFlow, ExecutionExitCode, ExecutionResult};
++
++/// Takes the words of a `break` or `continue` as given. Only a `--help` first is read
++/// here; the rest is read once the builtin knows that a loop encloses it.
++///
++/// # Errors
++///
++/// Returns the help of `B` when the first word is `--help`.
++pub(crate) fn take_words<B: ParseArgs>(
++    invocation: Invocation<'_>,
++) -> Result<Vec<String>, UsageError> {
++    let name = invocation.name();
++    let words: Vec<String> = invocation
++        .into_args()
++        .into_iter()
++        .map(String::from)
++        .collect();
++    if words.first().is_none_or(|word| word != "--help") {
++        return Ok(words);
++    }
++    let help = B::content(name, ContentType::DetailedHelp, &ContentOptions::default())
++        .map_err(|error| UsageError::new(error.to_string()))?;
++    Err(UsageError::help(help.trim_end()))
++}
++
++/// Runs a `break` or `continue` with its words. `flow` gives the control flow that leaves
++/// the given number of loops past the innermost one.
++///
++/// # Errors
++///
++/// Returns an error if a message can't be written.
++pub(crate) fn leave_loops<SE: brush_core::ShellExtensions>(
++    context: &brush_core::ExecutionContext<'_, SE>,
++    words: &[String],
++    flow: fn(usize) -> ExecutionControlFlow,
++) -> Result<ExecutionResult, brush_core::Error> {
++    let name = &context.command_name;
++    let loops = context.shell.call_stack().loop_depth();
++    if loops == 0 {
++        writeln!(
++            context.stderr(),
++            "{name}: only meaningful in a `for', `while', or `until' loop"
++        )?;
++        return Ok(ExecutionResult::success());
++    }
++
++    let operands = match words {
++        [first, rest @ ..] if first == "--" => rest,
++        _ => words,
++    };
++    let leave_all = ExecutionControlFlow::BreakLoop { levels: loops - 1 };
++    let text = operands.first().map_or("1", String::as_str);
++    let Some(count) = parse_count(text) else {
++        writeln!(
++            context.stderr(),
++            "{name}: {text}: numeric argument required"
++        )?;
++        return Ok(ExecutionExitCode::InvalidUsage.into());
++    };
++    if operands.len() > 1 {
++        writeln!(context.stderr(), "{name}: too many arguments")?;
++        return Ok(with_flow(ExecutionExitCode::InvalidUsage, leave_all));
++    }
++
++    if count < 1 {
++        writeln!(context.stderr(), "{name}: {text}: loop count out of range")?;
++        return Ok(with_flow(ExecutionExitCode::GeneralError, leave_all));
++    }
++
++    let count = usize::try_from(count).unwrap_or(usize::MAX);
++    Ok(with_flow(
++        ExecutionExitCode::Success,
++        flow(count.min(loops) - 1),
++    ))
++}
++
++/// Reads a loop count: a decimal number of 64 bits, with an optional sign, and with
++/// blanks before and after it.
++fn parse_count(text: &str) -> Option<i64> {
++    text.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
++        .parse()
++        .ok()
++}
++
++fn with_flow(exit_code: ExecutionExitCode, flow: ExecutionControlFlow) -> ExecutionResult {
++    let mut result = ExecutionResult::from(exit_code);
++    result.next_control_flow = flow;
++    result
++}
++
++#[cfg(test)]
++mod tests {
++    use super::parse_count;
++
++    #[test]
++    fn a_count_takes_blanks_a_sign_and_zeros() {
++        assert_eq!(parse_count("\x0b 2\x0c"), Some(2));
++        assert_eq!(parse_count("+0002"), Some(2));
++        assert_eq!(parse_count("-9223372036854775808"), Some(i64::MIN));
++    }
++
++    #[test]
++    fn a_count_is_a_decimal_number_of_64_bits() {
++        assert_eq!(parse_count("0x1"), None);
++        assert_eq!(parse_count("9223372036854775808"), None);
++        assert_eq!(parse_count(" "), None);
++        assert_eq!(parse_count("\u{a0}1"), None);
++    }
++}
+diff --git a/brush-shell/tests/cases/compat/compound_cmds/for.yaml b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+index e003056bf4300df4d7ecb65761c97bbe67dfaefc..14d0f572425197749b5cf1c47d75e674fd7b745e 100644
+--- a/brush-shell/tests/cases/compat/compound_cmds/for.yaml
++++ b/brush-shell/tests/cases/compat/compound_cmds/for.yaml
+@@ -221,7 +221,6 @@ cases:
+       continue; echo "after continue: $?"
+ 
+   - name: "break and continue check for a loop before their options"
+-    known_failure: true # TODO(loops): the loop check doesn't come before option parsing
+     ignore_stderr: true
+     stdin: |
+       f() { break -Z; echo "after break -Z: $?"; continue -Z; echo "after continue -Z: $?"; }
+@@ -251,7 +250,6 @@ cases:
+       echo "after continue: $?"
+ 
+   - name: "break and continue read their operand as bash does"
+-    known_failure: true # TODO(loops): break and continue don't read their operand as bash does
+     ignore_stderr: true
+     stdin: |
+       for i in 1 2; do break -- 1; echo "not reached"; done
+@@ -271,7 +269,6 @@ cases:
+       for i in 1 2; do f; echo "loop $i"; done
+ 
+   - name: "break and continue take a count above 127"
+-    known_failure: true # TODO(loops): the count is read as an 8-bit number, so 128 and up is a usage error and the loop goes on
+     ignore_stderr: true
+     stdin: |
+       nest() { s=$1; for n in {1..128}; do s="for i$n in 1; do $s; done"; done; }

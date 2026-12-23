@@ -1,0 +1,123 @@
+diff --git a/brush-builtins/src/exec.rs b/brush-builtins/src/exec.rs
+index 3ea12de1f9847c72cf2f2ce83ffa0db62bf2069d..04ee4edac8339d97e92f10d419d9c796dddb5709 100644
+--- a/brush-builtins/src/exec.rs
++++ b/brush-builtins/src/exec.rs
+@@ -2,7 +2,7 @@ use std::borrow::Cow;
+ 
+ use brush_core::{
+     ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
+-    extensions::ProcessLauncher as _,
++    extensions::ProcessLauncher as _, processes::ProcessWaitResult, traps::TrapSignal,
+ };
+ 
+ /// Exec the provided command.
+@@ -46,30 +46,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+             return Ok(ExecutionResult::success());
+         }
+ 
+-        // If we know we're already running in a subshell, then `exec`ing is actually
+-        // unsafe, since it would also replace the *parent* shell instance. We instead
+-        // delegate to the `command` builtin to perform the execution, with an expectation
+-        // of returning.
+-        if context.shell.is_subshell() {
+-            if self.empty_environment || self.exec_as_login || self.name_for_argv0.is_some() {
+-                return brush_core::error::unimp("exec with options in subshell not yet supported");
+-            }
+-
+-            let cmd_cmd = crate::command::CommandCommand {
+-                command_and_args: self.args.clone(),
+-                ..Default::default()
+-            };
+-
+-            // Like bash, the command replaces the subshell, so the subshell ends with it, also
+-            // when the command can't start.
+-            let mut result = cmd_cmd
+-                .execute(context)
+-                .await
+-                .map_err(brush_core::Error::into_fatal)?;
+-            result.next_control_flow = ExecutionControlFlow::ExitShell;
+-            return Ok(result);
+-        }
+-
+         let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
+ 
+         if self.exec_as_login {
+@@ -94,14 +70,40 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
+             },
+         );
+ 
++        if context.shell.is_subshell() {
++            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
++            let mut child = match context.shell.process_launcher().spawn(request) {
++                Ok(child) => child,
++                Err(error) => {
++                    let error =
++                        brush_core::Error::from(launch_error(program, &self.args[0], error));
++                    let _ = context.shell.display_error(&mut context.stderr(), &error);
++                    return Err(error.into_fatal().into_reported());
++                }
++            };
++            let ProcessWaitResult::Completed(mut result) = child.wait().await? else {
++                return Ok(ExecutionResult::stopped());
++            };
++            result.next_control_flow = ExecutionControlFlow::ExitShell;
++            return Ok(result);
++        }
++
+         let exec_error = context.shell.process_launcher().exec(request);
++        let error = launch_error(program, &self.args[0], exec_error);
++        let error = fatal_unless_kept(context.shell.options(), error.into());
++        if error.is_fatal() {
++            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
++        }
++        Err(error)
++    }
++}
+ 
+-        let error = if exec_error.kind() == std::io::ErrorKind::NotFound {
+-            ErrorKind::ProgramNotFound(program)
+-        } else {
+-            ErrorKind::FailedToExecuteCommand(self.args[0].clone(), exec_error)
+-        };
+-        Err(fatal_unless_kept(context.shell.options(), error.into()))
++/// Returns the error for a program that `exec` can't start.
++fn launch_error(program: std::path::PathBuf, name: &str, error: std::io::Error) -> ErrorKind {
++    if error.kind() == std::io::ErrorKind::NotFound {
++        ErrorKind::ProgramNotFound(program)
++    } else {
++        ErrorKind::FailedToExecuteCommand(name.to_owned(), error)
+     }
+ }
+ 
+diff --git a/brush-shell/tests/cases/compat/builtins/exec.yaml b/brush-shell/tests/cases/compat/builtins/exec.yaml
+index d43c9f71780a78338e152570de9f2162ceee5f1e..0ea4e9a31acda03486881b53f1212cc43c1ce0fe 100644
+--- a/brush-shell/tests/cases/compat/builtins/exec.yaml
++++ b/brush-shell/tests/cases/compat/builtins/exec.yaml
+@@ -71,7 +71,6 @@ cases:
+       echo "still running: $?"
+ 
+   - name: "exec in a subshell ends the subshell"
+-    known_failure: true # TODO(exec): exec in a subshell doesn't end the subshell
+     stdin: |
+       (exec true; echo "still running")
+       echo "true: $?"
+@@ -82,7 +81,6 @@ cases:
+       echo hello | (exec cat; echo "still running")
+ 
+   - name: "exec in a subshell runs the program, not a builtin"
+-    known_failure: true # TODO(exec): exec in a subshell runs a builtin of the same name instead
+     ignore_stderr: true
+     stdin: |
+       # The printf builtin would print nothing; the program prints "-v".
+diff --git a/brush-shell/tests/cases/compat/special_parameters.yaml b/brush-shell/tests/cases/compat/special_parameters.yaml
+index fb55c14ed250adf20178f7aafb4ba11639dff4d4..e2629786083b7e8face4161adde3ce8076a4a025 100644
+--- a/brush-shell/tests/cases/compat/special_parameters.yaml
++++ b/brush-shell/tests/cases/compat/special_parameters.yaml
+@@ -236,7 +236,6 @@ cases:
+       echo "[$_]"
+ 
+   - name: "$_ - exec does not override _ in child env"
+-    known_failure: true # TODO(exec): exec sets _ to the program's path, as for any external command
+     stdin: |
+       # bash does not set _ in the child's env for exec; the child inherits
+       # the parent's _ value.

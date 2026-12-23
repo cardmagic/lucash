@@ -1,0 +1,32 @@
+name: "Compat patch history-delete-range"
+cases:
+  - name: "history -d range"
+    args: ["-o", "history"]
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      : a
+      : b
+      : c
+      : d
+      history -d 2-3
+      history
+
+  - name: "history -d ranges with negative ends and zero"
+    args: ["-o", "history"]
+    ignore_stderr: true
+    env:
+      HISTFILE: "history-file.txt"
+    stdin: |
+      for i in 1 2 3 4 5 6 7 8 9; do history -s ": $i"; done
+      history -d -3--2; echo "rc=$?"
+      history -d 0-1; echo "rc=$?"
+      history -d 3-2; echo "rc=$?"
+      history -d 2-99; echo "rc=$?"
+      history -d 2-x; echo "rc=$?"
+      history -d -99-2; echo "rc=$?"
+      history -d -x; echo "rc=$?"
+      history
+      history -d 2--2; echo "rc=$?"
+      history
+      unset HISTFILE

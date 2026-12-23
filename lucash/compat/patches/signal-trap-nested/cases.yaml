@@ -1,0 +1,25 @@
+name: "Compat patch signal-trap-nested"
+cases:
+  - name: "trap runs again for its signal arriving during the trap"
+    stdin: |
+      n=0
+      trap 'n=$((n + 1)); echo "in $n"; [ "$n" -lt 3 ] && kill -USR1 $$; echo "out $n"' USR1
+      kill -USR1 $$
+      echo done
+
+  # By job spec: brush's `$!` doesn't name a job that runs shell code (tracked in
+  # background_jobs.yaml). No `wait` follows the `kill`: under load, bash 5.3's can loop,
+  # reporting a job's process as not its child.
+  # brush nests a signal's trap 8 deep, and runs the rest in turn at the eighth level. (One
+  # line, so that the shell doesn't reach a safe point before reading the next.)
+  - name: "trap runs again for its signal, nested many deep"
+    stdin: |
+      n=0; trap 'n=$((n + 1)); [ $n -lt 20 ] && kill -USR1 $$' USR1; kill -USR1 $$; echo "n=$n"
+
+  - name: "the traps of two signals nest in each other"
+    stdin: |
+      n=0
+      trap 'n=$((n + 1)); echo "usr1 $n"; [ "$n" -lt 2 ] && kill -USR2 $$; echo "usr1 out $n"' USR1
+      trap 'echo usr2; kill -USR1 $$; echo usr2 out' USR2
+      kill -USR1 $$
+      echo done

@@ -1,0 +1,243 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index a25a7d1e1ab1f3614d34ace297a92a8153db49de..0ed7b77d120b3aac1aa37a8d27593ed577a98501 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -147,7 +147,10 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for DeclareCommand {
+                         result = ExecutionResult::general_error();
+                     }
+                 } else {
+-                    if !self.process_declaration(&mut context, declaration, verb)? {
++                    if !self
++                        .process_declaration(&mut context, declaration, verb)
++                        .await?
++                    {
+                         result = ExecutionResult::general_error();
+                     }
+                 }
+@@ -265,7 +268,7 @@ impl DeclareCommand {
+     }
+ 
+     #[expect(clippy::too_many_lines)]
+-    fn process_declaration(
++    async fn process_declaration(
+         &self,
+         context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
+         declaration: &brush_core::CommandArg,
+@@ -323,6 +326,11 @@ impl DeclareCommand {
+             return Ok(false);
+         };
+ 
++        let assigned_index = match assigned_index {
++            Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
++            None => None,
++        };
++
+         // `local -I x[=v]` / `declare -I` (bash 5.0+): the new local inherits
+         // value and attributes from the nearest same-name variable in an
+         // enclosing scope instead of starting unset; `+=` appends to the
+@@ -339,7 +347,7 @@ impl DeclareCommand {
+                 self.apply_attributes_before_update(&mut var)?;
+ 
+                 if let Some(initial_value) = initial_value {
+-                    var.assign(initial_value, append || assigned_index.is_some())?;
++                    assign(&mut var, assigned_index.as_deref(), initial_value, append)?;
+                 }
+ 
+                 if context.shell.options().export_variables_on_modification
+@@ -381,9 +389,7 @@ impl DeclareCommand {
+             self.apply_attributes_before_update(var)?;
+ 
+             if let Some(initial_value) = initial_value {
+-                // We append for `name+=value`, or if the declaration included
+-                // an explicit index.
+-                var.assign(initial_value, append || assigned_index.is_some())?;
++                assign(var, assigned_index.as_deref(), initial_value, append)?;
+             }
+ 
+             self.apply_attributes_after_update(var, verb)?;
+@@ -403,7 +409,7 @@ impl DeclareCommand {
+             self.apply_attributes_before_update(&mut var)?;
+ 
+             if let Some(initial_value) = initial_value {
+-                var.assign(initial_value, append)?;
++                assign(&mut var, assigned_index.as_deref(), initial_value, append)?;
+             }
+ 
+             if context.shell.options().export_variables_on_modification && !var.value().is_array() {
+@@ -550,6 +556,39 @@ impl DeclareCommand {
+             && change(&self.make_associative_array) != Some(true)
+     }
+ 
++    /// Expands the subscript of an element operand, a second time for an operand that the
++    /// parser saw as an assignment, and evaluates it unless the variable is or becomes an
++    /// associative array.
++    async fn subscript(
++        &self,
++        context: &mut brush_core::ExecutionContext<'_, impl brush_core::ShellExtensions>,
++        name: &str,
++        index: &str,
++        lookup: EnvironmentLookup,
++    ) -> Result<String, brush_core::Error> {
++        let expanded = context
++            .shell
++            .basic_expand_string(&context.params, index)
++            .await?;
++        let associative = change(&self.make_associative_array) == Some(true)
++            || context
++                .shell
++                .env()
++                .get_using_policy(name, lookup)
++                .is_some_and(|var| {
++                    matches!(
++                        var.value(),
++                        ShellValue::AssociativeArray(_)
++                            | ShellValue::Unset(ShellValueUnsetType::AssociativeArray)
++                    )
++                });
++        if associative {
++            return Ok(expanded);
++        }
++        let expression = brush_parser::arithmetic::parse(&expanded)?;
++        Ok(context.shell.eval_arithmetic(&expression)?.to_string())
++    }
++
+     /// `+a` and `+A` can't take away the array type that they name: reports that, and
+     /// returns whether the operand is refused.
+     fn refuses_array_removal(
+@@ -657,15 +696,8 @@ impl DeclareCommand {
+ 
+                 match &assignment.value {
+                     ast::AssignmentValue::Scalar(s) => {
+-                        if let Some(index) = &assigned_index {
+-                            initial_value = Some(ShellValueLiteral::Array(ArrayLiteral::new(
+-                                vec![(Some(index.to_owned()), s.value.clone())],
+-                            )));
+-                            name_is_array = true;
+-                        } else {
+-                            initial_value = Some(ShellValueLiteral::Scalar(s.value.clone()));
+-                            name_is_array = false;
+-                        }
++                        initial_value = Some(ShellValueLiteral::Scalar(s.value.clone()));
++                        name_is_array = assigned_index.is_some();
+                     }
+                     ast::AssignmentValue::Array(a) => {
+                         initial_value = Some(ShellValueLiteral::Array(ArrayLiteral::new(
+@@ -903,3 +935,18 @@ impl DeclareCommand {
+         Ok(())
+     }
+ }
++
++/// Assigns `value` to `var`, or to its element `index` when the operand names one.
++fn assign(
++    var: &mut ShellVariable,
++    index: Option<&str>,
++    value: ShellValueLiteral,
++    append: bool,
++) -> Result<(), brush_core::Error> {
++    match (index, value) {
++        (Some(index), ShellValueLiteral::Scalar(value)) => {
++            var.assign_at_index(index.to_owned(), value, append)
++        }
++        (_, value) => var.assign(value, append),
++    }
++}
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index ca4967dd6d2d43efec57625f28e0643d3a376364..63f6131116061881d76bdf2c58df70597ea2b55c 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -859,55 +859,47 @@ cases:
+       declare -p arr
+ 
+   - name: "Single-quoted indexed element append assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -a arr=([0]=one)
+       declare 'arr[0]+=two'
+       declare -p arr
+ 
+   - name: "Single-quoted associative element append assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare -A map=([key]=one)
+       declare 'map[key]+=two'
+       declare -p map
+ 
+   - name: "Single-quoted arithmetic indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       declare 'arr[2+2]=value'
+       declare -p arr
+ 
+   - name: "Single-quoted variable arithmetic indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       index=3
+       declare 'arr[index+1]=value'
+       declare -p arr
+ 
+   - name: "Single-quoted parameter-expanded indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       index=3
+       declare 'arr[$index+1]=value'
+       declare -p arr
+ 
+   - name: "Single-quoted command-substitution indexed element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       index=3
+       declare 'arr[$(echo 2)+index]=value'
+       declare -p arr
+ 
+   - name: "Single-quoted parameter-expanded associative element assignment"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       key="space key"
+       declare -A 'map[$key]=value'
+       declare -p map
+ 
+   - name: "Single-quoted indexed subscript expands without re-expanding value"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       index=2
+       value=expanded
+@@ -915,7 +907,6 @@ cases:
+       declare -p arr
+ 
+   - name: "Single-quoted associative subscript expands without re-expanding value"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       key="space key"
+       value=expanded
+@@ -1118,7 +1109,6 @@ cases:
+   # deliberately expands to command-substitution syntax, so a second expansion is visible in the
+   # result and the two cases cannot be collapsed without failing.
+   - name: "Subscript of a parsed element assignment is expanded a second time"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       key='$(echo SECOND)'
+       declare -A m
+@@ -1132,7 +1122,6 @@ cases:
+       declare -p m
+ 
+   - name: "Quoted element subscript is expanded exactly once"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       key='$(echo SECOND)'
+       declare -A m
+@@ -1140,7 +1129,6 @@ cases:
+       declare -p m
+ 
+   - name: "Parsed indexed subscript is arithmetically evaluated"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       index=3
+       declare arr[index+1]=v
+@@ -1384,7 +1372,6 @@ cases:
+       $cmd w=$v; declare -p w
+ 
+   - name: "A quoted declaration's subscript is expanded and evaluated"
+-    known_failure: true # TODO(declare): a word operand's subscript is used as written
+     stdin: |
+       i=3
+       declare 'a[$i]=x'

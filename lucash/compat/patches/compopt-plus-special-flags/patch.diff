@@ -1,0 +1,48 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index 833c250f58e71ba3880b76a2c835afe2e21f8e67..55ef0638de420cc854acfb736cee4f134a7804e1 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -571,16 +571,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompGenCommand {
+ )]
+ pub(crate) struct CompOptCommand {
+     /// Update the default completion settings.
+-    #[arg(short = 'D')]
+-    update_default: bool,
++    #[arg(short = 'D', plus = 'D')]
++    update_default: Option<bool>,
+ 
+     /// Update the completion settings for empty lines.
+-    #[arg(short = 'E')]
+-    update_empty: bool,
++    #[arg(short = 'E', plus = 'E')]
++    update_empty: Option<bool>,
+ 
+     /// Update the completion settings for the initial word of the input line.
+-    #[arg(short = 'I')]
+-    update_initial_word: bool,
++    #[arg(short = 'I', plus = 'I')]
++    update_initial_word: Option<bool>,
+ 
+     /// Enable the specified option for selected completion scenarios.
+     #[arg(
+@@ -652,7 +652,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
+             (self.update_initial_word, SpecialSpec::InitialWord),
+         ]
+         .into_iter()
+-        .find_map(|(selected, special)| selected.then_some(special));
++        .find_map(|(selected, special)| selected.is_some().then_some(special));
+         let names: Vec<SpecName<'_>> = match special {
+             Some(special) => vec![SpecName::Special(special)],
+             None => self
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index 22a3fa22e7801ef4dcaa5ac5e27d17a0c9e49c74..00612eab6b7d3d40e464135a1b54c7a53f3d1de0 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -401,7 +401,6 @@ cases:
+ 
+   - name: "compopt takes +D, +E, and +I as -D, -E, and -I"
+     min_oracle_version: "5.3" # not checked against older versions
+-    known_failure: true # TODO(compopt): brush rejects +D, +E, and +I as unknown options
+     stdin: |
+       complete -D -W x; complete -E -W y; complete -I -W z
+       compopt +D -o nospace; echo "rc=$?"

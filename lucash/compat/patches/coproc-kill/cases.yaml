@@ -1,0 +1,21 @@
+name: "Compat patch coproc-kill"
+cases:
+  - name: "kill ends a coprocess of a program by its PID"
+    stdin: |
+      coproc sleep 2
+      pid=$COPROC_PID
+      kill $pid
+      wait $pid
+      echo "status: $?"
+
+  - name: "kill ends a coprocess of shell code, by its PID or its job spec"
+    stdin: |
+      coproc { sleep 2; }
+      pid=$COPROC_PID
+      kill $pid
+      wait $pid
+      echo "status: $?"
+      coproc NAMED { sleep 2; }
+      kill %1
+      wait %1
+      echo "status: $?"

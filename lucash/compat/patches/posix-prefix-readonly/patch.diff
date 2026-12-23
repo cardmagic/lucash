@@ -1,0 +1,26 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 873a66e39fa18dd6ad574c2ff07ba3f2cce343cc..b6f0b738e280ba834a21ab2ef571ff1bd588c426 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1869,6 +1869,9 @@ async fn apply_assignment(
+             .is_some_and(|(_, var)| var.is_readonly())
+     {
+         let err = error::Error::from(error::ErrorKind::ReadonlyVariable);
++        if shell.options().posix_mode {
++            return Err(err.into_line_abandoning());
++        }
+         let _ = shell.display_error(&mut params.stderr(shell), &err);
+         return Ok(());
+     }
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 8b1caa954c191c0d54beeb86aa158a4d6fa7c1d5..4ed52ec649505a712d941799164ed6f5bdd4bbe8 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -408,7 +408,6 @@ cases:
+       (. /nonexistent-file || echo "ran ||"; echo "survived . ||")
+ 
+   - name: "Prefix assignment to a readonly variable (POSIX mode, non-interactive)"
+-    known_failure: true # in POSIX mode, bash doesn't run the command; brush does
+     ignore_stderr: true
+     stdin: |
+       set -o posix

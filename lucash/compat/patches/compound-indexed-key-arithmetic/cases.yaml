@@ -1,0 +1,81 @@
+name: "Compat patch compound-indexed-key-arithmetic"
+cases:
+  - name: "Compound indexed key is arithmetically evaluated"
+    stdin: |
+      declare -a a=([2+2]=v)
+      declare -p a
+
+  - name: "Compound assignment evaluates an indexed array's subscripts"
+    stdin: |
+      a=([1+1]=x)
+      declare -p a
+      i=1
+      declare -a b=([i+1]=y [i*5]=z)
+      declare -p b
+
+  - name: "Export indexed array with arithmetic key"
+    stdin: |
+      export arr=([2+2]=value)
+      declare -p arr
+
+  - name: "Compound keys are evaluated in order after the values are expanded"
+    stdin: |
+      i=0
+      a=([i+=1]=$((i+=10)) [i+=1]=$i)
+      declare -p a
+      echo "i=$i"
+      j=1
+      b=([j+1]=x [j*5]=z y)
+      declare -p b
+
+  - name: "A compound key that expands to an expression is evaluated"
+    stdin: |
+      i='$(echo 3)'
+      a=([$i]=x)
+      declare -p a
+
+  - name: "An appended compound value evaluates its keys"
+    stdin: |
+      s=str
+      s+=([1+1]=x)
+      declare -p s
+      a=(p q r)
+      a+=([0+1]=x)
+      declare -p a
+
+  - name: "local, readonly, and a reparsed value evaluate compound keys"
+    stdin: |
+      f() { local -a l=([1+2]=x); declare -p l; }
+      f
+      readonly r=([2*2]=x)
+      declare -p r
+      declare -a 'q=([1+1]=x)'
+      declare -p q
+
+  - name: "The keys of an associative array are not evaluated"
+    stdin: |
+      declare -A m=([1+1]=x)
+      m+=([2+2]=y)
+      declare -A 'n=([3*3]=z)'
+      declare -p m n
+
+  - name: "A compound value for a readonly array evaluates no key"
+    ignore_stderr: true
+    stdin: |
+      declare -ar a=(old); i=0; a=([i++]=new)
+      echo "$i:${a[0]}"
+      a+=([i++]=new)
+      echo "$i:${a[0]}"
+      a[i++]=new
+      echo "$i:${a[0]}"
+
+  - name: "declare, export, and readonly evaluate no key of a compound value for a readonly array"
+    ignore_stderr: true
+    stdin: |
+      declare -ar a=(old); i=0
+      declare -a a=([i++]=new)
+      echo "$i"
+      export a=([i++]=new)
+      echo "$i"
+      readonly a=([i++]=new)
+      echo "$i"

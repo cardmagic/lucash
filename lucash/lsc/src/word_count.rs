@@ -124,6 +124,9 @@ fn value_one_word(value: &str) -> bool {
 }
 
 fn parameter_one_word(expression: &ParameterExpr) -> bool {
+    if matches!(expression, ParameterExpr::FunctionSubstitution { .. }) {
+        return true;
+    }
     parameter_of(expression).is_some_and(|parameter| {
         !matches!(
             parameter,
@@ -137,8 +140,8 @@ fn parameter_one_word(expression: &ParameterExpr) -> bool {
     })
 }
 
-/// Returns the parameter of an expansion. A list of names or of keys has
-/// no parameter.
+/// Returns the parameter of an expansion. A list of names or of keys, and
+/// a function substitution, have no parameter.
 const fn parameter_of(expression: &ParameterExpr) -> Option<&Parameter> {
     match expression {
         ParameterExpr::Parameter { parameter, .. }
@@ -157,7 +160,11 @@ const fn parameter_of(expression: &ParameterExpr) -> Option<&Parameter> {
         | ParameterExpr::UppercasePattern { parameter, .. }
         | ParameterExpr::LowercaseFirstChar { parameter, .. }
         | ParameterExpr::LowercasePattern { parameter, .. }
+        | ParameterExpr::ToggleCaseFirstChar { parameter, .. }
+        | ParameterExpr::ToggleCasePattern { parameter, .. }
         | ParameterExpr::ReplaceSubstring { parameter, .. } => Some(parameter),
-        ParameterExpr::VariableNames { .. } | ParameterExpr::MemberKeys { .. } => None,
+        ParameterExpr::VariableNames { .. }
+        | ParameterExpr::MemberKeys { .. }
+        | ParameterExpr::FunctionSubstitution { .. } => None,
     }
 }

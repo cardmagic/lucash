@@ -1,0 +1,49 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index cce8966c9792cc3f529f13582b3d09c87bffcb12..4be8971f5a217e6ad614da74fbfa6412046df52b 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -183,7 +183,8 @@ impl DeclareCommand {
+         let name = match declaration {
+             brush_core::CommandArg::String(s) => s,
+             brush_core::CommandArg::Assignment(_) => {
+-                writeln!(context.stderr(), "declare: {declaration}: not found")?;
++                let command = &context.command_name;
++                writeln!(context.stderr(), "{command}: {declaration}: not found")?;
+                 return Ok(false);
+             }
+         };
+@@ -207,7 +208,11 @@ impl DeclareCommand {
+                 }
+                 Ok(true)
+             } else {
+-                // For some reason, bash does not print an error message in this case.
++                // Bash reports a missing function only with `-p`.
++                if self.print {
++                    let command = &context.command_name;
++                    writeln!(context.stderr(), "{command}: {name}: not found")?;
++                }
+                 Ok(false)
+             }
+         } else if let Some(variable) = context
+@@ -235,7 +240,8 @@ impl DeclareCommand {
+ 
+             Ok(true)
+         } else {
+-            writeln!(context.stderr(), "declare: {name}: not found")?;
++            let command = &context.command_name;
++            writeln!(context.stderr(), "{command}: {name}: not found")?;
+             Ok(false)
+         }
+     }
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 376a919c631b01720408f972c085022e8c12e9aa..a09bf6baa1a1f1def2b7dab7057116f24d661756 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1225,7 +1225,6 @@ cases:
+       echo "declare_status: $?"
+ 
+   - name: "Display diagnostics name the builtin as invoked"
+-    known_failure: true # TODO: declare improvements required
+     stdin: |
+       check() {
+         case $2 in

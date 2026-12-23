@@ -315,7 +315,6 @@ cases:
       echo **/c.txt
 
   - name: "Globstar recursive matching"
-    known_failure: true
     test_files:
       - path: "a/b/c.txt"
       - path: "a/d.txt"
@@ -325,7 +324,6 @@ cases:
       echo **/*.txt
 
   - name: "GLOBIGNORE filters glob results"
-    known_failure: true
     test_files:
       - path: "a.txt"
       - path: "b.txt"
@@ -335,7 +333,6 @@ cases:
       echo *.txt
 
   - name: "GLOBIGNORE with multiple patterns"
-    known_failure: true
     test_files:
       - path: "a.txt"
       - path: "b.txt"
@@ -347,7 +344,6 @@ cases:
       echo *.log
 
   - name: "GLOBIGNORE implicitly enables dotglob"
-    known_failure: true
     min_oracle_version: 5.2
     test_files:
       - path: "a.txt"
@@ -357,7 +353,6 @@ cases:
       echo *.txt
 
   - name: "Unsetting GLOBIGNORE restores behavior"
-    known_failure: true
     test_files:
       - path: "a.txt"
       - path: "b.txt"
@@ -388,7 +383,6 @@ cases:
       echo "./.*: " ./.*
 
   - name: "Pathname expansion: extglob containing parameter expansion"
-    known_failure: true # TODO(patterns): extglobs containing an expansion never match
     stdin: |
       shopt -s extglob
       touch x

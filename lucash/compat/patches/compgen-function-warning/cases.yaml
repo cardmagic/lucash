@@ -1,0 +1,15 @@
+name: "Compat patch compgen-function-warning"
+cases:
+  - name: "compgen -F and -C warn that they may not work as expected"
+    stdin: |
+      strip() { sed -E 's/^.*compgen:/compgen:/'; }
+      f() { COMPREPLY=(a); }
+      compgen -F f 2>&1 | strip
+      compgen -C 'echo b' 2>&1 | strip
+
+  - name: "compgen -F and -C given together warn for -F first"
+    stdin: |
+      strip() { sed -E 's/^.*compgen:/compgen:/'; }
+      f() { COMPREPLY=(a); }
+      compgen -C 'echo b' -F f 2>&1 >/dev/null | strip
+      compgen -W x -F f 2>/dev/null; echo "rc=$?"

@@ -1,0 +1,37 @@
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index b3fd22135da25becdf291ebe6c336015bcd507a2..41647358fa4a86205832d57472cf1d2587335fd7 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -130,6 +130,7 @@ impl History {
+         if n >= len {
+             return false;
+         }
++        let saved = self.items.get(n).is_some_and(|item| !item.dirty);
+ 
+         // Take off the items from the nth on, and put back those after it: so removing a
+         // recent item (as `fc -s` does its own) touches only the few after it.
+@@ -142,6 +143,12 @@ impl History {
+         for item in after {
+             self.items.push_back_mut(item);
+         }
++        if saved
++            && let Some(index) = self.items.iter().position(|item| item.dirty)
++            && let Some(item) = self.items.get_mut(index)
++        {
++            item.dirty = false;
++        }
+ 
+         true
+     }
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 4cb8f9cf48fe3e64780f2837f410a4687c6d8c79..e772d884a10f43a6bd798603246d7eb9b60888ce 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -468,7 +468,6 @@ cases:
+     # bash counts the entries to append rather than tracking which aren't saved, so
+     # deleting one already appended shifts what its next -a appends: it skips the
+     # history -d, which was never saved. brush appends it. (Arguably a bash quirk.)
+-    known_failure: true
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"

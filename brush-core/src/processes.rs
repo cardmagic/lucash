@@ -6,10 +6,11 @@ use futures::FutureExt;
 
 use crate::{ExecutionResult, error, openfiles::OpenFiles, sys};
 
-/// A waitable future that will yield the results of a child process's execution.
-pub(crate) type WaitableChildProcess = std::pin::Pin<
-    Box<dyn futures::Future<Output = Result<ExecutionResult, std::io::Error>> + Send>,
->;
+type ChildExit = (ExecutionResult, Option<i32>);
+
+/// A waitable future that yields the result and the native termination signal, if any.
+type WaitableChildProcess =
+    std::pin::Pin<Box<dyn Future<Output = std::io::Result<ChildExit>> + Send>>;
 
 /// Tracks a child process being awaited.
 pub struct ChildProcess {
@@ -21,6 +22,19 @@ pub struct ChildProcess {
     pid: Option<sys::process::ProcessId>,
     /// If available, the process group ID of the child.
     pgid: Option<sys::process::ProcessId>,
+    /// The running programs of the job in the background that the process belongs to.
+    job_processes: Option<crate::jobs::JobProcesses>,
+    /// The signal that last stopped the process.
+    stop_signal: i32,
+}
+
+impl Drop for ChildProcess {
+    fn drop(&mut self) {
+        if let (Some(processes), Some(pid)) = (&self.job_processes, self.pid) {
+            let mut processes = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+            processes.retain(|running| *running != pid);
+        }
+    }
 }
 
 impl ChildProcess {
@@ -33,11 +47,35 @@ impl ChildProcess {
     pub fn from_future(
         future: impl futures::Future<Output = Result<ExecutionResult, std::io::Error>> + Send + 'static,
     ) -> Self {
+        Self::from_exit(future.map(|exit| exit.map(|result| (result, None))))
+    }
+
+    #[allow(dead_code, reason = "unused on platforms that can't start processes")]
+    pub(crate) fn from_exit(
+        future: impl Future<Output = std::io::Result<ChildExit>> + Send + 'static,
+    ) -> Self {
         Self {
             exec_future: std::sync::Mutex::new(Box::pin(future)),
             pid: None,
             pgid: None,
+            job_processes: None,
+            stop_signal: 0,
         }
+    }
+
+    /// Records the process as a program of a job in the background, for `kill`, until the
+    /// shell is done with it.
+    pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
+        if let (Some(processes), Some(pid)) = (processes, self.pid) {
+            let mut running = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+            running.push(pid);
+            if let Some(signal) = processes.ended_by.get() {
+                let _ = sys::signal::kill_process(pid, *signal);
+            }
+            drop(running);
+            self.job_processes = Some(processes.clone());
+        }
+        self
     }
 
     /// Marks the process as a native child of the shell's, with the given IDs: job
@@ -69,8 +107,19 @@ impl ChildProcess {
         self.pgid
     }
 
+    /// Returns the status of the process once it stopped: 128 plus the signal that stopped it.
+    pub fn stopped_result(&self) -> ExecutionResult {
+        ExecutionResult::new(u8::try_from(128 + self.stop_signal).unwrap_or(u8::MAX))
+    }
+
     /// Waits for the process to exit.
     pub async fn wait(&mut self) -> Result<ProcessWaitResult, error::Error> {
+        self.wait_with_signal().await.map(|(result, _)| result)
+    }
+
+    pub(crate) async fn wait_with_signal(
+        &mut self,
+    ) -> Result<(ProcessWaitResult, Option<i32>), error::Error> {
         #[allow(unused_mut, reason = "only mutated on some platforms")]
         let mut sigtstp = sys::signal::tstp_signal_listener()?;
         #[allow(unused_mut, reason = "only mutated on some platforms")]
@@ -79,31 +128,33 @@ impl ChildProcess {
         // The child may have stopped before there were listeners to hear about it
         // (e.g., straight after `fg` resumed it).
         if let Some(pid) = self.pid
-            && sys::signal::poll_for_stopped_child(pid)?
+            && let Some(signal) = sys::signal::poll_for_stopped_child(pid)?
         {
-            return Ok(ProcessWaitResult::Stopped);
+            self.stop_signal = signal;
+            return Ok((ProcessWaitResult::Stopped, None));
         }
 
         #[allow(clippy::ignored_unit_patterns)]
         loop {
             tokio::select! {
                 output = self.exec_future.get_mut().unwrap_or_else(PoisonError::into_inner) => {
-                    break Ok(ProcessWaitResult::Completed(output?))
+                    let (result, signal) = output?;
+                    break Ok((ProcessWaitResult::Completed(result), signal));
                 },
                 // Only this child's stop counts: another wait may be under way at the same time
                 // (e.g., a background job's), for a child of its own, and the terminal's stop
                 // may reach the shell without stopping this child.
                 _ = sigtstp.recv() => {
                     if self.poll_for_stop()? {
-                        break Ok(ProcessWaitResult::Stopped);
+                        break Ok((ProcessWaitResult::Stopped, None));
                     }
                 },
                 _ = sigchld.recv() => {
                     if self.poll_for_stop()? {
-                        break Ok(ProcessWaitResult::Stopped);
+                        break Ok((ProcessWaitResult::Stopped, None));
                     }
                 },
-                _ = sys::signal::await_ctrl_c() => {
+                _ = sys::signal::await_child_interrupt() => {
                     // SIGINT got thrown. Handle it and continue looping. The child should
                     // have received it as well, and either handled it or ended up getting
                     // terminated (in which case we'll see the child exit).
@@ -113,11 +164,13 @@ impl ChildProcess {
     }
 
     /// Returns whether the process has stopped, consuming its stop status.
-    fn poll_for_stop(&self) -> Result<bool, error::Error> {
-        match self.pid {
-            Some(pid) => sys::signal::poll_for_stopped_children(pid),
-            None => Ok(false),
-        }
+    fn poll_for_stop(&mut self) -> Result<bool, error::Error> {
+        let signal = match self.pid {
+            Some(pid) => sys::signal::poll_for_stopped_children(pid)?,
+            None => None,
+        };
+        self.stop_signal = signal.unwrap_or(self.stop_signal);
+        Ok(signal.is_some())
     }
 
     pub(crate) fn poll(&mut self) -> Option<Result<ExecutionResult, error::Error>> {
@@ -127,7 +180,7 @@ impl ChildProcess {
             .unwrap_or_else(PoisonError::into_inner);
         checkable_future
             .now_or_never()
-            .map(|result| result.map_err(Into::into))
+            .map(|result| result.map(|(completed, _)| completed).map_err(Into::into))
     }
 }
 
@@ -167,6 +220,8 @@ pub struct LaunchRequest {
     /// Whether to kill the process if the shell drops the [`ChildProcess`] for it
     /// before it exits.
     pub kill_on_drop: bool,
+    /// The signals that the process starts with ignored.
+    pub ignored_signals: Vec<crate::traps::TrapSignal>,
 }
 
 /// The process group a process should run in. Platforms and

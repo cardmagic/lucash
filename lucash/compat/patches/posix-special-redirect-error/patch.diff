@@ -1,0 +1,41 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index b6f0b738e280ba834a21ab2ef571ff1bd588c426..38223a20f56cdbcf299f9b7218c9f14509c91053 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1344,6 +1344,16 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+                 CommandPrefixOrSuffixItem::IoRedirect(redirect) => {
+                     if let Err(e) = setup_redirect(&mut context.shell, &mut params, redirect).await
+                     {
++                        if context.shell.options().posix_mode
++                            && let Some(CommandArg::String(name)) = args.first()
++                            && context
++                                .shell
++                                .builtins()
++                                .get(name)
++                                .is_some_and(|b| b.is_special())
++                        {
++                            return Err(e.into_fatal());
++                        }
+                         writeln!(params.stderr(&context.shell), "error: {e}")?;
+                         return Ok(ExecutionResult::general_error().into());
+                     }
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 4ed52ec649505a712d941799164ed6f5bdd4bbe8..0efe912e1bb6ccd9515838ccfb63fbda353d09f9 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -267,7 +267,6 @@ cases:
+       echo "after readonly assignment"
+ 
+   - name: "A special builtin named by an expansion keeps its redirection error fatal in POSIX mode"
+-    known_failure: true # TODO(posix): a special builtin's failed redirection doesn't end the shell when an expansion names the command
+     ignore_stderr: true
+     stdin: |
+       set -o posix
+@@ -587,7 +586,6 @@ cases:
+       (shopt -s execfail; exec /nonexistent-command; echo "survived execfail: $?")
+ 
+   - name: "A special builtin's redirection error is fatal in POSIX mode"
+-    known_failure: true # TODO(posix): the shell reports a redirection error before it knows the command
+     ignore_stderr: true
+     stdin: |
+       set -o posix

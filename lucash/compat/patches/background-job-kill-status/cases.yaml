@@ -1,0 +1,70 @@
+name: "Compat patch background-job-kill-status"
+cases:
+  - name: "kill of a background job that ended fails, and wait gives its status"
+    ignore_stderr: true
+    stdin: |
+      (exit 9) & pid=$!
+      sleep 0.2
+      kill "$pid"; echo "kill=$?"
+      kill -0 "$pid"; echo "alive=$?"
+      wait "$pid"; echo "wait=$?"
+
+  - name: "jobs keeps the status of a killed job for wait"
+    ignore_stderr: true
+    stdin: |
+      { sleep 0.3; exit 3; } & p=$!
+      kill "$p"
+      sleep 0.1
+      jobs >/dev/null
+      wait "$p"; echo "wait=$?"
+
+  - name: "kill -INT ends a background program under job control"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sleep 0.5 & p=$!
+      sleep 0.1
+      kill -INT "$p"
+      wait "$p"; echo "wait=$?"
+
+  - name: "A command substitution cannot wait for a job of its parent"
+    ignore_stderr: true
+    stdin: |
+      sleep 0.1 & p=$!
+      echo "$(wait "$p"; echo "pid=$?")"
+      wait
+
+  - name: "kill -STOP stops a background program under job control"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sleep 3 & pid=$!
+      sleep 0.2; kill -STOP "$pid"
+      until jobs -s > list; [[ -s list ]]; do sleep 0.05; done
+      echo stopped; rm list
+      kill -CONT "$pid"; kill "$pid"; wait
+      echo end
+
+  - name: "kill -0 fails for a background job of shell code that ended"
+    stdin: |
+      false & p=$!
+      sleep 0.2
+      kill -0 "$p" 2>/dev/null; echo "alive=$?"
+
+  - name: "jobs keeps the status of a job that a failed kill saw end"
+    ignore_stderr: true
+    stdin: |
+      false & p=$!
+      sleep 0.2
+      kill "$p" 2>/dev/null; echo "kill=$?"; jobs >/dev/null
+      wait "$p"; echo "wait=$?"
+
+  - name: "jobs -r and jobs -s keep a finished job for the next jobs"
+    stdin: |
+      (exit 5) &
+      sleep 0.2
+      jobs -r
+      jobs -s
+      jobs | wc -l | tr -d ' '
+      (exit 6) & p=$!; sleep 0.2; jobs -r; wait $p; echo "wait=$?"
+      (exit 7) & q=$!; sleep 0.2; jobs -s; jobs >/dev/null; wait $q; echo "wait=$?"

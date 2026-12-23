@@ -1,0 +1,44 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 5e66b2e65375d8db583bbe411b55c2bfde85dfc8..26d9e54d036698b4f8e18265ef943872c4c39bd1 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -394,15 +394,16 @@ impl DeclareCommand {
+             lookup
+         };
+ 
+-        let assigned_index = match assigned_index {
++        let mut assigned_index = match assigned_index {
+             Some(index) => Some(self.subscript(context, &name, &index, lookup).await?),
+             None => None,
+         };
+ 
+         // A value in parentheses for an array is a compound value: its elements are
+-        // expanded now.
++        // expanded now. With -a or -A, it is the value of the whole array, also for an element.
++        let arrays = given(&self.make_indexed_array) || given(&self.make_associative_array);
+         if let Some(ShellValueLiteral::Scalar(text)) = &initial_value
+-            && assigned_index.is_none()
++            && (assigned_index.is_none() || arrays)
+             && text.starts_with('(')
+             && text.ends_with(')')
+             && self.takes_compound_value(context, &name, lookup, verb)
+@@ -420,6 +421,7 @@ impl DeclareCommand {
+                 return Ok(false);
+             };
+             initial_value = Some(ShellValueLiteral::Array(literal));
++            assigned_index = None;
+         }
+ 
+         // The keys of a compound value for an indexed array are arithmetic.
+diff --git a/brush-shell/tests/cases/compat/builtins/declare.yaml b/brush-shell/tests/cases/compat/builtins/declare.yaml
+index 76b646393dc53901972b425b82d1620c927ec4ab..94db199607446bc7a4f4d67e4c4e3c0ad6dc30f4 100644
+--- a/brush-shell/tests/cases/compat/builtins/declare.yaml
++++ b/brush-shell/tests/cases/compat/builtins/declare.yaml
+@@ -1123,7 +1123,6 @@ cases:
+   - name: "Compound value assigned to an array element targets the whole array"
+     # A shell drops the subscript and applies the compound assignment to the whole array; brush
+     # stores the compound text as the element's literal value.
+-    known_failure: true
+     stdin: |
+       declare -a n=(1)
+       declare -a 'n[0]=(9 8)'

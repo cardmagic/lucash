@@ -2,7 +2,11 @@
 
 use crate::{error, sys, traps};
 
+mod scoped;
+
 pub(crate) use nix::sys::signal::Signal;
+pub(crate) use scoped::ScopedSignal;
+pub(crate) use scoped::{catch, discard_in_shell, ignore, release, take_caught};
 
 pub(crate) fn continue_process(pid: sys::process::ProcessId) -> Result<(), error::Error> {
     nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), nix::sys::signal::SIGCONT)
@@ -29,8 +33,12 @@ pub fn kill_process(
     pid: sys::process::ProcessId,
     signal: traps::TrapSignal,
 ) -> Result<(), error::Error> {
-    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), real_signal(signal)?)
-        .map_err(|_errno| error::ErrorKind::FailedToSendSignal)?;
+    let signal = real_signal(signal)?;
+    if pid == nix::unistd::getpid().as_raw() {
+        nix::sys::signal::raise(signal).map_err(signal_error)?;
+    } else {
+        nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), signal).map_err(signal_error)?;
+    }
 
     Ok(())
 }
@@ -57,6 +65,27 @@ pub(crate) const fn continue_stopped_on(signal: traps::TrapSignal) -> bool {
     matches!(
         signal,
         traps::TrapSignal::Signal(Signal::SIGTERM | Signal::SIGHUP)
+    )
+}
+
+/// Returns whether the signal ends a job in the background: its default action ends a process,
+/// and it is not SIGINT or SIGQUIT, which such a job ignores.
+pub(crate) const fn ends_background_job(signal: traps::TrapSignal) -> bool {
+    let traps::TrapSignal::Signal(signal) = signal else {
+        return false;
+    };
+    !matches!(
+        signal,
+        Signal::SIGINT
+            | Signal::SIGQUIT
+            | Signal::SIGCHLD
+            | Signal::SIGCONT
+            | Signal::SIGURG
+            | Signal::SIGWINCH
+            | Signal::SIGSTOP
+            | Signal::SIGTSTP
+            | Signal::SIGTTIN
+            | Signal::SIGTTOU
     )
 }
 
@@ -119,6 +148,153 @@ pub(crate) fn chld_signal_listener() -> Result<tokio::signal::unix::Signal, erro
 
 pub use tokio::signal::ctrl_c as await_ctrl_c;
 
+pub(crate) async fn await_child_interrupt() -> std::io::Result<()> {
+    let listener = {
+        let observed = scoped::WATCHERS[scoped::signal_index(Signal::SIGINT)]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Creating Tokio's first listener installs a handler. Coordinate that
+        // step with the scoped observer and leave inherited SIG_IGN in effect.
+        if observed.is_some()
+            || scoped::catches(Signal::SIGINT)
+            || scoped::disposition_is_ignored(Signal::SIGINT)?
+        {
+            None
+        } else {
+            Some(tokio::signal::unix::signal(
+                tokio::signal::unix::SignalKind::interrupt(),
+            )?)
+        }
+    };
+    if let Some(mut listener) = listener {
+        listener.recv().await;
+        Ok(())
+    } else {
+        std::future::pending().await
+    }
+}
+
+pub(crate) const fn can_observe_wait_trap(trap: traps::TrapSignal) -> bool {
+    matches!(trap, traps::TrapSignal::Signal(signal) if !matches!(
+        signal,
+        Signal::SIGCHLD | Signal::SIGKILL | Signal::SIGSTOP
+            | Signal::SIGILL | Signal::SIGBUS | Signal::SIGFPE | Signal::SIGSEGV
+            | Signal::SIGTRAP | Signal::SIGSYS
+    ))
+}
+
+/// Returns whether the default action of the signal ends a subshell.
+pub(crate) const fn ends_subshell(trap: traps::TrapSignal) -> bool {
+    ends_background_job(trap)
+        || matches!(
+            trap,
+            traps::TrapSignal::Signal(Signal::SIGINT | Signal::SIGQUIT)
+        )
+}
+
+/// Returns whether the signal ends a non-interactive shell after its `EXIT` trap, when the
+/// signal has no trap.
+pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+    matches!(
+        trap,
+        traps::TrapSignal::Signal(
+            Signal::SIGHUP
+                | Signal::SIGTERM
+                | Signal::SIGUSR1
+                | Signal::SIGUSR2
+                | Signal::SIGALRM
+                | Signal::SIGVTALRM
+                | Signal::SIGXCPU
+                | Signal::SIGXFSZ
+        )
+    )
+}
+
+/// Returns the first of the signals that the process caught, if any. The signal stays caught.
+pub fn caught_signal(signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
+    signals
+        .iter()
+        .find(
+            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
+        )
+        .copied()
+}
+
+/// Waits until the process caught one of the signals, and returns it. The signal stays caught.
+pub(crate) async fn caught_one_of(signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+    loop {
+        if let Some(trap) = caught_signal(signals) {
+            return trap;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Makes the process die of the signal: gives the signal its default action, also during a
+/// scope, and sends it to this thread.
+pub(crate) fn end_process(trap: traps::TrapSignal) -> Result<(), error::Error> {
+    let traps::TrapSignal::Signal(signal) = trap else {
+        return Ok(());
+    };
+    let default = nix::sys::signal::SigAction::new(
+        nix::sys::signal::SigHandler::SigDfl,
+        nix::sys::signal::SaFlags::empty(),
+        nix::sys::signal::SigSet::empty(),
+    );
+    // SAFETY: the default action runs no code of this process.
+    unsafe { nix::sys::signal::sigaction(signal, &default) }?;
+    nix::sys::signal::raise(signal).map_err(signal_error)?;
+    Ok(())
+}
+
+/// Returns whether the process ignores the signal. SIGPIPE doesn't count: the runtime of each
+/// Rust program ignores it.
+pub(crate) fn is_ignored(trap: traps::TrapSignal) -> bool {
+    let traps::TrapSignal::Signal(signal) = trap else {
+        return false;
+    };
+    signal != Signal::SIGPIPE && scoped::disposition_is_ignored(signal).unwrap_or(false)
+}
+
+/// Returns whether the shell's process can catch the signal for its trap: not a signal that
+/// job control, the terminal, or a fault needs, and not SIGINT, which has its own handling.
+/// Nor SIGPIPE: a write to a pipe without a reader in a subshell raises it in the process.
+pub(crate) const fn can_catch(trap: traps::TrapSignal) -> bool {
+    can_observe_wait_trap(trap)
+        && !matches!(
+            trap,
+            traps::TrapSignal::Signal(
+                Signal::SIGINT
+                    | Signal::SIGPIPE
+                    | Signal::SIGTSTP
+                    | Signal::SIGTTIN
+                    | Signal::SIGTTOU
+                    | Signal::SIGWINCH
+            )
+        )
+}
+
+/// Returns the system's description of a signal that ended a program, for the shell to report,
+/// or `None` for SIGINT and SIGPIPE, which it doesn't report.
+pub(crate) fn ended_program_description(signal: i32) -> Option<String> {
+    static STRSIGNAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if signal == nix::libc::SIGINT || signal == nix::libc::SIGPIPE {
+        return None;
+    }
+    let _lock = STRSIGNAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // SAFETY: `strsignal` returns a string, possibly in a buffer that each thread shares, that
+    // stays valid until it is called again, which the lock prevents until the text is copied.
+    let text = unsafe { nix::libc::strsignal(signal) };
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: The string isn't null, and a null byte ends it.
+    let text = unsafe { std::ffi::CStr::from_ptr(text) };
+    Some(text.to_string_lossy().into_owned())
+}
+
 pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     let ignore = nix::sys::signal::SigAction::new(
         nix::sys::signal::SigHandler::SigIgn,
@@ -137,7 +313,7 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
     Ok(())
 }
 
-/// Returns whether the given child process has stopped, consuming its stop status, and leaving
+/// Returns the signal that stopped the given child, if any, consuming its stop status, and leaving
 /// other children's stops to whoever waits on them. On NetBSD and OpenBSD, where one child
 /// can't be looked at (see `waitid_one`), any child's stop counts, as before.
 ///
@@ -146,8 +322,8 @@ pub(crate) fn mask_sigttou() -> Result<(), error::Error> {
 /// * `pid` - The child's process ID.
 pub(crate) fn poll_for_stopped_children(
     pid: sys::process::ProcessId,
-) -> Result<bool, error::Error> {
-    let mut found_stopped = false;
+) -> Result<Option<i32>, error::Error> {
+    let mut found_stopped = None;
 
     loop {
         let wait_status = waitid_for(
@@ -155,8 +331,8 @@ pub(crate) fn poll_for_stopped_children(
             nix::sys::wait::WaitPidFlag::WUNTRACED | nix::sys::wait::WaitPidFlag::WNOHANG,
         );
         match wait_status {
-            Ok(nix::sys::wait::WaitStatus::Stopped(_stopped_pid, _signal)) => {
-                found_stopped = true;
+            Ok(nix::sys::wait::WaitStatus::Stopped(_stopped_pid, signal)) => {
+                found_stopped = Some(signal as i32);
             }
             Ok(_) => break,
             Err(nix::errno::Errno::ECHILD) => break,
@@ -167,17 +343,19 @@ pub(crate) fn poll_for_stopped_children(
     Ok(found_stopped)
 }
 
-/// Returns whether the given child process has stopped since that was last
-/// reported. Doesn't reap the child if it has exited.
+/// Returns the signal that stopped the given child process, if it has stopped since that was
+/// last reported. Doesn't reap the child if it has exited.
 ///
 /// # Arguments
 ///
 /// * `pid` - The child's process ID.
-pub(crate) fn poll_for_stopped_child(pid: sys::process::ProcessId) -> Result<bool, error::Error> {
+pub(crate) fn poll_for_stopped_child(
+    pid: sys::process::ProcessId,
+) -> Result<Option<i32>, error::Error> {
     let flags = nix::sys::wait::WaitPidFlag::WUNTRACED | nix::sys::wait::WaitPidFlag::WNOHANG;
     match waitid_one(pid, flags) {
-        Ok(nix::sys::wait::WaitStatus::Stopped(..)) => Ok(true),
-        Ok(_) | Err(nix::errno::Errno::ECHILD) => Ok(false),
+        Ok(nix::sys::wait::WaitStatus::Stopped(_, signal)) => Ok(Some(signal as i32)),
+        Ok(_) | Err(nix::errno::Errno::ECHILD) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }

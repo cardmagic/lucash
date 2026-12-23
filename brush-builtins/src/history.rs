@@ -7,12 +7,7 @@ use std::{
 /// Query or manipulate the shell's command history.
 // TODO(history): Evaluate which of the options conflict with each other.
 #[derive(winnow_args::Args)]
-#[arg(
-    group("anrw", message = "cannot use more than one of -anrw"),
-    disable_help_short,
-    disable_version_flag,
-    disable_help_subcommand
-)]
+#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct HistoryCommand {
     /// Clears all history.
     #[arg(short = 'c')]
@@ -20,27 +15,27 @@ pub(crate) struct HistoryCommand {
 
     /// Deletes the history entry at the given offset. Positive offsets are relative to the
     /// beginning of the history, while negative offsets are relative to the end of the history.
-    #[arg(short = 'd', value_name = "OFFSET", allow_negative_numbers)]
-    delete_offset: Option<i64>,
+    #[arg(short = 'd', value_name = "OFFSET", allow_hyphen_values)]
+    delete_offset: Option<String>,
 
     /// Appends the history from the current session to the history file. The
     /// first argument names the file, if given.
-    #[arg(short = 'a', group = "anrw")]
+    #[arg(short = 'a')]
     append_session_to_file: bool,
 
     /// Appends any remaining history from the history file to the current session. The
     /// first argument names the file, if given.
-    #[arg(short = 'n', group = "anrw")]
+    #[arg(short = 'n')]
     append_rest_of_file_to_session: bool,
 
     /// Appends the history from the history file to the current session. The first
     /// argument names the file, if given.
-    #[arg(short = 'r', group = "anrw")]
+    #[arg(short = 'r')]
     append_file_to_session: bool,
 
     /// Replaces the history file with the current session history. The first
     /// argument names the file, if given.
-    #[arg(short = 'w', group = "anrw")]
+    #[arg(short = 'w')]
     write_session_to_file: bool,
 
     /// History-expands positional arguments and displays them.
@@ -52,13 +47,15 @@ pub(crate) struct HistoryCommand {
     append: bool,
 
     /// Arguments.
-    #[arg(positional, double_dash = "automatic", allow_negative_numbers)]
+    #[arg(positional, double_dash = "automatic")]
     args: Vec<String>,
 }
 
 struct HistoryConfig {
     default_history_file_path: Option<PathBuf>,
     time_format: Option<String>,
+    time_zone: Option<String>,
+    working_dir: PathBuf,
 }
 
 brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
@@ -74,10 +71,23 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
         let config = HistoryConfig {
             default_history_file_path: context.shell.history_file_path(),
             time_format: context.shell.history_time_format(),
+            time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
+            working_dir: context.shell.working_dir().to_path_buf(),
         };
 
         let stdout = context.stdout();
-        let stderr = context.stderr();
+        let mut stderr = context.stderr();
+
+        let anrw = [
+            self.append_session_to_file,
+            self.append_rest_of_file_to_session,
+            self.append_file_to_session,
+            self.write_session_to_file,
+        ];
+        if anrw.into_iter().filter(|given| *given).count() > 1 {
+            writeln!(stderr, "history: cannot use more than one of -anrw")?;
+            return Ok(ExecutionResult::general_error());
+        }
 
         if let Some(history) = context.shell.history_mut() {
             self.execute_with_history(history, &config, stdout, stderr)
@@ -102,7 +112,30 @@ impl HistoryCommand {
             history.clear()?;
         }
 
-        if let Some(offset) = self.delete_offset {
+        if let Some((start, end)) = self.delete_offset.as_deref().and_then(split_range) {
+            let count = history.count();
+            let (Some(start), Some(end)) = (range_index(start, count), range_index(end, count))
+            else {
+                writeln!(
+                    stderr,
+                    "history: {start}-{end}: history position out of range"
+                )?;
+                return Ok(ExecutionResult::general_error());
+            };
+            if start > end {
+                return Ok(ExecutionResult::general_error());
+            }
+            for _ in start..=end {
+                history.remove_nth_item(start);
+            }
+            return Ok(ExecutionResult::success());
+        }
+
+        if let Some(offset) = &self.delete_offset {
+            let Ok(offset) = offset.trim().parse::<i64>() else {
+                writeln!(stderr, "history: {offset}: invalid number")?;
+                return Ok(ExecutionResult::general_error());
+            };
             if offset == 0 {
                 writeln!(stderr, "cannot delete history item at offset 0")?;
                 return Ok(ExecutionExitCode::InvalidUsage.into());
@@ -142,12 +175,8 @@ impl HistoryCommand {
             return Ok(ExecutionResult::success());
         }
 
-        if self.append_rest_of_file_to_session {
-            return error::unimp("history -n is not yet implemented");
-        }
-
-        if self.append_file_to_session {
-            return error::unimp("history -r is not yet implemented");
+        if self.append_rest_of_file_to_session || self.append_file_to_session {
+            return self.read_history_file(history, config);
         }
 
         if self.write_session_to_file {
@@ -165,7 +194,12 @@ impl HistoryCommand {
 
         // With -s, -p only expands the entry; history expansion isn't implemented.
         if self.append {
+            let replaces_line = std::mem::take(&mut history.has_current_line);
+            if replaces_line && !history.remove_nth_item(history.count().saturating_sub(1)) {
+                return Ok(ExecutionResult::success());
+            }
             history.add(history::Item::new(self.args.join(" ")))?;
+            history.replaced_line = replaces_line;
             return Ok(ExecutionResult::success());
         }
 
@@ -174,13 +208,52 @@ impl HistoryCommand {
         }
 
         let max_entries: Option<usize> = if let Some(arg) = self.args.first() {
-            Some(brush_core::int_utils::parse(arg.as_str(), 10)?)
+            let Ok(count) = brush_core::int_utils::parse(arg.as_str(), 10) else {
+                writeln!(stderr, "history: {arg}: numeric argument required")?;
+                return Ok(ExecutionExitCode::InvalidUsage.into());
+            };
+            if self.args.len() > 1 {
+                let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
+                return Err(error.into_line_abandoning());
+            }
+            Some(count)
         } else {
             None
         };
 
         display_history(history, config, max_entries, stdout, stderr)?;
 
+        Ok(ExecutionResult::success())
+    }
+
+    /// Appends the entries of the history file to the history: with `-r`, all of them, and
+    /// with `-n`, those after the lines that the shell has read.
+    fn read_history_file(
+        &self,
+        history: &mut history::History,
+        config: &HistoryConfig,
+    ) -> Result<ExecutionResult, brush_core::Error> {
+        let path = self
+            .history_file_path(config)
+            .unwrap_or_else(|| Path::new(""));
+        let Ok(text) = std::fs::read_to_string(config.working_dir.join(path)) else {
+            return Ok(ExecutionResult::general_error());
+        };
+        let skipped = if self.append_file_to_session {
+            0
+        } else {
+            history.lines_read
+        };
+        let rest: String = text.split_inclusive('\n').skip(skipped).collect();
+        let read = history::History::import(rest.as_bytes())?;
+        for item in read.iter() {
+            let dirty = self.append_rest_of_file_to_session;
+            history.add(history::Item {
+                dirty,
+                ..item.clone()
+            })?;
+        }
+        history.lines_read = skipped + read.lines_read;
         Ok(ExecutionResult::success())
     }
 
@@ -191,6 +264,24 @@ impl HistoryCommand {
             .map(Path::new)
             .or(config.default_history_file_path.as_deref())
     }
+}
+
+/// Splits a range of `history -d` into its ends. The start may have its own `-` sign.
+fn split_range(range: &str) -> Option<(&str, &str)> {
+    let separator = range.get(1..)?.find('-')? + 1;
+    let (start, end) = range.split_at(separator);
+    Some((start, end.strip_prefix('-')?))
+}
+
+/// Returns the index of the history entry that an end of a range of `history -d` names, if
+/// there is one. 0 names the first entry, and a negative number counts back from the end.
+fn range_index(end: &str, count: usize) -> Option<usize> {
+    let number: i64 = end.trim().parse().ok()?;
+    let index = match usize::try_from(number) {
+        Ok(position) => position.saturating_sub(1),
+        Err(_) => count.checked_sub(usize::try_from(number.unsigned_abs()).ok()?)?,
+    };
+    (index < count).then_some(index)
 }
 
 fn display_history(
@@ -209,7 +300,8 @@ fn display_history(
 
         if let Some(timestamp) = item.timestamp {
             if let Some(time_format) = &config.time_format {
-                formatted_timestamp = timestamp.format_local(time_format);
+                formatted_timestamp =
+                    timestamp.format_local(time_format, config.time_zone.as_deref());
             }
         }
 
@@ -246,6 +338,8 @@ mod tests {
         let config = HistoryConfig {
             default_history_file_path: Some(PathBuf::from("default")),
             time_format: None,
+            time_zone: None,
+            working_dir: PathBuf::new(),
         };
 
         let cmd = parse(&["5"])?;

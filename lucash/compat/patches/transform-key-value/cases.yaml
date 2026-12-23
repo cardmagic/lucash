@@ -1,0 +1,52 @@
+name: "Compat patch transform-key-value"
+cases:
+  - name: "K transformation of scalars and an indexed array"
+    stdin: |
+      var='""'
+      echo "\${var@K}: ${var@K}"
+
+      var="Hello"
+      echo "\${var@K}: ${var@K}"
+
+      var="Hello, world!"
+      echo "\${var@K}: ${var@K}"
+
+      var="a 'b c' d"
+      echo "\${var@K}: ${var@K}"
+
+      declare -a arr1=(a b c)
+      echo "\${arr1@K}: ${arr1@K}"
+      echo "\${arr1[1]@K}: ${arr1[1]@K}"
+      echo "\${arr1[@]@K}: ${arr1[@]@K}"
+      echo "\${arr1[*]@K}: ${arr1[*]@K}"
+
+  - name: "K quotes each array value, and k gives each key and value as a word"
+    stdin: |
+      a=("q\"x" "d\$x" "b\\x" "" "s'x" "$(printf 'n\nl')" "~")
+      echo "${a[@]@K}"
+      printf '<%s>' "${a[@]@K}"; echo
+      printf '<%s>' "${a[@]@k}"; echo
+      printf '<%s>' ${a[@]@K}; echo
+      sparse=([2]=x [5]="y z")
+      echo "${sparse[@]@K}" "|" "${sparse[*]@K}"
+      printf '<%s>' "${sparse[@]@k}"; echo
+
+  - name: "K and k on a map, an empty array, and a scalar"
+    stdin: |
+      declare -A m=([k]="v\"w")
+      echo "[${m[@]@K}] [${m[*]@K}] [${m[k]@K}]"
+      printf '<%s>' "${m[@]@k}"; echo
+      declare -A spaced=(["a b"]=1)
+      echo "[${spaced[@]@K}]"
+      e=()
+      echo "[${e[@]@K}]"
+      printf '<%s>' "${e[@]@k}"; echo
+      x=sc
+      echo "${x[@]@K}" "${x[*]@K}" "${x[0]@K}"
+      f() { local -a l=(1 2); echo "${l[@]@K}"; }
+      f
+
+  - name: "@K of an empty array gives no word for [@] and one for [*]"
+    stdin: |
+      e=(); set -- "${e[@]@K}"; echo $#
+      set -- "${e[*]@K}"; echo $#

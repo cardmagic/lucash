@@ -1,0 +1,64 @@
+name: "Compat patch function-substitution"
+cases:
+  - name: "Function substitution"
+    stdin: |
+      ${ false; }
+      echo "rc=$?"
+      x=${ echo hi; }
+      echo "x=$x"
+
+  - name: "A function substitution runs in the shell, and ${| } gives REPLY"
+    stdin: |
+      x=${ echo hi; echo there; }
+      echo "x=$x"
+      y=${| REPLY=val; }
+      echo "y=$y [$REPLY]"
+      REPLY=old; y=${| echo out; REPLY=new; }; echo "y=$y [$REPLY]"
+      z=${ v=set; echo out; }
+      echo "z=$z v=$v"
+      echo "${ printf 'a\n\n'; }|"
+      w=${	echo tab; }; echo "$w"
+      q=${ (exit 4); }; echo "q rc=$?"
+      s=${ printf '%s\n' {1..20000}; }; echo "${#s}"
+      echo "[${ echo "}"; }]"
+
+  - name: "A function substitution with | needs no blank after it"
+    stdin: |
+      echo "[${|REPLY=hello;}]"
+
+  - name: "A brace after a word does not end a function substitution"
+    ignore_stderr: true
+    stdin: |
+      echo "[${| echo ran; REPLY=ok }]"
+      echo after
+
+  - name: "A brace after a compound command ends a function substitution"
+    stdin: |
+      echo "[${ { echo a; } }]"
+      echo "[${ (echo b) }]"
+      echo "[${ if true; then echo c; fi }]"
+      echo "[${ echo d
+      }]"
+
+  - name: "time before a case command in a command substitution"
+    ignore_stderr: true # Brush still prints the times for an empty TIMEFORMAT
+    stdin: |
+      echo "$(time case a in a) echo ok;; esac)"
+
+  - name: "File completion runs no function substitution"
+    stdin: |
+      compgen -f '${ echo EXECUTED >&2; }/x'; echo "s=$?"
+      compgen -f '${| echo EXECUTED >&2; }/x'; echo "s=$?"
+
+  - name: "A brace argument, a brace group, a case pattern, and ]] in a function substitution"
+    stdin: |
+      echo ${ echo {; }
+      echo ${ { echo }; }; }
+      echo ${ case "}" in (}) echo ok;; esac; }
+      echo "[${ [[ -n x ]] }]"
+      echo "${ echo a; echo {b,c}; }"
+
+  - name: "[[ as a case pattern word in a command substitution starts no conditional"
+    stdin: |
+      x=$(case b in a|[[) echo m;; b) echo n;; esac); echo "[$x]"
+      x=$(case "[[" in a|[[) echo m;; b) echo n;; esac); echo "[$x]"

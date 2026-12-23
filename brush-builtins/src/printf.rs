@@ -5,7 +5,7 @@ use brush_core::{Error, ErrorKind, ExecutionResult, builtins, escape, expansion}
 
 /// Format a string.
 #[derive(winnow_args::Args)]
-#[arg(disable_help_flag, disable_version_flag, disable_help_subcommand)]
+#[arg(disable_help_short, disable_version_flag, disable_help_subcommand)]
 pub(crate) struct PrintfCommand {
     /// If specified, the output of the command is assigned to this variable.
     #[arg(short = 'v', allow_hyphen_values)]
@@ -50,10 +50,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for PrintfCommand {
             let mut result: Vec<u8> = vec![];
             format(self.format_and_args.as_slice(), &mut result)?;
 
-            // Convert to a string.
-            let result_str = String::from_utf8(result).map_err(|_| {
-                brush_core::ErrorKind::PrintfInvalidUsage("invalid UTF-8 output".into())
-            })?;
+            let result_str = String::from_utf8_lossy(&result).into_owned();
 
             // Assign to the selected variable.
             expansion::assign_to_named_parameter(
@@ -111,7 +108,7 @@ fn format_via_uucore(
         .collect();
 
     // Parse format string once.
-    let format_items = parse_format_string(format_string)?;
+    let format_items = parse_format_string(format_string);
 
     // Wrap the format arguments.
     let mut format_args_wrapper = format::FormatArguments::new(&format_args);
@@ -120,23 +117,30 @@ fn format_via_uucore(
     // doesn't, then we must only run through it once -- even when extra arguments are provided --
     // since otherwise we'd loop forever waiting for arguments that will never be consumed. This
     // matches the behavior of other shells, which print such a format string exactly once.
-    let format_consumes_args = format_items
-        .iter()
-        .any(|(item, _)| matches!(item, format::FormatItem::Spec(_)));
+    let format_consumes_args = format_items.iter().any(|item| {
+        matches!(
+            item,
+            Item::Text(_) | Item::Uucore(format::FormatItem::Spec(_))
+        )
+    });
 
     // Keep going until we've exhausted all format arguments. Also make sure to run at least once
     // even if there's no format arguments.
     while format_args.is_empty() || !format_args_wrapper.is_exhausted() {
         // Process all format items, in order. We'll bail when we're told to stop.
-        for (item, backslash_quote) in &format_items {
-            if let (format::FormatItem::Spec(format::Spec::QuotedString { position }), true) =
-                (item, *backslash_quote)
-            {
-                let arg = format_args_wrapper.next_string(*position).to_string_lossy();
-                let quoted = quote_printf_q(&arg);
-                write!(writer, "{quoted}")?;
-                continue;
-            }
+        for item in &format_items {
+            let item = match item {
+                Item::Uucore(item) => item,
+                Item::Text(spec) => {
+                    if write_text(spec, &mut format_args_wrapper, &mut writer)?.is_break() {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                Item::Invalid => {
+                    return Err(ErrorKind::PrintfInvalidUsage("invalid format".into()).into());
+                }
+            };
 
             let control_flow = item
                 .write(&mut writer, &mut format_args_wrapper)
@@ -183,37 +187,135 @@ fn quote_printf_q(s: &str) -> String {
     escape::quote(s, &options).into_owned()
 }
 
-type ParsedFormatItem = (format::FormatItem<format::EscapedChar>, bool);
+/// A format item: one that uucore writes, a `%b`, `%q`, or `%Q` with its modifiers, or an
+/// invalid spec, where the output stops.
+enum Item {
+    Uucore(format::FormatItem<format::EscapedChar>),
+    Text(TextSpec),
+    Invalid,
+}
 
-fn parse_format_string(format_string: &str) -> Result<Vec<ParsedFormatItem>, brush_core::Error> {
-    let format_items: Result<Vec<_>, _> = format::parse_spec_and_escape(format_string.as_bytes())
-        .map(|result| match result {
-            Ok(item @ format::FormatItem::Spec(format::Spec::QuotedString { .. })) => {
-                Ok((item, true))
-            }
-            Ok(item) => Ok((item, false)),
-            // Fixed q/Q modifiers are deliberately ignored; dynamic modifiers remain unsupported
-            // until uucore exposes quoted-string metadata.
-            Err(format::FormatError::SpecError(spec, span))
-                if matches!(spec.last(), Some(b'q' | b'Q'))
-                    && !spec.contains(&b'*')
-                    && !spec.contains(&b'$') =>
-            {
-                let mut bare_q: &[u8] = b"q";
-                let item = format::Spec::parse(&mut bare_q)
-                    .map(format::FormatItem::Spec)
-                    .map_err(|spec| format::FormatError::SpecError(spec.to_vec(), span))?;
-                Ok((item, !spec.contains(&b'#')))
-            }
-            Err(error) => Err(error),
-        })
+/// A `%b`, `%q`, or `%Q` spec. A count of `None` is a `*`, taken from the arguments.
+struct TextSpec {
+    conversion: u8,
+    alternate: bool,
+    left: bool,
+    width: Option<i64>,
+    precision: Option<i64>,
+}
+
+fn parse_format_string(format_string: &str) -> Vec<Item> {
+    use format::{EscapedChar, FormatItem::Char, FormatItem::Spec, Spec::EscapedString};
+    let mut items = vec![];
+    for result in format::parse_spec_and_escape(format_string.as_bytes()) {
+        let item = match result {
+            Ok(Spec(spec)) if format!("{spec:?}").contains("Position") => None,
+            Ok(Spec(format::Spec::QuotedString { .. })) => text_spec(b"q"),
+            Ok(Spec(EscapedString { .. })) => text_spec(b"b"),
+            Ok(Char(EscapedChar::End)) => Some(Item::Uucore(Char(EscapedChar::Backslash(b'c')))),
+            Ok(item) => Some(Item::Uucore(item)),
+            Err(format::FormatError::SpecError(spec, _)) => text_spec(&spec),
+            Err(_) => None,
+        };
+        items.push(item.unwrap_or(Item::Invalid));
+        if matches!(items.last(), Some(Item::Invalid)) {
+            break;
+        }
+    }
+    items
+}
+
+/// Parses `[flags][width][.precision]` and the conversion of a `%b`, `%q`, or `%Q` spec.
+fn text_spec(spec: &[u8]) -> Option<Item> {
+    let (&conversion, rest) = spec.split_last().filter(|(c, _)| b"bqQ".contains(c))?;
+    let (flags, rest) = rest.split_at(rest.iter().take_while(|c| b"-+ #0".contains(c)).count());
+    let text = std::str::from_utf8(rest).ok()?;
+    let count = |t: &str| match t {
+        "*" => Some(None),
+        "" => Some(Some(0)),
+        _ => t.parse().ok().map(Some),
+    };
+    let (width, precision) = text
+        .split_once('.')
+        .map_or((text, None), |(w, p)| (w, Some(p)));
+    Some(Item::Text(TextSpec {
+        conversion,
+        alternate: flags.contains(&b'#'),
+        left: flags.contains(&b'-'),
+        width: count(width)?,
+        precision: precision.map_or(Some(Some(-1)), count)?,
+    }))
+}
+
+/// Writes the argument of a `%b`, `%q`, or `%Q` spec, as bash does.
+fn write_text(
+    spec: &TextSpec,
+    args: &mut format::FormatArguments<'_>,
+    mut writer: impl Write,
+) -> Result<ControlFlow<()>, brush_core::Error> {
+    let Ok(format::Spec::QuotedString { position: next }) = format::Spec::parse(&mut &b"q"[..])
+    else {
+        return Ok(ControlFlow::Continue(()));
+    };
+    let mut count = |c: Option<i64>| c.unwrap_or_else(|| args.next_i64(next));
+    let width = count(spec.width);
+    let limit = usize::try_from(count(spec.precision)).unwrap_or(usize::MAX);
+    let arg = args.next_string(next).to_string_lossy();
+    let truncate = |s: &str| s.chars().take(limit).collect::<String>();
+    let quote = |s: &str| {
+        if spec.alternate {
+            escape::force_quote(s, escape::QuoteMode::SingleQuote)
+        } else {
+            quote_printf_q(s)
+        }
+    };
+    let (text, flow) = match spec.conversion {
+        b'b' => {
+            let (bytes, flow) = expand_escapes(&arg)?;
+            (bytes.into_iter().take(limit).collect(), flow)
+        }
+        b'Q' => (
+            quote(&truncate(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
+        _ => (
+            truncate(&quote(&arg)).into_bytes(),
+            ControlFlow::Continue(()),
+        ),
+    };
+    let fill = usize::try_from(width.unsigned_abs()).map_or(0, |w| w.saturating_sub(text.len()));
+    let padding = " ".repeat(fill);
+    if spec.left || width < 0 {
+        writer.write_all(&text)?;
+        writer.write_all(padding.as_bytes())?;
+    } else {
+        writer.write_all(padding.as_bytes())?;
+        writer.write_all(&text)?;
+    }
+    Ok(flow)
+}
+
+/// Expands the escapes of a `%b` argument to bytes, which need not be UTF-8. Unlike the
+/// escapes of the format, `\"` stays.
+fn expand_escapes(arg: &str) -> Result<(Vec<u8>, ControlFlow<()>), brush_core::Error> {
+    use format::FormatChar;
+    let parts: Vec<_> = arg
+        .split("\\\\")
+        .map(|p| p.replace("\\\"", "\\\\\\\""))
         .collect();
-
-    // Observe any errors we encountered along the way.
-    let format_items = format_items
-        .map_err(|e| ErrorKind::PrintfInvalidUsage(format!("printf parsing error: {e}")))?;
-
-    Ok(format_items)
+    let (kept, mut out) = (parts.join("\\\\"), vec![]);
+    let mut flow = ControlFlow::Continue(());
+    for c in format::parse_escape_only(
+        kept.as_bytes(),
+        format::OctalParsing::ThreeDigits,
+        format::EscapeSet::WithUnicodeAndQuote,
+    ) {
+        flow = c.write(&mut out)?;
+        if flow.is_break() {
+            break;
+        }
+    }
+    Ok((out, flow))
 }
 
 #[cfg(test)]

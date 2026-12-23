@@ -57,11 +57,9 @@ cases:
       - 3
 
   - name: "-o enables an option disabled with +o"
-    known_failure: true # TODO(args): every +o is applied after every -o, so the last one doesn't win
     args: ["+o", "errexit", "-o", "errexit", "-c", 'echo "$-"']
 
   - name: "+O disables a shopt option enabled with -O"
-    known_failure: true # TODO(args): every -O is applied after every +O, so the last one doesn't win
     args: ["-O", "extglob", "+O", "extglob", "-c", "shopt extglob"]
 
   - name: "-c mode -- torture"
@@ -229,7 +227,6 @@ cases:
   # option name, so this fails with "--: invalid option name" (exit 2). brush's parser
   # instead accepts "c" as the attached value, then treats `echo` as a script path.
   - name: "-oc with -- takes its option name from the next word"
-    known_failure: true
     ignore_stderr: true
     args:
       - "-oc"
@@ -455,7 +452,6 @@ cases:
       echo "count=[$#] one=[$1] all=[$@]"
 
   - name: "-s with a lone -"
-    known_failure: true
     args: ["-s", "-"]
     stdin: |
       echo "count=[$#] one=[$1] all=[$@]"
@@ -468,7 +464,6 @@ cases:
     args: ["--", "script.sh", "--", "x"]
 
   - name: "- before a script path"
-    known_failure: true
     ignore_stderr: true
     args: ["-", "announce.sh"]
 
@@ -520,7 +515,6 @@ cases:
     args: ["--rcfile"]
 
   - name: "--rcfile does not take an attached file name"
-    known_failure: true # brush accepts `--rcfile=FILE` and runs the command; bash rejects it (exit 2)
     ignore_stderr: true
     args: ["--rcfile=testrc", "-c", "echo hi"]
 
@@ -548,21 +542,17 @@ cases:
     args: ["-c", 'echo "0=[$0]"', "--version"]
 
   - name: "--debug takes no value"
-    known_failure: true # brush's --debug takes an event class, so this fails with "`--debug` needs a value" (exit 2)
     args: ["--debug", "-c", "echo hi"]
 
   - name: "-o with an unknown option name"
-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
     ignore_stderr: true
     args: ["-o", "nosuch", "-c", "echo after"]
 
   - name: "-O with an unknown option name"
-    known_failure: true # brush ignores the unknown name and runs the command; bash fails (exit 2)
     ignore_stderr: true
     args: ["-O", "nosuch", "-c", "echo after"]
 
   - name: "-o with no option name lists the options"
-    known_failure: true # brush fails with "`-o` needs a value" (exit 2)
     args: ["-o"]
 
   - name: "-O with no option name lists the shopt options"
@@ -578,50 +568,39 @@ cases:
     args: ["-O", "-c", "echo hi"]
 
   - name: "-O takes its option name from the next word"
-    known_failure: true # brush takes the attached `nullglob` as the option name; bash takes none attached (exit 2)
     ignore_stderr: true
     args: ["-Onullglob", "-c", "shopt nullglob"]
 
   - name: "+O disables extglob"
-    known_failure: true # brush turns extglob on as the shell starts, after the command line is applied
     args: ["+O", "extglob", "-c", "shopt extglob"]
 
   - name: "+e disables errexit enabled with -e"
-    known_failure: true # brush accepts only `+o` and `+O`, so `+e` is an unknown flag (exit 2)
     args: ["-e", "+e", "-c", "false; echo after"]
 
   - name: "-v prints input as it is read"
-    known_failure: true # brush accepts -v but prints nothing
     args: ["-v", "-c", "echo hi"]
 
   - name: "--verbose prints input as it is read"
-    known_failure: true # brush accepts --verbose but prints nothing
     args: ["--verbose", "-c", "echo hi"]
 
   # Single-letter `set` options that bash also takes on its command line.
   - name: "-a on the command line"
-    known_failure: true # brush rejects -a as an unknown flag (exit 2)
     args: ["-a", "-c", 'echo "$-"']
 
   - name: "-b on the command line"
-    known_failure: true # brush rejects -b as an unknown flag (exit 2)
     args: ["-b", "-c", 'echo "$-"']
 
   - name: "-h on the command line"
-    known_failure: true # brush rejects -h as an unknown flag (exit 2)
     args: ["-h", "-c", 'echo "$-"']
 
   - name: "-k on the command line"
-    known_failure: true # brush rejects -k as an unknown flag (exit 2)
     args: ["-k", "-c", 'echo "$-"']
 
   - name: "-m on the command line"
-    known_failure: true # brush rejects -m as an unknown flag (exit 2)
     ignore_stderr: true # bash warns that it has no job control
     args: ["-m", "-c", 'echo "$-"']
 
   - name: "-p on the command line"
-    known_failure: true # brush rejects -p as an unknown flag (exit 2)
     args: ["-p", "-c", 'echo "$-"']
 
   - name: "-r on the command line"
@@ -629,7 +608,6 @@ cases:
     args: ["-r", "-c", 'echo "$-"']
 
   - name: "-B on the command line"
-    known_failure: true # brush rejects -B as an unknown flag (exit 2)
     args: ["-B", "-c", 'echo "$-"']
 
   - name: "-D on the command line"
@@ -637,23 +615,18 @@ cases:
     args: ["-D", "-c", 'echo $"hi"']
 
   - name: "-E on the command line"
-    known_failure: true # brush rejects -E as an unknown flag (exit 2)
     args: ["-E", "-c", 'echo "$-"']
 
   - name: "-H on the command line"
-    known_failure: true # brush rejects -H as an unknown flag (exit 2)
     args: ["-H", "-c", 'echo "$-"']
 
   - name: "-P on the command line"
-    known_failure: true # brush rejects -P as an unknown flag (exit 2)
     args: ["-P", "-c", 'echo "$-"']
 
   - name: "-T on the command line"
-    known_failure: true # brush rejects -T as an unknown flag (exit 2)
     args: ["-T", "-c", 'echo "$-"']
 
   - name: "a child shell inherits open file descriptors"
-    known_failure: true # without --inherit-fd, brush gives its shell only 0-2, so `>&3` fails with "bad file descriptor"
     incompatible_platforms: ["wasi", "windows"] # spawns a child shell; fd 3 is a Unix notion
     stdin: |
       "$BASH" -c 'echo via3 >&3' 3>&1

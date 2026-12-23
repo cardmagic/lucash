@@ -1,0 +1,74 @@
+diff --git a/brush-builtins/src/command.rs b/brush-builtins/src/command.rs
+index efa0db0314458d7009c84cbe22b40a135771c836..94bf2647dd5b90ef2c224a13745945171a464b14 100644
+--- a/brush-builtins/src/command.rs
++++ b/brush-builtins/src/command.rs
+@@ -1,7 +1,7 @@
+ use std::io::Write;
+ use std::path::PathBuf;
+ 
+-use brush_core::{ExecutionResult, builtins, commands, sys};
++use brush_core::{ExecutionResult, builtins, commands, jobs, results::ExecutionWaitResult, sys};
+ 
+ use crate::lookup::{self, Resolved};
+ use crate::write_alias_definition;
+@@ -119,18 +119,30 @@ impl CommandCommand {
+             .map(brush_core::CommandArg::from);
+ 
+         let mut cmd = commands::SimpleCommand::new(
+-            commands::ShellForCommand::ParentShell(context.shell),
+-            context.params,
+-            context.command_name,
++            commands::ShellForCommand::ParentShell(&mut *context.shell),
++            context.params.clone(),
++            context.command_name.clone(),
+             command_and_args,
+         );
+         cmd.use_functions = false;
+         cmd.path_dirs = self.path_dirs();
+ 
+         let spawn_result = cmd.execute().await?;
+-        let wait_result = context.shell.wait_for_started(spawn_result).await?;
++        let child = match context.shell.wait_for_started(spawn_result).await? {
++            ExecutionWaitResult::Stopped(child) => child,
++            ExecutionWaitResult::Completed(result) => return Ok(result),
++        };
+ 
+-        Ok(wait_result.into())
++        let result = child.stopped_result();
++        let text = context.shell.env_str("BASH_COMMAND").unwrap_or_default();
++        let job = jobs::Job::new(
++            [jobs::JobTask::External(child)],
++            text.into(),
++            jobs::JobState::Stopped,
++        );
++        let job = context.shell.jobs_mut().add_as_current(job).to_string();
++        writeln!(context.stderr(), "\r{job}")?;
++        Ok(result)
+     }
+ }
+ 
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index 22d0eb9479b1e30da8e79cae83ad17b057ebd050..11132b4a2032f22d6468dc0b150c22419833e7f3 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -501,7 +501,7 @@ impl Job {
+     /// * `children` - The job's known child processes.
+     /// * `command_line` - The command line of the job.
+     /// * `state` - The current operational state of the job.
+-    pub(crate) fn new<I>(tasks: I, command_line: String, state: JobState) -> Self
++    pub fn new<I>(tasks: I, command_line: String, state: JobState) -> Self
+     where
+         I: IntoIterator<Item = JobTask>,
+     {
+diff --git a/brush-shell/tests/cases/compat/builtins/command.yaml b/brush-shell/tests/cases/compat/builtins/command.yaml
+index 933eb7a98748137980fbe8dbb65028052cebfab5..75f2c44c15928168000432804889a21fbc82122f 100644
+--- a/brush-shell/tests/cases/compat/builtins/command.yaml
++++ b/brush-shell/tests/cases/compat/builtins/command.yaml
+@@ -449,7 +449,6 @@ cases:
+       { command export -Z; } 2>&1 | head -n 1 | strip
+ 
+   - name: "command's program that stops becomes a job"
+-    known_failure: true # TODO(signals): a program that stops isn't noticed, nor made a job
+     ignore_stderr: true
+     stdin: |
+       set -m

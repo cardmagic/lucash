@@ -1,0 +1,75 @@
+name: "Compat patch disown-and-job-specs"
+cases:
+  - name: "Job builtins fail with status 1 for a job that doesn't exist"
+    ignore_stderr: true
+    stdin: |
+      jobs %9
+      echo "jobs: $?"
+      disown %9
+      echo "disown: $?"
+
+  - name: "Job builtins check for job control before their options"
+    ignore_stderr: true
+    stdin: |
+      fg -Z
+      echo "fg: $?"
+      bg -Z
+      echo "bg: $?"
+      disown -Z
+      echo "disown: $?"
+
+  - name: "jobs lists the jobs that its job specs name"
+    stdin: |
+      sleep 0.2 &
+      sleep 0.2 &
+      jobs %1 >out.txt; echo "one: $? $(( $(wc -l <out.txt) ))"
+      jobs %2 %1 >out.txt; echo "two: $? $(( $(wc -l <out.txt) ))"
+      jobs %1 %9 >out.txt 2>/dev/null; echo "missing: $? $(( $(wc -l <out.txt) ))"
+      wait
+      rm out.txt
+
+  - name: "disown removes jobs from the table"
+    stdin: |
+      count() { jobs >out.txt; echo "jobs: $(( $(wc -l <out.txt) ))"; }
+      sleep 0.2 &
+      disown %1; echo "disown %1: $?"; count
+      sleep 0.2 & sleep 0.2 &
+      disown -a; echo "disown -a: $?"; count
+      sleep 0.2 &
+      disown; echo "current: $?"; count
+      disown 2>/dev/null; echo "none: $?"
+      sleep 0.2 &
+      disown -h %1; echo "disown -h: $?"; count
+      wait
+      rm out.txt
+
+  - name: "disown of the current job makes the previous job current"
+    stdin: |
+      set -m
+      sleep 1 &
+      sleep 1 &
+      disown %+
+      jobs %+ >/dev/null; echo "current: $?"
+      kill %+; wait
+
+  - name: "jobs with a job spec reports a job that ended"
+    stdin: |
+      sleep 0.1 &
+      sleep 0.5
+      jobs %1 >listed.txt
+      grep -c Done listed.txt
+      rm listed.txt
+
+  - name: "disown resolves each job spec before it removes a job"
+    stdin: |
+      set -m
+      sleep 2 &
+      sleep 2 &
+      disown %+ %-; echo "disown: $?"
+      jobs | wc -l | tr -d ' '
+
+  - name: "disown -r keeps a job that ended"
+    stdin: |
+      (exit 0) & sleep 0.2
+      sleep 3 >/dev/null 2>&1 & disown -r
+      jobs >listing; wc -l <listing | tr -d ' '; rm listing

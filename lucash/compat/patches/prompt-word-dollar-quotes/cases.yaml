@@ -1,0 +1,34 @@
+name: "Compat patch prompt-word-dollar-quotes"
+cases:
+  - name: "ANSI-C quotes in patterns and replacements in prompts"
+    stdin: |
+      y='a  b'
+      for prompt in "\${y/a/\$'z'}" "\${y#\$'a'}"; do
+        echo "Prompt: [${prompt@P}]"
+      done
+
+  - name: "ANSI-C quotes in a nested word in a replacement in a prompt"
+    stdin: |
+      y='a  b'
+      p='[${y/a/${u:-$'"'"'z'"'"'}}]'; echo "${p@P}"
+
+  - name: "Dollar quotes in a word of its own in a prompt are a dollar sign and quotes"
+    stdin: |
+      y='a  b'; z=ZV
+      while IFS= read -r p; do
+        echo "[${p@P}]"
+      done <<'LIST'
+      ${y/a/$'\x41'}
+      ${y/a/q$'z'}
+      ${y/a/$"$z"}
+      ${y/a/$"z"x}
+      ${y/$"a"/Q}
+      ${y/a/${y/b/$'q'}}
+      LIST
+
+  - name: "Dollar quotes in a word of its own in a here doc are decoded"
+    stdin: |
+      y='a  b'; z=ZV
+      cat <<EOF
+      [${y/a/$'\x41'}] [${y/a/$"$z"}] [${y/$'a'/Q}]
+      EOF

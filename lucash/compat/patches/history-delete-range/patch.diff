@@ -1,0 +1,76 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index e4942609a2070760fe6313a70d714ba3ab634775..4b7a163861dd7cb0c554e66b5aabba97e7bd8300 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -15,7 +15,7 @@ pub(crate) struct HistoryCommand {
+ 
+     /// Deletes the history entry at the given offset. Positive offsets are relative to the
+     /// beginning of the history, while negative offsets are relative to the end of the history.
+-    #[arg(short = 'd', value_name = "OFFSET", allow_negative_numbers)]
++    #[arg(short = 'd', value_name = "OFFSET", allow_hyphen_values)]
+     delete_offset: Option<String>,
+ 
+     /// Appends the history from the current session to the history file. The
+@@ -108,6 +108,25 @@ impl HistoryCommand {
+             history.clear()?;
+         }
+ 
++        if let Some((start, end)) = self.delete_offset.as_deref().and_then(split_range) {
++            let count = history.count();
++            let (Some(start), Some(end)) = (range_index(start, count), range_index(end, count))
++            else {
++                writeln!(
++                    stderr,
++                    "history: {start}-{end}: history position out of range"
++                )?;
++                return Ok(ExecutionResult::general_error());
++            };
++            if start > end {
++                return Ok(ExecutionResult::general_error());
++            }
++            for _ in start..=end {
++                history.remove_nth_item(start);
++            }
++            return Ok(ExecutionResult::success());
++        }
++
+         if let Some(offset) = &self.delete_offset {
+             let Ok(offset) = offset.trim().parse::<i64>() else {
+                 writeln!(stderr, "history: {offset}: invalid number")?;
+@@ -211,6 +230,24 @@ impl HistoryCommand {
+     }
+ }
+ 
++/// Splits a range of `history -d` into its ends. The start may have its own `-` sign.
++fn split_range(range: &str) -> Option<(&str, &str)> {
++    let separator = range.get(1..)?.find('-')? + 1;
++    let (start, end) = range.split_at(separator);
++    Some((start, end.strip_prefix('-')?))
++}
++
++/// Returns the index of the history entry that an end of a range of `history -d` names, if
++/// there is one. 0 names the first entry, and a negative number counts back from the end.
++fn range_index(end: &str, count: usize) -> Option<usize> {
++    let number: i64 = end.trim().parse().ok()?;
++    let index = match usize::try_from(number) {
++        Ok(position) => position.saturating_sub(1),
++        Err(_) => count.checked_sub(usize::try_from(number.unsigned_abs()).ok()?)?,
++    };
++    (index < count).then_some(index)
++}
++
+ fn display_history(
+     history: &history::History,
+     config: &HistoryConfig,
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index be92102cf4f9ab62c4dc466a31c4d60a93c97372..07cd4aeffd8fc825230ae2ce676da453791b896a 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -414,7 +414,6 @@ cases:
+       history
+ 
+   - name: "history -d range"
+-    known_failure: true # brush's history -d takes only a single offset
+     args: ["-o", "history"]
+     env:
+       HISTFILE: "history-file.txt"

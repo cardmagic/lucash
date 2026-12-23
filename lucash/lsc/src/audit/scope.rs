@@ -118,7 +118,7 @@ fn declarations(command: &SimpleCommand, scope: Scope) -> Vec<String> {
     };
     let keyword = brush_parser::unquote_str(&keyword.value);
     match keyword.as_str() {
-        "local" | "declare" | "typeset" => {}
+        "local" | "__lucash_local" | "declare" | "typeset" => {}
         "export" | "readonly" if matches!(scope, Scope::Script) => {}
         _ => return Vec::new(),
     }

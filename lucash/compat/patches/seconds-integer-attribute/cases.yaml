@@ -1,0 +1,13 @@
+name: "Compat patch seconds-integer-attribute"
+cases:
+  - name: "SECONDS has the integer attribute"
+    stdin: |
+      declare -p SECONDS | sed 's/=.*//'
+      export SECONDS
+      export -p | grep ' SECONDS=' | sed 's/=.*//'
+
+  - name: "declare -p shows the integer attribute of SECONDS and RANDOM"
+    stdin: |
+      declare -p RANDOM SECONDS | sed 's/=.*//'
+      f() { local SECONDS; declare -p SECONDS | sed 's/=.*//'; }
+      f

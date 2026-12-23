@@ -1,0 +1,67 @@
+name: "Compat patch set-option-words"
+cases:
+  - name: "set skips a lone +"
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set a b; set +; echo "$# $*"
+      set + | wc -l
+      set + x y; echo "$# $*"
+      set + -e; opts; echo "$# $*"; set +e
+      set -e + z; opts; echo "$# $*"; set +e
+      set + + -u; opts; set +u
+      set + -- w; echo "$# $*"
+      set -- +; echo "$# $*"
+      set - +; echo "$# $*"
+      set v + -e; opts; echo "$# $*"
+
+  - name: "set rejects an unknown letter after a lone + with status 1"
+    ignore_stderr: true
+    stdin: |
+      set + -Z; echo "status: $?"
+
+  - name: "set applies the options before a lone + when a later one is unknown"
+    ignore_stderr: true
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set -f + -Z; echo "status: $?"; opts; set +f
+      set -f -u + -Z; echo "status: $?"; opts; set +fu
+      set a b; set -f + -Z c; echo "status: $?"; opts; echo "$# $*"; set +f
+      # Without a lone +, an unknown letter stops set before any option applies.
+      set -f -Z; echo "status: $?"; opts
+
+  - name: "set applies the options after a lone + up to an unknown one"
+    ignore_stderr: true
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set + -u -Z; echo "status: $?"; opts; set +u
+      set + -uZ; echo "status: $?"; opts; set +u
+      set + -Zu; echo "status: $?"; opts
+
+  - name: "set -o takes an empty word as its first operand"
+    stdin: |
+      set a; set -o '' -e >/dev/null; echo "$- $# [$*]"
+      set -o '' x >/dev/null; echo "$# [$*]"
+
+  - name: "set -o in the middle of a bundle takes the next word"
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set -ou nounset; echo "status: $?"; opts; echo "$#"; set +u
+      set -oe nounset; echo "status: $?"; opts; echo "$#"; set +eu
+
+  - name: "set -o takes no name that starts with + or is a lone - or +"
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set -e; set -o +e >/dev/null; echo "status: $?"; opts
+      set -o - >/dev/null; echo "status: $?"
+      set -o + a >/dev/null; echo "status: $?"; echo "$# $*"
+      set +o +o errexit >/dev/null; echo "status: $?"; opts; set +e
+
+  - name: "set -o takes no name that starts with - and fails on an unknown name in order"
+    ignore_stderr: true
+    stdin: |
+      opts() { local o r=; for o in a e f u x B C; do case $- in *"$o"*) r+=$o ;; esac; done; echo "[$r]"; }
+      set -o -u >/dev/null; echo "status: $?"; opts; set +u
+      set -u + -o bogus -e; echo "status: $?"; opts; set +u
+      set + --bogus; echo "status: $?"
+      set -e --bogus; echo "status: $?"; opts
+      set -oo errexit >/dev/null; echo "status: $?"; opts; set +e

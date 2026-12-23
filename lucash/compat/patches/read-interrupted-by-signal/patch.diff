@@ -1,0 +1,429 @@
+diff --git a/brush-builtins/src/read.rs b/brush-builtins/src/read.rs
+index e40cd42a74ff2cf32641db155f43ef15a5127cb8..0c20031cb860420f49e47c93a1a62e211507605b 100644
+--- a/brush-builtins/src/read.rs
++++ b/brush-builtins/src/read.rs
+@@ -2,6 +2,7 @@ use itertools::Itertools;
+ use std::collections::VecDeque;
+ use std::time::{Duration, Instant};
+ 
++use brush_core::traps::TrapSignal;
+ use brush_core::{ErrorKind, builtins, env, error, variables};
+ 
+ use std::io::{Read, Write};
+@@ -10,6 +11,8 @@ use utf8_chars::BufReadCharsExt;
+ /// Exit code returned when `read` times out.
+ /// This is 128 + SIGALRM (14) = 142, matching bash behavior.
+ const TIMEOUT_EXIT_CODE: u8 = 142;
++/// How long a read waits for input before it looks again for a signal that ends it.
++const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(20);
+ 
+ /// ASCII control character for Ctrl+C (ETX - End of Text).
+ const CTRL_C: char = '\x03';
+@@ -134,7 +137,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 .ok_or_else(|| ErrorKind::BadFileDescriptor(fd_num))?;
+         }
+ 
+-        if let Some(name) = self.variable_names.first() {
++        if let Some(name) = self.variable_names.first()
++            && timeout != Some(Duration::ZERO)
++        {
+             check_name(name)?;
+         }
+ 
+@@ -150,7 +155,12 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+ 
+         // Perform the read operation (potentially with timeout).
+         let read_result = self
+-            .read_line(input_stream, context.stderr(), timeout)
++            .read_line(
++                input_stream,
++                context.stderr(),
++                timeout,
++                context.shell.signals_interrupting_read(),
++            )
+             .await?;
+ 
+         // Determine whether to skip IFS splitting (for -N option).
+@@ -163,25 +173,33 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+                 Some(line.clone()),
+                 brush_core::ExecutionResult::general_error(),
+             ),
+-            ReadResult::Eof(None) | ReadResult::Interrupted | ReadResult::InputNotReady => {
++            ReadResult::Eof(None) | ReadResult::Interrupted => {
+                 (None, brush_core::ExecutionResult::general_error())
+             }
++            ReadResult::InputNotReady => return Ok(brush_core::ExecutionResult::general_error()),
+             ReadResult::TimedOut(partial) => (
+                 partial.clone(),
+                 brush_core::ExecutionResult::new(TIMEOUT_EXIT_CODE),
+             ),
+-            ReadResult::InputReady => (None, brush_core::ExecutionResult::success()),
++            ReadResult::InputReady => return Ok(brush_core::ExecutionResult::success()),
++            ReadResult::Signaled(signal) => {
++                let status = i32::try_from(*signal).map_or(1, |number| 128 + number);
++                let status = u8::try_from(status).unwrap_or(1);
++                (None, brush_core::ExecutionResult::new(status))
++            }
+         };
+ 
+         // Assign input to variables based on options.
+         assign_input_to_variables(
+             context.shell,
++            &context.params,
+             input_line.as_deref(),
+             &ifs,
+             skip_ifs_splitting,
+             self.array_variable.as_deref(),
+             &self.variable_names,
+-        )?;
++        )
++        .await?;
+ 
+         Ok(result)
+     }
+@@ -193,8 +211,9 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ReadCommand {
+ /// - Array mode (`-a`): Split input by IFS and assign to array elements
+ /// - Named variables: Split input by IFS and assign to each variable, with remainder to last
+ /// - Default (`REPLY`): Assign entire input line to the `REPLY` variable
+-fn assign_input_to_variables(
++async fn assign_input_to_variables(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     input_line: Option<&str>,
+     ifs: &str,
+     skip_ifs_splitting: bool,
+@@ -212,7 +231,15 @@ fn assign_input_to_variables(
+             env::EnvironmentScope::Global,
+         )?;
+     } else if !variable_names.is_empty() {
+-        assign_to_named_variables(shell, input_line, ifs, skip_ifs_splitting, variable_names)?;
++        assign_to_named_variables(
++            shell,
++            params,
++            input_line,
++            ifs,
++            skip_ifs_splitting,
++            variable_names,
++        )
++        .await?;
+     } else {
+         shell.env_mut().update_or_add(
+             "REPLY",
+@@ -230,8 +257,9 @@ fn assign_input_to_variables(
+ /// Fields are assigned one per variable, with any remaining fields joined by space
+ /// and assigned to the last variable. If there are more variables than fields,
+ /// the extra variables are set to empty strings.
+-fn assign_to_named_variables(
++async fn assign_to_named_variables(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     input_line: Option<&str>,
+     ifs: &str,
+     skip_ifs_splitting: bool,
+@@ -253,7 +281,7 @@ fn assign_to_named_variables(
+             fields.pop_front().unwrap_or_default()
+         };
+ 
+-        let name = assigned_name(shell, name);
++        let name = assigned_name(shell, params, name).await?;
+         shell.env_mut().update_or_add(
+             &name,
+             variables::ShellValueLiteral::Scalar(value),
+@@ -269,29 +297,34 @@ fn assign_to_named_variables(
+     Ok(())
+ }
+ 
+-/// Returns the name that `read` assigns for `name`: for an element of an indexed array, named
+-/// directly or by a name reference, that element with its subscript evaluated, as an
+-/// assignment does.
+-fn assigned_name(
++/// Returns the name that `read` assigns for `name`: for an array element, named directly or by
++/// a name reference, that element with its subscript expanded, and evaluated for an indexed
++/// array, as an assignment does, in the order of the assignments. A subscript that fails to
++/// evaluate abandons the line, as in bash.
++async fn assigned_name(
+     shell: &mut brush_core::Shell<impl brush_core::ShellExtensions>,
++    params: &brush_core::ExecutionParameters,
+     name: &str,
+-) -> String {
++) -> Result<String, brush_core::Error> {
+     let lookup = env::EnvironmentLookup::Anywhere;
+     let target = match shell.env().resolve_nameref(name, lookup) {
+         Ok(Some(target)) => target,
+         _ => name.to_owned(),
+     };
+     let Some((array, index)) = target.strip_suffix(']').and_then(|t| t.split_once('[')) else {
+-        return target;
++        return Ok(target);
+     };
++    let index = shell.basic_expand_string(params, index).await?;
+     if (shell.env().get(array)).is_some_and(|(_, var)| var.value().is_associative_array()) {
+-        return target;
+-    }
+-    let value = brush_parser::arithmetic::parse(index).ok();
+-    match value.and_then(|expr| shell.eval_arithmetic(&expr).ok()) {
+-        Some(value) => format!("{array}[{value}]"),
+-        None => target,
++        return Ok(format!("{array}[{index}]"));
+     }
++    let value = brush_parser::arithmetic::parse(&index)
++        .map_err(brush_core::Error::from)
++        .and_then(|expr| shell.eval_arithmetic(&expr));
++    Ok(format!(
++        "{array}[{}]",
++        value.map_err(brush_core::Error::into_line_abandoning)?
++    ))
+ }
+ 
+ /// Fails unless `name` is a variable name, or one with a subscript.
+@@ -350,6 +383,8 @@ enum ReadResult {
+     Eof(Option<String>),
+     /// Input was interrupted (e.g., Ctrl+C). No content is returned.
+     Interrupted,
++    /// A signal that the shell caught ended the read. No content is returned.
++    Signaled(TrapSignal),
+     /// The operation timed out. Contains any partial content read before timeout.
+     TimedOut(Option<String>),
+     /// For `-t 0`: input is immediately available (exit 0).
+@@ -381,6 +416,8 @@ enum InputEvent {
+     Timeout,
+     /// Ctrl+C was pressed.
+     CtrlC,
++    /// The shell caught a signal that ends the read.
++    Signal(TrapSignal),
+     /// Ctrl+D was pressed.
+     CtrlD,
+     /// No input is available yet, but more may come (e.g., an empty in-memory pipe on
+@@ -394,6 +431,7 @@ impl InputReader {
+         input: brush_core::openfiles::OpenFile,
+         timeout: Option<Duration>,
+         term_mode: Option<brush_core::terminal::AutoModeGuard>,
++        interrupting: Vec<TrapSignal>,
+     ) -> Self {
+         Self {
+             input: std::io::BufReader::with_capacity(
+@@ -403,6 +441,8 @@ impl InputReader {
+                     // A deadline too far off to represent is no deadline at all.
+                     deadline: timeout.and_then(|t| Instant::now().checked_add(t)),
+                     unread: VecDeque::new(),
++                    interrupting,
++                    signal: None,
+                 },
+             ),
+             pending: VecDeque::new(),
+@@ -443,6 +483,9 @@ impl InputReader {
+                         if e.as_io_error().kind() == std::io::ErrorKind::TimedOut {
+                             return Ok(InputEvent::Timeout);
+                         }
++                        if let Some(signal) = self.input.get_ref().signal {
++                            return Ok(InputEvent::Signal(signal));
++                        }
+                         return Err(e.into_io_error().into());
+                     }
+                     self.pending
+@@ -474,6 +517,10 @@ struct PolledInput {
+     deadline: Option<Instant>,
+     /// Bytes given back after a read that would have blocked, to read again first.
+     unread: VecDeque<u8>,
++    /// The signals that end the read before input comes.
++    interrupting: Vec<TrapSignal>,
++    /// The signal that ended the read.
++    signal: Option<TrapSignal>,
+ }
+ 
+ impl Read for PolledInput {
+@@ -481,6 +528,26 @@ impl Read for PolledInput {
+         if !self.unread.is_empty() {
+             return self.unread.read(buf);
+         }
++        while !self.interrupting.is_empty() {
++            let slice = self.deadline.map_or(SIGNAL_POLL_INTERVAL, |deadline| {
++                deadline
++                    .saturating_duration_since(Instant::now())
++                    .min(SIGNAL_POLL_INTERVAL)
++            });
++            if brush_core::sys::poll::poll_for_input(&self.input, slice)? {
++                break;
++            }
++            self.signal = brush_core::sys::signal::caught_signal(&self.interrupting);
++            if self.signal.is_some() {
++                return Err(std::io::Error::other("a signal ended the read"));
++            }
++            if self
++                .deadline
++                .is_some_and(|deadline| Instant::now() >= deadline)
++            {
++                return Err(std::io::ErrorKind::TimedOut.into());
++            }
++        }
+         if let Some(deadline) = self.deadline {
+             let remaining = deadline.saturating_duration_since(Instant::now());
+             if remaining.is_zero()
+@@ -551,6 +618,8 @@ async fn read_line_with_reader(
+                 return Ok(ReadResult::Interrupted);
+             }
+ 
++            InputEvent::Signal(signal) => return Ok(ReadResult::Signaled(signal)),
++
+             // Let whatever feeds the input (on wasm, another task writing to the
+             // pipe) run, then try again.
+             InputEvent::WouldBlock => tokio::task::yield_now().await,
+@@ -635,6 +704,7 @@ impl ReadCommand {
+         input_file: brush_core::openfiles::OpenFile,
+         mut stderr_file: impl std::io::Write,
+         timeout: Option<Duration>,
++        interrupting: Vec<TrapSignal>,
+     ) -> Result<ReadResult, brush_core::Error> {
+         let term_mode = self.setup_terminal_settings(&input_file)?;
+ 
+@@ -669,7 +739,7 @@ impl ReadCommand {
+         }
+ 
+         // Create the input reader.
+-        let mut reader = InputReader::new(input_file, timeout, term_mode);
++        let mut reader = InputReader::new(input_file, timeout, term_mode, interrupting);
+ 
+         // Handle -t 0 special case: just check if input is available without reading.
+         if timeout == Some(Duration::ZERO) {
+@@ -841,7 +911,8 @@ mod tests {
+         let (rx, mut tx) = std::io::pipe().unwrap();
+         tx.write_all(b"\xc3").unwrap();
+ 
+-        let mut reader = InputReader::new(rx.into(), Some(Duration::from_millis(100)), None);
++        let mut reader =
++            InputReader::new(rx.into(), Some(Duration::from_millis(100)), None, vec![]);
+         let config = LineReaderConfig {
+             delimiter: Some(DEFAULT_DELIMITER),
+             char_limit: None,
+@@ -870,7 +941,7 @@ mod tests {
+             None,
+             Some(b"\xa9d\nrest".as_slice()),
+         ]);
+-        let mut reader = InputReader::new(file, None, None);
++        let mut reader = InputReader::new(file, None, None, vec![]);
+         let config = LineReaderConfig {
+             delimiter: Some(DEFAULT_DELIMITER),
+             char_limit: None,
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index d58c44d3bdb07a28e500e7c7a7c4c483871fce60..43fd6d2583e48f3eb38680aa9f702208f28b744a 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -98,6 +98,19 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             .collect()
+     }
+ 
++    /// Returns the signals that end a `read` of this shell before its input comes: each signal
++    /// that ends the shell, and in POSIX mode, each signal with a trap. A subshell has none.
++    pub fn signals_interrupting_read(&self) -> Vec<TrapSignal> {
++        let mut signals = self.signals_ending_shell();
++        if self.options().posix_mode && !self.is_subshell() {
++            signals.extend(self.traps.caught_signals());
++            signals.extend(TrapSignal::try_from("SIGINT").ok().filter(|interrupt| {
++                (self.traps.get_handler(*interrupt)).is_some_and(|trap| !trap.command.is_empty())
++            }));
++        }
++        signals
++    }
++
+     /// Ends the shell for a signal that it caught: runs the `EXIT` trap, then the process dies
+     /// of the signal.
+     pub(crate) async fn end_for_signal(
+diff --git a/brush-core/src/sys/stubs/signal.rs b/brush-core/src/sys/stubs/signal.rs
+index 75367bda2deb0a9240afa69c023d66b362872955..2de1f4ac563744dc0d6b2053ab7cbefeb646cffc 100644
+--- a/brush-core/src/sys/stubs/signal.rs
++++ b/brush-core/src/sys/stubs/signal.rs
+@@ -118,6 +118,11 @@ pub(crate) const fn ends_shell(_trap: traps::TrapSignal) -> bool {
+     false
+ }
+ 
++/// Returns the first of the signals that the process caught, if any.
++pub const fn caught_signal(_signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
++    None
++}
++
+ pub(crate) async fn caught_one_of(_signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+     std::future::pending().await
+ }
+diff --git a/brush-core/src/sys/unix/poll.rs b/brush-core/src/sys/unix/poll.rs
+index 54506f98e2f5e4c5312dfd4a739421d44486b79c..5d715864e4ae006e6b910fe97c679ba9531c0a92 100644
+--- a/brush-core/src/sys/unix/poll.rs
++++ b/brush-core/src/sys/unix/poll.rs
+@@ -79,9 +79,12 @@ fn poll_fd_for_input(fd: BorrowedFd<'_>, deadline: Option<Instant>) -> std::io::
+                 let revents = poll_fds[0].revents().unwrap_or(PollFlags::empty());
+                 // POLLIN means data available. POLLHUP/POLLERR without POLLIN means
+                 // EOF/error - return true so caller reads and gets the proper result.
+-                return Ok(
+-                    revents.intersects(PollFlags::POLLIN | PollFlags::POLLHUP | PollFlags::POLLERR)
+-                );
++                return Ok(revents.intersects(
++                    PollFlags::POLLIN
++                        | PollFlags::POLLHUP
++                        | PollFlags::POLLERR
++                        | PollFlags::POLLNVAL,
++                ));
+             }
+             Err(nix::errno::Errno::EINTR) => (), // Retry on signal with recalculated timeout.
+             Err(e) => return Err(std::io::Error::from_raw_os_error(e as i32)),
+diff --git a/brush-core/src/sys/unix/signal.rs b/brush-core/src/sys/unix/signal.rs
+index 3a473c142a4aef0756bbc7f7b6f45eaddcbe7088..07160fc4a1b50316144e08dba472fdd35e780bcc 100644
+--- a/brush-core/src/sys/unix/signal.rs
++++ b/brush-core/src/sys/unix/signal.rs
+@@ -198,14 +198,21 @@ pub(crate) const fn ends_shell(trap: traps::TrapSignal) -> bool {
+     )
+ }
+ 
++/// Returns the first of the signals that the process caught, if any. The signal stays caught.
++pub fn caught_signal(signals: &[traps::TrapSignal]) -> Option<traps::TrapSignal> {
++    signals
++        .iter()
++        .find(
++            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
++        )
++        .copied()
++}
++
+ /// Waits until the process caught one of the signals, and returns it. The signal stays caught.
+ pub(crate) async fn caught_one_of(signals: &[traps::TrapSignal]) -> traps::TrapSignal {
+     loop {
+-        let caught = signals.iter().find(
+-            |trap| matches!(trap, traps::TrapSignal::Signal(signal) if scoped::is_caught(*signal)),
+-        );
+-        if let Some(trap) = caught {
+-            return *trap;
++        if let Some(trap) = caught_signal(signals) {
++            return trap;
+         }
+         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+     }
+diff --git a/brush-core/src/sys/windows.rs b/brush-core/src/sys/windows.rs
+index d4e985f375da018371831d211fded986fcccb767..77fb5b9dd5a2358c4535e770dad347e68442265a 100644
+--- a/brush-core/src/sys/windows.rs
++++ b/brush-core/src/sys/windows.rs
+@@ -11,6 +11,7 @@ pub use crate::sys::stubs::resource;
+ 
+ /// Signal processing utilities
+ pub mod signal {
++    pub use crate::sys::stubs::signal::caught_signal;
+     pub(crate) use crate::sys::stubs::signal::*;
+     pub use tokio::signal::ctrl_c as await_ctrl_c;
+     pub(crate) use tokio::signal::ctrl_c as await_child_interrupt;
+diff --git a/brush-shell/tests/cases/compat/signals.yaml b/brush-shell/tests/cases/compat/signals.yaml
+index b18b09dbf907bb262e6b305b5143028b7e18a020..7c8be7a64d02c5ddb58e76e467139a4c67fef7cd 100644
+--- a/brush-shell/tests/cases/compat/signals.yaml
++++ b/brush-shell/tests/cases/compat/signals.yaml
+@@ -55,7 +55,6 @@ cases:
+       echo "read=$? x=$x"
+ 
+   - name: "trapped signal interrupts read in POSIX mode"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       set -o posix
+       trap 'echo got' USR1
+@@ -99,7 +98,6 @@ cases:
+       echo after
+ 
+   - name: "SIGTERM ends a shell blocked in read"
+-    known_failure: true # TODO(signals): signals aren't delivered to the shell
+     stdin: |
+       trap 'echo "x=[$x]"' EXIT
+       exec 3< <(sleep 1; echo line)

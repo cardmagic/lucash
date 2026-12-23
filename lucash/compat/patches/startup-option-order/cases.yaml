@@ -1,0 +1,75 @@
+name: "Compat patch startup-option-order"
+cases:
+  - name: "-o enables an option disabled with +o"
+    args: ["+o", "errexit", "-o", "errexit", "-c", 'echo "$-"']
+
+  - name: "+O disables a shopt option enabled with -O"
+    args: ["-O", "extglob", "+O", "extglob", "-c", "shopt extglob"]
+
+  - name: "+O disables extglob"
+    args: ["+O", "extglob", "-c", "shopt extglob"]
+
+  - name: "+e disables errexit enabled with -e"
+    args: ["-e", "+e", "-c", "false; echo after"]
+
+  - name: "-a on the command line"
+    args: ["-a", "-c", 'echo "$-"']
+
+  - name: "-b on the command line"
+    args: ["-b", "-c", 'echo "$-"']
+
+  - name: "-h on the command line"
+    args: ["-h", "-c", 'echo "$-"']
+
+  - name: "-k on the command line"
+    args: ["-k", "-c", 'echo "$-"']
+
+  - name: "-m on the command line"
+    ignore_stderr: true # bash warns that it has no job control
+    args: ["-m", "-c", 'echo "$-"']
+
+  - name: "-p on the command line"
+    args: ["-p", "-c", 'echo "$-"']
+
+  - name: "-B on the command line"
+    args: ["-B", "-c", 'echo "$-"']
+
+  - name: "-E on the command line"
+    args: ["-E", "-c", 'echo "$-"']
+
+  - name: "-H on the command line"
+    args: ["-H", "-c", 'echo "$-"']
+
+  - name: "-P on the command line"
+    args: ["-P", "-c", 'echo "$-"']
+
+  - name: "-T on the command line"
+    args: ["-T", "-c", 'echo "$-"']
+
+  - name: "-O enables a shopt option disabled with +O"
+    args: ["+O", "nullglob", "-O", "nullglob", "-c", "shopt nullglob"]
+
+  - name: "-e overrides an earlier +o errexit"
+    args: ["+o", "errexit", "-ec", 'echo "$-"']
+
+  - name: "+o errexit overrides an earlier -e"
+    args: ["-e", "+o", "errexit", "-c", 'echo "$-"']
+
+  - name: "+o posix overrides an earlier --posix"
+    args: ["--posix", "+o", "posix", "-c", "shopt -oq posix"]
+
+  - name: "+e overrides an earlier -o errexit"
+    args: ["-o", "errexit", "+e", "-c", "false; echo after"]
+
+  - name: "-o errexit overrides an earlier +e"
+    args: ["+e", "-o", "errexit", "-c", "false; echo after"]
+
+  - name: "a bundle of plus options overrides a bundle of minus options"
+    args: ["-enx", "+enx", "-c", 'echo "$-"']
+
+  - name: "+v overrides an earlier --verbose"
+    args: ["--verbose", "+v", "-c", 'echo "$-"']
+
+  - name: "-o monitor without a controlling terminal"
+    ignore_stderr: true # bash warns that it has no job control
+    args: ["-o", "monitor", "-c", 'echo "$-"']

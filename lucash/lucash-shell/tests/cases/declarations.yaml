@@ -171,6 +171,14 @@ cases:
       echo "$kinds $counted"
     expected_stdout: "string number boolean null object object true\n"
 
+  - name: "A command substitution translates the lucash forms of its commands"
+    stdin: |
+      echo "$(var x = 3
+      echo "$x")"
+      echo "$(const y: number = 4
+      echo "$y")"
+    expected_stdout: "3\n4\n"
+
   - name: "Standalone typed declarations accept a bare command substitution without splitting"
     stdin: |
       const count: number = $(printf 3)

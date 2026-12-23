@@ -1,0 +1,48 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 3fd3e59180b53d2d20ee44e5c52ba7d619a15cf4..17cb8acee65a7f1f205aae90a22718ee265cf58f 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -2218,8 +2218,9 @@ fn setup_process_substitution(
+     subshell_cmd: &ast::SubshellCommand,
+ ) -> Result<(ShellFd, OpenFile), error::Error> {
+     // TODO(execute): Don't execute synchronously!
+-    // Execute in a subshell.
++    // Execute in a subshell, which doesn't keep the traps of caught signals or EXIT.
+     let mut subshell = shell.clone();
++    subshell.traps_mut().remove_caught_signal_handlers();
+ 
+     // Set up execution parameters for the child execution.
+     let mut child_params = params.clone();
+diff --git a/brush-core/src/traps.rs b/brush-core/src/traps.rs
+index 15f2f059b4be697495a99e8d329f40b727732d49..d0179175eda9e5749c78d9b8788c52cb69a4bd3d 100644
+--- a/brush-core/src/traps.rs
++++ b/brush-core/src/traps.rs
+@@ -256,6 +256,16 @@ impl TrapHandlerConfig {
+         })
+     }
+ 
++    /// Removes the `EXIT` handler and the handlers of caught signals, but keeps the signals
++    /// that are ignored (with an empty handler).
++    pub(crate) fn remove_caught_signal_handlers(&mut self) {
++        self.handlers.retain(|signal, handler| match signal {
++            TrapSignal::Exit => false,
++            TrapSignal::Signal(_) => handler.command.is_empty(),
++            TrapSignal::Debug | TrapSignal::Err | TrapSignal::Return => true,
++        });
++    }
++
+     /// Records the status from before a `return` builtin, for the `RETURN` trap handler.
+     pub(crate) const fn set_status_before_return(&mut self, status: u8) {
+         self.status_before_return = status;
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 5415a6bc58d5ecba70ebd39ca2907a244a19d7ec..07921cdc29fdae0046e344d5c0918e22b08bae1a 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -410,7 +410,6 @@ cases:
+   # Subshell trap inheritance in process substitution
+   #
+   - name: "process substitution inherits signal trap"
+-    known_failure: true # TODO: process substitution trap inheritance
+     stdin: |
+       trap 'echo "[int]"' INT
+       cat <(trap -p INT)

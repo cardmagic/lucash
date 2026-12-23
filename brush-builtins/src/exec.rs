@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
 use brush_core::{
-    ErrorKind, ExecutionExitCode, ExecutionResult, builtins, commands,
-    extensions::ProcessLauncher as _,
+    ErrorKind, ExecutionControlFlow, ExecutionResult, builtins, commands,
+    extensions::ProcessLauncher as _, processes::ProcessWaitResult, traps::TrapSignal,
 };
 
 /// Exec the provided command.
@@ -46,23 +46,6 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
             return Ok(ExecutionResult::success());
         }
 
-        // If we know we're already running in a subshell, then `exec`ing is actually
-        // unsafe, since it would also replace the *parent* shell instance. We instead
-        // delegate to the `command` builtin to perform the execution, with an expectation
-        // of returning.
-        if context.shell.is_subshell() {
-            if self.empty_environment || self.exec_as_login || self.name_for_argv0.is_some() {
-                return brush_core::error::unimp("exec with options in subshell not yet supported");
-            }
-
-            let cmd_cmd = crate::command::CommandCommand {
-                command_and_args: self.args.clone(),
-                ..Default::default()
-            };
-
-            return cmd_cmd.execute(context).await;
-        }
-
         let mut argv0 = Cow::Borrowed(self.name_for_argv0.as_ref().unwrap_or(&self.args[0]));
 
         if self.exec_as_login {
@@ -71,8 +54,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
 
         // Resolve the program as running it as a command would.
         let Some(program) = context.shell.resolve_external_command(&self.args[0]) else {
-            return Ok(ExecutionExitCode::NotFound.into());
+            let error = ErrorKind::CommandNotFound(self.args[0].clone()).into();
+            return Err(fatal_unless_kept(context.shell.options(), error));
         };
+        let relative = program.strip_prefix(".").unwrap_or(&program);
+        let program = context.shell.absolute_path(relative);
 
         let request = commands::compose_launch_request(
             &context,
@@ -86,12 +72,52 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ExecCommand {
             },
         );
 
-        let exec_error = context.shell.process_launcher().exec(request);
-
-        if exec_error.kind() == std::io::ErrorKind::NotFound {
-            Ok(ExecutionExitCode::NotFound.into())
-        } else {
-            Err(ErrorKind::from(exec_error).into())
+        if context.shell.is_subshell() {
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
+            let mut child = match context.shell.process_launcher().spawn(request) {
+                Ok(child) => child,
+                Err(error) => {
+                    let error =
+                        brush_core::Error::from(launch_error(program, &self.args[0], error));
+                    let _ = context.shell.display_error(&mut context.stderr(), &error);
+                    return Err(error.into_fatal().into_reported());
+                }
+            };
+            let ProcessWaitResult::Completed(mut result) = child.wait().await? else {
+                return Ok(child.stopped_result());
+            };
+            result.next_control_flow = ExecutionControlFlow::ExitShell;
+            return Ok(result);
         }
+
+        let exec_error = context.shell.process_launcher().exec(request);
+        let error = launch_error(program, &self.args[0], exec_error);
+        let error = fatal_unless_kept(context.shell.options(), error.into());
+        if error.is_fatal() {
+            context.shell.traps_mut().remove_handlers(TrapSignal::Exit);
+        }
+        Err(error)
+    }
+}
+
+/// Returns the error for a program that `exec` can't start.
+fn launch_error(program: std::path::PathBuf, name: &str, error: std::io::Error) -> ErrorKind {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        ErrorKind::ProgramNotFound(program)
+    } else {
+        ErrorKind::FailedToExecuteCommand(name.to_owned(), error)
+    }
+}
+
+/// Like bash, an error of a failed exec ends a shell that isn't interactive, unless `execfail`
+/// is set.
+const fn fatal_unless_kept(
+    options: &brush_core::options::RuntimeOptions,
+    error: brush_core::Error,
+) -> brush_core::Error {
+    if options.interactive || options.exit_on_exec_fail {
+        error
+    } else {
+        error.into_fatal()
     }
 }

@@ -1,0 +1,32 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 26b6447e5eb2604a97d5d77adf73738897271495..3fd3e59180b53d2d20ee44e5c52ba7d619a15cf4 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -1280,7 +1280,14 @@ impl<SE: extensions::ShellExtensions> ExecuteInPipeline<SE> for ast::SimpleComma
+     ) -> Result<ExecutionSpawnResult, error::Error> {
+         if let commands::ShellForCommand::ParentShell(shell) = &mut context.shell {
+             let text = simple_command_text(shell, self);
+-            let _ = shell.before_command(text, &params).await;
++            let debug_result = shell.before_command(text, &params).await;
++
++            // An `exit` in the DEBUG trap handler ends the shell before the command runs.
++            if let Ok(debug_result) = debug_result
++                && debug_result.is_exit()
++            {
++                return Ok(debug_result.into());
++            }
+         }
+ 
+         let prefix_iter = self.prefix.as_ref().map(|s| s.0.iter()).unwrap_or_default();
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 1632028881e6249da7a66b6787320d036a716e14..af832e7e28fe2dfc4d86af991898d0c0a4b978a8 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -937,7 +937,6 @@ cases:
+       echo "rc=$?"
+ 
+   - name: "DEBUG trap - exit in the handler ends the shell"
+-    known_failure: true # TODO(trap): an exit in the DEBUG trap is ignored
+     stdin: |
+       trap 'exit 4' DEBUG
+       echo not-reached

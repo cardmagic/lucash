@@ -50,6 +50,13 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
     None
 }
 
+/// Returns whether the process has a controlling terminal, which job control needs.
+///
+/// This is a stub implementation that returns `true`.
+pub(crate) const fn has_controlling_terminal() -> bool {
+    true
+}
+
 /// Get the foreground process ID of the attached terminal.
 ///
 /// This is a stub implementation that returns `None`.

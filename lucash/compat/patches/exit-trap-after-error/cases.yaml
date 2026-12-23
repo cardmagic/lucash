@@ -1,0 +1,29 @@
+name: "Compat patch exit-trap-after-error"
+cases:
+  - name: "Export expansion error occurs before any operand is applied"
+    stdin: |
+      state=state.txt
+      : > "$state"
+      (trap 'declare -p first > "$state" 2>/dev/null || printf unset > "$state"' EXIT; set -u; export first=one second=$missing) 2>/dev/null
+      echo "status: $?"
+      read -r contents < "$state"
+      echo "state: ${contents:-empty}"
+
+  - name: "Declare expansion error occurs before any operand is applied"
+    stdin: |
+      state=state.txt
+      : > "$state"
+      (trap 'declare -p first > "$state" 2>/dev/null || printf unset > "$state"' EXIT; set -u; declare first=one second=$missing) 2>/dev/null
+      echo "status: $?"
+      read -r contents < "$state"
+      echo "state: ${contents:-empty}"
+
+  - name: "A subshell runs its EXIT trap after an error ends it"
+    ignore_stderr: true
+    stdin: |
+      (trap 'echo "trap: $?"' EXIT; set -u; echo $missing; echo "not reached") 2>/dev/null
+      echo "subshell: $?"
+      x=$(trap 'echo "trap: $?"' EXIT; set -u; : $missing) 2>/dev/null
+      echo "substitution: $? [$x]"
+      (trap 'exit 7' EXIT; set -u; : $missing) 2>/dev/null
+      echo "exit in trap: $?"

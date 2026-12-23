@@ -1,0 +1,20 @@
+name: "Compat patch declare-filter-unset-arrays"
+cases:
+  - name: "Display filtered by array attributes includes unassigned arrays"
+    stdin: |
+      declare -a zzempty
+      declare -A zzemptyA
+      declare -a zzfull=(1)
+      declare -A zzfullA=([k]=v)
+      echo "-a:"; declare -pa | grep -E '^declare -[^ ]+ zz' | sort
+      echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
+
+  - name: "declare -pa lists a declared array with no value in a function"
+    stdin: |
+      f() {
+        declare -a zzl
+        declare -A zzm
+        declare -pa | grep -E '^declare -[^ ]+ zz'
+        declare -pA | grep -E '^declare -[^ ]+ zz'
+      }
+      f

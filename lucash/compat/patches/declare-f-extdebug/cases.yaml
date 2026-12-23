@@ -1,0 +1,32 @@
+name: "Compat patch declare-f-extdebug"
+cases:
+  - name: "declare -F - shows filename and line number with extdebug"
+    test_files:
+      - path: "funcs.sh"
+        contents: |
+          myfunc() {
+            echo hi
+          }
+    stdin: |
+      shopt -s extdebug
+      . ./funcs.sh
+      declare -F myfunc | sed 's/[0-9]*/N/'
+
+  - name: "declare -F with extdebug shows the line where the function starts"
+    test_files:
+      - path: "funcs.sh"
+        contents: |
+
+
+          first() {
+            :
+          }
+          second() { :; }
+    stdin: |
+      shopt -s extdebug
+      . ./funcs.sh
+      declare -F first second nosuch
+      echo "rc $?"
+      declare -F | grep -E 'first|second'
+      shopt -u extdebug
+      declare -F first

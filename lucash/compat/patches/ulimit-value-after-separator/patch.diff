@@ -1,0 +1,28 @@
+diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
+index 82f692521a90c29090f461c22d4ecc823bd54751..baad551d14c93b0d06cc6e19d6c0c56ec647e0b5 100644
+--- a/brush-builtins/src/ulimit.rs
++++ b/brush-builtins/src/ulimit.rs
+@@ -578,6 +578,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for ULimitCommand {
+             options = (self.letters.iter())
+                 .filter_map(|letter| options.iter().find(|(r, _)| r.short == *letter).cloned())
+                 .collect();
++            if let Some((_, value @ LimitValue::Unset)) = options.last_mut()
++                && let Some(limit) = self.limit.clone()
++            {
++                *value = limit;
++            }
+         }
+         if options.is_empty() {
+             let fsize = self.limit.unwrap_or(LimitValue::Unset);
+diff --git a/brush-shell/tests/cases/compat/builtins/ulimit.yaml b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+index 8c6c6749b179d080f7b531ef51a203f85fdd23b7..6c987ec2c03d4029f55a93619ca1c4cb03ce95db 100644
+--- a/brush-shell/tests/cases/compat/builtins/ulimit.yaml
++++ b/brush-shell/tests/cases/compat/builtins/ulimit.yaml
+@@ -144,7 +144,6 @@ cases:
+       ulimit -c 0 -n
+ 
+   - name: "ulimit takes a limit's value after --"
+-    known_failure: true # TODO(ulimit): brush reports the limit and ignores the value
+     stdin: |
+       ulimit -n -- 100; echo "ulimit -n -- 100: $?"; ulimit -n
+ 

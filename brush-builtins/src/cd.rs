@@ -26,7 +26,7 @@ pub(crate) struct CdCommand {
 
     /// By default it is the value of the HOME shell variable. If `TARGET_DIR` is "-", it is
     /// converted to $OLDPWD.
-    #[arg(positional)]
+    #[arg(positional, stop_flags)]
     target_dir: Option<PathBuf>,
 }
 
@@ -52,7 +52,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
                 if let Some(oldpwd) = context.shell.env_str("OLDPWD") {
                     PathBuf::from(oldpwd.to_string())
                 } else {
-                    writeln!(context.stderr(), "OLDPWD not set")?;
+                    writeln!(context.stderr(), "{}: OLDPWD not set", context.command_name)?;
                     return Ok(ExecutionResult::general_error());
                 }
             } else {
@@ -64,7 +64,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CdCommand {
             if let Some(home_var) = context.shell.env_str("HOME") {
                 PathBuf::from(home_var.to_string())
             } else {
-                writeln!(context.stderr(), "HOME not set")?;
+                writeln!(context.stderr(), "{}: HOME not set", context.command_name)?;
                 return Ok(ExecutionResult::general_error());
             }
         };

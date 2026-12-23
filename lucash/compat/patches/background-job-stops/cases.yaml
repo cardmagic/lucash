@@ -1,0 +1,67 @@
+name: "Compat patch background-job-stops"
+cases:
+  - name: "wait returns once a job stops, and the job stays stopped"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; echo resumed' &
+      wait %1; echo "wait: $?"
+      jobs -s >stopped.txt; echo "stopped: $(( $(wc -l <stopped.txt) ))"
+      fg >/dev/null; echo "fg: $?"
+      rm stopped.txt
+
+  - name: "fg notices a job it continued stopping again"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; kill -STOP $$; echo resumed' &
+      wait %1; echo "wait: $?"
+      fg >/dev/null; echo "fg: $?"
+      fg >/dev/null; echo "fg: $?"
+
+  - name: "wait for a job that's stopped returns at once"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; echo resumed' &
+      wait %1; echo "first: $?"
+      wait %1; echo "again: $?"
+      kill -9 %1
+
+  - name: "wait for every job leaves out the stopped ones"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; echo resumed' &
+      wait %1
+      sleep 0.1 &
+      wait >/dev/null; echo "all: $?"
+      jobs -s >stopped.txt; echo "stopped: $(( $(wc -l <stopped.txt) ))"
+      kill -9 %1
+      rm stopped.txt
+
+  - name: "bg continues a background job that stopped, and jobs lists a stopped job"
+    ignore_stderr: true
+    stdin: |
+      set -m
+      sh -c 'kill -STOP $$; echo resumed >resumed.txt' &
+      wait %1; echo "wait: $?"
+      bg >/dev/null; echo "bg: $?"
+      wait %1; echo "after bg: $?"; cat resumed.txt
+      sh -c 'kill -STOP $$; echo resumed again' &
+      sleep 0.5
+      jobs -s >stopped.txt; echo "stopped: $(( $(wc -l <stopped.txt) ))"
+      kill -9 %1
+      rm stopped.txt resumed.txt
+
+  - name: "A last pipeline stage that lastpipe runs in the shell is no child"
+    stdin: |
+      shopt -s lastpipe
+      trap '((++n))' CHLD
+      echo x | read y; echo "$y:$n"
+      echo x | cat >/dev/null; echo "$n"
+
+  - name: "A failed stage of a pipeline is a child for the CHLD trap"
+    stdin: |
+      n=0; trap '((++n))' CHLD
+      echo x | nosuchcmd 2>/dev/null; echo "n=$n"

@@ -1,0 +1,45 @@
+name: "Compat patch read-variable-names"
+cases:
+  - name: "read into an invalid variable name fails"
+    ignore_stderr: true
+    stdin: |
+      read 1x <<< "hello"
+      echo "read: $?"
+
+  - name: "read takes words after the first name as names"
+    ignore_stderr: true
+    stdin: |
+      read x -r <<< 'a b'; echo "x=[$x] rc=$?"
+      read x -- y <<< 'a b'; echo "x=[$x] y=[$y] rc=$?"
+
+  - name: "read checks the first name before it reads, and the others as it assigns them"
+    ignore_stderr: true
+    stdin: |
+      printf 'l1\nl2\n' | { read 1x; echo "rc=$?"; read y; echo "y=$y"; }
+      printf 'l1 m1 n1\nl2\n' | { read x 1y z; echo "rc=$? x=$x z=$z"; read y; echo "y=$y"; }
+      printf 'l1 m1 n1\n' | { read x y 1z; echo "rc=$? x=$x y=$y"; }
+      printf 'l1\nl2\n' | { read -a 'b c'; echo "rc=$?"; read y; echo "y=$y"; }
+      read -a -x <<< 'a'; echo "rc=$?"
+      read 'a[1]' 'b[x]' <<< 'p q'; echo "rc=$? ${a[1]} ${b[0]}"
+
+  - name: "read reports an invalid name"
+    stdin: |
+      strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
+      { read 1x <<< a; echo "rc=$?"; } 2>&1 | strip
+      { read x 2y <<< 'a b'; echo "rc=$? x=$x"; } 2>&1 | strip
+
+  - name: "read through a name reference to an element assigns that element"
+    stdin: |
+      arr=(a b c d); i=2
+      declare -n r='arr[i]'
+      read r <<< X
+      echo "${arr[*]}"
+      declare -A m=([k]=old); declare -n q='m[k]'
+      read q <<< new
+      echo "${m[k]}"
+
+  - name: "read evaluates the subscript of an indexed array element that it names"
+    stdin: |
+      a=(one two); i=1
+      read 'a[i]' <<<C; echo "${a[*]}"
+      read 'a[i+1]' 'a[0]' <<<"D E"; declare -p a

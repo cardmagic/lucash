@@ -1,0 +1,45 @@
+name: "Compat patch debug-trap-exit-compound"
+cases:
+  - name: "exit in the DEBUG trap of a later pipeline stage ends the shell"
+    stdin: |
+      trap '[[ $BASH_COMMAND == cat ]] && exit 7' DEBUG
+      echo a | cat
+      echo after
+
+  - name: "exit in the DEBUG trap of the first pipeline stage ends the shell"
+    stdin: |
+      trap 'echo debug; exit 7' DEBUG
+      echo BAD | cat
+      echo after
+
+  - name: "exit in the DEBUG trap of a case command ends the shell"
+    stdin: |
+      trap '[[ $BASH_COMMAND == case* ]] && exit 3' DEBUG
+      case a in a) echo in;; esac
+      echo after
+
+  - name: "exit in the DEBUG trap of a conditional command ends the shell"
+    stdin: |
+      trap '[[ $BASH_COMMAND == *"=="* ]] && exit 4' DEBUG
+      [[ a == a ]] && echo yes
+      echo after
+
+  - name: "exit in the DEBUG trap of an arithmetic command ends the shell"
+    stdin: |
+      trap '[[ $BASH_COMMAND == *"y = 1"* ]] && exit 5' DEBUG
+      (( y = 1 ))
+      echo "y=$y"
+
+  - name: "Under extdebug, a DEBUG status other than 0 skips a later pipeline stage"
+    stdin: |
+      shopt -s extdebug
+      trap '[[ $BASH_COMMAND != cat ]]' DEBUG
+      echo x | cat
+      echo x | cat | wc -l | tr -d ' '
+      echo after
+
+  - name: "An exit in the DEBUG trap before a part of a loop ends the shell"
+    stdin: |
+      (trap 'trap - DEBUG; exit 7' DEBUG; for i in a; do echo hi; done); echo "for=$?"
+      (trap 'trap - DEBUG; exit 6' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "init=$?"
+      (trap '[[ $BASH_COMMAND == "((i<1))" ]] && exit 8' DEBUG; for ((i=0;i<1;i++)); do echo hi; done); echo "cond=$?"

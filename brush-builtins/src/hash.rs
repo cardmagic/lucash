@@ -1,5 +1,6 @@
 use std::{io::Write, path::PathBuf};
 
+use brush_core::escape::{QuoteMode, quote_if_needed};
 use brush_core::{ExecutionResult, builtins};
 
 #[derive(winnow_args::Args)]
@@ -54,7 +55,11 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
 
         if self.remove_all {
             context.shell.program_location_cache_mut().reset();
-        } else if self.remove {
+        } else if self.names.is_empty() && self.path_to_use.is_none() {
+            return list_table(&context, self.display_as_usable_input);
+        }
+
+        if self.remove {
             for name in &self.names {
                 if !context.shell.program_location_cache_mut().unset(name) {
                     writeln!(context.stderr(), "{cmd}: {name}: not found")?;
@@ -63,7 +68,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
             }
         } else if self.display_paths {
             for name in &self.names {
-                if let Some(path) = context.shell.program_location_cache().get(name) {
+                if let Some(path) = context.shell.hashed_program(name) {
                     if self.display_as_usable_input {
                         writeln!(
                             context.stdout(),
@@ -112,6 +117,16 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
             }
         } else {
             for name in &self.names {
+                if context.shell.funcs().get(name).is_some()
+                    || context
+                        .shell
+                        .builtins()
+                        .get(name)
+                        .is_some_and(|builtin| builtin.is_enabled())
+                {
+                    continue;
+                }
+
                 // Remove from the cache if already hashed.
                 let _ = context.shell.program_location_cache_mut().unset(name);
 
@@ -134,4 +149,35 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HashCommand {
 
         Ok(result)
     }
+}
+
+/// Lists the table: each path with its hits, or with `reusable`, each name and path as
+/// a `hash` command that adds them again.
+fn list_table<SE: brush_core::ShellExtensions>(
+    context: &brush_core::ExecutionContext<'_, SE>,
+    reusable: bool,
+) -> Result<ExecutionResult, brush_core::Error> {
+    let entries = context.shell.program_location_cache().entries();
+    let mut stdout = context.stdout();
+    if entries.is_empty() {
+        if !reusable {
+            writeln!(stdout, "{}: hash table empty", context.command_name)?;
+        }
+        return Ok(ExecutionResult::success());
+    }
+
+    if !reusable {
+        writeln!(stdout, "hits\tcommand")?;
+    }
+    for (name, entry) in entries {
+        let path = entry.path().to_string_lossy();
+        if reusable {
+            let path = quote_if_needed(&path, QuoteMode::SingleQuote);
+            let name = quote_if_needed(name, QuoteMode::SingleQuote);
+            writeln!(stdout, "builtin hash -p {path} {name}")?;
+        } else {
+            writeln!(stdout, "{:4}\t{path}", entry.hits())?;
+        }
+    }
+    Ok(ExecutionResult::success())
 }

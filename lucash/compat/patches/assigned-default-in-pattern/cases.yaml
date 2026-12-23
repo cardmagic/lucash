@@ -1,0 +1,16 @@
+name: "Compat patch assigned-default-in-pattern"
+cases:
+  - name: "Assignment of a default value in a pattern keeps its backslashes"
+    stdin: |
+      unset u; [[ x == ${u:=\*} ]]; echo "[$u]"
+      unset u; [[ abc == ${u:=a\*c} ]] && echo match; echo "[$u]"
+      unset u; case abc in ${u:=a\*c}) echo match;; esac; echo "[$u]"
+
+  - name: "A default assigned in a pattern loses its backslashes and matches as a glob"
+    stdin: |
+      unset u; [[ x == ${u:=\*} ]]; echo "[$u] $?"
+      unset u; [[ 'a*c' == ${u:=a\*c} ]] && echo match2; echo "[$u]"
+      unset u; [[ abc == "${u:=a\*c}" ]] && echo match3; echo "[$u]"
+      unset u; [[ abc == ${u:='a*c'} ]] && echo match4; echo "[$u]"
+      unset u; [[ x == ${u:=\\} ]]; echo "[$u]"
+      unset u; x=abc; echo "${x#${u:=a\*}}" "[$u]"

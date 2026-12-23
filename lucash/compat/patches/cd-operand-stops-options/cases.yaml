@@ -1,0 +1,14 @@
+name: "Compat patch cd-operand-stops-options"
+cases:
+  - name: "cd --help after an operand is an operand"
+    ignore_stderr: true
+    stdin: |
+      cd /tmp --help; echo "rc=$?"
+
+  - name: "cd takes no option after its operand"
+    ignore_stderr: true
+    stdin: |
+      cd /usr
+      cd / -L; echo "rc=$? $PWD"
+      cd / -P; echo "rc=$? $PWD"
+      cd -L / ; echo "rc=$? $PWD"

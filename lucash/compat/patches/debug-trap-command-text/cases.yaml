@@ -1,0 +1,114 @@
+name: "Compat patch debug-trap-command-text"
+cases:
+  - name: "DEBUG trap - sees BASH_COMMAND"
+    stdin: |
+      trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+      x=1
+      echo "x is $x"
+
+  - name: "DEBUG trap - output is not captured by the command's own redirection"
+    stdin: |
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      echo hidden >/dev/null
+      echo visible
+
+  - name: "DEBUG trap - fires before each simple command"
+    stdin: |
+      count=0
+      trap '((count++))' DEBUG
+      echo a
+      echo b
+      echo c
+      echo "count: $count"
+
+  - name: "DEBUG trap - BASH_COMMAND reports commands before expansion"
+    stdin: |
+      value=world
+      trap 'case $BASH_COMMAND in echo*|declare*|printf*) echo "cmd: <$BASH_COMMAND>";; esac' DEBUG
+      echo $value
+      declare declared=$value
+      printf '%s\n' "$value"
+      trap - DEBUG
+
+  - name: "trap ERR - has access to BASH_COMMAND"
+    stdin: |
+      trap 'echo "ERR for: $BASH_COMMAND"' ERR
+      nonexistent_command_xyz 2>/dev/null
+      echo "after"
+
+  - name: "DEBUG trap - does not fire in function without set -T"
+    stdin: |
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      myfunc() {
+        echo "in func"
+      }
+      echo "before func"
+      myfunc
+      echo "after func"
+
+  - name: "DEBUG trap - fires in subshell with set -T"
+    stdin: |
+      set -T
+      trap 'echo "[debug: $BASH_COMMAND]"' DEBUG
+      echo "before subshell"
+      (echo "in subshell")
+      echo "after subshell"
+
+  - name: "DEBUG trap - does not fire in command substitution without set -T"
+    stdin: |
+      trap 'echo "[debug: $BASH_COMMAND]" >&2' DEBUG
+      echo "before"
+      result=$(echo "in substitution")
+      echo "result: $result"
+
+  - name: "BASH_COMMAND shows compound command"
+    stdin: |
+      shopt -s extdebug
+      trap 'echo "cmd: $BASH_COMMAND"' DEBUG
+      if true; then echo "in if"; fi
+
+  - name: "BASH_COMMAND holds the running command without a DEBUG trap"
+    stdin: |
+      echo "1: $BASH_COMMAND"
+      x=$BASH_COMMAND
+      echo "2: $x"
+
+  - name: "BASH_COMMAND keeps the command that ran a trap in the handler"
+    stdin: |
+      report() { echo "in report: $BASH_COMMAND"; true; echo "still: $BASH_COMMAND"; }
+      trap report ERR
+      false with words
+      echo "after: $BASH_COMMAND"
+
+  - name: "BASH_COMMAND shows each redirection in a normal form"
+    stdin: |
+      exec 3>&1 >/dev/null 2>&1
+      trap 'printf "%s\n" "[$BASH_COMMAND]" >&3' DEBUG
+      echo a >&2
+      echo b 1>/dev/null 2>&1
+      echo c >>/dev/null 3<>/dev/null
+      cat </dev/null 0<&3 4>&1-
+      echo d &>/dev/null
+      cat <<<"here $x" 1>&-
+      cat 0</dev/null >| /dev/null
+      echo e >&/dev/null
+      trap - DEBUG
+
+  - name: "BASH_COMMAND shows the body of a here-document after the command"
+    stdin: |
+      trap 'printf "%s\n" "[$BASH_COMMAND]" >&2' DEBUG
+      cat <<EOF >/dev/null
+      body $HOME
+      EOF
+      cat <<-'END' 2>/dev/null
+      	tabbed
+      	END
+      trap - DEBUG
+
+  - name: "BASH_COMMAND keeps the words of an assignment and a process substitution"
+    stdin: |
+      trap 'printf "%s\n" "[$BASH_COMMAND]" >&2' DEBUG
+      a=(1   2) b[1]=x c+="y z"
+      FOO=bar   env   true
+      cat <(echo hi) >/dev/null
+      trap - DEBUG

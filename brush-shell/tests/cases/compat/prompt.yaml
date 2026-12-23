@@ -147,14 +147,12 @@ cases:
       rm 'na$x`echo hi`\$x'
 
   - name: "Shell name when running a script"
-    known_failure: true # bash names the shell itself; brush names the script
     stdin: |
       echo 'prompt="\s"; [[ ${prompt@P} == "$(basename "$1")" ]] && echo "names the shell"' > script.sh
       "$0" script.sh "$0"
       rm script.sh
 
   - name: "Working dir with non-ASCII characters"
-    known_failure: true # outside a UTF-8 locale bash shows each byte above 0x7f as M-<char>
     stdin: |
       HOME=$(pwd)
       for dir in 'aéb' '日本'; do
@@ -269,7 +267,6 @@ cases:
       done
 
   - name: "ANSI-C quotes in patterns and replacements in prompts"
-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed (`$z  b`); brush decodes it
     stdin: |
       y='a  b'
       for prompt in "\${y/a/\$'z'}" "\${y#\$'a'}"; do
@@ -284,7 +281,6 @@ cases:
       done
 
   - name: "Malformed parameter expansions in prompts"
-    known_failure: true # bash reports one it can't parse and expands nothing; brush shows it as written and expands the rest
     stdin: |
       # (Only whether an error is reported is checked; its wording differs between shells.)
       x=XVAL
@@ -402,7 +398,6 @@ cases:
       done
 
   - name: "Case command with unparenthesized pattern in prompt command substitution"
-    known_failure: true # brush ends the substitution at the pattern's ')'
     stdin: |
       prompt='$(case a in a) echo matched;; esac)'
       echo "Prompt: [${prompt@P}]"
@@ -590,7 +585,6 @@ cases:
       echo "Widths and padding: '${prompt@P}'"
 
   - name: "Date format: POSIX TZ string without DST rules"
-    known_failure: true # TODO(prompt): jiff can't resolve a DST zone with no rules, so brush uses UTC
     env:
       TZ: "CET-1CEST"
     stdin: |
@@ -598,7 +592,6 @@ cases:
       echo "Offset and zone: '${prompt@P}'"
 
   - name: "Date format: TZ set in the shell"
-    known_failure: true # TODO(prompt): brush uses the time zone it started with, not the shell's TZ
     env:
       TZ: "UTC"
     stdin: |
@@ -640,7 +633,6 @@ cases:
       [[ ${expanded} == ${roundtripped} ]] && echo "Time matches"
 
   - name: "Current history number"
-    known_failure: true
     stdin: |
       prompt='\!'
       expanded=${prompt@P}
@@ -648,7 +640,6 @@ cases:
       [[ ${expanded} == ${roundtripped} ]] && echo "History number matches"
 
   - name: "Current command number"
-    known_failure: true # bash advances the number before a command runs, brush after
     stdin: |
       prompt='\#'
       expanded=${prompt@P}
@@ -670,7 +661,6 @@ cases:
       env true
 
   - name: "Current command number skips blank and comment-only lines"
-    known_failure: true # brush counts every line its interactive loop runs
     args: ["-i"]
     ignore_stderr: true
     env:
@@ -959,13 +949,11 @@ cases:
       printf '%s' "${prompt@P}" | hexdump -C
 
   - name: "ANSI-C quotes in a nested word in a replacement in a prompt"
-    known_failure: true # bash reads $'...' there as `$` and a single-quoted string whose quotes are removed; brush decodes it
     stdin: |
       y='a  b'
       p='[${y/a/${u:-$'"'"'z'"'"'}}]'; echo "${p@P}"
 
   - name: "Gettext quotes in a parameter expansion word in a prompt"
-    known_failure: true # bash reads $"..." there as `$` and a double-quoted string whose quotes are removed, and expands what that leaves as a parameter; brush keeps the `$` and the text
     stdin: |
       loc=LOCV
       p='[${u:-$"loc"}]'; echo "${p@P}"

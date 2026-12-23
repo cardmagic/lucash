@@ -1,39 +1,24 @@
 //! Parsing for shell instances.
 
-use std::{io::Read, path::Path};
+use std::{collections::HashMap, io::Read};
 
 use crate::{Shell, extensions, trace_categories};
 
 impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// Parses the given reader as a shell program, returning the resulting Abstract Syntax Tree
     /// for the program.
-    pub fn parse<R: Read>(
+    pub(crate) fn parse_bash_reader<R: Read>(
         &self,
         reader: R,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if crate::lucash::source_transform().is_some() {
-            let text = crate::lucash::transform_reader(self, reader, None)?;
-            return parse_string_impl(&text, &self.parser_options());
-        }
         let mut parser = create_parser(reader, &self.parser_options());
 
         tracing::debug!(target: trace_categories::PARSE, "Parsing reader as program...");
-        parser.parse_program()
-    }
-
-    /// Parses a script file. The lucash source transform gets its absolute
-    /// path.
-    pub(crate) fn parse_script_file<R: Read>(
-        &self,
-        reader: R,
-        path: &Path,
-    ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        if crate::lucash::source_transform().is_none() {
-            return self.parse(reader);
+        if self.options.expand_aliases {
+            parser.parse_program_with_aliases(self.aliases(), 0)
+        } else {
+            parser.parse_program()
         }
-        let absolute = self.absolute_path(path);
-        let text = crate::lucash::transform_reader(self, reader, Some(&absolute))?;
-        parse_string_impl(&text, &self.parser_options())
     }
 
     /// Parses the given string as a shell program, returning the resulting Abstract Syntax Tree
@@ -42,12 +27,34 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
     /// # Arguments
     ///
     /// * `s` - The string to parse as a program.
-    pub fn parse_string<S: Into<String>>(
+    pub(crate) fn parse_bash_string<S: Into<String>>(
         &self,
         s: S,
     ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
-        let s = crate::lucash::transform_string(self, s.into(), None);
-        parse_string_impl(&s, &self.parser_options())
+        let s: String = s.into();
+        self.parse_input(&s, 0)
+    }
+
+    /// Parses a part of a larger input that starts on the line after `line_offset`, so that the
+    /// source locations of the program are those of the larger input. The aliases in effect
+    /// are substituted first. Only a first line without aliases goes into the cache of parsed
+    /// strings, so that a long script does not stay in it.
+    pub(super) fn parse_input(
+        &self,
+        input: &str,
+        line_offset: usize,
+    ) -> Result<brush_parser::ast::Program, brush_parser::ParseError> {
+        let options = self.parser_options();
+        let aliases = self.options.expand_aliases.then(|| self.aliases());
+        if line_offset == 0
+            && !input.trim_end_matches('\n').contains('\n')
+            && aliases.is_none_or(HashMap::is_empty)
+        {
+            return parse_string_impl(input, &options);
+        }
+        let empty = HashMap::new();
+        create_parser(input.as_bytes(), &options)
+            .parse_program_with_aliases(aliases.unwrap_or(&empty), line_offset)
     }
 
     /// Returns the options that should be used for parsing shell programs; reflects

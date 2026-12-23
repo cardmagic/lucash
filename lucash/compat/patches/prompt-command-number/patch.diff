@@ -1,0 +1,68 @@
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index 1360693056ff22e5f574edfa1669c9b615c27108..7ba264b4a9c60ec9adb7813627dc313d4209860a 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -291,18 +291,25 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
+ 
+ impl<SE: extensions::ShellExtensions> Shell<SE> {
+     /// Increments the interactive line offset in the shell by the indicated number
+-    /// of lines. The interactive loop calls this once after each command it runs, so
+-    /// it also advances the command number that the `\#` prompt escape shows.
++    /// of lines. The interactive loop calls this once after each command it runs.
+     ///
+     /// # Arguments
+     ///
+     /// * `delta` - The number of lines to increment the current line offset by.
+     pub fn increment_interactive_line_offset(&mut self, delta: usize) {
+         self.call_stack.increment_current_line_offset(delta);
+-        // shortcut: counts every line the loop runs, which bash doesn't for blank, comment-only
+-        // or unparsable ones or for a bound key; count where the reader loop parses, once it's
+-        // in core.
+-        self.command_number += 1;
++    }
++
++    /// Advances the command number that the `\#` prompt escape shows, as a line of input
++    /// starts to run. A line that is blank or only a comment holds no command.
++    pub fn advance_command_number(&mut self, command_line: &str) {
++        if command_line
++            .lines()
++            .map(str::trim_start)
++            .any(|line| !line.is_empty() && !line.starts_with('#'))
++        {
++            self.command_number += 1;
++        }
+     }
+ 
+     /// Updates the currently executing command in the shell.
+diff --git a/brush-interactive/src/interactive_shell.rs b/brush-interactive/src/interactive_shell.rs
+index 8163bae24ee672e4784c1af0e2d75bbef146456f..06a52d91bcb8428031dddea96ba54f3dcf3172fd 100644
+--- a/brush-interactive/src/interactive_shell.rs
++++ b/brush-interactive/src/interactive_shell.rs
+@@ -378,6 +378,7 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
+ 
+         // Update history (if applicable).
+         shell.add_to_history(command_line.trim_end_matches('\n'))?;
++        shell.advance_command_number(command_line);
+ 
+         // preexec hooks get the line as entered; they are the last thing before it runs, so
+         // their break is this function's.
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 205fefcdbf2a9c48e01f102fa807dfbe6cc37a5f..8a80a971240c5f7c5ad16cc263a9fe67a5e836f9 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -645,7 +645,6 @@ cases:
+       [[ ${expanded} == ${roundtripped} ]] && echo "History number matches"
+ 
+   - name: "Current command number"
+-    known_failure: true # bash advances the number before a command runs, brush after
+     stdin: |
+       prompt='\#'
+       expanded=${prompt@P}
+@@ -667,7 +666,6 @@ cases:
+       env true
+ 
+   - name: "Current command number skips blank and comment-only lines"
+-    known_failure: true # brush counts every line its interactive loop runs
+     args: ["-i"]
+     ignore_stderr: true
+     env:

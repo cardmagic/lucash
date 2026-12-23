@@ -1,0 +1,143 @@
+diff --git a/brush-core/src/commands.rs b/brush-core/src/commands.rs
+index 429fe69ed199c66646c3896234da4671562fe8d2..c696886414d6081a070f1b577a5b0c98d751878f 100644
+--- a/brush-core/src/commands.rs
++++ b/brush-core/src/commands.rs
+@@ -900,9 +900,10 @@ async fn run_substitution_command(
+     let source_info = crate::SourceInfo::from("main");
+ 
+     // Handle the parse result using default shell behavior.
+-    shell
++    let result = shell
+         .run_parsed_result(parse_result, &source_info, &params)
+-        .await
++        .await;
++    shell.run_subshell_exit_trap(result, &params).await
+ }
+ 
+ // Detects a subshell command that consists solely of a single input redirection
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index ee32ba4c207dce0f7b535c8efbce93ff3251edbd..26b6447e5eb2604a97d5d77adf73738897271495 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -290,6 +290,7 @@ fn spawn_compound_in_subshell<SE: extensions::ShellExtensions>(
+     shell.start_outside_loops();
+     spawner.spawn_blocking(async move {
+         let result = compound.execute(&mut shell, &params).await;
++        let result = shell.run_subshell_exit_trap(result, &params).await;
+         Ok(shell.end_subshell(result, || params.try_stderr(&shell)))
+     })
+ }
+@@ -317,6 +318,9 @@ fn spawn_async_ao_list_in_task<'a, SE: extensions::ShellExtensions>(
+         let result = cloned_ao_list
+             .execute(&mut cloned_shell, &cloned_params)
+             .await;
++        let result = cloned_shell
++            .run_subshell_exit_trap(result, &cloned_params)
++            .await;
+         Ok(cloned_shell.end_subshell(result, || cloned_params.try_stderr(&cloned_shell)))
+     });
+ 
+@@ -771,6 +775,7 @@ impl Execute for ast::CompoundCommand {
+                 // Handle errors within the subshell context to prevent fatal errors
+                 // from propagating to the parent shell.
+                 let result = list.execute(&mut subshell, params).await;
++                let result = subshell.run_subshell_exit_trap(result, params).await;
+                 Ok(shell.end_subshell(result, || Some(params.stderr(shell))))
+             }
+             Self::ForClause(f) => f.execute(shell, params).await,
+@@ -2233,10 +2238,11 @@ fn setup_process_substitution(
+     let subshell_cmd = subshell_cmd.to_owned();
+     shell.task_spawner().spawn(async move {
+         // Intentionally ignore the result of the subshell command.
+-        let _ = subshell_cmd
++        let result = subshell_cmd
+             .list
+             .execute(&mut subshell, &child_params)
+             .await;
++        let _ = subshell.run_subshell_exit_trap(result, &child_params).await;
+     });
+ 
+     // Starting at 63 (a.k.a. 64-1)--and decrementing--look for an
+diff --git a/brush-core/src/shell.rs b/brush-core/src/shell.rs
+index db08ce621eead6bc3ca698a0cc3a718c8c9c9312..c830585cb3c9725c2502d7a704f931a73f5e8796 100644
+--- a/brush-core/src/shell.rs
++++ b/brush-core/src/shell.rs
+@@ -174,6 +174,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
+                 let mut traps = self.traps.clone();
+                 crate::traps::uninherited_traps(&self.options)
+                     .for_each(|signal| traps.deactivate(signal));
++                traps.deactivate(crate::traps::TrapSignal::Exit);
+                 traps
+             },
+             open_files: self.open_files.clone(),
+diff --git a/brush-core/src/shell/traps.rs b/brush-core/src/shell/traps.rs
+index 5c6efcc6e63c1f7216ee5a6ee47b07c740544e79..264903b6ea6dce480e8601f9859c00c5d2e48426 100644
+--- a/brush-core/src/shell/traps.rs
++++ b/brush-core/src/shell/traps.rs
+@@ -32,6 +32,30 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         }
+     }
+ 
++    /// Ends a subshell with its body's `result`: invokes the `EXIT` trap handler that the
++    /// subshell set, if any, with `params`. An `exit` in the handler gives the subshell its
++    /// status.
++    pub(crate) async fn run_subshell_exit_trap(
++        &mut self,
++        result: Result<ExecutionResult, error::Error>,
++        params: &ExecutionParameters,
++    ) -> Result<ExecutionResult, error::Error> {
++        let Ok(result) = result else {
++            return result;
++        };
++        if !self.traps.runs_handler(TrapSignal::Exit) {
++            return Ok(result);
++        }
++
++        self.set_last_exit_status(result.exit_code.into());
++        let trap_result = self.invoke_trap_handler(TrapSignal::Exit, params).await?;
++        Ok(if trap_result.is_exit() {
++            trap_result
++        } else {
++            result
++        })
++    }
++
+     /// Runs the steps before a command: sets `BASH_COMMAND` to the command's `text`, then
+     /// invokes the `DEBUG` trap handler, if any. A trap handler, and each
+     /// command that it runs, keeps the `BASH_COMMAND` of the command that ran the trap.
+diff --git a/brush-shell/tests/cases/compat/builtins/trap.yaml b/brush-shell/tests/cases/compat/builtins/trap.yaml
+index 2a31cedb4628bdaffb9d23eb6c58ab2d9acddbd7..acb7108c527a3c094af49ea757c4612c63a0382a 100644
+--- a/brush-shell/tests/cases/compat/builtins/trap.yaml
++++ b/brush-shell/tests/cases/compat/builtins/trap.yaml
+@@ -329,7 +329,6 @@ cases:
+       echo "back in parent"
+ 
+   - name: "subshell can set its own EXIT trap"
+-    known_failure: true # TODO(traps): EXIT trap in subshell
+     stdin: |
+       trap 'echo "[parent exit]"' EXIT
+       echo "parent"
+@@ -372,7 +371,6 @@ cases:
+       echo "result: $result"
+ 
+   - name: "command substitution can have its own EXIT trap"
+-    known_failure: true # TODO: EXIT trap in command substitution subshell
+     stdin: |
+       trap 'echo "[parent exit]"' EXIT
+       result=$(trap 'echo "[sub exit]"' EXIT; echo "inside")
+@@ -426,7 +424,6 @@ cases:
+       wait
+ 
+   - name: "process substitution can set own EXIT trap"
+-    known_failure: true # TODO: EXIT trap in process substitution
+     stdin: |
+       trap 'echo "[parent exit]"' EXIT
+       cat <(trap 'echo "[sub exit]"' EXIT; echo "inside")
+@@ -936,7 +933,6 @@ cases:
+       echo after
+ 
+   - name: "EXIT trap - exit in the handler sets a subshell's status"
+-    known_failure: true # TODO(trap): a subshell ignores its EXIT trap's exit status
+     stdin: |
+       (trap 'exit 5' EXIT; true)
+       echo "rc=$?"

@@ -1,0 +1,151 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index f5af8f27dc30a961ad1e897a055e8d71168024ed..4f8521df8907a01aac6cf421badfcbebdf92a45f 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1940,8 +1940,8 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+ 
+                 // If no replacement was provided, then we replace with an empty string.
+                 let replacement = replacement.unwrap_or(String::new());
+-                let expanded_replacement =
+-                    self.expand_own_word_to_str(&replacement, context).await?;
++                let expanded_replacement = self.expand_own_word(&replacement, context).await?;
++                let expanded_replacement = self.replacement_parts(expanded_replacement);
+ 
+                 let regex = expanded_pattern.to_regex(
+                     matches!(match_kind, brush_parser::word::SubstringMatchKind::Prefix),
+@@ -1952,7 +1952,7 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     Ok(Self::replace_substring(
+                         s.as_str(),
+                         &regex,
+-                        expanded_replacement.as_str(),
++                        &expanded_replacement,
+                         &match_kind,
+                     ))
+                 })
+@@ -2446,16 +2446,49 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+         }
+     }
+ 
++    /// Splits the expanded replacement of `${x/pattern/replacement}` into text and the
++    /// places of the match. With `patsub_replacement`, an unquoted `&` stands for the match,
++    /// and in the unquoted result of an expansion a backslash escapes `&` or `\`.
++    fn replacement_parts(&self, expansion: Expansion) -> Vec<ReplacementPart> {
++        let joiner = if expansion.concatenate {
++            self.shell.ifs_joiner()
++        } else {
++            String::from(' ')
++        };
++        let patsub = self.shell.options().patsub_replacement;
++        let mut parts = vec![];
++        for (index, field) in expansion.fields.into_iter().enumerate() {
++            if index > 0 {
++                parts.push(ReplacementPart::Text(joiner.clone()));
++            }
++            for piece in field.0 {
++                match piece {
++                    ExpansionPiece::Splittable(s) if patsub => push_unquoted(&mut parts, &s, true),
++                    ExpansionPiece::UnquotedLiteral(s) if patsub => {
++                        push_unquoted(&mut parts, &s, false);
++                    }
++                    piece => parts.push(ReplacementPart::Text(String::from(piece))),
++                }
++            }
++        }
++        parts
++    }
++
+     fn replace_substring(
+         s: &str,
+         regex: &fancy_regex::Regex,
+-        replacement: &str,
++        replacement: &[ReplacementPart],
+         match_kind: &SubstringMatchKind,
+     ) -> String {
+-        // The replacement is already fully expanded; it must be inserted verbatim. A bare
+-        // `&str` replacer would instead read `$1`, `$0` and `${name}` as references to the
+-        // regex's capture groups.
+-        let replacement = fancy_regex::NoExpand(replacement);
++        let replacement = |captures: &fancy_regex::Captures<'_, str>| -> String {
++            replacement
++                .iter()
++                .map(|part| match part {
++                    ReplacementPart::Text(text) => text.as_str(),
++                    ReplacementPart::Match => &captures[0],
++                })
++                .collect()
++        };
+ 
+         match match_kind {
+             brush_parser::word::SubstringMatchKind::Prefix
+@@ -2516,6 +2549,39 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+     }
+ }
+ 
++/// A part of the replacement of `${x/pattern/replacement}`.
++#[derive(Clone, Debug)]
++enum ReplacementPart {
++    /// Text to insert as it is.
++    Text(String),
++    /// The text that the pattern matched.
++    Match,
++}
++
++/// Adds unquoted replacement text, in which `&` stands for the match. With `escapes`, a
++/// backslash escapes a following `&` or backslash.
++fn push_unquoted(parts: &mut Vec<ReplacementPart>, text: &str, escapes: bool) {
++    let mut chars = text.chars().peekable();
++    while let Some(c) = chars.next() {
++        if c == '&' {
++            parts.push(ReplacementPart::Match);
++            continue;
++        }
++        let c = match chars.peek() {
++            Some(&next @ ('&' | '\\')) if escapes && c == '\\' => {
++                chars.next();
++                next
++            }
++            _ => c,
++        };
++        if let Some(ReplacementPart::Text(last)) = parts.last_mut() {
++            last.push(c);
++        } else {
++            parts.push(ReplacementPart::Text(c.to_string()));
++        }
++    }
++}
++
+ fn list_element_fields(values: Vec<String>, preserve_empty_elements: bool) -> Vec<WordField> {
+     let value_count = values.len();
+     values
+@@ -2724,7 +2790,10 @@ mod tests {
+         let regex = fancy_regex::Regex::new("(b)")?;
+         let replace = |r: &str, kind: SubstringMatchKind| {
+             WordExpander::<crate::extensions::DefaultShellExtensions>::replace_substring(
+-                "abcb", &regex, r, &kind,
++                "abcb",
++                &regex,
++                &[ReplacementPart::Text(r.to_owned())],
++                &kind,
+             )
+         };
+ 
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index dcd475776f40fec043a5001f825d8ab9903b446c..88bde5e78b2090d0cd1405781586b9f205a1d73f 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1019,7 +1019,6 @@ cases:
+       echo "5 ${x/b/$r}"
+ 
+   - name: "An ampersand in a pattern substitution's replacement stands for the match"
+-    known_failure: true # TODO(expansion): patsub_replacement is not implemented
+     stdin: |
+       x=abc
+       echo "1 ${x/b/<&>}" ${x/b/<&>}
+@@ -1030,7 +1029,6 @@ cases:
+       echo "5 ${x/b/x\$1&}"
+ 
+   - name: "A backslash an unquoted replacement expansion yields escapes an ampersand or backslash"
+-    known_failure: true # TODO(expansion): patsub_replacement is not implemented
+     stdin: |
+       x=abc
+       r='\&'

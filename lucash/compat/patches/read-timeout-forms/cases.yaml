@@ -1,0 +1,21 @@
+name: "Compat patch read-timeout-forms"
+cases:
+  - name: "read treats an empty timeout as zero"
+    ignore_stderr: true
+    stdin: |
+      for t in '' .; do
+        read -t "$t" v <<< x; echo "[$t]: rc=$? v='$v'"
+      done
+
+  - name: "read -t with an exponent fails with status 1"
+    ignore_stderr: true
+    stdin: |
+      read -t 1e1 x <<< 'a'; echo "rc=$? x=[$x]"
+
+  - name: "read takes a timeout of a sign, digits, and one dot"
+    ignore_stderr: true
+    stdin: |
+      for t in + - -. +. +1 1. .5 +.5 01 -0.0 1e1 1E0 inf nan 0x1 1..2 -1; do
+        v=
+        read -t "$t" v <<< x; echo "[$t]: rc=$? v='$v'"
+      done

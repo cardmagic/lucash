@@ -201,14 +201,12 @@ cases:
       printf '%%q\n'
 
   - name: "printf %b (backslash escape expansion)"
-    known_failure: true
     stdin: |
       printf "%b\n" "hello\\nworld"
       printf "%b\n" "tab\\there"
       printf "%b\n" "quote\\\"here"
 
   - name: "printf %b with field width"
-    known_failure: true
     stdin: |
       printf "%10b|\n" "hello\\nworld"
       printf "%-10b|\n" "tab\\there"
@@ -397,7 +395,6 @@ cases:
       printf '~%q\n' ''
 
   - name: "printf -v through nameref"
-    known_failure: true
     stdin: |
       declare -n ref=target
       printf -v ref "formatted %d" 42
@@ -425,14 +422,12 @@ cases:
       printf '<%2q>\n' 'foo bar'
 
   - name: "printf %q width and precision semantics"
-    known_failure: true # Requires q/Q modifier metadata from uucore
     stdin: |
       printf '<%12q>\n' 'foo bar'
       printf '<%.5q>\n' 'foo bar'
       printf '<%.5Q>\n' 'foo bar'
 
   - name: "printf %q dynamic and positional modifiers"
-    known_failure: true # Dynamic modifiers are unsupported; positional forms follow uucore
     ignore_stderr: true
     stdin: |
       printf '<%*q>\n' 12 'foo bar'
@@ -447,7 +442,6 @@ cases:
 
   - name: "printf %q alternate form edge cases"
     min_oracle_version: "5.3" # Alternate form forces single quoting starting in bash 5.3
-    known_failure: true # Requires alternate-form and width metadata from uucore
     stdin: |
       printf '<%#q>\n' 'foo'
       printf '<%#12q>\n' 'foo bar'
@@ -536,7 +530,6 @@ cases:
       printf -v 'a[*]' '%s' v; echo "rc=$? ${a[*]-unset}"
 
   - name: "printf --help prints help on stdout"
-    known_failure: true # TODO(printf): --help is taken for an invalid option
     stdin: |
       printf --help >/dev/null 2>&1; echo "rc=$?"
       [[ -n $(printf --help 2>/dev/null) ]] && echo "help on stdout"

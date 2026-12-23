@@ -15,13 +15,24 @@ impl<SE: extensions::ShellExtensions, S: shell_builder::IsComplete> ShellBuilder
     /// Returns a new shell instance created with the options provided. Runs any
     /// configuration loading as well.
     pub async fn build(self) -> Result<Shell<SE>, error::Error> {
+        self.build_with_runtime_options(|_| {}).await
+    }
+
+    /// Configures runtime options after computing the builder's defaults and
+    /// before initializing the shell and loading its startup files.
+    pub async fn build_with_runtime_options(
+        self,
+        configure: impl FnOnce(&mut options::RuntimeOptions),
+    ) -> Result<Shell<SE>, error::Error> {
         let mut options = self.build_settings();
 
         let profile = std::mem::take(&mut options.profile);
         let rc = std::mem::take(&mut options.rc);
+        let mut runtime_options = options::RuntimeOptions::defaults_from(&options);
+        configure(&mut runtime_options);
 
         // Construct the shell.
-        let mut shell = Shell::new(options)?;
+        let mut shell = Shell::new(options, runtime_options)?;
 
         // Load profiles/configuration (and then history), unless skipped. Callers that skip
         // both are expected to call `load_config` themselves before needing history.
@@ -267,6 +278,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
             last_pipeline_statuses: vec![0],
             depth: 0,
             command_number: 1,
+            subshell_process: None,
             name: None,
             args: vec![],
             version: None,
@@ -278,6 +290,7 @@ impl<SE: extensions::ShellExtensions> Default for Shell<SE> {
             program_location_cache: pathcache::PathCache::default(),
             last_stopwatch_time: std::time::SystemTime::now(),
             last_stopwatch_offset: 0,
+            globignore_seen: None,
             parser_impl: crate::parser::ParserImpl::default(),
             key_bindings: None,
             history: None,

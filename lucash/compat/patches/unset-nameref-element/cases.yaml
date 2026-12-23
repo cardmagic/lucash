@@ -1,0 +1,66 @@
+name: "Compat patch unset-nameref-element"
+cases:
+  - name: "unset through a name reference evaluates the subscript of the element"
+    stdin: |
+      a=(zero one two); i=1
+      declare -n ref='a[i]'
+      unset ref
+      declare -p a
+      b=(x y z); j=0
+      declare -n br='b[j+2]'
+      unset br
+      declare -p b
+      declare -A m=([k]=v [i]=w)
+      declare -n mr='m[i]'
+      unset mr
+      declare -p m
+
+  - name: "unset through a name reference to a[@] empties an indexed array"
+    stdin: |
+      a=(1 2); declare -n r='a[@]'; unset r; declare -p a
+      b=(1 2); declare -n q='b[*]'; unset q; declare -p b
+      declare -A m=([x]=1 [@]=2); declare -n mr='m[@]'; unset mr; echo "${m[x]-gone} ${m[@]+has-key}"
+
+  - name: "unset of an element expands its subscript, also through a name reference"
+    stdin: |
+      declare -A m=(["x y"]=1 [z]=2 [k]=3); kk=k
+      declare -n ref='m["x y"]'; unset ref
+      unset 'm[$kk]'
+      echo "${m[x y]-gone} ${m[k]-gone} ${m[z]}"
+      a=(0 1 2); i=1; unset 'a[$i]'; echo "${a[*]}"
+
+  - name: "unset -n of an array element removes nothing"
+    stdin: |
+      a=(one two); unset -n 'a[1]'; echo "s=$? ${a[*]}"
+      declare -n r=a; unset -n 'r[0]'; echo "s=$? ${a[*]}"
+
+  - name: "unset expands the subscript of a name[...] word only once"
+    stdin: |
+      set -f; declare -A a; k='$x'; x=other
+      a[$k]=one; a[other]=two; unset a[$k]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset a["$k"]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset a[\$x]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset -v a[$k]; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[$k]=one; unset "a[$k]"; echo "${a['$x']-gone} ${a[other]-gone}"
+      a[other]=two; w='a[$k]'; unset $w; echo "${a['$x']-gone} ${a[other]-gone}"
+
+  - name: "unset through a name reference to an element of a scalar"
+    stdin: |
+      x=1; declare -n r='x[@]'; unset r; echo "$? ${x-unset}"
+      declare -n q='x[1]'; unset q; echo "$? ${x-unset}"
+      declare -n p='x[0]'; unset p; echo "$? ${x-unset}"
+
+  - name: "unset of an element of a readonly variable refuses it before the subscript expands"
+    ignore_stderr: true
+    stdin: |
+      declare -r s=1; declare -ar ra=(1 2); i=0
+      unset 's[$((i++))]'; echo "$? $i"
+      unset 'ra[$((i++))]'; echo "$? $i ${ra[*]}"
+
+  - name: "unset -f and a function named unset keep the word a[0] as it is"
+    stdin: |
+      f[0]() { echo still; }
+      unset -f f[0]
+      f[0] 2>/dev/null; echo "rc=$?"
+      unset() { printf '<%s>\n' "$@"; }
+      unset a[0]

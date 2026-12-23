@@ -1,0 +1,49 @@
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index 02380d10ecc0275af96fab4c4cc709da0f7044ad..f81a8f19ca7039972054fcf0c102d76173acf6ce 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -891,11 +891,32 @@ peg::parser! {
+             } /
+             text:$(non_brace_expr_text(<stop_condition()>)+) { BraceExpressionOrText::Text(text.to_owned()) }
+ 
+-        // Parses text that is not considered to contain a brace expression.
++        // Parses text that is not considered to contain a brace expression. As in bash, the
++        // braces of a parameter expansion pair up first, so none of them is the brace
++        // expression's.
+         rule non_brace_expr_text<T>(stop_condition: rule<T>) -> () =
++            "${" brace_paired_text()* "}" {} /
+             !"{" word_piece(<['{'] {} / stop_condition() {}>) {} /
+             !brace_expr() !stop_condition() "{" {}
+ 
++        rule brace_paired_text() =
++            "{" brace_paired_text()* "}" /
++            "$(" paren_paired_text()* ")" /
++            quoted_paired_text() /
++            [^'{' | '}' | '\\' | '\'' | '"' | '`']
++
++        rule paren_paired_text() =
++            "(" paren_paired_text()* ")" /
++            "${" brace_paired_text()* "}" /
++            quoted_paired_text() /
++            [^'(' | ')' | '\\' | '\'' | '"' | '`']
++
++        rule quoted_paired_text() =
++            "\\" [_] /
++            "'" [^'\'']* "'" /
++            "\"" ("\\" [_] / [^'"' | '\\'])* "\"" /
++            "`" ("\\" [_] / [^'`' | '\\'])* "`"
++
+         // Parses a complete brace expression, with no prefix or suffix.
+         // Cached: each `{` is tried both as the start of a brace expression and as plain text,
+         // and every attempt re-parses the rest of the word, so a run of unterminated `{`
+diff --git a/brush-shell/tests/cases/compat/word_expansion/braces.yaml b/brush-shell/tests/cases/compat/word_expansion/braces.yaml
+index 6133d444dc0abb6ea3cde9078c1b46a8bc4f4fb1..f369191888323b5047be902e4a5cede23846fc3e 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/braces.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/braces.yaml
+@@ -371,6 +371,5 @@ cases:
+       echo "${#arr[@]}"
+ 
+   - name: "A parameter expansion with braces inside a brace expression"
+-    known_failure: true # TODO(expansion): the `}` of `${u:-{1..2}}` is taken as the brace expression's; bash matches the parameter expansion's braces first
+     stdin: |
+       echo x{a,${u:-{1..2}}}y

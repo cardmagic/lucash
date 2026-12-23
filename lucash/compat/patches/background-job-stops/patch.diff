@@ -1,0 +1,202 @@
+diff --git a/brush-core/src/interp.rs b/brush-core/src/interp.rs
+index 9daccbd39cc719961def64b0ec5feaa7ba9074c9..6346ab145fb5314fcdc8b1334c047edbab239abf 100644
+--- a/brush-core/src/interp.rs
++++ b/brush-core/src/interp.rs
+@@ -875,6 +875,23 @@ fn foreground_interrupt_exit(
+     }))
+ }
+ 
++/// Waits for a program of a job in the background through its stops: each stop stops the job,
++/// until `fg` or `bg` continues it.
++async fn wait_in_background_job(
++    mut child: ExecutionSpawnResult,
++    programs: &jobs::JobProcesses,
++) -> Result<(ExecutionWaitResult, Option<i32>), error::Error> {
++    loop {
++        match child.wait_with_signal().await? {
++            (ExecutionWaitResult::Stopped(stopped), _) => {
++                programs.stopped(stopped.stopped_result().exit_code);
++                child = ExecutionSpawnResult::StartedProcess(stopped);
++            }
++            waited => return Ok(waited),
++        }
++    }
++}
++
+ async fn wait_for_pipeline_processes_and_update_status(
+     pipeline: &ast::Pipeline,
+     mut process_spawn_results: VecDeque<ExecutionSpawnResult>,
+@@ -893,9 +910,13 @@ async fn wait_for_pipeline_processes_and_update_status(
+         let separate_group = matches!(&child,
+             ExecutionSpawnResult::StartedProcess(child) if child.pgid().is_some());
+         let program = matches!(&child, ExecutionSpawnResult::StartedProcess(_));
+-        // Each stage of a pipeline of more than one command is a child of the shell, as in bash.
+-        let child_process = pipeline.seq.len() > 1 || program;
+-        let (wait_result, signal) = if stopped_children.is_empty() {
++        let lastpipe = shell.options().run_last_pipeline_cmd_in_current_shell
++            && !shell.options().enable_job_control;
++        let in_shell = process_spawn_results.is_empty() && lastpipe;
++        let child_process = program || (pipeline.seq.len() > 1 && !in_shell);
++        let (wait_result, signal) = if let Some(programs) = &params.job_processes {
++            wait_in_background_job(child, programs).await?
++        } else if stopped_children.is_empty() {
+             child.wait_with_signal().await?
+         } else {
+             (child.poll().await?, None)
+diff --git a/brush-core/src/jobs.rs b/brush-core/src/jobs.rs
+index f40b8bbc617ac0d8d5be5154de5afe27b71de893..22d0eb9479b1e30da8e79cae83ad17b057ebd050 100644
+--- a/brush-core/src/jobs.rs
++++ b/brush-core/src/jobs.rs
+@@ -18,8 +18,49 @@ use crate::traps;
+ 
+ pub(crate) type JobResult = (Job, Result<ExecutionResult, error::Error>);
+ 
+-/// The process IDs of the running programs of a job in the background.
+-pub(crate) type JobProcesses = std::sync::Arc<std::sync::Mutex<Vec<sys::process::ProcessId>>>;
++/// The running programs of a job in the background.
++pub(crate) type JobProcesses = std::sync::Arc<JobPrograms>;
++
++/// The running programs of a job in the background, and their status while they're stopped.
++#[derive(Default)]
++pub(crate) struct JobPrograms {
++    /// The process IDs of the running programs.
++    pub(crate) running: std::sync::Mutex<Vec<sys::process::ProcessId>>,
++    stop: tokio::sync::watch::Sender<Option<ExecutionExitCode>>,
++}
++
++impl JobPrograms {
++    /// Records that a program of the job stopped, with the given status.
++    pub(crate) fn stopped(&self, status: ExecutionExitCode) {
++        self.stop.send_replace(Some(status));
++    }
++
++    /// Returns the status of the programs while they're stopped.
++    fn stop_status(&self) -> Option<ExecutionExitCode> {
++        *self.stop.borrow()
++    }
++
++    /// Waits until the programs stop, and returns their status.
++    async fn next_stop(&self) -> ExecutionResult {
++        let mut stops = self.stop.subscribe();
++        let status = stops.wait_for(Option::is_some).await.map(|status| *status);
++        status.ok().flatten().unwrap_or_default().into()
++    }
++
++    /// Continues the stopped programs, with each of their process groups.
++    fn continue_all(&self) {
++        self.stop.send_replace(None);
++        for pid in self
++            .running
++            .lock()
++            .unwrap_or_else(PoisonError::into_inner)
++            .iter()
++        {
++            let _ = sys::signal::continue_process_group(*pid)
++                .or_else(|_| sys::signal::continue_process(*pid));
++        }
++    }
++}
+ 
+ /// The first ID of the shell's own that a job with no process gets for `$!`. It is above the
+ /// highest process ID of each system, so that no process has one.
+@@ -531,6 +572,9 @@ impl Job {
+ 
+         tracing::debug!(target: trace_categories::JOBS, "Polling job {} for completion...", self.id);
+ 
++        if (self.processes.as_ref()).is_some_and(|programs| programs.stop_status().is_some()) {
++            self.state = JobState::Stopped;
++        }
+         while !self.tasks.is_empty() {
+             let task = &mut self.tasks[0];
+             match task.poll() {
+@@ -565,7 +609,14 @@ impl Job {
+         let mut result = ExecutionResult::success();
+ 
+         while let Some(task) = self.tasks.back_mut() {
+-            match task.wait().await? {
++            let waited = match &self.processes {
++                Some(programs) => tokio::select! {
++                    waited = task.wait() => waited?,
++                    status = programs.next_stop() => JobTaskWaitResult::Stopped(status),
++                },
++                None => task.wait().await?,
++            };
++            match waited {
+                 JobTaskWaitResult::Completed(execution_result) => {
+                     result = execution_result;
+                     self.tasks.pop_back();
+@@ -622,6 +673,9 @@ impl Job {
+             sys::signal::continue_process_group(pgid)
+         } else if let Some(pid) = self.representative_pid() {
+             sys::signal::continue_process(pid)
++        } else if let Some(programs) = &self.processes {
++            programs.continue_all();
++            Ok(())
+         } else {
+             Err(error::ErrorKind::FailedToSendSignal.into())
+         }
+@@ -677,6 +731,7 @@ impl Job {
+         }
+         let programs = self.processes.as_ref().map_or_else(Vec::new, |processes| {
+             processes
++                .running
+                 .lock()
+                 .unwrap_or_else(PoisonError::into_inner)
+                 .clone()
+diff --git a/brush-core/src/processes.rs b/brush-core/src/processes.rs
+index ae49e93bfe81f4a85482d9c298c3b3fe5ba9445b..e39c99deef3c81ed5cb032f586d2e974741279ec 100644
+--- a/brush-core/src/processes.rs
++++ b/brush-core/src/processes.rs
+@@ -31,7 +31,7 @@ pub struct ChildProcess {
+ impl Drop for ChildProcess {
+     fn drop(&mut self) {
+         if let (Some(processes), Some(pid)) = (&self.job_processes, self.pid) {
+-            let mut processes = processes.lock().unwrap_or_else(PoisonError::into_inner);
++            let mut processes = (processes.running.lock()).unwrap_or_else(PoisonError::into_inner);
+             processes.retain(|running| *running != pid);
+         }
+     }
+@@ -68,6 +68,7 @@ impl ChildProcess {
+     pub(crate) fn join_job(mut self, processes: Option<&crate::jobs::JobProcesses>) -> Self {
+         if let (Some(processes), Some(pid)) = (processes, self.pid) {
+             processes
++                .running
+                 .lock()
+                 .unwrap_or_else(PoisonError::into_inner)
+                 .push(pid);
+diff --git a/brush-shell/tests/cases/compat/builtins/jobs.yaml b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+index d279c63729023ab437ed5c4ff4f927c698486936..3ac5aa543814c97cfe1ec7c757eb9736ef615c49 100644
+--- a/brush-shell/tests/cases/compat/builtins/jobs.yaml
++++ b/brush-shell/tests/cases/compat/builtins/jobs.yaml
+@@ -78,7 +78,6 @@ cases:
+       echo "disown: $?"
+ 
+   - name: "wait returns once a job stops, and the job stays stopped"
+-    known_failure: true # TODO(jobs): wait doesn't return for a job that stops, and fg can't continue it
+     ignore_stderr: true
+     stdin: |
+       set -m
+@@ -89,7 +88,6 @@ cases:
+       rm stopped.txt
+ 
+   - name: "fg notices a job it continued stopping again"
+-    known_failure: true # TODO(jobs): wait doesn't return for a job that stops, and fg can't continue it
+     ignore_stderr: true
+     stdin: |
+       set -m
+@@ -112,7 +110,6 @@ cases:
+       echo done
+ 
+   - name: "wait for a job that's stopped returns at once"
+-    known_failure: true # TODO(jobs): wait doesn't return for a job that stops, and fg can't continue it
+     ignore_stderr: true
+     stdin: |
+       set -m
+@@ -122,7 +119,6 @@ cases:
+       kill -9 %1
+ 
+   - name: "wait for every job leaves out the stopped ones"
+-    known_failure: true # TODO(jobs): wait doesn't return for a job that stops, and fg can't continue it
+     ignore_stderr: true
+     stdin: |
+       set -m

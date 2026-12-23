@@ -1,0 +1,35 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index a62b53d9ba9aad5d3e1e3537107a2e2569b67d34..b9a5c7df1b2424779d5918337acd7bab955176b5 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -371,6 +371,18 @@ impl DeclareCommand {
+         let Some(name) = self.declared_name(context, name, initial_value.as_ref(), lookup)? else {
+             return Ok(false);
+         };
++
++        if create_var_local
++            && context
++                .shell
++                .env()
++                .get_using_policy(&name, EnvironmentLookup::OnlyInGlobal)
++                .is_some_and(ShellVariable::is_readonly)
++        {
++            let command = &context.command_name;
++            writeln!(context.stderr(), "{command}: {name}: readonly variable")?;
++            return Ok(false);
++        }
+         if let (DeclareVerb::Readonly, Some(value)) = (verb, &initial_value) {
+             crate::export::trace_assignment(context, &name, value, append).await;
+         }
+diff --git a/brush-shell/tests/cases/compat/errors.yaml b/brush-shell/tests/cases/compat/errors.yaml
+index 5cae69fcd39876178d7f40206bfa000dbc65e4eb..393d7530edc8a2529db3788856a8213b25c4b41b 100644
+--- a/brush-shell/tests/cases/compat/errors.yaml
++++ b/brush-shell/tests/cases/compat/errors.yaml
+@@ -276,7 +276,6 @@ cases:
+       echo "not reached"
+ 
+   - name: "local of a readonly variable fails"
+-    known_failure: true # TODO(local): local shadows a readonly variable rather than failing with status 1
+     ignore_stderr: true
+     stdin: |
+       readonly r=1

@@ -1,0 +1,58 @@
+diff --git a/brush-parser/src/word.rs b/brush-parser/src/word.rs
+index 2da2a62fd838367952f94251d1dd5115a9650285..38f722f5e618438be689185c53ff90011dbad267 100644
+--- a/brush-parser/src/word.rs
++++ b/brush-parser/src/word.rs
+@@ -1263,8 +1263,7 @@ peg::parser! {
+         // As in bash, these always start an expansion, whose end the tokenizer finds (so it
+         // always does, in a word the tokenizer accepted). If none parses, the text is malformed
+         // (e.g., unterminated, or nested too deeply), so its `$` mustn't be taken as literal text.
+-        // TODO(expansion): #540: the same holds for `${`, which is still taken as text.
+-        rule expansion_opener() = "$" ['(' | '[']
++        rule expansion_opener() = "$" ['(' | '[' | '{']
+ 
+         rule parameter_expression() -> ParameterExpr =
+             indirect:parameter_indirection() parameter:parameter() test_type:parameter_test_type() "-" default_value:parameter_expression_word()? {
+diff --git a/brush-shell/tests/cases/compat/here.yaml b/brush-shell/tests/cases/compat/here.yaml
+index 13c70a5a7c84b9c227e908c50ff9166cfb092459..a5c3cb4d7b660c6075c0b5455eee14304369c4d9 100644
+--- a/brush-shell/tests/cases/compat/here.yaml
++++ b/brush-shell/tests/cases/compat/here.yaml
+@@ -463,7 +463,6 @@ cases:
+       echo "rc=$?"
+ 
+   - name: "Here doc with unterminated parameter expansion"
+-    known_failure: true # TODO(expansion): #540: unterminated '${' is silently treated as literal text
+     ignore_stderr: true
+     stdin: |
+       cat <<EOF
+@@ -840,7 +839,6 @@ cases:
+       echo "rc=$?"
+ 
+   - name: "Malformed parameter expansions in here doc"
+-    known_failure: true # bash reports one it can't parse and doesn't run the command; brush shows it as written
+     stdin: |
+       x=XVAL
+       (cat <<EOF
+diff --git a/brush-shell/tests/cases/compat/prompt.yaml b/brush-shell/tests/cases/compat/prompt.yaml
+index 64b9cb32f9bde763126eaf5ef1f0e2a605d4f47c..c76dee308b7ae23dd742bced72c302e6e42419cf 100644
+--- a/brush-shell/tests/cases/compat/prompt.yaml
++++ b/brush-shell/tests/cases/compat/prompt.yaml
+@@ -284,7 +284,6 @@ cases:
+       done
+ 
+   - name: "Malformed parameter expansions in prompts"
+-    known_failure: true # bash reports one it can't parse and expands nothing; brush shows it as written and expands the rest
+     stdin: |
+       # (Only whether an error is reported is checked; its wording differs between shells.)
+       x=XVAL
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index c8d0f3b4b85ce3d484c8f2138b910e6240581cb3..157d0c05142ddba816a93ab951c90fdd26f0ede9 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -939,7 +939,6 @@ cases:
+       echo "${u:-<<}" "${u:-<<-}"
+ 
+   - name: "Bad substitution in braced parameter expansion"
+-    known_failure: true # TODO(expansion): #540: a malformed '${...}' is silently treated as literal text
+     ignore_stderr: true # error wording differs
+     stdin: |
+       echo before

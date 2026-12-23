@@ -1,0 +1,223 @@
+diff --git a/brush-builtins/src/fc.rs b/brush-builtins/src/fc.rs
+index c667146508978cafc1723c9e70b7ac20ca33dc48..959bdd93769535861924696d4c8c79a097b32ce2 100644
+--- a/brush-builtins/src/fc.rs
++++ b/brush-builtins/src/fc.rs
+@@ -326,7 +326,7 @@ impl FcCommand {
+ 
+ /// Returns the effective history count (excluding the fc command itself).
+ fn effective_history_count(history: &history::History) -> usize {
+-    history
+-        .count()
+-        .saturating_sub(usize::from(history.has_current_line))
++    history.count().saturating_sub(usize::from(
++        history.has_current_line || history.replaced_line,
++    ))
+ }
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index e0763b929a51633187451c4af2168cb66003f3ed..f0088bb25d016b5d959b7d4571b356bc08af36ed 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -55,6 +55,7 @@ struct HistoryConfig {
+     default_history_file_path: Option<PathBuf>,
+     time_format: Option<String>,
+     time_zone: Option<String>,
++    working_dir: PathBuf,
+ }
+ 
+ brush_winnow_args_adapter::impl_parse_args!(HistoryCommand);
+@@ -71,6 +72,7 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for HistoryCommand {
+             default_history_file_path: context.shell.history_file_path(),
+             time_format: context.shell.history_time_format(),
+             time_zone: context.shell.env_str("TZ").map(|tz| tz.into_owned()),
++            working_dir: context.shell.working_dir().to_path_buf(),
+         };
+ 
+         let stdout = context.stdout();
+@@ -173,12 +175,8 @@ impl HistoryCommand {
+             return Ok(ExecutionResult::success());
+         }
+ 
+-        if self.append_rest_of_file_to_session {
+-            return error::unimp("history -n is not yet implemented");
+-        }
+-
+-        if self.append_file_to_session {
+-            return error::unimp("history -r is not yet implemented");
++        if self.append_rest_of_file_to_session || self.append_file_to_session {
++            return self.read_history_file(history, config);
+         }
+ 
+         if self.write_session_to_file {
+@@ -201,6 +199,7 @@ impl HistoryCommand {
+                 return Ok(ExecutionResult::success());
+             }
+             history.add(history::Item::new(self.args.join(" ")))?;
++            history.replaced_line = replaces_line;
+             return Ok(ExecutionResult::success());
+         }
+ 
+@@ -223,6 +222,37 @@ impl HistoryCommand {
+         Ok(ExecutionResult::success())
+     }
+ 
++    /// Appends the entries of the history file to the history: with `-r`, all of them, and
++    /// with `-n`, those after the lines that the shell has read.
++    fn read_history_file(
++        &self,
++        history: &mut history::History,
++        config: &HistoryConfig,
++    ) -> Result<ExecutionResult, brush_core::Error> {
++        let path = self
++            .history_file_path(config)
++            .unwrap_or_else(|| Path::new(""));
++        let Ok(text) = std::fs::read_to_string(config.working_dir.join(path)) else {
++            return Ok(ExecutionResult::general_error());
++        };
++        let skipped = if self.append_file_to_session {
++            0
++        } else {
++            history.lines_read
++        };
++        let rest: String = text.split_inclusive('\n').skip(skipped).collect();
++        let read = history::History::import(rest.as_bytes())?;
++        for item in read.iter() {
++            let dirty = self.append_rest_of_file_to_session;
++            history.add(history::Item {
++                dirty,
++                ..item.clone()
++            })?;
++        }
++        history.lines_read = skipped + read.lines_read;
++        Ok(ExecutionResult::success())
++    }
++
+     /// The file named by the first argument, or else the shell's history file.
+     fn history_file_path<'a>(&'a self, config: &'a HistoryConfig) -> Option<&'a Path> {
+         self.args
+@@ -305,6 +335,7 @@ mod tests {
+             default_history_file_path: Some(PathBuf::from("default")),
+             time_format: None,
+             time_zone: None,
++            working_dir: PathBuf::new(),
+         };
+ 
+         let cmd = parse(&["5"])?;
+diff --git a/brush-core/src/history.rs b/brush-core/src/history.rs
+index c2ad6a2d33392b37fbe4c1bcb3da5fe0227b491f..b3fd22135da25becdf291ebe6c336015bcd507a2 100644
+--- a/brush-core/src/history.rs
++++ b/brush-core/src/history.rs
+@@ -24,6 +24,14 @@ pub struct History {
+     /// `fc` replace.
+     #[cfg_attr(feature = "serde", serde(default))]
+     pub has_current_line: bool,
++    /// Whether the newest item is the one that `history -s` put in place of the command line
++    /// that runs now, which `fc` takes as that line, but a second `history -s` doesn't replace.
++    #[cfg_attr(feature = "serde", serde(default))]
++    pub replaced_line: bool,
++    /// The count of history file lines that the shell has read, or appended to the file.
++    /// `history -n` reads the lines after them.
++    #[cfg_attr(feature = "serde", serde(default))]
++    pub lines_read: usize,
+ }
+ 
+ impl History {
+@@ -45,6 +53,7 @@ impl History {
+ 
+         let mut next_timestamp = None;
+         for line_result in buf_reader.lines() {
++            history.lines_read += 1;
+             let line = match line_result {
+                 Ok(line) => line,
+                 // If we couldn't decode the line due to invalid data (perhaps it wasn't
+@@ -71,6 +80,9 @@ impl History {
+ 
+                 continue;
+             }
++            if line.is_empty() {
++                continue;
++            }
+ 
+             let item = Item {
+                 id: history.next_id,
+@@ -166,6 +178,8 @@ impl History {
+ 
+         item.id = id;
+         self.next_id += 1;
++        self.has_current_line = false;
++        self.replaced_line = false;
+ 
+         self.items.push_back_mut(item);
+ 
+@@ -221,6 +235,7 @@ impl History {
+             std::io::BufWriter::new(file_options.create(true).open(history_file_path.as_ref())?);
+ 
+         let mut written = Vec::new();
++        let mut lines_written = 0;
+         for (index, item) in self.items.iter().enumerate() {
+             if unsaved_items_only && !item.dirty {
+                 continue;
+@@ -228,9 +243,11 @@ impl History {
+ 
+             if write_timestamps && let Some(timestamp) = item.timestamp {
+                 writeln!(file, "#{}", timestamp.as_unix_seconds())?;
++                lines_written += 1;
+             }
+ 
+             writeln!(file, "{}", item.command_line)?;
++            lines_written += 1;
+ 
+             if unsaved_items_only {
+                 written.push(index);
+@@ -246,6 +263,9 @@ impl History {
+                 item.dirty = false;
+             }
+         }
++        if append {
++            self.lines_read += lines_written;
++        }
+ 
+         Ok(())
+     }
+@@ -662,6 +682,30 @@ mod tests {
+         Ok(())
+     }
+ 
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_history_saved_before_the_count_of_read_lines_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("lines_read");
++        }
++        let loaded: History = serde_json::from_value(saved)?;
++        assert_eq!(loaded.lines_read, 0);
++        Ok(())
++    }
++
++    #[cfg(feature = "serde")]
++    #[test]
++    fn a_history_saved_before_the_replaced_line_flag_loads() -> anyhow::Result<()> {
++        let mut saved = serde_json::to_value(history(&["echo one"])?)?;
++        if let Some(fields) = saved.as_object_mut() {
++            fields.remove("replaced_line");
++        }
++        let loaded: History = serde_json::from_value(saved)?;
++        assert!(!loaded.replaced_line);
++        Ok(())
++    }
++
+     /// Removing an item shifts the positions of those after it (as `history -d` shows), but
+     /// no item's ID changes: an ID names its item for good.
+     #[test]
+diff --git a/brush-core/src/shell/history.rs b/brush-core/src/shell/history.rs
+index e69003159b8c32c6c99ac928b8de10931e1a508f..36046365ffe2ffac339cba24866de1688b018836 100644
+--- a/brush-core/src/shell/history.rs
++++ b/brush-core/src/shell/history.rs
+@@ -99,6 +99,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(());
+         };
+         history.has_current_line = false;
++        history.replaced_line = false;
+         if !self.options.enable_command_history {
+             return Ok(());
+         }

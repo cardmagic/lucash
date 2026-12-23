@@ -1,0 +1,64 @@
+name: "Compat patch background-job-kill"
+cases:
+  - name: "Kill a background pipeline by job spec"
+    ignore_stderr: true
+    stdin: |
+      sleep 3 | sleep 3 &
+      kill %1
+      wait %1
+      echo "status: $?"
+
+  - name: "kill and wait take a job's $!"
+    stdin: |
+      sleep 5 &
+      kill $!
+      wait $!
+      echo "status: $?"
+      { sleep 0.1; exit 3; } &
+      wait $!
+      echo "status: $?"
+
+  - name: "wait %job for a job killed before it"
+    stdin: |
+      n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
+      kill %1
+      sleep 0.2
+      wait %1
+      echo "status: $?"
+  # bash runs `cmd &` in the job's own process: a signal to its `$!` or `%job` reaches the
+  # program alone, and `wait` reports what the program did with it.
+
+  - name: "a job's program gets a signal sent to its $! once, and the job goes on"
+    stdin: |
+      sh -c 'trap "echo got >> got.txt" USR1; echo ready > ready; until [ -e go ]; do sleep 0.05; done' &
+      while [ ! -s ready ]; do sleep 0.05; done
+      kill -USR1 $!
+      n=0; until [ -s got.txt ] || [ $n -ge 60 ]; do sleep 0.05; n=$((n + 1)); done
+      touch go
+      wait $!
+      echo "status: $?"
+      cat got.txt
+      rm ready go got.txt
+  # The child ends as soon as it has signaled, so its CHLD trap may run with the USR1 trap:
+  # the signal that interrupted the wait still gives the status.
+
+  - name: "kill signals a background job running shell code"
+    stdin: |
+      # Bounded, so that a shell that can't kill it doesn't wait forever.
+      n=0; while [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done &
+      kill %1
+      wait %1
+      echo "status=$?"
+  #
+  # SIGCHLD traps
+  #
+
+  - name: "kill ends a job of shell code only with a signal that ends a process"
+    ignore_stderr: true
+    stdin: |
+      { sleep 1; exit 3; } &
+      kill -CONT $!; echo "cont: $?"
+      wait $!; echo "status: $?"
+      { sleep 1; exit 4; } &
+      kill -HUP %1; echo "hup: $?"
+      wait %1; echo "status: $?"

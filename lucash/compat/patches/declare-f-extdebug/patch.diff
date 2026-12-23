@@ -1,0 +1,33 @@
+diff --git a/brush-builtins/src/declare.rs b/brush-builtins/src/declare.rs
+index 8a0c16f275bc43a2ae9e49d31307aab21f6685a0..7b8b86ca24af195d8d5a56dd77f6d3b50ac08e0d 100644
+--- a/brush-builtins/src/declare.rs
++++ b/brush-builtins/src/declare.rs
+@@ -223,6 +223,16 @@ impl DeclareCommand {
+             if let Some(func_registration) = context.shell.funcs().get(name) {
+                 if self.print() {
+                     self.display_function(context, name, func_registration)?;
++                } else if self.function_names_only() && context.shell.options().enable_debugger {
++                    let source = func_registration.source();
++                    let first_line = source.start.as_ref().map_or(1, |start| start.line);
++                    let line = func_registration
++                        .definition()
++                        .fname
++                        .loc
++                        .as_ref()
++                        .map_or(first_line, |span| first_line - 1 + span.start.line);
++                    writeln!(context.stdout(), "{name} {line} {}", source.source)?;
+                 } else if self.function_names_only() {
+                     writeln!(context.stdout(), "{name}")?;
+                 } else {
+diff --git a/brush-shell/tests/cases/compat/options/extdebug.yaml b/brush-shell/tests/cases/compat/options/extdebug.yaml
+index da16d905f02669066489fd3b88784b4e37b89816..cf15008959c0677491cfd1aea66ca0bd97fe037f 100644
+--- a/brush-shell/tests/cases/compat/options/extdebug.yaml
++++ b/brush-shell/tests/cases/compat/options/extdebug.yaml
+@@ -192,7 +192,6 @@ cases:
+       declare -F myfunc
+ 
+   - name: "declare -F - shows filename and line number with extdebug"
+-    known_failure: true # TODO(extdebug): declare -F not showing source info
+     test_files:
+       - path: "funcs.sh"
+         contents: |

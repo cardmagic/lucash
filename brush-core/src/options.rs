@@ -2,7 +2,7 @@
 
 use itertools::Itertools;
 
-use crate::{CreateOptions, extensions, namedoptions};
+use crate::{CreateOptions, extensions, namedoptions, sys};
 
 /// Runtime changeable options for a shell instance.
 #[derive(Clone, Default)]
@@ -220,7 +220,8 @@ impl RuntimeOptions {
                 .disallow_overwriting_regular_files_via_output_redirection,
             do_not_execute_commands: create_options.do_not_execute_commands,
             enable_command_history: create_options.interactive,
-            enable_job_control: create_options.interactive,
+            enable_job_control: create_options.interactive
+                && sys::terminal::has_controlling_terminal(),
             exit_after_one_command: create_options.exit_after_one_command,
             read_commands_from_stdin: create_options.read_commands_from_stdin,
             command_string_mode: create_options.command_string_mode,
@@ -245,6 +246,7 @@ impl RuntimeOptions {
             interactive_comments: true,
             expand_prompt_strings: true,
             source_builtin_searches_path: true,
+            extended_globbing: true,
             perform_brace_expansion: true,
             quote_all_metachars_in_completion: true,
             programmable_completion: true,

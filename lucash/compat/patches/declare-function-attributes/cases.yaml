@@ -1,0 +1,74 @@
+name: "Compat patch declare-function-attributes"
+cases:
+  - name: "declare -F -x lists only exported functions"
+    stdin: |
+      f() { :; }
+      g() { :; }
+      declare -fx g
+      declare -F -x
+
+  - name: "declare -ft records the trace attribute"
+    stdin: |
+      f() { :; }
+      declare -ft f
+      declare -F
+
+  - name: "declare +ft combines a mode option and an attribute option"
+    stdin: |
+      f() { :; }
+      declare -ft f
+      declare +ft f
+      echo "status: $?"
+      declare -pF f
+      declare -p f
+
+  - name: "declare -F shows the attributes of each function and filters by them"
+    stdin: |
+      f() { :; }
+      g() { :; }
+      h() { :; }
+      declare -fx g
+      declare -ft h
+      declare -fxt f
+      declare -F
+      echo ---
+      declare -F -t
+      echo ---
+      declare -F -xt
+      echo ---
+      declare -pF f g h
+      echo ---
+      declare -F f
+      echo ---
+      declare -F +x
+
+  - name: "declare -F with another attribute lists no function"
+    stdin: |
+      f() { :; }
+      declare -fx f
+      declare -F -i
+      echo "i: $?"
+      declare -F -r
+      echo "r: $?"
+
+  - name: "declare -f shows the attributes after a definition"
+    stdin: |
+      f() { :; }
+      g() { :; }
+      h() { :; }
+      declare -fx g
+      declare -ft f
+      declare -f
+      echo ---
+      declare -f -x
+      echo ---
+      declare -f f g
+      echo ---
+      declare -fp g h
+
+  - name: "declare -f +t takes away the trace attribute"
+    stdin: |
+      f() { :; }
+      declare -ft f
+      declare -f +t f
+      declare -F

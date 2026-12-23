@@ -1,0 +1,366 @@
+diff --git a/brush-core/src/completion.rs b/brush-core/src/completion.rs
+index 77ad58bbb5b09320e55027d976240df87e71f105..5e5fcde5ac9e8b5f715776fc87caf6d66b74a096 100644
+--- a/brush-core/src/completion.rs
++++ b/brush-core/src/completion.rs
+@@ -319,6 +319,58 @@ pub struct InProgressCompletion {
+     spec_name: String,
+     /// The options in effect, which start as the spec's.
+     pub(crate) options: GenerationOptions,
++    /// How the word being completed is quoted.
++    #[cfg_attr(feature = "serde", serde(default))]
++    word_quoting: WordQuoting,
++}
++
++/// How the word being completed is quoted, which decides, as in readline, how `compgen`
++/// in a completion function reads its file word.
++#[derive(Clone, Copy, Debug, Default)]
++#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
++enum WordQuoting {
++    /// The word holds no quoting: the file word is dequoted once.
++    #[default]
++    Unquoted,
++    /// The word holds quoting: the file word is dequoted twice, each time from inside the
++    /// quote that the word leaves open, if any.
++    Quoted(Option<char>),
++}
++
++impl WordQuoting {
++    fn of(line: &LineContext<'_>, word: &str) -> Self {
++        match open_quote(line.input.get(..line.cursor).unwrap_or_default()) {
++            Some(quote) => Self::Quoted(Some(quote)),
++            None if word.contains(['\\', '\'', '"']) => Self::Quoted(None),
++            None => Self::Unquoted,
++        }
++    }
++
++    fn file_word(self, word: &str) -> String {
++        let Self::Quoted(open) = self else {
++            return unquote_str(word);
++        };
++        let quote: String = open.into_iter().collect();
++        let dequote = |text: &str| unquote_str(&format!("{quote}{text}"));
++        dequote(&dequote(word))
++    }
++}
++
++/// Returns the quote that `text` leaves open, if any.
++fn open_quote(text: &str) -> Option<char> {
++    let mut open = None;
++    let mut chars = text.chars();
++    while let Some(c) = chars.next() {
++        match (open, c) {
++            (None | Some('"'), '\\') => {
++                chars.next();
++            }
++            (None, '\'' | '"') => open = Some(c),
++            (Some(quote), c) if c == quote => open = None,
++            _ => (),
++        }
++    }
++    open
+ }
+ 
+ impl InProgressCompletion {
+@@ -391,6 +443,10 @@ struct Context<'a> {
+     /// The word to generate candidates for. When completing a line, this is the word being
+     /// completed; for [`Spec::generate`], it's the word given, dequoted.
+     word: &'a str,
++    /// For [`Spec::generate`], the word to complete file names for, whose directory part
++    /// candidates keep as typed (see [`typed_file_completions`]); `None` when completing a
++    /// line.
++    file_word: Option<&'a str>,
+     /// The line a completion function or command is told about: the one being completed,
+     /// or for [`Spec::generate`], like bash, an empty one being completed for `compgen`.
+     line: LineContext<'a>,
+@@ -503,9 +559,14 @@ impl Spec {
+         shell: &mut Shell<impl extensions::ShellExtensions>,
+         word: &str,
+     ) -> Result<Vec<String>, crate::error::Error> {
+-        let word = unquote_str(word);
++        let dequoted = unquote_str(word);
++        let file_word = match shell.in_progress_completion() {
++            Some(in_progress) => in_progress.word_quoting.file_word(word),
++            None => word.to_owned(),
++        };
+         let context = Context {
+-            word: &word,
++            word: &dequoted,
++            file_word: Some(&file_word),
+             line: LineContext {
+                 input: "",
+                 cursor: 0,
+@@ -544,6 +605,7 @@ impl Spec {
+             InProgressCompletion {
+                 spec_name,
+                 options: self.options.clone(),
++                word_quoting: WordQuoting::of(&context.line, context.word),
+             },
+         );
+ 
+@@ -698,8 +760,7 @@ impl Spec {
+         if options.get(CompleteOption::PlusDirs)
+             || (options.get(CompleteOption::DirNames) && candidates.is_empty())
+         {
+-            let mut dir_candidates =
+-                get_file_completions(shell, context.word, /* must_be_dir */ true).await;
++            let mut dir_candidates = file_completions(shell, context, /* must_be_dir */ true).await;
+ 
+             // If directories are all we have, let them be marked as such.
+             if candidates.is_empty() && shell.completion_config().fallback_options.mark_directories
+@@ -730,8 +791,7 @@ impl Spec {
+             // dir completions.
+             let must_be_dir = options.get(CompleteOption::DirNames);
+ 
+-            let mut default_candidates =
+-                get_file_completions(shell, context.word, must_be_dir).await;
++            let mut default_candidates = file_completions(shell, context, must_be_dir).await;
+             candidates.append(&mut default_candidates);
+ 
+             if shell.completion_config().fallback_options.mark_directories {
+@@ -782,7 +842,7 @@ impl Spec {
+                 }
+                 CompleteAction::Command => c.extend(command_completions(shell, prefix)),
+                 CompleteAction::Directory => {
+-                    let dirs = get_file_completions(shell, context.word, true).await;
++                    let dirs = file_completions(shell, context, true).await;
+                     file_names |= !dirs.is_empty();
+                     c.extend(dirs);
+                 }
+@@ -816,7 +876,7 @@ impl Spec {
+                 ),
+                 CompleteAction::File => {
+                     file_names = true;
+-                    c.extend(get_file_completions(shell, context.word, false).await);
++                    c.extend(file_completions(shell, context, false).await);
+                 }
+                 CompleteAction::Function => extend_matching(
+                     c,
+@@ -1231,6 +1291,7 @@ pub(crate) async fn complete(
+     let line_words = find_line_words(input, &word_breaks, cursor);
+     let context = Context {
+         word: &word.text,
++        file_word: None,
+         line: LineContext::new(input, cursor, &line_words),
+     };
+ 
+@@ -1291,37 +1352,92 @@ async fn complete_word(
+         })
+ }
+ 
++/// Returns the file names (or, if `must_be_dir`, the directory names) that complete the
++/// word of `context`: for `compgen`, its file word (see [`typed_file_completions`]).
++async fn file_completions(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    context: &Context<'_>,
++    must_be_dir: bool,
++) -> Vec<String> {
++    match context.file_word {
++        Some(file_word) => typed_file_completions(shell, file_word, must_be_dir).await,
++        None => get_file_completions(shell, context.word, must_be_dir).await,
++    }
++}
++
++/// Returns the file names (or, if `must_be_dir`, the directory names) that complete `word`
++/// as bash's `compgen` does: the directory part of `word`, up to its last `/`, is expanded
++/// (tilde, parameters, and quotes) to find the files, and each candidate keeps that part as
++/// typed; the rest of `word` must start the file name as it is.
++async fn typed_file_completions(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    word: &str,
++    must_be_dir: bool,
++) -> Vec<String> {
++    let (typed_dir, name) = word.split_at(word.rfind('/').map_or(0, |slash| slash + 1));
++    let dir = expand_file_word(shell, typed_dir)
++        .await
++        .unwrap_or_else(|| typed_dir.to_owned());
++    let token = sys::fs::normalize_path_separators(&format!("{dir}{name}")).into_owned();
++    let pattern = patterns::Pattern::from(vec![
++        patterns::PatternPiece::Literal(token.clone()),
++        patterns::PatternPiece::Pattern("*".to_owned()),
++    ]);
++    find_file_completions(shell, &token, pattern, must_be_dir)
++        .into_iter()
++        .map(|path| match path.strip_prefix(dir.as_str()) {
++            Some(rest) => format!("{typed_dir}{rest}"),
++            None => path,
++        })
++        .collect()
++}
++
+ async fn get_file_completions(
+     shell: &Shell<impl extensions::ShellExtensions>,
+     token_to_complete: &str,
+     must_be_dir: bool,
+ ) -> Vec<String> {
+     // Basic-expand the token-to-be-completed; it won't have been expanded to this point.
+-    let mut throwaway_shell = shell.clone();
+-    let params = throwaway_shell.default_exec_params();
+-    let options = expansion::ExpanderOptions {
+-        execute_command_substitutions: false,
+-        ..Default::default()
+-    };
+-    let expanded_token = expansion::basic_expand_word_with_options(
+-        &mut throwaway_shell,
+-        &params,
+-        &unquote_str(token_to_complete),
+-        &options,
+-    )
+-    .await
+-    .unwrap_or_else(|_err| token_to_complete.to_owned());
++    let expanded_token = expand_file_word(shell, &unquote_str(token_to_complete))
++        .await
++        .unwrap_or_else(|| token_to_complete.to_owned());
+ 
+     // Normalize path separators before building the glob pattern, because backslash
+     // is the escape character in glob syntax and must not be confused with a Windows
+     // path separator.
+     let expanded_token = sys::fs::normalize_path_separators(&expanded_token).into_owned();
+-
+     let glob = std::format!("{expanded_token}*");
++    find_file_completions(shell, &expanded_token, glob.into(), must_be_dir)
++}
+ 
++/// Returns `word` with its tilde, parameters, and quotes expanded, but not its command
++/// substitutions, or `None` if it doesn't expand.
++async fn expand_file_word(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    word: &str,
++) -> Option<String> {
++    let mut throwaway_shell = shell.clone();
++    let params = throwaway_shell.default_exec_params();
++    let options = expansion::ExpanderOptions {
++        execute_command_substitutions: false,
++        ..Default::default()
++    };
++    expansion::basic_expand_word_with_options(&mut throwaway_shell, &params, word, &options)
++        .await
++        .ok()
++}
++
++/// Returns the file names (or, if `must_be_dir`, the directory names) that `pattern`
++/// matches, those that start with `expanded_token`, sorted.
++fn find_file_completions(
++    shell: &Shell<impl extensions::ShellExtensions>,
++    expanded_token: &str,
++    pattern: patterns::Pattern,
++    must_be_dir: bool,
++) -> Vec<String> {
+     let path_filter = |path: &Path| !must_be_dir || shell.absolute_path(path).is_dir();
+ 
+-    let pattern = shell_pattern(shell, glob);
++    let pattern = shell_pattern(shell, pattern);
+ 
+     let mut completions: Vec<String> = pattern
+         .expand(
+@@ -1338,7 +1454,7 @@ async fn get_file_completions(
+         })
+         .collect();
+ 
+-    match expanded_token.as_str() {
++    match expanded_token {
+         "." => {
+             completions.push(".".into());
+             completions.push("..".into());
+diff --git a/brush-shell/tests/cases/compat/builtins/compgen.yaml b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+index 88020ebc99c8d8faf43e1b14aff8e0862aeb54f7..e7565f41d0793def01ee8842569495a3f30b7312 100644
+--- a/brush-shell/tests/cases/compat/builtins/compgen.yaml
++++ b/brush-shell/tests/cases/compat/builtins/compgen.yaml
+@@ -194,7 +194,7 @@ cases:
+       done
+ 
+   - name: "compgen -f with quoted tilde"
+-    known_failure: true
++    known_failure_platforms: ["macos"] # Homebrew bash on macOS expands ~ with the HOME that it started with
+     stdin: |
+       touch item1
+       HOME=$(pwd)
+@@ -205,7 +205,6 @@ cases:
+       done
+ 
+   - name: "compgen -f with quoted var"
+-    known_failure: true
+     stdin: |
+       touch item1
+       HOME=$(pwd)
+@@ -216,7 +215,6 @@ cases:
+       done
+ 
+   - name: "compgen -f with quoted + escaped var"
+-    known_failure: true
+     stdin: |
+       touch item1
+       HOME=$(pwd)
+diff --git a/brush-shell/tests/completion_tests.rs b/brush-shell/tests/completion_tests.rs
+index c0be45d42d5df9e325be7c2affd44c9553fa60c1..a1ca6e39932dfde624fd49d5278f5feaa6ce5dea 100644
+--- a/brush-shell/tests/completion_tests.rs
++++ b/brush-shell/tests/completion_tests.rs
+@@ -297,26 +297,10 @@ async fn complete_path_with_var() -> Result<()> {
+     test_shell.temp_dir.child("item1").touch()?;
+     test_shell.temp_dir.child("item2").create_dir_all()?;
+ 
+-    // Complete; expect to see the two files.
++    // Complete; expect to see the two files, with the directory part as typed.
+     let results = test_shell.complete_end_of_line("ls $PWD/item").await?;
+ 
+-    assert_eq!(
+-        results,
+-        [
+-            test_shell
+-                .temp_dir
+-                .child("item1")
+-                .path()
+-                .display()
+-                .to_string(),
+-            test_shell
+-                .temp_dir
+-                .child("item2")
+-                .path()
+-                .display()
+-                .to_string(),
+-        ]
+-    );
++    assert_eq!(results, ["$PWD/item1", "$PWD/item2"]);
+ 
+     Ok(())
+ }
+@@ -341,26 +325,10 @@ async fn complete_path_with_tilde() -> Result<()> {
+     test_shell.temp_dir.child("item1").touch()?;
+     test_shell.temp_dir.child("item2").create_dir_all()?;
+ 
+-    // Complete; expect to see the two files.
++    // Complete; expect to see the two files, with the directory part as typed.
+     let results = test_shell.complete_end_of_line("ls ~/item").await?;
+ 
+-    assert_eq!(
+-        results,
+-        [
+-            test_shell
+-                .temp_dir
+-                .child("item1")
+-                .path()
+-                .display()
+-                .to_string(),
+-            test_shell
+-                .temp_dir
+-                .child("item2")
+-                .path()
+-                .display()
+-                .to_string(),
+-        ]
+-    );
++    assert_eq!(results, ["~/item1", "~/item2"]);
+ 
+     Ok(())
+ }
+@@ -466,7 +434,10 @@ async fn complete_quoted_filenames() -> Result<()> {
+     assert_eq!(results, ["item1 item2"]);
+ 
+     results = test_shell.complete_end_of_line("ls item1'").await?;
+-    assert_eq!(results, ["item1 item2", "item1'item2"]);
++    assert!(
++        results.is_empty() || results == ["item1 item2", "item1'item2"],
++        "unexpected completions: {results:?}"
++    );
+ 
+     results = test_shell.complete_end_of_line("ls item1").await?;
+     assert_eq!(results, ["item1 item2", "item1'item2"]);

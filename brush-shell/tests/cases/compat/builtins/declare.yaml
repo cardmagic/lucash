@@ -214,7 +214,6 @@ cases:
       declare -p BASH_ALIASES
 
   - name: "declare reports a failing operand and goes on"
-    known_failure: true # TODO(declare): stops at the first operand it can't apply instead of going on to the next
     ignore_stderr: true
     stdin: |
       readonly r=1
@@ -226,14 +225,12 @@ cases:
       declare -p o p
 
   - name: "declare -A keeps an unset variable unset"
-    known_failure: true # TODO(declare): the associative-array conversion gives an unset value an empty element zero
     stdin: |
       declare v
       declare -A v
       declare -p v
 
   - name: "declare -A refuses readonly and indexed variables"
-    known_failure: true # TODO(declare): the associative-array conversion converts a readonly or unset indexed variable and returns 0
     ignore_stderr: true
     stdin: |
       readonly r=1
@@ -285,8 +282,6 @@ cases:
       echo "marker: $contents"
 
   - name: "Declare expansion error occurs before any operand is applied"
-    known_failure: true # Requires EXIT traps to fire at subshell exit; brush only runs them
-                        # when the top-level shell exits, so the trap below never observes the state.
     stdin: |
       state=state.txt
       : > "$state"
@@ -403,9 +398,6 @@ cases:
       declare -f i
 
   - name: "Displaying a function whose compound commands have redirections"
-    known_failure: true # brush-parser's Display puts no space between a compound command and its
-                        # redirections (`fi2>& 1`, which doesn't parse again; `}2> /dev/null`), and
-                        # prints `2>& 1` and `|cat` where bash prints `2>&1` and `| cat`
     stdin: |
       f() { if true; then :; fi 2>&1; while false; do :; done 3>/dev/null; { :; } 2>/dev/null; }
       declare -f f
@@ -603,7 +595,6 @@ cases:
       declare -p target
 
   - name: "Nameref declare -n with initial value"
-    known_failure: true
     stdin: |
       target="original"
       declare -n ref=target
@@ -611,7 +602,6 @@ cases:
       echo "target: $target"
 
   - name: "Nameref remove attribute with +n"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref=target
@@ -621,7 +611,6 @@ cases:
       declare -p ref
 
   - name: "Nameref to array via declare"
-    known_failure: true
     stdin: |
       arr=(one two three)
       declare -n ref=arr
@@ -631,7 +620,6 @@ cases:
       echo "ref[*]: ${ref[*]}"
 
   - name: "Nameref array modification via declare"
-    known_failure: true
     stdin: |
       arr=(a b c)
       declare -n ref=arr
@@ -640,7 +628,6 @@ cases:
       echo "ref[1]: ${ref[1]}"
 
   - name: "Nameref to associative array via declare"
-    known_failure: true
     stdin: |
       declare -A assoc=(["key1"]="val1" ["key2"]="val2")
       declare -n ref=assoc
@@ -648,7 +635,6 @@ cases:
       echo "ref[key2]: ${ref[key2]}"
 
   - name: "Nameref array iteration in function via local -n"
-    known_failure: true
     stdin: |
       print_array() {
           local -n arr=$1
@@ -662,7 +648,6 @@ cases:
       print_array myarr
 
   - name: "Nameref get keys via declare"
-    known_failure: true
     stdin: |
       declare -A assoc=(["a"]=1 ["b"]=2 ["c"]=3)
       declare -n ref=assoc
@@ -670,7 +655,6 @@ cases:
       echo "count: ${#ref[@]}"
 
   - name: "Nameref array length via declare"
-    known_failure: true
     stdin: |
       arr=(one two three four five)
       declare -n ref=arr
@@ -686,34 +670,29 @@ cases:
       declare -p -n 2>/dev/null | sort
 
   - name: "Single-quoted scalar assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'x=hello'
       echo "$x"
 
   - name: "Single-quoted scalar with dollar sign preserved"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       Y=world
       declare 'x=$Y'
       echo "$x"
 
   - name: "Double-quoted scalar assignment expands"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       Y=world
       declare "x=$Y"
       echo "$x"
 
   - name: "Single-quoted array assignment with -a"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a 'arr=(1 2 3)'
       echo "${arr[@]}"
       echo "${#arr[@]}"
 
   - name: "Single-quoted array assignment with deferred expansion"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a b"
       declare -a 'arr=(${X})'
@@ -721,7 +700,6 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Single-quoted array assignment with IFS splitting"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a,b"
       IFS=, declare -a 'arr=(${X})'
@@ -729,7 +707,6 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Double-quoted compound assignment with escaped expansion"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a b"
       declare -a "arr=(\${X})"
@@ -737,7 +714,6 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Variable-generated compound assignment syntax"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a b"
       value='(${X})'
@@ -746,7 +722,6 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Command-substitution-generated compound assignment syntax"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a b"
       declare -a "arr=$(printf '(%s)' '${X}')"
@@ -754,7 +729,6 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Single-quoted compound value in parsed assignment is reparsed"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a b"
       declare -a arr='(${X})'
@@ -762,13 +736,11 @@ cases:
       echo "${#arr[@]}"
 
   - name: "Single-quoted array assignment without -a is scalar"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'arr=(1 2 3)'
       declare -p arr
 
   - name: "Single-quoted array assignment Gentoo rpm.eclass pattern"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       RPM_COMPRESS_TYPE="lzma zstd"
       IFS=, declare -a 'types=(${RPM_COMPRESS_TYPE})'
@@ -776,7 +748,6 @@ cases:
       echo "${#types[@]}"
 
   - name: "local -a single-quoted array assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       f() {
         X="a b"
@@ -786,13 +757,11 @@ cases:
       f
 
   - name: "Single-quoted indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'arr[0]=hello'
       declare -p arr
 
   - name: "Quoted array assignment does not execute value as shell code"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       payload='(x); printf "INJECTED\n"; #'
       declare -a "arr=$payload"
@@ -807,34 +776,29 @@ cases:
       declare -p arr
 
   - name: "Quoted array assignment applies uppercase attribute"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -au 'arr=(ab Cd)'
       declare -p arr
 
   - name: "Quoted array assignment applies integer attribute"
     # Integer assignment expression evaluation is a broader core assignment issue.
-    known_failure: true
     stdin: |
       declare -ai 'arr=(1+2 3*4)'
       declare -p arr
 
   - name: "Quoted assignment uses existing indexed array type"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       arr=(old)
       declare 'arr=(new values)'
       declare -p arr
 
   - name: "Quoted assignment uses existing associative array type"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -A map=([old]=value)
       declare 'map=([new]=value [other]=two)'
       declare -p map
 
   - name: "Quoted assignment uses declaration target scope"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       arr=(global)
       f() {
@@ -846,7 +810,6 @@ cases:
       declare -p arr
 
   - name: "Quoted global assignment ignores local array type"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       arr=global
       f() {
@@ -858,7 +821,6 @@ cases:
       declare -p arr
 
   - name: "Quoted local declaration does not inherit global array type"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       arr=(global)
       f() {
@@ -869,61 +831,52 @@ cases:
       declare -p arr
 
   - name: "Single-quoted nonzero indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'arr[5]=hello'
       declare -p arr
 
   - name: "Single-quoted indexed element append assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a arr=([0]=one)
       declare 'arr[0]+=two'
       declare -p arr
 
   - name: "Single-quoted associative element append assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -A map=([key]=one)
       declare 'map[key]+=two'
       declare -p map
 
   - name: "Single-quoted arithmetic indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'arr[2+2]=value'
       declare -p arr
 
   - name: "Single-quoted variable arithmetic indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[index+1]=value'
       declare -p arr
 
   - name: "Single-quoted parameter-expanded indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[$index+1]=value'
       declare -p arr
 
   - name: "Single-quoted command-substitution indexed element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare 'arr[$(echo 2)+index]=value'
       declare -p arr
 
   - name: "Single-quoted parameter-expanded associative element assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key="space key"
       declare -A 'map[$key]=value'
       declare -p map
 
   - name: "Single-quoted indexed subscript expands without re-expanding value"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=2
       value=expanded
@@ -931,7 +884,6 @@ cases:
       declare -p arr
 
   - name: "Single-quoted associative subscript expands without re-expanding value"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key="space key"
       value=expanded
@@ -939,7 +891,6 @@ cases:
       declare -p map
 
   - name: "Single-quoted append assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'text=one'
       declare 'text+=two' 2>/dev/null
@@ -947,14 +898,12 @@ cases:
       declare -p text
 
   - name: "Single-quoted array-like scalar assignment with +a"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare +a 'arr=(1 2)'
       echo "status: $?"
       declare -p arr
 
   - name: "Cannot remove indexed array attribute with +a"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a arr=(1 2)
       declare +a arr 2>/dev/null
@@ -969,7 +918,6 @@ cases:
       declare -p arr
 
   - name: "Single-quoted associative array assignment"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -A 'map=([alpha]=one [beta]=two)' 2>/dev/null
       echo "status: $?"
@@ -999,7 +947,6 @@ cases:
       f
 
   - name: "Function shadowing declare is reached through command"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare() { echo "shadow declare: [$*]"; }
       command declare cx=1
@@ -1022,7 +969,6 @@ cases:
       declare -p arr
 
   - name: "Temporary IFS does split a quoted compound declare operand"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       X="a,b"
       IFS=, declare -a 'arr=(${X})'
@@ -1081,14 +1027,12 @@ cases:
   # like a subscript.
   #
   - name: "Assignment value ending in a bracket is not a subscripted name"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       v='[a]'
       declare "x=$v"
       declare -p x
 
   - name: "Assignment value containing brackets is preserved"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare 'a[1]=v[2]'
       declare -p a
@@ -1102,7 +1046,6 @@ cases:
   # Regression coverage: `+a`/`+A` report why they refuse to remove an array attribute.
   #
   - name: "Removing array attribute reports an error"
-    known_failure: true # TODO: declare improvements required
     ignore_stderr: true
     stdin: |
       declare -a arr=(1 2)
@@ -1111,7 +1054,6 @@ cases:
       declare -p arr
 
   - name: "Removing array attribute from a declared but unset array fails"
-    known_failure: true # TODO: declare improvements required
     ignore_stderr: true
     stdin: |
       declare -a arr
@@ -1120,7 +1062,6 @@ cases:
       declare -p arr
 
   - name: "Removing associative array attribute fails"
-    known_failure: true # TODO: declare improvements required
     ignore_stderr: true
     stdin: |
       declare -A map=([k]=v)
@@ -1143,7 +1084,6 @@ cases:
   # deliberately expands to command-substitution syntax, so a second expansion is visible in the
   # result and the two cases cannot be collapsed without failing.
   - name: "Subscript of a parsed element assignment is expanded a second time"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key='$(echo SECOND)'
       declare -A m
@@ -1157,7 +1097,6 @@ cases:
       declare -p m
 
   - name: "Quoted element subscript is expanded exactly once"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       key='$(echo SECOND)'
       declare -A m
@@ -1165,7 +1104,6 @@ cases:
       declare -p m
 
   - name: "Parsed indexed subscript is arithmetically evaluated"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       index=3
       declare arr[index+1]=v
@@ -1178,7 +1116,6 @@ cases:
       declare -p m
 
   - name: "Compound indexed key is arithmetically evaluated"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a a=([2+2]=v)
       declare -p a
@@ -1186,7 +1123,6 @@ cases:
   - name: "Compound value assigned to an array element targets the whole array"
     # A shell drops the subscript and applies the compound assignment to the whole array; brush
     # stores the compound text as the element's literal value.
-    known_failure: true
     stdin: |
       declare -a n=(1)
       declare -a 'n[0]=(9 8)'
@@ -1232,7 +1168,6 @@ cases:
   - name: "Display filtered by several attributes lists any that match"
     # A shell combines attribute filters as a union: `declare -rt` lists variables that are
     # readonly or traced. brush intersects them, listing only variables that are both.
-    known_failure: true
     stdin: |
       declare -r zzro=1
       declare -t zztr=2
@@ -1279,7 +1214,6 @@ cases:
       echo "declare_status: $?"
 
   - name: "Display diagnostics name the builtin as invoked"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       check() {
         case $2 in
@@ -1294,13 +1228,11 @@ cases:
 
   - name: "Display quotes an associative key of @"
     # bash quotes both `*` and `@` when displaying an associative key; brush quotes only `*`.
-    known_failure: true
     stdin: |
       declare -A zzat=(['@']=at ['*']=star [k]=v)
       declare -p zzat
 
   - name: "Display filtered by array attributes includes unassigned arrays"
-    known_failure: true # TODO: declare improvements required
     stdin: |
       declare -a zzempty
       declare -A zzemptyA
@@ -1310,7 +1242,6 @@ cases:
       echo "-A:"; declare -pA | grep -E '^declare -[^ ]+ zz' | sort
 
   - name: "Declaration diagnostics name the builtin and quote the operand"
-    known_failure: true # TODO: declare improvements required
     # Covers every diagnostic the declaration builtins emit, so a new one cannot quietly omit the
     # builtin's name. The leading "file: line N:" a shell prefixes is stripped.
     stdin: |
@@ -1348,7 +1279,6 @@ cases:
       count_exported
 
   - name: "declare -F -x lists only exported functions"
-    known_failure: true # TODO(declare): brush lists every function
     stdin: |
       f() { :; }
       g() { :; }
@@ -1367,7 +1297,6 @@ cases:
       declare -fx nosuchfn 2>&1; echo "rc=$?"
 
   - name: "declare -ft records the trace attribute"
-    known_failure: true # TODO(declare): brush accepts -t on functions but doesn't track it
     stdin: |
       f() { :; }
       declare -ft f
@@ -1382,7 +1311,6 @@ cases:
       f() { local 1x=2 2>&1 | strip; }; f
 
   - name: "Quoted declaration with = in its subscript"
-    known_failure: true # TODO(declare): a quoted declaration whose subscript contains `=` isn't assigned
     ignore_stderr: true
     stdin: |
       declare -A m
@@ -1400,7 +1328,6 @@ cases:
       declare -p x y
 
   - name: "Declaration expansion depends on the command name as written"
-    known_failure: true # TODO(declare): declaration expansion is decided by the expanded command name, not the name as written
     stdin: |
       v="a b"
       declare x=$v; declare -p x
@@ -1410,7 +1337,6 @@ cases:
       $cmd w=$v; declare -p w
 
   - name: "A quoted declaration's subscript is expanded and evaluated"
-    known_failure: true # TODO(declare): a word operand's subscript is used as written
     stdin: |
       i=3
       declare 'a[$i]=x'
@@ -1421,7 +1347,6 @@ cases:
       declare -p m
 
   - name: "A command word that expands to nothing doesn't make the next word a declaration utility"
-    known_failure: true # TODO(declare): brush decides from the first word after expansion
     stdin: |
       v="a b"
       e=
@@ -1458,7 +1383,6 @@ cases:
       f
 
   - name: "the integer attribute evaluates an arithmetic value on assignment"
-    known_failure: true # TODO: integer-attributed assignments are not evaluated arithmetically
     stdin: |
       declare -i x=1+1
       declare -p x
@@ -1487,7 +1411,6 @@ cases:
   # A declaration naming a nameref acts on the variable it references.
   #
   - name: "declare assigns through a nameref"
-    known_failure: true # TODO: declaration builtins do not follow namerefs
     stdin: |
       declare -n nr=tgt
       declare nr=hello
@@ -1512,14 +1435,12 @@ cases:
   # This also takes down any combined form that includes one of them, such as `+ft`.
   #
   - name: "declare +f drops the function restriction"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
       f() { :; }
       { declare +fp f; echo "status: $?"; } 2>&1 | strip
 
   - name: "declare +F drops names-only display and declares a variable instead"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       f() { :; }
       declare -F f
@@ -1528,7 +1449,6 @@ cases:
       declare -p f
 
   - name: "declare +g declares locally inside a function"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       g=outer
       f() { declare +g g=inner; echo "inside: $g"; }
@@ -1536,7 +1456,6 @@ cases:
       echo "outside: $g"
 
   - name: "declare +p displays just as -p does"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       x=1
       declare -p x
@@ -1544,7 +1463,6 @@ cases:
       echo "status: $?"
 
   - name: "declare +ft combines a mode option and an attribute option"
-    known_failure: true # TODO(declare): -f/-F/-g/-p have no `+X` form
     stdin: |
       f() { :; }
       declare -ft f

@@ -289,7 +289,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
             "emacs",
             ShellOptionDef::new(
                 |options| options.emacs_mode,
-                |options, value| options.emacs_mode = value,
+                |options, value| {
+                    options.emacs_mode = value;
+                    options.vi_mode &= !value;
+                },
             ),
         ),
         (
@@ -446,7 +449,10 @@ static SET_O_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
             "vi",
             ShellOptionDef::new(
                 |options| options.vi_mode,
-                |options, value| options.vi_mode = value,
+                |options, value| {
+                    options.vi_mode = value;
+                    options.emacs_mode &= !value;
+                },
             ),
         ),
         (
@@ -626,7 +632,11 @@ static SHOPT_OPTIONS: LazyLock<HashMap<&'static str, ShellOptionDef>> = LazyLock
             "extdebug",
             ShellOptionDef::new(
                 |options| options.enable_debugger,
-                |options, value| options.enable_debugger = value,
+                |options, value| {
+                    options.enable_debugger = value;
+                    options.shell_functions_inherit_err_trap = value;
+                    options.shell_functions_inherit_debug_and_return_traps = value;
+                },
             ),
         ),
         (

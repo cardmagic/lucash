@@ -1,0 +1,27 @@
+diff --git a/brush-builtins/src/history.rs b/brush-builtins/src/history.rs
+index f0088bb25d016b5d959b7d4571b356bc08af36ed..2ad55221ce45bf05a287a5939393571edfb972fa 100644
+--- a/brush-builtins/src/history.rs
++++ b/brush-builtins/src/history.rs
+@@ -212,6 +212,10 @@ impl HistoryCommand {
+                 writeln!(stderr, "history: {arg}: numeric argument required")?;
+                 return Ok(ExecutionExitCode::InvalidUsage.into());
+             };
++            if self.args.len() > 1 {
++                let error = brush_core::Error::from(brush_core::ErrorKind::TooManyArguments);
++                return Err(error.into_line_abandoning());
++            }
+             Some(count)
+         } else {
+             None
+diff --git a/brush-shell/tests/cases/compat/builtins/history.yaml b/brush-shell/tests/cases/compat/builtins/history.yaml
+index 84acd1c8164b4edfa63197cd453a5e6d8a572970..4cb8f9cf48fe3e64780f2837f410a4687c6d8c79 100644
+--- a/brush-shell/tests/cases/compat/builtins/history.yaml
++++ b/brush-shell/tests/cases/compat/builtins/history.yaml
+@@ -831,7 +831,6 @@ cases:
+       unset HISTFILE
+ 
+   - name: "history rejects more than one count"
+-    known_failure: true # TODO(history): brush uses the first and ignores the rest
+     args: ["-o", "history"]
+     ignore_stderr: true
+     env:

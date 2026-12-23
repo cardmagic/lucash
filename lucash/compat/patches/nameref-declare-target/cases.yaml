@@ -1,0 +1,122 @@
+name: "Compat patch nameref-declare-target"
+cases:
+  - name: "local -n with an invalid target fails and creates nothing"
+    ignore_stderr: true
+    stdin: |
+      f() {
+          local -n ref="a b"
+          echo "exit: $?"
+          declare -p ref 2>/dev/null || echo "ref not created"
+      }
+      f
+
+  - name: "A failed retarget keeps the old target"
+    ignore_stderr: true
+    stdin: |
+      x=1
+      declare -n ref=x
+      declare -n ref="a-b"
+      echo "exit: $?"
+      declare -p ref
+
+  - name: "declare -n accepts an array element and an empty value fails"
+    ignore_stderr: true
+    stdin: |
+      declare -n r1='arr[1]' r2='arr[@]' r3=_
+      echo "exit: $?"
+      declare -p r1 r2 r3
+      declare -n r4=''
+      echo "exit: $?"
+      declare -p r4 2>/dev/null || echo "r4 not created"
+      declare -n r5='a[' r6='x[1]y'
+      echo "exit: $?"
+
+  - name: "Nameref with integer attribute"
+    stdin: |
+      target=0
+      declare -ni ref=target
+      ref="hello"
+      echo "target: $target"
+      ref=42
+      echo "target: $target"
+      declare -p ref
+      declare -p target
+
+  - name: "Nameref to numeric-only target name"
+
+    ignore_stderr: true
+    stdin: |
+      declare -n ref=123
+      echo "exit: $?"
+      echo "ref: '${ref}'"
+      echo "done"
+
+  - name: "Nameref to name with special characters"
+
+    ignore_stderr: true
+    stdin: |
+      declare -n ref="a-b"
+      echo "exit1: $?"
+      declare -n ref2="a.b"
+      echo "exit2: $?"
+      declare -n ref3="a+b"
+      echo "exit3: $?"
+      echo "done"
+
+  - name: "Nameref to name with spaces"
+
+    ignore_stderr: true
+    stdin: |
+      declare -n ref="a b"
+      echo "exit: $?"
+      echo "done"
+
+  - name: "Nameref to positional parameter name"
+
+    ignore_stderr: true
+    stdin: |
+      declare -n ref=1
+      echo "exit: $?"
+      echo "done"
+
+  - name: "Nameref to @ or *"
+
+    ignore_stderr: true
+    stdin: |
+      declare -n ref1="@"
+      echo "exit1: $?"
+      declare -n ref2="*"
+      echo "exit2: $?"
+      echo "done"
+
+  - name: "Nameref combined -na conflict"
+    ignore_stderr: true
+    stdin: |
+      declare -na ref=target
+      echo "exit: $?"
+      declare -p ref 2>/dev/null
+
+  - name: "Nameref combined -nA conflict"
+    ignore_stderr: true
+    stdin: |
+      declare -nA ref=target
+      echo "exit: $?"
+      declare -p ref 2>/dev/null
+
+  - name: "Declare -n with invalid target name containing spaces"
+    ignore_stderr: true
+    stdin: |
+      declare -n ref='a b' 2>/dev/null
+      echo "exit: $?"
+      declare -n ref2='hello world' 2>/dev/null
+      echo "exit: $?"
+      echo "done"
+
+  - name: "Declare -n with invalid target name special chars"
+    ignore_stderr: true
+    stdin: |
+      declare -n ref='a+b' 2>/dev/null
+      echo "exit: $?"
+      declare -n ref2='a.b' 2>/dev/null
+      echo "exit: $?"
+      echo "done"

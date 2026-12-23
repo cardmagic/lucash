@@ -32,7 +32,6 @@ cases:
       declare -p first second
 
   - name: "readonly on nameref makes nameref readonly"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       target="value"
@@ -48,7 +47,6 @@ cases:
       echo "target: $target"
 
   - name: "readonly target through nameref assignment"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       target="value"
@@ -66,7 +64,6 @@ cases:
       echo "pipeline: ${PIPESTATUS[0]}"
 
   - name: "readonly reports a readonly variable and goes on"
-    known_failure: true # TODO(readonly): stops at a readonly variable instead of going on to the next operand
     ignore_stderr: true
     stdin: |
       readonly r=1

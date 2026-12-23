@@ -1,0 +1,37 @@
+diff --git a/brush-builtins/src/complete.rs b/brush-builtins/src/complete.rs
+index f5301497581fa918465d1d0b96bc52680a555009..833c250f58e71ba3880b76a2c835afe2e21f8e67 100644
+--- a/brush-builtins/src/complete.rs
++++ b/brush-builtins/src/complete.rs
+@@ -644,18 +644,8 @@ impl<SE: brush_core::ShellExtensions> builtins::Builtin<SE> for CompOptCommand {
+             options.insert(option.0, false);
+         }
+ 
+-        if !self.names.is_empty()
+-            && (self.update_default || self.update_empty || self.update_initial_word)
+-        {
+-            writeln!(
+-                context.stderr(),
+-                "compopt: cannot specify names with -D, -E, or -I"
+-            )?;
+-            return Ok(ExecutionExitCode::InvalidUsage.into());
+-        }
+-
+-        // -D, -E, and -I select a special spec, which, like bash, messages name by bash's name
+-        // for it.
++        // -D, -E, and -I select a special spec, in place of any names given, which, like
++        // bash, messages name by bash's name for it.
+         let special = [
+             (self.update_default, SpecialSpec::Default),
+             (self.update_empty, SpecialSpec::EmptyLine),
+diff --git a/brush-shell/tests/cases/compat/builtins/complete.yaml b/brush-shell/tests/cases/compat/builtins/complete.yaml
+index d75a9872f3742b87fffd3bd2cbb8c19b14e5ab15..22a3fa22e7801ef4dcaa5ac5e27d17a0c9e49c74 100644
+--- a/brush-shell/tests/cases/compat/builtins/complete.yaml
++++ b/brush-shell/tests/cases/compat/builtins/complete.yaml
+@@ -332,7 +332,6 @@ cases:
+       rm err
+ 
+   - name: "compopt -D, -E, or -I ignores names given alongside"
+-    known_failure: true # TODO(complete): brush refuses names given with -D, -E, or -I
+     stdin: |
+       strip() { sed -E 's/^[^ ]*: line [0-9]+: //'; }
+       complete -D -W x

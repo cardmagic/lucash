@@ -1,0 +1,64 @@
+diff --git a/brush-core/src/shell/execution.rs b/brush-core/src/shell/execution.rs
+index 6cc6ef81fba4b4254818799ff9e95b7e04da3e9d..8eac306e9239c8764ccd306b48b8ce71db7c086a 100644
+--- a/brush-core/src/shell/execution.rs
++++ b/brush-core/src/shell/execution.rs
+@@ -209,6 +209,11 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             .and_then(|start| text.get(*start..))
+             .filter(|rest| !rest.is_empty())
+         {
++            if self.options.print_shell_input_lines {
++                return self
++                    .run_lines(rest, line_offset, result, source_info, params)
++                    .await;
++            }
+             let (program, end) = match self.parse_input(rest, line_offset) {
+                 Ok(program) => (program, None),
+                 Err(error) => match self.parse_before_error(rest, line_offset, &error) {
+@@ -269,10 +274,17 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         Ok((result, None))
+     }
+ 
+-    /// Returns what decides how the shell parses its input.
+-    fn parse_state(&self) -> (brush_parser::ParserOptions, Option<HashMap<String, String>>) {
++    /// Returns what decides how the shell parses its input, and whether it prints its input.
++    fn parse_state(
++        &self,
++    ) -> (
++        brush_parser::ParserOptions,
++        Option<HashMap<String, String>>,
++        bool,
++    ) {
+         let aliases = self.options.expand_aliases.then(|| self.aliases().clone());
+-        (self.parser_options(), aliases)
++        let verbose = self.options.print_shell_input_lines;
++        (self.parser_options(), aliases, verbose)
+     }
+ 
+     /// Parses the lines of `rest` before the line of its syntax error, if they hold only
+@@ -317,6 +329,10 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+         let mut input = String::new();
+         let mut lines = rest.split_inclusive('\n').peekable();
+         while let Some(line) = lines.next() {
++            if self.options.print_shell_input_lines {
++                let newline = if line.ends_with('\n') { "" } else { "\n" };
++                let _ = std::write!(params.stderr(self), "{line}{newline}");
++            }
+             input.push_str(line);
+             let eof = lines.peek().is_none();
+             let parsed = self.parse_input(&input, line_offset);
+diff --git a/brush-shell/tests/cases/compat/arguments.yaml b/brush-shell/tests/cases/compat/arguments.yaml
+index df78f278620d12b119f7c9d910cee8a6f5cb8013..bbf351f80ccff7686262d4b8e7cdefcbf494dad6 100644
+--- a/brush-shell/tests/cases/compat/arguments.yaml
++++ b/brush-shell/tests/cases/compat/arguments.yaml
+@@ -579,11 +579,9 @@ cases:
+     args: ["-e", "+e", "-c", "false; echo after"]
+ 
+   - name: "-v prints input as it is read"
+-    known_failure: true # brush accepts -v but prints nothing
+     args: ["-v", "-c", "echo hi"]
+ 
+   - name: "--verbose prints input as it is read"
+-    known_failure: true # brush accepts --verbose but prints nothing
+     args: ["--verbose", "-c", "echo hi"]
+ 
+   # Single-letter `set` options that bash also takes on its command line.

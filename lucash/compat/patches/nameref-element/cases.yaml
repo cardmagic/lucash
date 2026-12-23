@@ -1,0 +1,299 @@
+name: "Compat patch nameref-element"
+cases:
+  - name: "A subscripted assignment through an element nameref fails"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      ref[0]=z
+      echo "exit: $?"
+      declare -p arr ref
+
+  - name: "printf -v and unset through an element nameref of an associative array"
+    stdin: |
+      declare -A map=([k]=v [j]=w)
+      declare -n ref='map[k]'
+      printf -v ref '%s-%s' x y
+      echo "k: ${map[k]}"
+      unset ref
+      declare -p map
+
+  - name: "An element nameref with a variable subscript"
+    stdin: |
+      arr=(10 20 30)
+      i=2
+      declare -n ref='arr[i]'
+      echo "ref: $ref"
+      (( ref += 5 ))
+      ref+=0
+      declare -p arr
+
+  - name: "read into an array element"
+    stdin: |
+      declare -A m
+      read -r "m[k]" <<< 1
+      read -r "m[{c,d}]" <<< 2
+      for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
+
+  - name: "getopts writes through subscripted nameref"
+    stdin: |
+      arr=(x x x)
+      declare -n ref='arr[1]'
+      getopts "a:b" ref -a value
+      echo "Result: $?"
+      echo "arr[1]: ${arr[1]}"
+      echo "ref: ${ref}"
+
+  - name: "read into subscripted nameref"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      read ref <<< "replaced"
+      echo "arr[0]: ${arr[0]}"
+      echo "arr[1]: ${arr[1]}"
+      echo "arr[2]: ${arr[2]}"
+
+  - name: "Nameref to array element"
+    stdin: |
+      arr=(zero one two three)
+      declare -n ref='arr[2]'
+      echo "ref: $ref"
+      ref="changed"
+      echo "arr[2]: ${arr[2]}"
+
+  - name: "Nameref to array element - arithmetic increment"
+    stdin: |
+      arr=(10 20 30 40)
+      declare -n ref='arr[2]'
+      echo "before: $ref"
+      (( ref++ ))
+      echo "after: $ref"
+      echo "arr[2]: ${arr[2]}"
+
+  - name: "Nameref to array element - arithmetic compound assign"
+    stdin: |
+      arr=(100 200 300)
+      declare -n ref='arr[1]'
+      echo "before: $ref"
+      (( ref += 50 ))
+      echo "after: $ref"
+      echo "arr[1]: ${arr[1]}"
+
+  - name: "Nameref to array element - arithmetic expression"
+    stdin: |
+      arr=(100 200 300)
+      declare -n ref='arr[2]'
+      (( ref = ref * 2 ))
+      echo "arr[2]: ${arr[2]}"
+
+  - name: "Nameref to array element - string append"
+    stdin: |
+      arr=(hello world)
+      declare -n ref='arr[0]'
+      ref+=" there"
+      echo "arr[0]: ${arr[0]}"
+
+  - name: "Nameref to array element - length"
+    stdin: |
+      arr=("short" "a longer string here" "x")
+      declare -n ref='arr[1]'
+      echo "len: ${#ref}"
+
+  - name: "Nameref to array element - parameter transformations"
+    stdin: |
+      arr=("hello world" "foo")
+      declare -n ref='arr[0]'
+      echo "upper: ${ref^^}"
+      echo "Q: ${ref@Q}"
+
+  - name: "Nameref to array element - substring"
+    stdin: |
+      arr=("abcdefgh" "xyz")
+      declare -n ref='arr[0]'
+      echo "sub: ${ref:1:3}"
+
+  - name: "Nameref to array element - pattern substitution"
+    stdin: |
+      arr=("hello world hello" "x")
+      declare -n ref='arr[0]'
+      echo "first: ${ref/hello/bye}"
+      echo "all: ${ref//hello/bye}"
+
+  - name: "Nameref to array element - negative index"
+    stdin: |
+      arr=(a b c d e)
+      declare -n ref='arr[-1]'
+      echo "ref: $ref"
+
+  - name: "Nameref to associative array element"
+    stdin: |
+      declare -A map=([foo]=bar [baz]=qux)
+      declare -n ref='map[foo]'
+      echo "ref: $ref"
+      ref="changed"
+      echo "map_foo: ${map[foo]}"
+
+  - name: "Nameref to array element - unset through ref"
+    stdin: |
+      arr=(a b c d)
+      declare -n ref='arr[2]'
+      unset ref
+      declare -p arr
+
+  - name: "Nameref 3-level chain to array element"
+    stdin: |
+      arr=(A B C)
+      declare -n mid='arr[1]'
+      declare -n top=mid
+      echo "top: $top"
+      top="CHANGED"
+      echo "arr[1]: ${arr[1]}"
+
+  - name: "Nameref chain to assoc array element"
+    stdin: |
+      declare -A map=([k]=v)
+      declare -n mid='map[k]'
+      declare -n top=mid
+      echo "top: $top"
+
+  - name: "Nameref to array element - set test"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      echo "set: ${ref+SET}"
+      unset 'arr[1]'
+      echo "unset: ${ref+SET}"
+
+  - name: "Nameref to array element - test -v treats resolved name literally"
+    stdin: |
+      # In bash, [[ -v ref ]] where ref→arr[2] looks for a variable literally
+      # named "arr[2]", not array element arr at index 2. So it's always unset.
+      arr=(a b c d)
+      declare -n ref='arr[2]'
+      echo "ref expands to: $ref"
+      [[ -v ref ]] && echo "set" || echo "unset"
+      unset 'arr[2]'
+      [[ -v ref ]] && echo "set" || echo "unset"
+
+  - name: "Nameref to arr[@] expands all elements"
+    stdin: |
+      arr=(x y z)
+      declare -n ref='arr[@]'
+      echo "ref: $ref"
+
+  - name: "Nameref array element in arithmetic for loop"
+    stdin: |
+      arr=(0)
+      declare -n ref='arr[0]'
+      for (( ref=1; ref<=5; ref++ )); do
+          echo "ref=$ref arr[0]=${arr[0]}"
+      done
+
+  - name: "Nameref to array element - computed index"
+    stdin: |
+      arr=(10 20 30 40 50)
+      i=3
+      declare -n ref="arr[$i]"
+      echo "ref: $ref"
+      ref=99
+      echo "arr[3]: ${arr[3]}"
+
+  - name: "Nameref to array element - out of bounds"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[10]'
+      echo "ref: '${ref}'"
+      ref="new"
+      declare -p arr
+
+  - name: "Nameref to assoc array - missing key then assign"
+    stdin: |
+      declare -A map=([x]=1)
+      declare -n ref='map[missing]'
+      echo "ref: '${ref}'"
+      ref="new"
+      echo "map[missing]: ${map[missing]}"
+
+  - name: "Nameref to arr[@] - write attempt"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[@]'
+      ref="new" 2>/dev/null
+      echo "exit: $?"
+      declare -p arr
+
+  - name: "Nameref to arr[*] expansion"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[*]'
+      echo "ref: $ref"
+
+  - name: "Array assignment through nameref-to-subscript errors"
+    ignore_stderr: true
+    stdin: |
+      arr=(1 2 3)
+      declare -n ref='arr[2]'
+      ref=(a b c) 2>/dev/null
+      echo "exit: $?"
+      declare -p arr
+
+  - name: "Integer array element via nameref with +="
+    stdin: |
+      declare -ia arr=(10 20 30)
+      declare -n ref='arr[1]'
+      ref+=5
+      echo "arr[1]: ${arr[1]}"
+
+  - name: "Compound array append through subscripted nameref errors"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[0]'
+      ref+=(x y z) 2>/dev/null
+      echo "exit: $?"
+      echo "arr: ${arr[@]}"
+
+  - name: "Env var lookup through subscripted nameref"
+    stdin: |
+      arr=(zero one two three)
+      declare -n ref='arr[2]'
+      echo "ref: $ref"
+      echo "ref length: ${#ref}"
+
+  - name: "Let assignment through subscripted nameref"
+    stdin: |
+      arr=(10 20 30)
+      declare -n ref='arr[1]'
+      let ref=42
+      echo "arr[1]: ${arr[1]}"
+      let ref+=8
+      echo "arr[1]: ${arr[1]}"
+
+  - name: "Arithmetic (( )) with subscripted nameref"
+    stdin: |
+      arr=(100 200 300)
+      declare -n ref='arr[0]'
+      (( ref += 50 ))
+      echo "arr[0]: ${arr[0]}"
+      echo "expr: $(( ref * 2 ))"
+
+  - name: "String length through subscripted nameref"
+    stdin: |
+      arr=("short" "a longer string here" "x")
+      declare -n ref='arr[1]'
+      echo "len: ${#ref}"
+
+  - name: "Subscripted nameref with set -u when element is set"
+    stdin: |
+      set -u
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      echo "ref: $ref"
+
+  - name: "Declare -p on subscripted nameref shows nameref itself"
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      declare -p ref
+      echo "ref value: $ref"

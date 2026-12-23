@@ -1,0 +1,16 @@
+name: "Compat patch trap-keeps-pipestatus"
+cases:
+  - name: "A trap leaves PIPESTATUS as it found it"
+    stdin: |
+      trap 'true | false | true' USR1
+      true | false | false; kill -USR1 $$; echo "signal: ${PIPESTATUS[*]}"
+      trap 'true | true | true' ERR
+      true | false; echo "err: ${PIPESTATUS[*]}"
+
+  - name: "the DEBUG trap leaves PIPESTATUS as it found it"
+    stdin: |
+      trap 'true | true | true' DEBUG
+      true | false; echo "debug: ${PIPESTATUS[*]}"
+      trap - DEBUG
+      false | true | false
+      echo "after: ${PIPESTATUS[*]}"

@@ -1,0 +1,106 @@
+name: "Compat patch command-by-command"
+cases:
+  - name: "A script runs the commands before a syntax error"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo before
+          fi
+          echo after
+
+  - name: "A command string runs the commands before a syntax error"
+    ignore_stderr: true
+    args: ["-c", "echo before\nfi\necho after"]
+
+  - name: "A sourced file runs the commands before a syntax error"
+    ignore_stderr: true
+    test_files:
+      - path: bad.sh
+        contents: |
+          echo in-file
+          fi
+          echo never
+    stdin: |
+      source ./bad.sh
+      echo "rc=$?"
+
+  - name: "exit ends a script before a later line is parsed"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo start
+          exit 3
+          fi
+
+  - name: "LINENO counts the lines of the commands before it"
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo "a $LINENO"
+          f() {
+            echo "f $LINENO"
+          }
+          cat <<EOF
+          doc $LINENO
+          EOF
+          f
+          echo "b $LINENO"; echo 'q
+          r'; echo "c $LINENO"
+          echo "d $LINENO"
+
+  - name: "A script runs the commands before a construct with a syntax error"
+    ignore_stderr: true
+    args: ["script.sh"]
+    test_files:
+      - path: script.sh
+        contents: |
+          echo one
+          if true; then
+            echo two
+          fi fi
+          echo three
+
+  - name: "eval runs each command before its syntax error, with the aliases of earlier lines"
+    ignore_stderr: true
+    stdin: |
+      shopt -s expand_aliases
+      eval $'alias say=echo\nsay hi'
+      eval $'echo a\n)'
+      echo "status $?"
+
+  - name: "An alias that a command substitution defines applies to its next command"
+    stdin: |
+      shopt -s expand_aliases
+      echo "$(alias greet='echo hi'
+      greet)"
+
+  - name: "An alias of several lines that defines an alias runs each command once"
+    stdin: |
+      shopt -s expand_aliases
+      alias a=$'echo A\nalias b=echo\necho B'
+      eval a
+      a
+
+  - name: "-v prints no line of a command substitution, also of an eval in it"
+    args: ["-v", "-c", "x=$(echo a; echo b); echo $x\ny=$(eval 'echo hi'); echo $y"]
+
+  - name: "A command that an empty alias hid is parsed again after the alias changes"
+    stdin: |
+      shopt -s expand_aliases
+      alias hi=''
+      alias hi='echo OK'
+      hi
+
+  - name: "The here document of a command that changes parsing is no command"
+    stdin: |
+      shopt -s expand_aliases; alias x='echo X'; cat <<EOF
+      echo IN-BODY
+      EOF
+      x
+      alias y='echo Y'; cat <<EOF
+      echo LAST-BODY
+      EOF

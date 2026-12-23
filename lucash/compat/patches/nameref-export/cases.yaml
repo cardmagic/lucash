@@ -1,0 +1,48 @@
+name: "Compat patch nameref-export"
+cases:
+  - name: "export of a nameref to an unset variable exports the target"
+    stdin: |
+      declare -n ref=NEW_EXPORT_VAR
+      export ref
+      declare -p ref NEW_EXPORT_VAR
+      ref=later
+      env | grep '^NEW_EXPORT_VAR='
+
+  - name: "export of a nameref with an array value assigns the target"
+    stdin: |
+      declare -n ref=exported_array
+      export ref=(1 2)
+      declare -p ref exported_array
+
+  - name: "export of a nameref to an array element fails"
+    ignore_stderr: true
+    stdin: |
+      arr=(a b c)
+      declare -n ref='arr[1]'
+      export ref
+      echo "exit: $?"
+      declare -p ref arr
+
+  - name: "Export with assignment through nameref"
+    stdin: |
+      declare -n ref=MY_EXPORT_VAR
+      export ref="exported_value"
+      echo "MY_EXPORT_VAR: $MY_EXPORT_VAR"
+      env | grep MY_EXPORT_VAR
+
+  - name: "export through a name reference to an element assigns the element"
+    ignore_stderr: true
+    stdin: |
+      a=(one two); declare -n r='a[1]'; export r=new; echo "$?:${a[*]}"
+
+  - name: "export through a name reference to an element evaluates and appends"
+    ignore_stderr: true
+    stdin: |
+      a=(one two); declare -n r='a[1]'; export r+=new; echo "${a[*]}"
+      i=0; b=(p q); declare -n s='b[i+1]'; export s=new; echo "${b[*]}"
+
+  - name: "set -x traces the assignment of export through a name reference to an element"
+    stdin: |
+      a=(one two); declare -n r='a[1]'; exec 3>&1; BASH_XTRACEFD=3
+      set -x; export r+=x 2>/dev/null; set +x
+      echo "${a[*]}"

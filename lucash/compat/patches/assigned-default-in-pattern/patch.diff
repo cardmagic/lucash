@@ -1,0 +1,29 @@
+diff --git a/brush-core/src/expansion.rs b/brush-core/src/expansion.rs
+index 45cdbc7e416109c198db224fb7d561e47042ee89..cb64876be11ed386accc15ad4bf6bc856174535f 100644
+--- a/brush-core/src/expansion.rs
++++ b/brush-core/src/expansion.rs
+@@ -1550,9 +1550,11 @@ impl<'a, SE: extensions::ShellExtensions> WordExpander<'a, SE> {
+                     ) => Ok(expanded_parameter),
+                     _ => {
+                         // As in bash, a tilde after a colon in this word stays as written,
+-                        // also in the value of an assignment.
++                        // also in the value of an assignment, and its backslashes go, also in
++                        // a pattern.
+                         let default_context = WordContext {
+                             tilde_after_colon: false,
++                            unquoted_backslashes: UnquotedBackslashHandling::Strip,
+                             ..context
+                         };
+                         let expanded_default = self
+diff --git a/brush-shell/tests/cases/compat/word_expansion/params.yaml b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+index 081ee44eb52fbc61b13692a5b836e31a22375077..abb6a56ca444f43821007d998bedc09ccd16460b 100644
+--- a/brush-shell/tests/cases/compat/word_expansion/params.yaml
++++ b/brush-shell/tests/cases/compat/word_expansion/params.yaml
+@@ -1034,7 +1034,6 @@ cases:
+       echo "2 ${x/b/$r}" ${x/b/$r}
+ 
+   - name: "Assignment of a default value in a pattern keeps its backslashes"
+-    known_failure: true # TODO(expansion): the pattern's backslash mode reaches the value assigned by `:=`; bash assigns `*`, which then matches as a glob
+     stdin: |
+       unset u; [[ x == ${u:=\*} ]]; echo "[$u]"
+       unset u; [[ abc == ${u:=a\*c} ]] && echo match; echo "[$u]"

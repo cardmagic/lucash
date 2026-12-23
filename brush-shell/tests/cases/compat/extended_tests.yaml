@@ -274,7 +274,6 @@ cases:
   # A reversed range is rejected by both shells, but bash reports a bad regex as
   # a usage error (status 2) while brush treats it as a failed match (status 1).
   - name: "Regex with a reversed range"
-    known_failure: true
     ignore_stderr: true
     stdin: |
       [[ x =~ ^[9-0]$ ]]
@@ -283,7 +282,7 @@ cases:
   # POSIX ERE reads '?*' as two stacked quantifiers; `fancy_regex` rejects the
   # second as having no valid target.
   - name: "Regex with stacked quantifiers"
-    known_failure: true
+    known_failure_platforms: ["linux", "wasi", "windows"] # glibc accepts ?*, so bash on Linux matches where brush reports an invalid regex
     ignore_stderr: true
     stdin: |
       [[ "]" =~ ^[a]?*]$ ]]
@@ -387,7 +386,6 @@ cases:
       [[ -v not_set ]] || echo "3. Not set"
 
   - name: "Variable set checks on array elements"
-    known_failure: true # TODO(extended-tests): -v with a subscript always reports an array element as unset
     stdin: |
       indexed=(x y)
       [[ -v indexed[1] ]] && echo "1. Indexed element set"
@@ -465,7 +463,6 @@ cases:
       [[ -R ref ]] && echo "still nameref" || echo "no longer a nameref"
 
   - name: "Nameref -v follows nameref"
-    known_failure: true
     stdin: |
       target="value"
       declare -n ref=target
@@ -474,7 +471,6 @@ cases:
       [[ -v ref ]] && echo "ref still set" || echo "ref not set (target gone)"
 
   - name: "Nameref -v to array element treats resolved name literally"
-    known_failure: true
     stdin: |
       arr=(a b c d)
       declare -n ref='arr[2]'
@@ -488,14 +484,12 @@ cases:
     # extendedtests.rs (ShellVariableIsSetAndAssigned) — the operand "ref[2]"
     # needs to be split into name="ref" + subscript="2", the nameref resolved
     # on the name portion, then the subscript applied to the resolved target.
-    known_failure: true
     stdin: |
       arr=(a b c d)
       declare -n ref2=arr
       [[ -v "ref2[2]" ]] && echo "set" || echo "unset"
 
   - name: "Nameref -v to nonexistent array index"
-    known_failure: true
     stdin: |
       arr=(a b c)
       declare -n ref='arr[5]'

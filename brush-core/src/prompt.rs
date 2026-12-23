@@ -84,17 +84,17 @@ fn format_prompt_piece(
         brush_parser::prompt::PromptPiece::CurrentCommandNumber => {
             shell.command_number().to_string()
         }
-        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => {
-            return error::unimp("prompt: current history number");
-        }
+        brush_parser::prompt::PromptPiece::CurrentHistoryNumber => shell
+            .history()
+            .filter(|_| shell.options().enable_command_history)
+            .map_or(1, |history| history.count() + 1)
+            .to_string(),
         brush_parser::prompt::PromptPiece::CurrentUser => users::get_current_username()?,
         brush_parser::prompt::PromptPiece::CurrentWorkingDirectory {
             tilde_replaced,
             basename,
         } => format_current_working_directory(shell, tilde_replaced, basename),
-        brush_parser::prompt::PromptPiece::Date(format) => {
-            format_date(&crate::timing::to_local(jiff::Timestamp::now()), &format)
-        }
+        brush_parser::prompt::PromptPiece::Date(format) => format_date(&now(shell), &format),
         brush_parser::prompt::PromptPiece::DollarOrPound => {
             if users::is_root() {
                 "#".to_owned()
@@ -132,8 +132,8 @@ fn format_prompt_piece(
             shell.jobs().jobs.len().to_string()
         }
         brush_parser::prompt::PromptPiece::ShellBaseName => {
-            if let Some(shell_name) = shell.current_shell_name() {
-                Path::new(shell_name.as_ref())
+            if let Some(shell_name) = shell.shell_name() {
+                Path::new(shell_name)
                     .file_name()
                     .map(|name| name.to_string_lossy().to_string())
                     .unwrap_or_default()
@@ -160,12 +160,15 @@ fn format_prompt_piece(
                 .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
                 .unwrap_or_default()
         }
-        brush_parser::prompt::PromptPiece::Time(time_fmt) => {
-            format_time(&crate::timing::to_local(jiff::Timestamp::now()), &time_fmt)
-        }
+        brush_parser::prompt::PromptPiece::Time(time_fmt) => format_time(&now(shell), &time_fmt),
     };
 
     Ok(formatted)
+}
+
+/// Returns the time now, in the zone of the shell's `TZ`.
+fn now(shell: &Shell<impl extensions::ShellExtensions>) -> jiff::ZonedDateTime {
+    crate::timing::to_local(jiff::Timestamp::now(), shell.env_str("TZ").as_deref())
 }
 
 fn format_current_working_directory(
@@ -188,7 +191,31 @@ fn format_current_working_directory(
         working_dir_str = working_dir_str.replace('\\', "/");
     }
 
+    if working_dir_str.is_ascii() || is_utf8_locale(shell) {
+        return working_dir_str;
+    }
     working_dir_str
+        .bytes()
+        .fold(String::new(), |mut shown, byte| {
+            if byte >= 0x80 {
+                shown.push_str("M-");
+            }
+            shown.push(char::from(byte & 0x7f));
+            shown
+        })
+}
+
+/// Returns whether the locale of `LC_ALL`, `LC_CTYPE`, or `LANG` (the first one set) is
+/// UTF-8. Outside a UTF-8 locale, `\w` and `\W` show each byte above 0x7f as `M-` and the
+/// byte without its high bit.
+fn is_utf8_locale(shell: &Shell<impl extensions::ShellExtensions>) -> bool {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|name| shell.env_str(name).filter(|value| !value.is_empty()))
+        .is_some_and(|locale| {
+            let locale = locale.to_ascii_lowercase();
+            locale.contains("utf-8") || locale.contains("utf8")
+        })
 }
 
 fn format_time(

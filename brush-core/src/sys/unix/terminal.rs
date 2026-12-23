@@ -89,11 +89,21 @@ pub fn get_process_group_id() -> Option<sys::process::ProcessId> {
     Some(nix::unistd::getpgrp().as_raw())
 }
 
+/// Returns whether the process has a controlling terminal, which job control needs.
+pub(crate) fn has_controlling_terminal() -> bool {
+    std::fs::File::open("/dev/tty").is_ok()
+}
+
 /// Get the foreground process ID of the attached terminal.
 pub fn get_foreground_pid() -> Option<sys::process::ProcessId> {
     nix::unistd::tcgetpgrp(std::io::stdin())
         .ok()
         .map(|pgid| pgid.as_raw())
+}
+
+/// Returns whether standard error is connected to the process's controlling terminal.
+pub fn stderr_has_controlling_terminal() -> bool {
+    nix::unistd::tcgetpgrp(std::io::stderr()).is_ok()
 }
 
 /// Move the specified process to the foreground of the attached terminal.
@@ -105,13 +115,38 @@ pub fn move_to_foreground(pid: sys::process::ProcessId) -> Result<(), error::Err
 /// Moves the current process to the foreground of the attached terminal.
 // This function needs to return `std::io::Error` so that the OS error code can be recovered.
 pub fn move_self_to_foreground() -> Result<(), std::io::Error> {
-    if std::io::stdin().is_terminal() {
-        let pgid = nix::unistd::getpgid(None)?;
+    use nix::sys::signal::{SigSet, SigmaskHow, Signal, pthread_sigmask};
 
-        // TODO(jobs): This sometimes fails with ENOTTY even though we checked that stdin is a
-        // terminal. We should investigate why this is happening.
-        let _ = nix::unistd::tcsetpgrp(std::io::stdin(), pgid);
-    }
+    let stdin = std::io::stdin();
+    let stderr = std::io::stderr();
+    let tty;
+    let fd = if stdin.is_terminal() {
+        stdin.as_fd()
+    } else if stderr.is_terminal() {
+        stderr.as_fd()
+    } else {
+        use nix::{
+            fcntl::{OFlag, open},
+            sys::stat::Mode,
+        };
+
+        let Ok(controlling_terminal) = open(
+            c"/dev/tty",
+            OFlag::O_RDONLY | OFlag::O_CLOEXEC | OFlag::O_NOCTTY,
+            Mode::empty(),
+        ) else {
+            return Ok(());
+        };
+        tty = controlling_terminal;
+        tty.as_fd()
+    };
+    let pgid = nix::unistd::getpgid(None)?;
+    let mut blocked = SigSet::empty();
+    blocked.add(Signal::SIGTTOU);
+    let mut previous = SigSet::empty();
+    pthread_sigmask(SigmaskHow::SIG_BLOCK, Some(&blocked), Some(&mut previous))?;
+    let _ = nix::unistd::tcsetpgrp(fd, pgid);
+    pthread_sigmask(SigmaskHow::SIG_SETMASK, Some(&previous), None)?;
 
     Ok(())
 }

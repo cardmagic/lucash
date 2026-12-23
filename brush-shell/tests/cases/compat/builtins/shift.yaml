@@ -1,7 +1,6 @@
 name: "Builtins: shift"
 cases:
   - name: "shift past the end fails with status 1"
-    known_failure: true # TODO(shift): fails with status 2, where bash fails with 1
     ignore_stderr: true
     stdin: |
       set -- a
@@ -9,7 +8,6 @@ cases:
       echo "shift: $?"
 
   - name: "A non-numeric shift count is misuse, in bash's words"
-    known_failure: true # TODO(shift): the error is clap's, not bash's `x: numeric argument required`
     stdin: |
       strip() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^ ]*: line [0-9]+: //; s/^error: //'; }
       set -- a b
@@ -32,7 +30,6 @@ cases:
       shift -- 2; echo "$? $*"
 
   - name: "shift with too many arguments abandons the rest of the line"
-    known_failure: true # TODO(shift): a usage error with status 2, and the line goes on
     ignore_stderr: true
     stdin: |
       set -- a b
