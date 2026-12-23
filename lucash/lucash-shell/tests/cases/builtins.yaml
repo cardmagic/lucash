@@ -10,3 +10,13 @@ cases:
       const greeting = "hello"
       echo "$greeting"
     expected_stdout: "0\n0\n0\n0\nhello\n"
+
+  - name: "The packed arena builtins appear in no listing, and they still run"
+    incompatible_platforms: ["windows"]
+    stdin: |
+      enable | grep -c packed_
+      compgen -b | grep -c packed_
+      compgen -A command packed_ | grep -c packed_
+      help | grep -c packed_
+      type -t packed_open
+    expected_stdout: "0\n0\n0\n0\nbuiltin\n"
