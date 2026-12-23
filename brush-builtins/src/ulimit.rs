@@ -30,6 +30,7 @@ impl Unit {
 
 #[derive(Clone, Copy)]
 enum Virtual {
+    OpenFiles,
     Pipe,
     VMem,
 }
@@ -37,6 +38,7 @@ enum Virtual {
 impl Virtual {
     fn get(self) -> std::io::Result<(u64, u64)> {
         match self {
+            Self::OpenFiles => brush_core::sys::resource::open_files_limit(),
             Self::Pipe => {
                 let lim = nix::unistd::pathconf("/", nix::unistd::PathconfVar::PIPE_BUF)?
                     .and_then(|bytes| u64::try_from(bytes).ok())
@@ -50,6 +52,7 @@ impl Virtual {
     }
     fn set(self, soft: u64, hard: u64) -> std::io::Result<()> {
         match self {
+            Self::OpenFiles => brush_core::sys::resource::set_open_files_limit(soft, hard),
             Self::Pipe => Err(std::io::Error::from(ErrorKind::Unsupported)),
             Self::VMem => rlimit::Resource::AS
                 .set(soft, hard)
@@ -58,7 +61,7 @@ impl Virtual {
     }
     const fn is_supported(self) -> bool {
         match self {
-            Self::Pipe => true,
+            Self::OpenFiles | Self::Pipe => true,
             Self::VMem => {
                 rlimit::Resource::AS.is_supported() || rlimit::Resource::VMEM.is_supported()
             }
@@ -211,7 +214,7 @@ impl ResourceDescription {
         unit: Unit::Number,
     };
     const NOFILE: Self = Self {
-        resource: Resource::Phy(rlimit::Resource::NOFILE),
+        resource: Resource::Virt(Virtual::OpenFiles),
         description: "open files",
         short: 'n',
         unit: Unit::Number,

@@ -253,3 +253,4 @@ arithmetic-key-as-written
 background-job-kill-status
 debug-trap-exit-compound
 integer-associative-pairs
+open-files-grow

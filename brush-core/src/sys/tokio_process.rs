@@ -31,7 +31,7 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
 
     let mut command = tokio::process::Command::from(compose_std_command(command)?);
     command.kill_on_drop(kill_on_drop);
-    let child = command.spawn()?;
+    let child = crate::sys::resource::with_more_open_files(|| command.spawn())?;
 
     #[expect(clippy::cast_possible_wrap)]
     let pid = child.id().map(|id| id as ProcessId);
@@ -91,6 +91,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
         .map_err(std::io::Error::other)?;
 
     cmd.ignore_signals(&command.ignored_signals);
+    cmd.keep_user_open_files();
 
     match command.process_group {
         ProcessGroup::Inherit => {}

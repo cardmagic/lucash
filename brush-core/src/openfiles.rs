@@ -138,15 +138,18 @@ impl OpenFile {
     pub(crate) fn try_clone_to_owned(self) -> Result<std::os::fd::OwnedFd, error::Error> {
         use std::os::fd::AsFd as _;
 
-        match self {
-            Self::Stdin(f) => Ok(f.as_fd().try_clone_to_owned()?),
-            Self::Stdout(f) => Ok(f.as_fd().try_clone_to_owned()?),
-            Self::Stderr(f) => Ok(f.as_fd().try_clone_to_owned()?),
-            Self::File(f) => Ok(f.as_fd().try_clone_to_owned()?),
-            Self::PipeReader(r) => Ok(r.as_fd().try_clone_to_owned()?),
-            Self::PipeWriter(w) => Ok(w.as_fd().try_clone_to_owned()?),
-            Self::Stream(s) => s.try_clone_to_owned(),
-        }
+        let fd = match &self {
+            Self::Stdin(f) => f.as_fd(),
+            Self::Stdout(f) => f.as_fd(),
+            Self::Stderr(f) => f.as_fd(),
+            Self::File(f) => f.as_fd(),
+            Self::PipeReader(r) => r.as_fd(),
+            Self::PipeWriter(w) => w.as_fd(),
+            Self::Stream(s) => return s.try_clone_to_owned(),
+        };
+        Ok(crate::sys::resource::with_more_open_files(|| {
+            fd.try_clone_to_owned()
+        })?)
     }
 
     /// Borrows the open file as a `BorrowedFd`.

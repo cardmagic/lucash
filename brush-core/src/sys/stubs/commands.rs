@@ -111,6 +111,8 @@ pub trait CommandFgControlExt {
     fn restore_sigttou(&mut self);
     /// Arranges for the command to start with the given signals ignored.
     fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
+    /// Arranges for the command to start with the soft limit of open files that the user set.
+    fn keep_user_open_files(&mut self);
 }
 
 impl CommandFgControlExt for std::process::Command {
@@ -125,4 +127,6 @@ impl CommandFgControlExt for std::process::Command {
     fn restore_sigttou(&mut self) {}
 
     fn ignore_signals(&mut self, _signals: &[crate::traps::TrapSignal]) {}
+
+    fn keep_user_open_files(&mut self) {}
 }

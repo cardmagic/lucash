@@ -1,0 +1,277 @@
+diff --git a/brush-builtins/src/ulimit.rs b/brush-builtins/src/ulimit.rs
+index dca01ab9dcbd294a08d8c1837e6bb3ad6a11d67c..4bbb99abb8ae0d6b699a54c66093231df598f9a3 100644
+--- a/brush-builtins/src/ulimit.rs
++++ b/brush-builtins/src/ulimit.rs
+@@ -30,6 +30,7 @@ impl Unit {
+ 
+ #[derive(Clone, Copy)]
+ enum Virtual {
++    OpenFiles,
+     Pipe,
+     VMem,
+ }
+@@ -37,6 +38,7 @@ enum Virtual {
+ impl Virtual {
+     fn get(self) -> std::io::Result<(u64, u64)> {
+         match self {
++            Self::OpenFiles => brush_core::sys::resource::open_files_limit(),
+             Self::Pipe => {
+                 let lim = nix::unistd::pathconf("/", nix::unistd::PathconfVar::PIPE_BUF)?
+                     .and_then(|bytes| u64::try_from(bytes).ok())
+@@ -50,6 +52,7 @@ impl Virtual {
+     }
+     fn set(self, soft: u64, hard: u64) -> std::io::Result<()> {
+         match self {
++            Self::OpenFiles => brush_core::sys::resource::set_open_files_limit(soft, hard),
+             Self::Pipe => Err(std::io::Error::from(ErrorKind::Unsupported)),
+             Self::VMem => rlimit::Resource::AS
+                 .set(soft, hard)
+@@ -58,7 +61,7 @@ impl Virtual {
+     }
+     const fn is_supported(self) -> bool {
+         match self {
+-            Self::Pipe => true,
++            Self::OpenFiles | Self::Pipe => true,
+             Self::VMem => {
+                 rlimit::Resource::AS.is_supported() || rlimit::Resource::VMEM.is_supported()
+             }
+@@ -211,7 +214,7 @@ impl ResourceDescription {
+         unit: Unit::Number,
+     };
+     const NOFILE: Self = Self {
+-        resource: Resource::Phy(rlimit::Resource::NOFILE),
++        resource: Resource::Virt(Virtual::OpenFiles),
+         description: "open files",
+         short: 'n',
+         unit: Unit::Number,
+diff --git a/brush-core/src/openfiles.rs b/brush-core/src/openfiles.rs
+index 75ab6f63898dfaace33ef293e9c1509308bfe3d3..a735c59b3e37168aeb478f8829881f39d7ecce80 100644
+--- a/brush-core/src/openfiles.rs
++++ b/brush-core/src/openfiles.rs
+@@ -138,15 +138,18 @@ impl OpenFile {
+     pub(crate) fn try_clone_to_owned(self) -> Result<std::os::fd::OwnedFd, error::Error> {
+         use std::os::fd::AsFd as _;
+ 
+-        match self {
+-            Self::Stdin(f) => Ok(f.as_fd().try_clone_to_owned()?),
+-            Self::Stdout(f) => Ok(f.as_fd().try_clone_to_owned()?),
+-            Self::Stderr(f) => Ok(f.as_fd().try_clone_to_owned()?),
+-            Self::File(f) => Ok(f.as_fd().try_clone_to_owned()?),
+-            Self::PipeReader(r) => Ok(r.as_fd().try_clone_to_owned()?),
+-            Self::PipeWriter(w) => Ok(w.as_fd().try_clone_to_owned()?),
+-            Self::Stream(s) => s.try_clone_to_owned(),
+-        }
++        let fd = match &self {
++            Self::Stdin(f) => f.as_fd(),
++            Self::Stdout(f) => f.as_fd(),
++            Self::Stderr(f) => f.as_fd(),
++            Self::File(f) => f.as_fd(),
++            Self::PipeReader(r) => r.as_fd(),
++            Self::PipeWriter(w) => w.as_fd(),
++            Self::Stream(s) => return s.try_clone_to_owned(),
++        };
++        Ok(crate::sys::resource::with_more_open_files(|| {
++            fd.try_clone_to_owned()
++        })?)
+     }
+ 
+     /// Borrows the open file as a `BorrowedFd`.
+diff --git a/brush-core/src/shell/fs.rs b/brush-core/src/shell/fs.rs
+index 5c2536b737455f0532aba38cb6479c75943ad299..406652f3a7c4ca1ca4ab4563eff47e725906c15a 100644
+--- a/brush-core/src/shell/fs.rs
++++ b/brush-core/src/shell/fs.rs
+@@ -383,7 +383,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
+             return Ok(open_file);
+         }
+ 
+-        Ok(options.open(path_to_open)?.into())
++        Ok(crate::sys::resource::with_more_open_files(|| options.open(&path_to_open))?.into())
+     }
+ 
+     /// Replaces the shell's currently configured open files with the given set.
+diff --git a/brush-core/src/sys/os_pipes.rs b/brush-core/src/sys/os_pipes.rs
+index 00023db566952eebf7d4b88cf046de4436270511..2ac6a637ce8dc62a0945d1eb13706cc4fccbe9ba 100644
+--- a/brush-core/src/sys/os_pipes.rs
++++ b/brush-core/src/sys/os_pipes.rs
+@@ -1,3 +1,8 @@
+ //! Anonymous pipes backed by the operating system.
+ 
+-pub(crate) use std::io::{PipeReader, PipeWriter, pipe};
++pub(crate) use std::io::{PipeReader, PipeWriter};
++
++/// Makes an anonymous pipe, with a higher limit of open files if the process ran out.
++pub(crate) fn pipe() -> std::io::Result<(PipeReader, PipeWriter)> {
++    crate::sys::resource::with_more_open_files(std::io::pipe)
++}
+diff --git a/brush-core/src/sys/stubs/commands.rs b/brush-core/src/sys/stubs/commands.rs
+index 52cc8cc5e161a032219225bd3a12e112ea0bd7a2..34fe5ad601011903696b249f0ddd2f4067416e47 100644
+--- a/brush-core/src/sys/stubs/commands.rs
++++ b/brush-core/src/sys/stubs/commands.rs
+@@ -111,6 +111,8 @@ pub trait CommandFgControlExt {
+     fn restore_sigttou(&mut self);
+     /// Arranges for the command to start with the given signals ignored.
+     fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
++    /// Arranges for the command to start with the soft limit of open files that the user set.
++    fn keep_user_open_files(&mut self);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
+@@ -125,4 +127,6 @@ impl CommandFgControlExt for std::process::Command {
+     fn restore_sigttou(&mut self) {}
+ 
+     fn ignore_signals(&mut self, _signals: &[crate::traps::TrapSignal]) {}
++
++    fn keep_user_open_files(&mut self) {}
+ }
+diff --git a/brush-core/src/sys/stubs/resource.rs b/brush-core/src/sys/stubs/resource.rs
+index 756e0230fa4bc708b517a661e0afbe87cee6d4b2..08ef813d9046fdca6b24741278c76fd489560869 100644
+--- a/brush-core/src/sys/stubs/resource.rs
++++ b/brush-core/src/sys/stubs/resource.rs
+@@ -17,3 +17,15 @@ pub fn get_children_user_and_system_time()
+ -> Result<(std::time::Duration, std::time::Duration), error::Error> {
+     Ok((std::time::Duration::ZERO, std::time::Duration::ZERO))
+ }
++
++/// Runs `op`. This platform has no limit of open files to raise.
++pub(crate) fn with_more_open_files<T>(
++    mut op: impl FnMut() -> std::io::Result<T>,
++) -> std::io::Result<T> {
++    op()
++}
++
++/// Returns no limit of open files: this platform has none to raise.
++pub(crate) const fn user_open_files() -> Option<u64> {
++    None
++}
+diff --git a/brush-core/src/sys/tokio_process.rs b/brush-core/src/sys/tokio_process.rs
+index f6173e2888e152e07d4eb1c5cb803e00b07b0453..82552b358a177b0bbfe6342256fa36159a68233e 100644
+--- a/brush-core/src/sys/tokio_process.rs
++++ b/brush-core/src/sys/tokio_process.rs
+@@ -31,7 +31,7 @@ pub(crate) fn spawn(command: LaunchRequest) -> std::io::Result<ChildProcess> {
+ 
+     let mut command = tokio::process::Command::from(compose_std_command(command)?);
+     command.kill_on_drop(kill_on_drop);
+-    let child = command.spawn()?;
++    let child = crate::sys::resource::with_more_open_files(|| command.spawn())?;
+ 
+     #[expect(clippy::cast_possible_wrap)]
+     let pid = child.id().map(|id| id as ProcessId);
+@@ -91,6 +91,7 @@ fn compose_std_command(command: LaunchRequest) -> std::io::Result<std::process::
+         .map_err(std::io::Error::other)?;
+ 
+     cmd.ignore_signals(&command.ignored_signals);
++    cmd.keep_user_open_files();
+ 
+     match command.process_group {
+         ProcessGroup::Inherit => {}
+diff --git a/brush-core/src/sys/unix/commands.rs b/brush-core/src/sys/unix/commands.rs
+index 8072c10c8dad2cc7a8106b84062ae9fe16c04faa..76a12d0157f4504d7eadb411477c813dd08d150d 100644
+--- a/brush-core/src/sys/unix/commands.rs
++++ b/brush-core/src/sys/unix/commands.rs
+@@ -77,9 +77,29 @@ pub trait CommandFgControlExt {
+     fn restore_sigttou(&mut self);
+     /// Arranges for the command to start with the given signals ignored.
+     fn ignore_signals(&mut self, signals: &[crate::traps::TrapSignal]);
++    /// Arranges for the command to start with the soft limit of open files that the user set,
++    /// when the shell raised its own.
++    fn keep_user_open_files(&mut self);
+ }
+ 
+ impl CommandFgControlExt for std::process::Command {
++    fn keep_user_open_files(&mut self) {
++        use nix::sys::resource::{Resource, getrlimit, setrlimit};
++        let Some(soft) = crate::sys::resource::user_open_files() else {
++            return;
++        };
++        let Ok((_, hard)) = getrlimit(Resource::RLIMIT_NOFILE) else {
++            return;
++        };
++        // SAFETY: setrlimit is async-signal-safe, and the closure allocates nothing.
++        unsafe {
++            self.pre_exec(move || {
++                let _ = setrlimit(Resource::RLIMIT_NOFILE, soft, hard);
++                Ok(())
++            });
++        }
++    }
++
+     fn take_foreground(&mut self) {
+         // SAFETY:
+         // This arranges for a provided function to run in the context of
+diff --git a/brush-core/src/sys/unix/resource.rs b/brush-core/src/sys/unix/resource.rs
+index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..7945fdc209927dc0b90199b35d19a1c23cf3ba3c 100644
+--- a/brush-core/src/sys/unix/resource.rs
++++ b/brush-core/src/sys/unix/resource.rs
+@@ -29,3 +29,60 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
+     #[allow(clippy::cast_possible_truncation)]
+     std::time::Duration::new(time.tv_sec() as u64, time.tv_usec() as u32 * 1000)
+ }
++
++/// The soft limit of open files that the user set, while the shell runs with a higher one.
++static USER_OPEN_FILES: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
++
++/// Runs `op`, and when it fails because the process has as many open files as its soft limit
++/// allows, raises that limit toward the hard limit and runs `op` again. The shell runs its
++/// subshells, substitutions, and pipeline stages in its own process, so it holds the files of
++/// what bash runs in many processes.
++pub(crate) fn with_more_open_files<T>(
++    mut op: impl FnMut() -> std::io::Result<T>,
++) -> std::io::Result<T> {
++    loop {
++        match op() {
++            Err(err) if err.raw_os_error() == Some(nix::libc::EMFILE) && raise_open_files() => {}
++            result => return result,
++        }
++    }
++}
++
++/// Doubles the soft limit of open files, up to the hard limit. Returns whether it rose.
++fn raise_open_files() -> bool {
++    use nix::sys::resource::{Resource, getrlimit, setrlimit};
++    let Ok((soft, hard)) = getrlimit(Resource::RLIMIT_NOFILE) else {
++        return false;
++    };
++    let raised = soft.saturating_mul(2).min(hard);
++    if raised <= soft || setrlimit(Resource::RLIMIT_NOFILE, raised, hard).is_err() {
++        return false;
++    }
++    let mut user = USER_OPEN_FILES
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    user.get_or_insert(soft);
++    true
++}
++
++/// Returns the soft limit of open files that the user set, if the shell raised its own.
++pub(crate) fn user_open_files() -> Option<u64> {
++    *USER_OPEN_FILES
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner)
++}
++
++/// Returns the soft and hard limits of open files as the user set them.
++pub fn open_files_limit() -> std::io::Result<(u64, u64)> {
++    let (soft, hard) = nix::sys::resource::getrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE)?;
++    Ok((user_open_files().unwrap_or(soft), hard))
++}
++
++/// Sets the limits of open files that the user asks for, which ends a raise of the shell's own.
++pub fn set_open_files_limit(soft: u64, hard: u64) -> std::io::Result<()> {
++    nix::sys::resource::setrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE, soft, hard)?;
++    *USER_OPEN_FILES
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
++    Ok(())
++}
+diff --git a/e2e/nvm/xfail-list.txt b/e2e/nvm/xfail-list.txt
+index 1e6ff2dbb223d2acddf9827e84efe1d8828dc93a..3d5ed1f5059b9f207e40c15a3dad27b1cbf8307e 100644
+--- a/e2e/nvm/xfail-list.txt
++++ b/e2e/nvm/xfail-list.txt
+@@ -1,7 +1,3 @@
+ # Tests that run but are expected to fail, one test name per line. Each entry needs a comment
+ # saying why; the runner reports an entry that starts passing, so a fix cannot land unnoticed.
+ # Lines starting with # are comments.
+-
+-# Interactive `nvm ls` leaks file descriptors under brush:
+-# https://github.com/reubeno/brush/issues/1173
+-test_interactive_nvm_ls

@@ -383,7 +383,7 @@ impl<SE: crate::extensions::ShellExtensions> crate::Shell<SE> {
             return Ok(open_file);
         }
 
-        Ok(options.open(path_to_open)?.into())
+        Ok(crate::sys::resource::with_more_open_files(|| options.open(&path_to_open))?.into())
     }
 
     /// Replaces the shell's currently configured open files with the given set.
