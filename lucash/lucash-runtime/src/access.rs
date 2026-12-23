@@ -2,7 +2,10 @@
 //! and `value.method(arguments)`. After a `?.` that finds `null`, the rest
 //! of the chain gives `null`, as in TypeScript.
 
-use lucash_syntax::expression::Expression;
+use lucash_syntax::{
+    expression::Expression,
+    members::{self, LENGTH},
+};
 
 use crate::{
     calls,
@@ -99,24 +102,35 @@ fn undeclared<'expression>(
 }
 
 /// Returns `value.key`: a value of a record, or `null` for a key that the
-/// record does not have, or the `length` of an array or a string.
+/// record does not have, or the `length` of an array or a string. The table
+/// of `lucash_syntax::members` decides which properties a value has.
 fn property(value: Value, key: &str) -> Result<Value, EvaluationError> {
+    let Some(kind) = value.member_kind() else {
+        return Err(EvaluationError::new(format!(
+            "null has no property `{key}`: use `?.`"
+        )));
+    };
+    if let Some(message) = members::property_error(kind, key) {
+        return Err(EvaluationError::new(message));
+    }
     match (value, key) {
         (Value::Record(entries), _) => Ok(entries
             .into_iter()
             .find(|(entry_key, _entry)| entry_key == key)
             .map_or(Value::Null, |(_key, entry)| entry)),
-        (Value::Array(elements), "length") => Ok(count(elements.len())),
-        (Value::Text(text), "length") => Ok(count(text.chars().count())),
-        (Value::Null, _) => Err(EvaluationError::new(format!(
-            "null has no property `{key}`: use `?.`"
+        (Value::Array(elements), LENGTH) => Ok(count(elements.len())),
+        (Value::Text(text), LENGTH) => Ok(count(text.chars().count())),
+        (
+            other @ (Value::Null
+            | Value::Text(_)
+            | Value::Number(_)
+            | Value::Boolean(_)
+            | Value::Array(_)),
+            _,
+        ) => Err(EvaluationError::new(members::unknown_property(
+            other.kind(),
+            key,
         ))),
-        (other @ (Value::Text(_) | Value::Number(_) | Value::Boolean(_) | Value::Array(_)), _) => {
-            Err(EvaluationError::new(format!(
-                "{} has no property `{key}`",
-                other.kind()
-            )))
-        }
     }
 }
 

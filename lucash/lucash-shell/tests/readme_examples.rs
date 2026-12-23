@@ -40,7 +40,7 @@ mod readme_examples {
             .filter(|block| !block.starts_with("just ") && !block.starts_with("cargo "))
             .collect();
 
-        assert_eq!(examples.len(), 12, "the README has twelve bash examples");
+        assert_eq!(examples.len(), 14, "the README has fourteen bash examples");
         for example in examples {
             assert!(
                 cases.contains(&indented(&example)),

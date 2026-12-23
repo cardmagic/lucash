@@ -14,7 +14,7 @@ impl Parser<'_> {
             Some('[') => self.array(),
             Some('(') => self.group(),
             Some('{') => self.record(),
-            Some('"') => crate::template::string(&mut self.characters),
+            Some('"') => crate::template::string(self),
             Some('\'') => crate::template::raw(&mut self.characters),
             Some(character) if character.is_ascii_digit() => {
                 Ok(Expression::Number(self.number(character)))
@@ -87,6 +87,7 @@ impl Parser<'_> {
     fn arrow_parameters(&mut self) -> Option<Vec<String>> {
         let mut lookahead = Parser {
             characters: self.characters.clone(),
+            members: None,
         };
         let parameters = lookahead.parameter_names()?;
         lookahead.skip_space();

@@ -1,6 +1,10 @@
 //! End-to-end verification diagnostics.
 
 #[cfg(test)]
+#[path = "verify/bash.rs"]
+mod bash;
+
+#[cfg(test)]
 #[path = "verify/diagnostics.rs"]
 mod diagnostics;
 

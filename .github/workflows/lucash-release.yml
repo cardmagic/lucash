@@ -25,6 +25,10 @@ on:
         description: "Tag of an existing release to build and upload to. Leave empty to only build."
         required: false
         default: ""
+      intel_only:
+        description: "Build only the missing Intel Mac archive (never overwrite an existing asset)."
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag || github.ref }}
@@ -49,7 +53,10 @@ jobs:
     needs: [upload-binaries, upload-wasm]
     permissions: {}
 
-    if: github.event_name == 'release' || inputs.tag != ''
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'release' || inputs.tag != '') &&
+      needs.upload-binaries.result == 'success' &&
+      (needs.upload-wasm.result == 'success' || (inputs.intel_only && needs.upload-wasm.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -77,15 +84,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build:
-          - target: aarch64-apple-darwin
-            os: macos-26
-          - target: x86_64-apple-darwin
-            os: macos-26
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-22.04
-          - target: aarch64-unknown-linux-gnu
-            os: ubuntu-22.04
+        # Manual recovery can build the missing Intel archive without touching the other targets.
+        build: >-
+          ${{ fromJSON(inputs.intel_only &&
+            '[{"target":"x86_64-apple-darwin","os":"macos-26-intel"}]' ||
+            '[{"target":"aarch64-apple-darwin","os":"macos-26"},
+              {"target":"x86_64-apple-darwin","os":"macos-26-intel"},
+              {"target":"x86_64-unknown-linux-gnu","os":"ubuntu-22.04"},
+              {"target":"aarch64-unknown-linux-gnu","os":"ubuntu-22.04"}]') }}
     timeout-minutes: 60
 
     steps:
@@ -106,6 +112,26 @@ jobs:
         uses: taiki-e/setup-cross-toolchain-action@badc3f6f9c8610857f621ec458a1507c54bf4484 # v1.44.1
         with:
           target: ${{ matrix.build.target }}
+
+      - name: "Refuse to overwrite an Intel release asset"
+        if: inputs.intel_only && inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -Eq '^lucash-x86_64-apple-darwin\.(sha256|tar\.gz)$' <<< "$assets"; then
+            echo "::error::Intel Mac release assets already exist; refusing to overwrite them."
+            exit 1
+          fi
+          for target in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu wasm32-wasip2; do
+            for suffix in tar.gz sha256; do
+              if ! grep -Fxq "lucash-$target.$suffix" <<< "$assets"; then
+                echo "::error::Another release asset is missing; use the full release workflow."
+                exit 1
+              fi
+            done
+          done
 
       - name: "Build and upload lucash and lsc"
         uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
@@ -144,7 +170,7 @@ jobs:
       contents: write # Uploads the archive to the release.
       id-token: write # Signs the build provenance with the OIDC token of the run.
 
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    if: ${{ !inputs.intel_only && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
 

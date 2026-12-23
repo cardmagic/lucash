@@ -1,70 +1,16 @@
-# Lucash: Provably Safe Bash for Agents
+# Lucash: Gradual typing for Bash
 
-Agents already write Bash. Lucash uses types, contracts, and Z3 proofs to catch AI hallucinations such as invented arguments to a typed function. Start with a plain Bash script and add types one function at a time. Like `tsc` for TypeScript, `lsc` checks your script before you run it.
+Lucash adds types to Bash the same way TypeScript adds types to JavaScript. Start with a Bash script and add types one function at a time.
+
+`lsc` checks your scripts before you run them. At runtime, the Lucash shell checks user input and command output against declared types. For stronger guarantees, `lsc --verify` uses Z3 to prove supported function contracts or find counterexamples.
+
+[Try it in your browser](https://play.lucash.org/) · [Get started](https://lucash.org/docs/getting-started/) · [Documentation](https://lucash.org/docs/)
 
 > **Status: early.** Lucash passes 2,766 of 3,671 Bash compatibility tests (75.3%). The goal is 95%. See the [latest release](https://github.com/lucash-org/lucash/releases/latest) and the [language spec](docs/lucash/language.md).
 
-## Why agents need lucash
-
-Bash is where an agent deletes files, deploys code, and handles secrets. An agent wrote this script. It has four mistakes. Lucash finds all four, and nothing runs:
-
-```bash
-#!/usr/bin/env lucash
-# typed: strong
-# rollout.lsh
-function scale(service: string, replicas: number): boolean
-  requires replicas >= 1 && replicas <= 20
-{
-  ./scale-service $service "$replicas"
-}
-
-const timeout: number = "30s"
-scale web --replicas=3
-scale api 50
-```
-
-```console
-$ lucash rollout.lsh
-rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
-rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
-rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
-rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
-lucash: rollout.lsh is strong and has 4 type errors. No line ran.
-```
-
-## Three checks
-
-1. **Before execution.** `lsc` catches type errors and broken contracts it can evaluate from the script. Lucash checks strict and strong files before running the first line. Strong mode also rejects `eval` and unquoted expansions that can split into words.
-2. **With proofs.** `lsc --verify` asks Z3 to prove supported contracts or show a counterexample. A skipped check leaves the contract unproven.
-3. **At runtime.** Lucash checks types and contracts when a function receives values from user input or command output.
-
-A valid script can still run `rm -rf "$dir"`. Run agents in a sandbox to limit what their commands can do. [Guardrails for agents](https://lucash.org/docs/agents/) explains what Lucash catches and what it misses.
-
-## How new keywords extend bash
-
-A few new keywords turn on lucash syntax. All other text is bash.
-
-| Keyword | What it adds to bash | Example |
-|---|---|---|
-| `function name(…): type` | Named parameters with types, and a return type | `function check(host: string, port: number = 80): boolean { … }` |
-| `const`, `var` | Declared values with types: strings, numbers, integers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
-| `local name: type` | A type on a bash variable. Each later assignment checks it, also from `read` | `local count: number = 0` |
-| `type` | Named types | `type Service = { host: string, port: number }` |
-| `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
-| `if (…)`, `while (…)` | Conditions with lucash expressions | `if (replicas > 2) { … } else { … }` |
-| A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
-| `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
-| A call with a block | The function gets the block and decides when it runs. The name is an import, or a typed function of the file whose last parameter is a `block` | `retry 3 do … done`, or `retry 3 { ./deploy.sh web1 }` on one line |
-| `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
-| `needs` | A command that the script needs, in a range of versions. Lucash checks it before the first line runs | `needs jq ">=1.7"` |
-
-Bash rejects each of these forms as a syntax error, or reads it as a call to an unknown command. Thus lucash can use these forms, and plain bash scripts still run.
-
-`lucash --posix-bash` turns the keywords and the gate off, so the shell reads each program as bash. Put the flag before the script name or `-c`. After the script name, it is an argument of the script. With the flag, `const x = 1` runs a command named `const`.
-
 ## Add types one step at a time
 
-**Step 1. Plain bash.** lucash runs it unchanged.
+**Step 1. Plain Bash.** Lucash runs this function unchanged.
 
 ```bash
 check() {
@@ -74,7 +20,7 @@ check() {
 check web1 8080 || echo "web1 is down" >&2
 ```
 
-**Step 2. Add types to the function.** The callers do not change. Each argument is still text, as in bash. The runtime checks that `port` is a number, and `boolean` is the exit status.
+**Step 2. Add types to the function.** The callers do not change. Each argument is still text, as in Bash. The runtime checks that `port` is a number, and `boolean` is the exit status.
 
 ```bash
 function check(host: string, port: number = 80): boolean {
@@ -85,7 +31,7 @@ check web1 8080 || echo "web1 is down" >&2
 check web1 http
 ```
 
-`lsc` finds the error before the script runs:
+Run `lsc` to catch the invalid port before the script runs.
 
 ```console
 $ lsc check-hosts
@@ -126,6 +72,68 @@ hosts.each do |h|
   }' "$h.log"
 done
 ```
+
+## How new keywords extend Bash
+
+A few new keywords turn on Lucash syntax. All other text is Bash.
+
+| Keyword | What it adds to Bash | Example |
+|---|---|---|
+| `function name(…): type` | Named parameters with types, and a return type | `function check(host: string, port: number = 80): boolean { … }` |
+| `const`, `var` | Declared values with types: strings, numbers, integers, booleans, arrays, and records | `const hosts: string[] = ["web1", "web2"]` |
+| `local name: type` | A type on a bash variable. Each later assignment checks it, also from `read` | `local count: number = 0` |
+| `type` | Named types | `type Service = { host: string, port: number }` |
+| `for (const … of …)` | A loop over a typed value | `for (const host of hosts) { … }` |
+| `if (…)`, `while (…)` | Conditions with lucash expressions | `if (replicas > 2) { … } else { … }` |
+| A declared name | Methods on a value that `const` or `var` declared | `web.each { \|h\| ./deploy.sh "$h" }`, or `do \|h\| … done` over several lines |
+| `import`, `export` | Modules, each with its own names | `import { check } from "./hosts.lsh"` |
+| A call with a block | The function gets the block and decides when it runs. The name is an import, or a typed function of the file whose last parameter is a `block` | `retry 3 do … done`, or `retry 3 { ./deploy.sh web1 }` on one line |
+| `requires`, `ensures` | A contract: conditions on the arguments and on the outcome of a typed function | `requires replicas >= 1` |
+| `needs` | A command that the script needs, in a range of versions. Lucash checks it before the first line runs | `needs jq ">=1.7"` |
+
+If a Bash script uses a keyword such as `const` as a command name, Lucash can interpret it as a declaration. See [Bash compatibility](#bash-compatibility).
+
+`lucash --posix-bash` turns the keywords and the gate off, so the shell reads each program as bash. Put the flag before the script name or `-c`. After the script name, it is an argument of the script. With the flag, `const x = 1` runs a command named `const`.
+
+## Three levels of checking
+
+1. **Before execution.** `lsc` catches type errors and broken contracts it can evaluate from the script. Lucash checks strict and strong files before running the first line. Strong mode also rejects `eval` and unquoted expansions that can split into words.
+2. **With proofs.** `lsc --verify` asks Z3 to prove supported contracts or show a counterexample. A skipped check leaves the contract unproven.
+3. **At runtime.** Lucash checks types and contracts when a function receives values from user input or command output.
+
+Suppose `scale` accepts 1 to 20 replicas and `scale_up` adds one to the current count. If `current >= 1 && current < 20`, can the next count exceed 20?
+
+With `current: number`, Z3 finds a counterexample. A count of 19.5 becomes 20.5. Change the parameter to `current: integer` and keep the same bounds. Z3 can then prove that the call satisfies the contract. See the [full example](#contracts).
+
+## Checking agent-written scripts
+
+An agent wrote this rollout script. In strong mode, Lucash catches all four mistakes before the first line runs.
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+# rollout.lsh
+function scale(service: string, replicas: number): boolean
+  requires replicas >= 1 && replicas <= 20
+{
+  ./scale-service $service "$replicas"
+}
+
+const timeout: number = "30s"
+scale web --replicas=3
+scale api 50
+```
+
+```console
+$ lucash rollout.lsh
+rollout.lsh:7:19: error: `$service` can split into words; put it in double quotes
+rollout.lsh:10:1: error: `timeout` must be a number, but the value is "30s"
+rollout.lsh:11:11: error: argument 2 of `scale` must be a number, but "--replicas=3" is not a number
+rollout.lsh:12:1: error: call of `scale` breaks `requires replicas >= 1 && replicas <= 20` (line 5)
+lucash: rollout.lsh is strong and has 4 type errors. No line ran.
+```
+
+A valid script can still run `rm -rf "$dir"`. Run agents in a sandbox to limit what their commands can do. [Guardrails for agents](https://lucash.org/docs/agents/) explains what Lucash catches and what it misses.
 
 ## Conditions
 
@@ -170,6 +178,8 @@ echo "$greeting"
 ```
 
 `+` joins two strings or adds two numbers. Lucash does not change a value of one kind into another kind, so `"3" + 1` is an error. `${expression}` in a lucash string gives the text of the value. An array or a record gives its JSON text.
+
+`lsc` reports a method or a property that a value does not have, such as `host.toUpperCas()` or `ports.size`, with the error text of the runtime. It also reports a field that the object type of a value does not name, such as `config.prot` for `{ host: string; port: number }`. At runtime, a key that the record does not have gives `null` and no error. `lsc` checks declaration values, conditions and contract clauses when it can determine the receiver type, for example from a literal, a typed variable, a contract parameter or the result of a known member or operator.
 
 `${name@J}` gives the JSON text of a variable, as compact JSON on one line. Bash rejects the `J` operator, so the form is free. A `const` or `var` keeps numbers, booleans, `null`, and nested values. A bash variable gives a JSON string, an array of strings, or an object of strings. An unset name gives `null`.
 
@@ -431,6 +441,46 @@ options:
 
 To give `--replicas` the short form `-r`, import `cli-short` too, and call `cli-short -r --replicas` before `run-cli`. Section 12 of the [spec](docs/lucash/language.md) gives the details.
 
+Use `time` to time a whole command. Use `std:prof` to see which parts of a script take the most time. Try this from the root of this repository.
+
+```bash
+#!/usr/bin/env lucash
+# typed: strong
+import { profile, measure } from "std:prof"
+
+const files: string[] = ["README.md", "CONTRIBUTING.md"]
+profile do
+  measure batch do
+    for (const file of files) {
+      measure count { grep -c '^#' "$file" }
+    }
+  done
+done
+```
+
+The counts of lines that start with `#` go to stdout. The [profile report](docs/lucash/language.md#122-stdprof) goes to stderr. It combines both calls to `count` in one row. The total for `batch` includes both calls. Its self time excludes them.
+
+For tools that construct and structurally rewrite expression trees, the
+experimental `std:terms` module provides a bounded, typed arena in the current
+shell. Use familiar named operations instead of packed row flags:
+
+```bash
+# typed: strong
+import * as terms from "std:terms"
+terms.open 10000
+const x = terms.variable(0)
+const atom = terms.opaque(42)
+const result: terms.RewriteResult = terms.substitute(x, atom, 100)
+const row = terms.read(result.term)
+const value = row.left
+echo "$value" # 42
+terms.close
+```
+
+The [terms module](docs/lucash/language.md#123-stdterms-experimental) describes
+its fuel, capacity, recursion limits and single-shell lifetime. These are
+structural rewrites, not a proof checker.
+
 ## Contracts
 
 A typed function can have a contract, as a function in [Rattle](https://github.com/anthropics/rattle) can. Put each clause on its own line between the signature and the `{` of the body:
@@ -490,6 +540,8 @@ function scale_up(current: number): boolean
 $ lsc --verify scale.lsh
 scale.lsh:13:3: error: cannot prove `requires replicas >= 1 && replicas <= 20` at call of `scale` (line 4) (exact reals); counterexample: current=20, next=21
 ```
+
+Change the clause on `scale_up` to `requires current >= 1 && current < 20` and run `lsc --verify scale.lsh` again. Z3 finds a fractional input, 39/2, that gives 41/2 replicas. Keep that clause and change `current: number` to `current: integer`. Now the verifier reports `proven` for the call to `scale`. This proves the range of the argument. It says nothing about what `./scale-service` does.
 
 ## Audit existing Bash scripts
 

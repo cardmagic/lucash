@@ -330,6 +330,26 @@ function riemann_bracket_holds(h: number, y0: number, y1: number, y2: number, ar
 
 Save the example as `bracket.lsh` and run `lsc --verify bracket.lsh`. Change just the last comparison to `area - left <= h * (y1 - y0)` to get a counterexample at line 5. For example, with width 1, heights 0, 0 and 1, and area 1, the shorter bound is zero and the error is one.
 
+#### 2.6.6 Checking decimal validators in plain Bash
+
+Run `lsc --verify tool.sh` at the default level with Z3 on `PATH`. For a supported numeric validator, the checker asks whether prepending one zero to a rejected decimal string can make the function succeed. The checker reads the function without executing the script. No type annotations are needed.
+
+```bash
+valid_count() {
+  case "$1" in
+    0) return 1 ;;
+    *[!0-9]*) return 2 ;;
+    *) [ "$1" -eq "$1" ] ;;
+  esac
+}
+```
+
+Here the literal arm rejects `0`. The numeric self-comparison accepts `00`. The diagnostic shows both spellings and the command that accepts the second one. If the intent is to accept positive counts, replace the comparison with `[ "$1" -gt 0 ]` and remove the literal arm.
+
+The check covers decimal strings of one to eight ASCII digits and their padded forms, so both fit in a signed 32-bit integer. It assumes ordinary Bash builtin behavior. The checker skips these validators if a local or imported function replaces `[`, `test` or `return`. The function must use a quoted positional parameter (`"$1"` through `"$9"`) in a final `case`, optionally preceded by an empty-input rejection. The earlier arms must return nonzero, reject non-digits and use supported literal or sign patterns. The final `*` arm must run one numeric `[` or `test` comparison of that parameter with itself or a decimal literal. A trailing `2>/dev/null` is allowed.
+
+This is an inferred consistency check. A counterexample demonstrates a difference in behavior. Decide whether that difference is intentional for the input format. A proof covers only the stated property and input range. Unsupported functions receive no proof. The usual strong-level rules still apply to explicit contracts.
+
 ## 3. Keywords and entry points
 
 Lucash syntax starts only at these points. All other text is bash.
@@ -564,6 +584,44 @@ Expressions occur:
 
 - `record.keys` without parentheses reads the key `keys` of the record. A method needs its parentheses.
 - The function of `filter`, `find`, `some`, and `every` must give a `boolean`. Lucash does not change other values into a `boolean`.
+- `lsc` reports a member that a value does not have, before a run, at each level except `off`. The error is at the name of the member.
+  - A method that the kind of the value does not have. A number and a boolean have no methods. For `length()` on a string or an array, the error tells you to leave out the parentheses.
+  - A property of a string or an array other than `length`, and each property of a number or a boolean.
+  - A field that an object type does not name. An optional field, such as `port?: number`, is a field of the type.
+
+  ```bash
+  # typed: strong
+  type Config = { host: string; port: number }
+  const config: Config = { host: "web1", port: 8080 }
+  const ports: number[] = [80, 443]
+  const first: number = ports.first()
+  if (config.prot > 1024) { echo high }
+  ```
+
+  ```console
+  $ lsc main.lsh
+  main.lsh:5:29: error: an array has no method `first`
+  main.lsh:6:12: error: a record { host, port } has no field `prot`
+  ```
+
+  - The runtime and `lsc` read one table of the methods and the properties of each kind of value. Thus a method or a property error from `lsc` has the same text as the error of the runtime.
+  - At runtime, a key that a record does not have gives `null` and no error, so without `lsc` the error comes later or never. An object type accepts a record with more keys (section 6), but `lsc` still reports a field that the type does not name, as TypeScript does. To read such a key, add the field to the type, as an optional field if a record can omit it.
+  - `lsc` reads the value of each `const` and `var`, each `if`, `else if`, and `while` condition, and each `requires` and `ensures` clause. It reads each part of the expression: the arguments of calls, `${…}` in strings, the bodies of arrow functions, and chains such as `ports.filter(p => p > 80).length`. After `?.`, the value is not `null`.
+  - `lsc` reports a member only where it knows the type of the value for certain:
+    - A `const` with a type, or a `const` whose value has a type that `lsc` knows (section 6).
+    - A `var` with a type.
+    - In a contract clause, a parameter of the function, and `status` and `result` in an `ensures` clause.
+    - A literal, such as `"web1".trim()`, and the result of a method or an operator whose type `lsc` knows.
+    - In an `if` branch, a name has its narrowed type (section 6.2).
+    - A `const` or a `var` in a function body is local to the function, also in the block of a call (section 3.2.1). Thus `lsc` uses its type only in the lines of that function.
+  - `lsc` does not report a member in these cases:
+    - `lsc` does not know the type of the value, for example the result of a call.
+    - The type is `any`, `unknown`, `null`, or a union of more than one kind, such as `string | null`.
+    - The member is a key of a `Record<K, V>`, or a field of a union of objects. A key of a `Record<K, V>` is data. `lsc` still checks the methods of these values, so `settings.first()` is an error for a `Record<string, string>`.
+    - The value is a `var` without a type. Bash can give it a value of another kind (section 5.1).
+    - The file declares the name more than once, for example as a `const` and as a parameter, or with `local` in a function. Bash can then read another variable with that name.
+    - An arrow function binds the name.
+  - A `const` without a type and with the value `"$(command)"` is a `string`, also when the command prints JSON. Thus `raw.host` is an error for `const raw = "$(cat config.json)"`. To read the fields of JSON text, give the `const` a type, such as `Record<string, any>` or an object type (section 5.3).
 
 ## 5. Values at the bash boundary
 
@@ -666,6 +724,7 @@ If no rule accepts the text, the runtime stops the script with an error (section
   - An array literal has the union of the types of its elements, and `[]` is `any[]`. A record literal is an object type. A literal in an array or a record becomes its primitive type.
   - A comparison, `&&`, `||`, and `!` give a `boolean`.
   - `filter`, `slice`, and `sort` keep the type of the array. `startsWith`, `endsWith`, `includes`, `some`, and `every` give a `boolean`. `join`, `trim`, `toUpperCase`, and `toLowerCase` give a `string`. `split` and `keys` give a `string[]`.
+  - A method that the value does not have gives no type.
   - The name of a `const` or `var` has its declared type. Without a declared type, a `const` keeps the type of its value, and a `var` changes a literal type to its primitive type, because a later assignment can change the value.
   - `lsc` does not know the type of each other name or expression, so these values get no check before the run.
 
@@ -1393,3 +1452,105 @@ usage: deploy.lsh HOST [--replicas NUMBER] [--stage build|deploy] [--dry-run]
 - Not in this version: descriptions in the help, and completions.
 - `run-cli` and `run-commands` also take a function that the calling file imported.
 - `std:cli` reads the signature with the hidden builtin `__lucash_signature`, checks a value with `__lucash_check`, and finds an imported function with `__lucash_function`. Only the standard library uses these builtins. They are not a public API.
+
+### 12.2 std:prof
+
+Use `time` for the elapsed time of a command or pipeline. Use `hyperfine` to compare repeated command runs. `std:prof` measures named blocks in the current shell during one run. It uses only Lucash and shell builtins.
+
+```bash
+# typed: strong
+import { profile, measure } from "std:prof"
+
+profile do
+  measure build do
+    measure compile { sleep 0.02 }
+    measure compile { sleep 0.01 }
+    echo ready
+  done
+done
+```
+
+- `profile` runs its block once with a fresh set of measurements. When the block returns, `profile` writes a tab-separated table to stderr if it recorded any calls. A nested `profile` has its own table.
+- `measure NAME` runs its block once and adds the duration to the row for `NAME`, even if the block fails. Outside a profile, or with an empty name or one containing a tab, carriage return or newline, it reports an error and returns 2 without running the block.
+- Both functions leave the block's output on its original streams and return its exit status. A block runs in the current shell and takes no arguments. Save script arguments before entering it. A subshell has a separate copy of the measurements. If `exit` or `set -e` ends the shell before the block returns, there is no final report.
+
+Rows are ordered by decreasing self time. Equal times keep the order in which the names first finished.
+
+| Column | Meaning |
+|---|---|
+| `name` | The label passed to `measure` |
+| `calls` | Number of completed calls with that name |
+| `total_ms` | Sum of elapsed milliseconds across those calls, including children |
+| `self_ms` | Sum after subtracting each call's directly measured children |
+
+In this example, `compile` has two calls. If `build` takes 35 ms and the two calls take 30 ms together, `build` has 5 ms of self time. A recursive call with the same label contributes to both call totals. Adding total times across calls can count the same interval twice.
+
+Only explicit `measure` blocks get rows. The clock is `EPOCHREALTIME`, so waits and time in external commands count. A backward clock adjustment cannot reduce a call's total below the sum of its children. Values show three decimal places in milliseconds. Clock resolution and the overhead of profiling can affect short measurements.
+
+### 12.3 std:terms (experimental)
+
+`std:terms` is a bounded structural expression arena for tools that build or
+rewrite terms with de Bruijn variables. It uses the built-in packed term store,
+not an external process. The public module hides the numeric representation
+and the experimental raw `packed_terms_*` commands. It does not implement type
+checking, evaluation, or a proof verdict.
+
+```bash
+# typed: strong
+import * as terms from "std:terms"
+
+terms.open 10000
+const free: terms.TermId = terms.variable(1)
+const bound = terms.variable(0)
+const fn = terms.lambda(free, bound)
+const result: terms.RewriteResult = terms.lift(fn, 2, 100, 50)
+const row: terms.TermRow = terms.read(result.term)
+const domain = terms.read(row.left)
+const body = terms.read(row.right)
+const report = "${row.kind} ${domain.left} ${body.left} ${result.remainingFuel}"
+echo "$report" # lambda 3 0 97
+terms.close
+```
+
+The module exports the following functions and types. A `TermId` is an exact
+integer, not a portable handle or a type-checking certificate. The public
+functions check declared argument types at their runtime boundary. Currently
+`lsc` catches literal type mismatches in command-style calls, but not all
+argument or return-type errors in expression calls. Such mismatches can be
+rejected at runtime instead of before the script starts.
+
+| Function | Effect |
+|---|---|
+| `open(maxTerms)` | Open a fresh arena with a maximum row count, including generated terms. |
+| `close()` | Release the arena and invalidate all its IDs. |
+| `count()` | Return the number of rows currently retained. |
+| `variable(index)` | Add a variable with de Bruijn index (0 is the innermost binder). |
+| `opaque(value)` | Add an uninterpreted leaf carrying an unsigned integer payload. |
+| `lambda(domain, body)` | Add a binder; the body is under one new binder, the domain is not. |
+| `application(callee, argument)` | Add a two-child node without binding a variable. |
+| `lift(term, amount, fuel, maxDepth=100, cutoff=0)` | Raise free indices at or above the cutoff by a nonnegative amount, preserving binders. |
+| `substitute(term, replacement, fuel, maxDepth=100)` | Replace index 0, adjusting under binders and lowering higher free indices. |
+| `read(term)` | Return a `TermRow` with `kind`, `left`, `right`, and `freeDepth`. |
+
+`lift` and `substitute` return `RewriteResult`, a record whose `term` is a
+new or reused ID and whose `remainingFuel` is the unused budget. The caller
+chooses the fuel budget and can impose a stricter depth bound (the native
+ceiling is 100). Both are separate from the maximum row count. The host also
+applies integer and platform allocation limits; exhaustion or invalid inputs
+fail with status 2. Errors from the native arena commands invalidate the
+open arena rather than giving a partial result. A zero-amount lift validates
+the ID and returns it unchanged without spending fuel.
+
+A variable row's `left` is its index; an opaque row's `left` is its payload.
+Their `right` is zero. For a lambda, `left` is the domain and `right` the body;
+for an application they are the callee and argument. `freeDepth` is one plus
+the largest free de Bruijn index, or zero if there are none. It is structural
+metadata, not a judgment about a term's type or validity as a proof.
+
+There is only one terms arena in a shell. Open it before using the other
+functions, close it when finished, and do not mix the module with raw packed
+term commands. Do not reuse numeric IDs after reopening. In particular,
+Lucash expression calls (`const value = terms.variable(1)`) execute in the
+current shell; command substitutions (`$(…)`), pipelines and subshells are
+not a way to call back into the original arena. Use the module namespace
+for commands such as `terms.open 10000` and `terms.close`.

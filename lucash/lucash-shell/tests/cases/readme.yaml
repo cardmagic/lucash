@@ -352,3 +352,52 @@ cases:
     expected_stdout: ""
     expected_stderr: "deploy: --replicas must be a number, but \"three\" is not a number\nusage: deploy HOST [--replicas NUMBER] [--dry-run]\n"
     expected_exit_code: 2
+
+  - name: "README std:prof: the two counts still go to stdout"
+    incompatible_platforms: ["windows"]
+    args: ["counts.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      PATH: "/usr/bin:/bin"
+    test_files:
+      - path: "counts.lsh"
+        contents: |
+          #!/usr/bin/env lucash
+          # typed: strong
+          import { profile, measure } from "std:prof"
+
+          const files: string[] = ["README.md", "CONTRIBUTING.md"]
+          profile do
+            measure batch do
+              for (const file of files) {
+                measure count { grep -c '^#' "$file" }
+              }
+            done
+          done
+      - path: "README.md"
+        contents: "# One\ntext\n## Two\n"
+      - path: "CONTRIBUTING.md"
+        contents: "# Three\n"
+    expected_stdout: "2\n1\n"
+    expected_exit_code: 0
+
+  - name: "README std:terms: substitution returns a readable typed term"
+    args: ["main.lsh"]
+    env:
+      LUCASH_CACHE: "cache"
+      LUCASH_OFFLINE: "1"
+    test_files:
+      - path: "main.lsh"
+        contents: |
+          # typed: strong
+          import * as terms from "std:terms"
+          terms.open 10000
+          const x = terms.variable(0)
+          const atom = terms.opaque(42)
+          const result: terms.RewriteResult = terms.substitute(x, atom, 100)
+          const row = terms.read(result.term)
+          const value = row.left
+          echo "$value" # 42
+          terms.close
+    expected_stdout: "42\n"
+    expected_exit_code: 0

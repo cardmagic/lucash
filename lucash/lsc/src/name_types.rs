@@ -2,7 +2,7 @@
 //! 2.3 of the spec). A name has a type only if each of its declarations in
 //! the file gives that same type.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use brush_parser::ast::{AssignmentValue, CommandPrefixOrSuffixItem, SimpleCommand};
 use lucash_syntax::{
@@ -18,16 +18,23 @@ use crate::{
     typed_names::{TypedName, is_typed_on, typed_names},
 };
 
-/// The type of each name whose declarations agree.
+/// The type of each name whose declarations agree, and each name with
+/// more than one declaration.
 #[derive(Default)]
 pub struct NameTypes {
     types: BTreeMap<String, Type>,
+    repeated: BTreeSet<String>,
 }
 
 impl NameTypes {
     /// Returns the type of a name, if lsc knows it.
     pub fn get(&self, name: &str) -> Option<&Type> {
         self.types.get(name)
+    }
+
+    /// Returns `true` if the program declares the name more than once.
+    pub fn is_repeated(&self, name: &str) -> bool {
+        self.repeated.contains(name)
     }
 }
 
@@ -57,11 +64,17 @@ pub fn collect(found: &Found<'_>, functions: &[TypedFunction], aliases: &Aliases
     for (name, found_type) in declared {
         grouped.entry(name).or_default().push(found_type);
     }
+    let repeated = grouped
+        .iter()
+        .filter(|(_name, found_types)| found_types.len() > 1)
+        .map(|(name, _found_types)| (*name).to_owned())
+        .collect();
     NameTypes {
         types: grouped
             .into_iter()
             .filter_map(|(name, found_types)| Some((name.to_owned(), agreed(&found_types)?)))
             .collect(),
+        repeated,
     }
 }
 

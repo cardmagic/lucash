@@ -137,20 +137,39 @@ impl Expression {
 
 /// Parses the text of one expression.
 pub fn parse(text: &str) -> Result<Expression, ParseError> {
+    read(text, None).map(|(expression, _members)| expression)
+}
+
+/// Returns the offset in characters of the name of each access and each
+/// call after a `.` in the text of an expression, in source order.
+///
+/// The parser finds them, so text in quotes and the text of a command hold
+/// no member, but `${ … }` in a string can.
+pub fn member_offsets(text: &str) -> Result<Vec<usize>, ParseError> {
+    let (_expression, members) = read(text, Some(Vec::new()))?;
+    let length = text.chars().count();
+    Ok(members
+        .into_iter()
+        .map(|after| length.saturating_sub(after))
+        .collect())
+}
+
+/// Parses the text of one expression. With `Some` list, the parser adds
+/// the place of each member name to it.
+fn read(text: &str, members: Option<Vec<usize>>) -> Result<(Expression, Vec<usize>), ParseError> {
     if let Some(command) = text.trim_start().strip_prefix("$(") {
-        return bare_command(command);
+        return Ok((bare_command(command)?, Vec::new()));
     }
     let mut parser = Parser {
         characters: text.chars().peekable(),
+        members,
     };
     let expression = parser.expression()?;
     parser.skip_space();
-    parser
-        .characters
-        .next()
-        .map_or(Ok(expression), |character| {
-            Err(ParseError::unexpected(character))
-        })
+    if let Some(character) = parser.characters.next() {
+        return Err(ParseError::unexpected(character));
+    }
+    Ok((expression, parser.members.unwrap_or_default()))
 }
 
 /// A standalone command substitution has the same text result as a template.
@@ -169,6 +188,10 @@ fn bare_command(text: &str) -> Result<Expression, ParseError> {
 /// Reads an expression from its characters.
 pub(crate) struct Parser<'text> {
     pub(crate) characters: Peekable<Chars<'text>>,
+    /// For each member name, the number of characters from its start to
+    /// the end of the text, when the caller asks for the places of the
+    /// members.
+    pub(crate) members: Option<Vec<usize>>,
 }
 
 impl Parser<'_> {

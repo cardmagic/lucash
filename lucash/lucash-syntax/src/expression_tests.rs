@@ -1,4 +1,4 @@
-use crate::expression::{Expression, parse};
+use crate::expression::{Expression, member_offsets, parse};
 
 #[test]
 fn an_array_of_strings_parses_to_an_array_of_text() {
@@ -124,4 +124,20 @@ fn backquoted_commands_inside_parameter_expansions_keep_their_delimiters() {
         );
     }
     assert!(parse("$(printf %s ${value:-`printf '} )'})").is_err());
+}
+
+#[test]
+fn member_offsets_gives_the_place_of_each_member_name_in_source_order() {
+    assert_eq!(member_offsets("a.b.c(d.e)"), Ok(vec![2, 4, 8]));
+    assert_eq!(member_offsets("a?.b ?? c?.[0]"), Ok(vec![3]));
+    assert_eq!(member_offsets("1.5 + x.y"), Ok(vec![8]));
+    assert_eq!(member_offsets("$(cat x.json)"), Ok(Vec::new()));
+}
+
+#[test]
+fn member_offsets_reads_quotes_and_commands_as_the_parser_does() {
+    assert_eq!(
+        member_offsets("'a.b' + \"c.d ${ {k: a.b}.k } $(echo ${v%)} ${v%.z} `echo )`)\" + e.f"),
+        Ok(vec![22, 25, 66])
+    );
 }
