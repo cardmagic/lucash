@@ -199,16 +199,16 @@ index 8072c10c8dad2cc7a8106b84062ae9fe16c04faa..76a12d0157f4504d7eadb411477c813d
          // SAFETY:
          // This arranges for a provided function to run in the context of
 diff --git a/brush-core/src/sys/unix/resource.rs b/brush-core/src/sys/unix/resource.rs
-index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..7945fdc209927dc0b90199b35d19a1c23cf3ba3c 100644
+index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..6220517412f8cac4ef98f757ac0b83a5bec024dd 100644
 --- a/brush-core/src/sys/unix/resource.rs
 +++ b/brush-core/src/sys/unix/resource.rs
-@@ -29,3 +29,60 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
+@@ -29,3 +29,87 @@ const fn convert_rusage_time(time: nix::sys::time::TimeVal) -> std::time::Durati
      #[allow(clippy::cast_possible_truncation)]
      std::time::Duration::new(time.tv_sec() as u64, time.tv_usec() as u32 * 1000)
  }
 +
 +/// The soft limit of open files that the user set, while the shell runs with a higher one.
-+static USER_OPEN_FILES: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
++static USER_OPEN_FILES: std::sync::Mutex<Option<nix::libc::rlim_t>> = std::sync::Mutex::new(None);
 +
 +/// Runs `op`, and when it fails because the process has as many open files as its soft limit
 +/// allows, raises that limit toward the hard limit and runs `op` again. The shell runs its
@@ -243,7 +243,7 @@ index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..7945fdc209927dc0b90199b35d19a1c2
 +}
 +
 +/// Returns the soft limit of open files that the user set, if the shell raised its own.
-+pub(crate) fn user_open_files() -> Option<u64> {
++pub(crate) fn user_open_files() -> Option<nix::libc::rlim_t> {
 +    *USER_OPEN_FILES
 +        .lock()
 +        .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -252,16 +252,43 @@ index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..7945fdc209927dc0b90199b35d19a1c2
 +/// Returns the soft and hard limits of open files as the user set them.
 +pub fn open_files_limit() -> std::io::Result<(u64, u64)> {
 +    let (soft, hard) = nix::sys::resource::getrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE)?;
-+    Ok((user_open_files().unwrap_or(soft), hard))
++    Ok((
++        limit_to_u64(user_open_files().unwrap_or(soft)),
++        limit_to_u64(hard),
++    ))
 +}
 +
 +/// Sets the limits of open files that the user asks for, which ends a raise of the shell's own.
 +pub fn set_open_files_limit(soft: u64, hard: u64) -> std::io::Result<()> {
-+    nix::sys::resource::setrlimit(nix::sys::resource::Resource::RLIMIT_NOFILE, soft, hard)?;
++    nix::sys::resource::setrlimit(
++        nix::sys::resource::Resource::RLIMIT_NOFILE,
++        u64_to_limit(soft),
++        u64_to_limit(hard),
++    )?;
 +    *USER_OPEN_FILES
 +        .lock()
 +        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 +    Ok(())
++}
++
++/// Converts a limit of the platform, which is signed on FreeBSD, to the `u64` of `ulimit`.
++#[allow(
++    clippy::useless_conversion,
++    clippy::unnecessary_fallible_conversions,
++    reason = "rlim_t is u64 on Linux and macOS, and i64 on FreeBSD"
++)]
++fn limit_to_u64(limit: nix::libc::rlim_t) -> u64 {
++    u64::try_from(limit).unwrap_or(u64::MAX)
++}
++
++/// Converts a `u64` limit of `ulimit` to a limit of the platform, which is signed on FreeBSD.
++#[allow(
++    clippy::useless_conversion,
++    clippy::unnecessary_fallible_conversions,
++    reason = "rlim_t is u64 on Linux and macOS, and i64 on FreeBSD"
++)]
++fn u64_to_limit(limit: u64) -> nix::libc::rlim_t {
++    nix::libc::rlim_t::try_from(limit).unwrap_or(nix::libc::rlim_t::MAX)
 +}
 diff --git a/brush-shell/tests/cases/compat/redirection.yaml b/brush-shell/tests/cases/compat/redirection.yaml
 index 56a30ed273ad21139886911d786eecdebf146a7c..7c3bba19d993edcc0ef90381c02ab1986b7b0519 100644
