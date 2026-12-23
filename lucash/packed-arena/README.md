@@ -4,7 +4,7 @@ A dependency-free Rust core for bounded, packed structural expression arenas. Lu
 
 ## Ruby
 
-The source gem requires CRuby 3.2 or newer, RubyGems 4.1 or newer, Rust 1.95 or newer, a C toolchain and libclang. CI is configured for Ruby 3.2, 3.4 and 4.0 on Linux and macOS, with RubyGems 4.1.0. Older RubyGems versions are not verified. Do not infer support for other Ruby engines or platforms. No published gem or prebuilt binary is required for development:
+The source gem requires CRuby 3.4 or newer, RubyGems 4.1 or newer, Rust 1.95 or newer, a C toolchain and libclang. CI is configured for Ruby 3.4 and 4.0 on Linux and macOS, with RubyGems 4.1.0. Older RubyGems versions are not verified. Ruby 3.2 is not supported: its C headers failed with the current native extension toolchain on CI. Do not infer support for other Ruby engines or platforms. No published gem or prebuilt binary is required for development:
 
 ```sh
 cd lucash/packed-arena

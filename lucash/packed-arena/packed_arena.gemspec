@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.description = "Compact native expression storage and bounded structural rewrites, shared with Lucash."
   spec.license = "MIT"
   spec.homepage = "https://github.com/lucash-org/lucash"
-  spec.required_ruby_version = ">= 3.2"
+  spec.required_ruby_version = ">= 3.4"
   spec.required_rubygems_version = ">= 4.1"
   spec.files = Dir["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs", "lib/**/*.rb",
                    "ext/packed_arena_native/{Cargo.toml,Cargo.lock,rust-toolchain.toml}",
