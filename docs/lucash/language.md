@@ -1512,6 +1512,17 @@ echo "$report" # lambda 3 0 97
 terms.close
 ```
 
+Compact storage is explicitly selected with `terms.open 10000 true`. Common rows use a compact representation and rows requiring any wider field use a lossless escape representation. Both layouts give the same IDs and rows, and use the same rewrite and fuel limits. The fixed layout remains the default.
+
+Both layouts limit row storage to 2 GiB on a 64-bit target and 64 MiB on a 32-bit target, but they apply the limit at different times:
+
+| Layout | Bytes per row | Largest `maxTerms`, 64-bit | When the memory limit applies |
+|---|---|---:|---|
+| Fixed | 28 | 76,695,844 | `open` rejects a larger `maxTerms`. |
+| Compact | 16, or 44 when the third field is nonzero, tag is at least 256, or free depth is at least 65,536 | 100,000,000 | An addition fails when storage would exceed the limit. This can occur before `maxTerms` rows. |
+
+Neither layout allocates `maxTerms` rows up front. The limit covers rows only. The memo tables are extra, and hold at most 65,536 nodes and 32,768 rewrites.
+
 The module exports the following functions and types. A `TermId` is an exact
 integer, not a portable handle or a type-checking certificate. The public
 functions check declared argument types at their runtime boundary. Currently
@@ -1521,7 +1532,7 @@ rejected at runtime instead of before the script starts.
 
 | Function | Effect |
 |---|---|
-| `open(maxTerms)` | Open a fresh arena with a maximum row count, including generated terms. |
+| `open(maxTerms, compact=false)` | Open a fresh arena with a maximum row count, including generated terms. Optional compact storage keeps the same exact term IDs and rows. |
 | `close()` | Release the arena and invalidate all its IDs. |
 | `count()` | Return the number of rows currently retained. |
 | `variable(index)` | Add a variable with de Bruijn index (0 is the innermost binder). |
@@ -1534,8 +1545,9 @@ rejected at runtime instead of before the script starts.
 
 `lift` and `substitute` return `RewriteResult`, a record whose `term` is a
 new or reused ID and whose `remainingFuel` is the unused budget. The caller
-chooses the fuel budget and can impose a stricter depth bound (the native
-ceiling is 100). Both are separate from the maximum row count. The host also
+chooses the fuel budget and can impose a stricter depth bound. The native
+ceiling is 100, and a larger `maxDepth` is clamped to it without an error.
+Both are separate from the maximum row count. The host also
 applies integer and platform allocation limits; exhaustion or invalid inputs
 fail with status 2. Errors from the native arena commands invalidate the
 open arena rather than giving a partial result. A zero-amount lift validates
@@ -1554,3 +1566,41 @@ Lucash expression calls (`const value = terms.variable(1)`) execute in the
 current shell; command substitutions (`$(…)`), pipelines and subshells are
 not a way to call back into the original arena. Use the module namespace
 for commands such as `terms.open 10000` and `terms.close`.
+
+#### 12.3.1 Raw commands
+
+The raw commands are experimental, and can change without notice. Each `OUT` is the name of a variable. If a command fails, it closes the arena, sets no output variable, and stops a script with status 2.
+
+| Command | Effect |
+|---|---|
+| `packed_terms_open MAX`, `packed_terms_open_compact MAX` | Open a fixed or a compact arena. Fail if an arena is open. |
+| `packed_terms_reset MAX`, `packed_terms_reset_compact MAX` | Replace any open arena with an empty one. |
+| `packed_terms_append OUT TAG KIND EDGES BINDERS F1 F2 F3 FLAGS` | Add one row. `KIND` is 0 for a variable, 1 for an opaque leaf, and 2 for a composite. |
+| `packed_terms_append_app_batch KIND LEFT RIGHT DEPTH FLAGS NEXT TAG START RECORDS` | Add a batch of applications and fill shell arrays. See below. |
+| `packed_terms_lift OUT FUEL_OUT ID CUTOFF AMOUNT FUEL [LIMIT]` | Lift, with at most 100 levels. |
+| `packed_terms_substitute OUT FUEL_OUT ID 0 REPLACEMENT FUEL [LIMIT]` | Substitute, with at most 100 levels. |
+| `packed_terms_lift_deep`, `packed_terms_substitute_deep` | The same arguments, with at most 512 levels. |
+| `packed_terms_row ID TAG_OUT F1_OUT F2_OUT F3_OUT DEPTH_OUT FLAGS_OUT` | Read one row. |
+| `packed_terms_count OUT` | Get the number of rows. |
+| `packed_terms_generated OUT TAG KIND EDGES BINDERS F1 F2 F3 FLAGS CACHE` | Add one row that the caller made. If `CACHE` is 1, count it in the node memo table. If it is 0, do not. A variable or composite key already present in the node memo table is rejected and closes the arena when `CACHE` is 1. |
+| `packed_terms_external_rewrite NEW` | Count a rewrite that the caller keeps. `NEW` is 1 for a new key and 0 for a known key. |
+| `packed_terms_counts NODES_OUT REWRITES_OUT NODE_EPOCH_OUT REWRITE_EPOCH_OUT` | Get the memo entry counts, and the number of times that each table was cleared. |
+| `packed_terms_refresh` | Clear each memo table that is at least half full. The rows stay. |
+| `packed_terms_close` | Release the arena. |
+
+`LIMIT` is optional. Without it, a command uses its own ceiling: 100, or 512 for a deep command. A smaller `LIMIT` is kept, and a larger one is clamped to the ceiling without an error. Only the deep commands go past 100 levels.
+
+`packed_terms_append_app_batch` takes 1 to 256 records in at most 32,768 bytes. Each record is one line with exactly this form, and the last line also ends with a newline:
+
+```text
+{"app":{"arg":0,"fn":0},"ie":1}
+```
+
+`ie` is the ID of the new row. The IDs start at `START`, which must equal both the number of rows and the value of `NEXT`, and increase by one. `fn` and `arg` must be earlier IDs. The command sets one element per record in each of the five arrays, and then sets `NEXT` to the next free ID. It checks all records and variables before it changes anything:
+
+- The five arrays must be declared indexed arrays. `declare -a NAME` with no value is enough. The elements for the new IDs must not exist.
+- `NEXT` must be a scalar that has a value.
+- No target can be readonly, a name reference, or a variable with a lucash type.
+- `KIND` gets the text `app`, so it cannot have the integer, uppercase, or capitalize attribute. These attributes do not change a number, so the other targets can have them.
+
+If the arena reaches its row or memory limit during a batch, the command sets no shell variable.

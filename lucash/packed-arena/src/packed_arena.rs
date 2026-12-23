@@ -1,6 +1,7 @@
 //! Fixed-width, immutable unsigned records with dense, exact row identities.
 
-pub(crate) const MAX_WIDTH: usize = 16;
+/// Maximum fields per packed arena row.
+pub const MAX_WIDTH: usize = 16;
 const MAX_ROWS: usize = 100_000_000;
 const MAX_BYTES: usize = if cfg!(target_pointer_width = "64") {
     2_147_483_648
@@ -42,6 +43,11 @@ impl PackedArena {
     /// Whether no row has been appended yet.
     pub const fn is_empty(&self) -> bool {
         self.words.is_empty()
+    }
+
+    /// Heap bytes reserved for rows: the exact capacity, without allocator overhead.
+    pub const fn row_capacity_bytes(&self) -> usize {
+        self.words.capacity() * size_of::<u32>()
     }
 
     /// Append one exact row and return its ID. A rejected append changes nothing.

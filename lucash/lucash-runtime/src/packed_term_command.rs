@@ -1,5 +1,7 @@
 //! Experimental current-shell interface for generic structural term rows.
 
+mod app_batch;
+mod rewrite;
 mod values;
 use values::{counts, row};
 
@@ -119,49 +121,27 @@ fn append<'a>(
     Ok(vec![(variable(output)?, u64::from(id))])
 }
 
-fn rewrite<'a>(
-    arena: &mut PackedTerms,
-    words: &'a [String],
+fn install_arena<'a>(
+    state: &mut Terms,
     op: u8,
+    maximum: &str,
 ) -> Result<Vec<(&'a str, u64)>, String> {
-    let [output, balance, id, cutoff, value, fuel, depth @ ..] = words else {
-        return Err(String::from("invalid packed term rewrite arguments"));
-    };
-    let output = variable(output)?;
-    let balance = variable(balance)?;
-    if output == balance {
-        return Err(String::from("packed rewrite output names must differ"));
+    if matches!(op, 0 | 12) && state.0.is_some() {
+        return Err(String::from("packed terms arena already open"));
     }
-    let mut remaining = u64::from(number(fuel)?);
-    let limit = match depth {
-        [] => 100,
-        [limit] => number(limit)?,
-        _ => return Err(String::from("invalid packed recursion ceiling")),
-    };
-    let result = match op {
-        2 => arena.lift_bounded(
-            number(id)?,
-            [number(cutoff)?, number(value)?, limit],
-            &mut remaining,
-        )?,
-        3 if number(cutoff)? == 0 => {
-            arena.substitute_bounded(number(id)?, [number(value)?, limit], &mut remaining)?
-        }
-        _ => return Err(String::from("invalid packed term rewrite mode")),
-    };
-    Ok(vec![(output, u64::from(result)), (balance, remaining)])
+    let maximum = usize_of(maximum)?;
+    state.0 = Some(if matches!(op, 12 | 13) {
+        PackedTerms::new_compact(maximum)?
+    } else {
+        PackedTerms::new(maximum)?
+    });
+    Ok(Vec::new())
 }
 
 impl<const OP: u8> TermCommand<OP> {
     fn control<'a>(&'a self, state: &mut Terms) -> Result<Vec<(&'a str, u64)>, String> {
         match (OP, self.words.as_slice()) {
-            (0 | 11, [maximum]) => {
-                if OP == 0 && state.0.is_some() {
-                    return Err(String::from("packed terms arena already open"));
-                }
-                state.0 = Some(PackedTerms::new(usize_of(maximum)?)?);
-                Ok(Vec::new())
-            }
+            (0 | 11 | 12 | 13, [maximum]) => install_arena(state, OP, maximum),
             (1, words) => append(opened(state)?, words, AppendKind::Source),
             (8, words) => append(opened(state)?, words, AppendKind::Generated),
             (9, words) => counts(opened(state)?, words),
@@ -173,7 +153,7 @@ impl<const OP: u8> TermCommand<OP> {
                 });
                 Ok(Vec::new())
             }
-            (2 | 3, words) => rewrite(opened(state)?, words, OP),
+            (2 | 3 | 15 | 16, words) => rewrite::run(opened(state)?, words, OP),
             (4, words) => row(opened(state)?, words),
             (6, [output]) => Ok(vec![(
                 variable(output)?,
@@ -196,6 +176,12 @@ impl<const OP: u8> TermCommand<OP> {
         &self,
         context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        if OP == 14 {
+            return match app_batch::run(context, &self.words) {
+                Ok(()) => Ok(ExecutionResult::success()),
+                Err(message) => poison(context, &message),
+            };
+        }
         let values = match self.control(context.state_mut::<Terms>()) {
             Ok(values) => values,
             Err(message) => return poison(context, &message),
@@ -216,10 +202,22 @@ fn poison<SE: ShellExtensions>(
 }
 
 /// Registers the experimental local structural term commands.
-pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 12] {
+pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 15] {
     [
         ("packed_terms_open", Registration::of::<TermCommand<0>>()),
         ("packed_terms_reset", Registration::of::<TermCommand<11>>()),
+        (
+            "packed_terms_open_compact",
+            Registration::of::<TermCommand<12>>(),
+        ),
+        (
+            "packed_terms_reset_compact",
+            Registration::of::<TermCommand<13>>(),
+        ),
+        (
+            "packed_terms_append_app_batch",
+            Registration::of::<TermCommand<14>>(),
+        ),
         ("packed_terms_append", Registration::of::<TermCommand<1>>()),
         ("packed_terms_lift", Registration::of::<TermCommand<2>>()),
         (
@@ -238,6 +236,21 @@ pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>
         (
             "packed_terms_external_rewrite",
             Registration::of::<TermCommand<10>>(),
+        ),
+    ]
+}
+
+/// Explicit deep traversal commands. They default and clamp to 512 levels; the
+/// ordinary entry points default and clamp to 100.
+pub const fn deep_builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 2] {
+    [
+        (
+            "packed_terms_lift_deep",
+            Registration::of::<TermCommand<15>>(),
+        ),
+        (
+            "packed_terms_substitute_deep",
+            Registration::of::<TermCommand<16>>(),
         ),
     ]
 }

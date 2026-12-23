@@ -1,0 +1,19 @@
+[package]
+name = "packed_arena_native"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+packed-arena = { path = "../.." }
+magnus = "=0.9.4"
+
+# Ruby dependencies must never enter the Lucash/WASI workspace.
+[workspace]
+
+[profile.release]
+strip = "none"

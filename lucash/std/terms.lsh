@@ -6,8 +6,12 @@ export type TermId = integer
 export type RewriteResult = { term: TermId; remainingFuel: integer }
 export type TermRow = { kind: "variable" | "opaque" | "lambda" | "application"; left: integer; right: integer; freeDepth: integer }
 
-export function open(maxTerms: integer): boolean {
-  packed_terms_open "$maxTerms"
+export function open(maxTerms: integer, compact: boolean = false): boolean {
+  if [[ "$compact" == true ]]; then
+    packed_terms_open_compact "$maxTerms"
+  else
+    packed_terms_open "$maxTerms"
+  fi
 }
 
 export function close(): boolean {
