@@ -85,3 +85,19 @@ fn layout_preserves_typed_arena_metadata_and_rewrites() {
     }
     assert_eq!(fixed.counts(), compact.counts());
 }
+
+#[test]
+fn compact_memory_cap_rejects_growth_without_adding_rows() {
+    let mut rows = CompactRows::new(2).unwrap();
+    let original = test_row(0);
+    rows.append(original).unwrap();
+    // Simulate accounting at the ceiling without allocating the full storage cap.
+    rows.bytes = MAX_BYTES;
+    assert_eq!(
+        rows.append([256, 0, 0, 0, 1, 0, 0]).unwrap_err(),
+        "compact memory limit exceeded"
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.row(0).unwrap(), original);
+    assert_eq!(rows.row_capacity_bytes(), MAX_BYTES);
+}

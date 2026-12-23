@@ -1,8 +1,10 @@
 //! Explicit, resource-bounded post-order traversal. The recursive 100-depth
 //! API remains the default and provides an independent shallow reference.
 use super::{Operation, PackedTerms, REWRITE_CACHE, Request, Shape, TermKey};
+use crate::packed_terms::MAX_DEEP_DEPTH;
 
-const MAX_ITERATIVE_DEPTH: u32 = 512;
+/// The most work entries that one step pushes: a finish step and three children.
+const STEP_WORK: usize = 4;
 type Completed = (u32, u32);
 enum Step {
     Visit(Request),
@@ -12,6 +14,7 @@ enum Step {
 
 impl PackedTerms {
     /// Shift with an explicit, bounded iterative structural traversal.
+    /// A limit above [`MAX_DEEP_DEPTH`] is clamped to it.
     pub fn lift_deep_bounded(
         &mut self,
         id: u32,
@@ -29,13 +32,14 @@ impl PackedTerms {
                 cutoff,
                 operation: Operation::Lift(amount),
                 recursion: 0,
-                limit: limit.min(MAX_ITERATIVE_DEPTH),
+                limit: limit.min(MAX_DEEP_DEPTH),
             },
             fuel,
         )
     }
 
     /// Substitute with an explicit, bounded iterative structural traversal.
+    /// A limit above [`MAX_DEEP_DEPTH`] is clamped to it.
     pub fn substitute_deep_bounded(
         &mut self,
         id: u32,
@@ -50,25 +54,23 @@ impl PackedTerms {
                 cutoff: 0,
                 operation: Operation::Substitute(replacement),
                 recursion: 0,
-                limit: limit.min(MAX_ITERATIVE_DEPTH),
+                limit: limit.min(MAX_DEEP_DEPTH),
             },
             fuel,
         )
     }
 
-    /// Bounded postorder traversal using explicit work and result stacks.
+    /// Bounded postorder traversal using explicit work and result stacks. The
+    /// stacks grow with the visited structure, up to a bound from the clamped limit.
     fn iterative(&mut self, initial: Request, fuel: &mut u64) -> Result<u32, String> {
-        let bound = usize::try_from(MAX_ITERATIVE_DEPTH).map_err(|_| "depth")? * 4 + 4;
+        let levels = usize::try_from(initial.limit).map_err(|_| "depth")?;
+        let bound = (levels + 1) * STEP_WORK;
         let mut pending = Vec::new();
         let mut completed = Vec::new();
-        pending
-            .try_reserve_exact(bound)
-            .map_err(|_| "rewrite work stack allocation failed")?;
-        completed
-            .try_reserve_exact(bound)
-            .map_err(|_| "rewrite result stack allocation failed")?;
+        reserve_step(&mut pending, &mut completed)?;
         pending.push(Step::Visit(initial));
         while let Some(step) = pending.pop() {
+            reserve_step(&mut pending, &mut completed)?;
             match step {
                 Step::Visit(request) => {
                     self.iterative_visit(request, fuel, (&mut pending, &mut completed))?;
@@ -174,6 +176,17 @@ impl PackedTerms {
         );
         Ok((result, depth))
     }
+}
+
+/// Reserves fallibly for everything that one step can push onto either stack.
+fn reserve_step(pending: &mut Vec<Step>, completed: &mut Vec<Completed>) -> Result<(), String> {
+    pending
+        .try_reserve(STEP_WORK)
+        .map_err(|_| "rewrite work stack allocation failed")?;
+    completed
+        .try_reserve(1)
+        .map_err(|_| "rewrite result stack allocation failed")?;
+    Ok(())
 }
 
 fn enqueue_children(request: Request, key: TermKey, pending: &mut Vec<Step>) -> Result<(), String> {

@@ -178,3 +178,215 @@ cases:
       packed_terms_close
     expected_stdout: "3 app 0 1 1 0\n5 0 1 0 1 0\n"
     expected_exit_code: 0
+
+  - name: "Native batch fills unassigned arrays and keeps harmless attributes"
+    stdin: |
+      declare -al kind
+      declare -ai first
+      declare -au second
+      declare -a depth flags
+      declare -i next=1
+      packed_terms_open_compact 2
+      packed_terms_append row 0 0 0 0 0 0 0 0
+      packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n'
+      declare -p kind first second depth flags next
+      packed_terms_close
+    expected_stdout: |
+      declare -al kind=([1]="app")
+      declare -ai first=([1]="0")
+      declare -au second=([1]="0")
+      declare -a depth=([1]="1")
+      declare -a flags=([1]="0")
+      declare -i next="2"
+    expected_exit_code: 0
+
+  - name: "Native batch rejects an uppercase kind column before any change and closes the arena"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -au kind
+          declare -a first second depth flags
+          next=1
+          trap 'echo "${#kind[@]} ${#first[@]} $next"; packed_terms_count rows 2>/dev/null; echo "still open"' EXIT
+          packed_terms_open 4
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n'
+          echo "not reached"
+    expected_stdout: "0 0 1\n"
+    expected_stderr: "bad.lsh:7: error: batch kind output has an incompatible attribute\n"
+    expected_exit_code: 2
+
+  - name: "Native batch rejects a capitalized kind column"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -ac kind=()
+          declare -a first second depth flags
+          next=1
+          packed_terms_open 4
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n'
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:6: error: batch kind output has an incompatible attribute\n"
+    expected_exit_code: 2
+
+  - name: "Native batch rejects an integer kind column"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -ai kind=()
+          declare -a first second depth flags
+          next=1
+          packed_terms_open 4
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n'
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:6: error: batch kind output has an incompatible attribute\n"
+    expected_exit_code: 2
+
+  - name: "Native batch output is atomic on a later readonly column"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -a kind first second depth
+          declare -ar flags=()
+          next=1
+          trap 'echo "${#kind[@]} ${#depth[@]} $next"' EXIT
+          packed_terms_open 4
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n'
+    expected_stdout: "0 0 1\n"
+    expected_stderr: "bad.lsh:7: error: batch outputs require untyped writable variables\n"
+    expected_exit_code: 2
+
+  - name: "Native batch that exceeds the arena capacity publishes no row and closes the arena"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -a kind first second depth flags
+          next=1
+          trap 'echo "${#kind[@]} ${#flags[@]} $next"; packed_terms_count rows 2>/dev/null; echo "still open"' EXIT
+          packed_terms_open_compact 2
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 $'{"app":{"arg":0,"fn":0},"ie":1}\n{"app":{"arg":1,"fn":0},"ie":2}\n'
+          echo "not reached"
+    expected_stdout: "0 0 1\n"
+    expected_stderr: "bad.lsh:6: error: packed arena row limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Native batch accepts exactly 256 records"
+    stdin: |
+      declare -a kind first second depth flags
+      next=1
+      payload=
+      for ((id = 1; id <= 256; id++)); do
+        payload+="{\"app\":{\"arg\":0,\"fn\":0},\"ie\":$id}"$'\n'
+      done
+      packed_terms_open 1000
+      packed_terms_append row 0 0 0 0 0 0 0 0
+      packed_terms_append_app_batch kind first second depth flags next 5 1 "$payload"
+      packed_terms_count rows
+      echo "$next $rows ${#kind[@]} ${kind[256]} ${depth[256]}"
+      packed_terms_close
+    expected_stdout: "257 257 256 app 1\n"
+    expected_exit_code: 0
+
+  - name: "Native batch rejects 257 records without publishing a prefix"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          declare -a kind first second depth flags
+          next=1
+          payload=
+          for ((id = 1; id <= 257; id++)); do
+            payload+="{\"app\":{\"arg\":0,\"fn\":0},\"ie\":$id}"$'\n'
+          done
+          trap 'echo "${#kind[@]} $next"' EXIT
+          packed_terms_open 1000
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append_app_batch kind first second depth flags next 5 1 "$payload"
+    expected_stdout: "0 1\n"
+    expected_stderr: "bad.lsh:10: error: packed application batch row limit\n"
+    expected_exit_code: 2
+
+  - name: "Deep rewrites reach 512 levels without an explicit limit"
+    stdin: |
+      packed_terms_open 2000
+      packed_terms_append root 0 0 0 0 0 0 0 0
+      for ((level = 1; level < 512; level++)); do
+        packed_terms_append root 5 2 3 0 "$root" 0 0 0
+      done
+      packed_terms_lift_deep result fuel "$root" 0 1 10000
+      echo "$root $result $fuel"
+      packed_terms_substitute_deep result fuel "$root" 0 0 10000
+      echo "$result"
+      packed_terms_close
+    expected_stdout: "511 1023 8977\n511\n"
+    expected_exit_code: 0
+
+  - name: "Deep rewrites clamp a larger explicit limit to 512 levels"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_terms_open 2000
+          packed_terms_append root 0 0 0 0 0 0 0 0
+          for ((level = 1; level < 513; level++)); do
+            packed_terms_append root 5 2 3 0 "$root" 0 0 0
+          done
+          packed_terms_lift_deep result fuel "$root" 0 1 10000 4000
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:6: error: structural recursion limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Deep rewrites keep a smaller explicit limit"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_terms_open 10
+          packed_terms_append row 0 0 0 0 0 0 0 0
+          packed_terms_append row 5 2 3 0 0 0 0 0
+          packed_terms_substitute_deep result fuel 1 0 0 100 1
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:4: error: structural recursion limit exceeded\n"
+    expected_exit_code: 2
+
+  - name: "Ordinary rewrites reach 100 levels without an explicit limit"
+    stdin: |
+      packed_terms_open 2000
+      packed_terms_append root 0 0 0 0 0 0 0 0
+      for ((level = 1; level < 100; level++)); do
+        packed_terms_append root 5 2 3 0 "$root" 0 0 0
+      done
+      packed_terms_lift result fuel "$root" 0 1 10000
+      echo "$root $result $fuel"
+      packed_terms_close
+    expected_stdout: "99 199 9801\n"
+    expected_exit_code: 0
+
+  - name: "Ordinary rewrites clamp a larger explicit limit to 100 levels"
+    args: ["bad.lsh"]
+    test_files:
+      - path: "bad.lsh"
+        contents: |
+          packed_terms_open 2000
+          packed_terms_append root 0 0 0 0 0 0 0 0
+          for ((level = 1; level < 101; level++)); do
+            packed_terms_append root 5 2 3 0 "$root" 0 0 0
+          done
+          packed_terms_lift result fuel "$root" 0 1 10000 512
+          echo "not reached"
+    expected_stdout: ""
+    expected_stderr: "bad.lsh:6: error: structural recursion limit exceeded\n"
+    expected_exit_code: 2

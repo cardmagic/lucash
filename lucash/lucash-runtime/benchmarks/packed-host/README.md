@@ -194,7 +194,12 @@ was checked in pure, native and debug modes across 16 real fixture/budget
 cases, including bad axioms, malformed projection and insufficient fuel.
 
 The shell commands are experimental. `packed_terms_open`/`packed_terms_reset` selects the
-explicit row limit; `packed_terms_append` handles source identities, `packed_terms_generated` registers
+explicit row limit and the fixed layout; `packed_terms_open_compact`/`packed_terms_reset_compact`
+select the compact layout. `packed_terms_lift_deep`/`packed_terms_substitute_deep` default
+and clamp to 512 levels, while the ordinary rewrites default and clamp to 100.
+`packed_terms_append_app_batch` appends 1 to 256 canonical application records; its
+targets must be untyped, unlike the typed outputs below. The language guide (section 12.3)
+gives the exact arguments. `packed_terms_append` handles source identities, `packed_terms_generated` registers
 caller-created immutable rows and exact cache admission, `packed_terms_lift`/`packed_terms_substitute`
 return a result and budget through distinct variable names, `packed_terms_row` reads a
 validated row, `packed_terms_count`/`packed_terms_counts` expose sizes and memo generations, `packed_terms_refresh`
@@ -225,8 +230,11 @@ reviewed and released before enabling Lanoda's experimental native path.
 A host API alone does not solve multi-gigabyte scaling. The full compact
 export contains 93,313,601 source expression records. Seven u32 words per
 record would take about 2.61 GB before generated terms, names, levels, or
-indices. The current prototype's explicit hard 2 GiB host (64 MiB 32-bit)
-packed-row allocation guard therefore rejects an oversized arena. A production design
+indices. The fixed layout's explicit hard 2 GiB host (64 MiB 32-bit)
+packed-row allocation guard therefore rejects an arena of that size when it opens. The
+compact layout has the same guard, but needs 16 bytes for a common row and 44 for
+an escaped one. The source records alone would take about 1.49 GB if every row were
+common, so generated or escaped rows can still reach the guard. A production design
 needs a reviewed larger bounded host store or pages/slabs and compact schema;
 Wasm guest windows of at most 128 MiB cannot alone hold this input. Measure
 actual full-proof progress and memory with unchanged caps before considering

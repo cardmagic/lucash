@@ -1,8 +1,6 @@
 //! Exact structural rewrites; neither reduction nor a proof verdict.
 
-use super::{Operation, PackedTerms, REWRITE_CACHE, Shape, TermKey};
-
-const MAX_DEPTH: u32 = 100;
+use super::{MAX_DEPTH, Operation, PackedTerms, REWRITE_CACHE, Shape, TermKey};
 
 #[derive(Clone, Copy)]
 struct Request {
@@ -21,6 +19,7 @@ impl PackedTerms {
     }
 
     /// Shift with an explicit stricter recursion ceiling from the caller.
+    /// A limit above [`MAX_DEPTH`] is clamped to it.
     pub fn lift_bounded(
         &mut self,
         id: u32,
@@ -51,6 +50,7 @@ impl PackedTerms {
     }
 
     /// Substitute with an explicit stricter recursion ceiling from the caller.
+    /// A limit above [`MAX_DEPTH`] is clamped to it.
     pub fn substitute_bounded(
         &mut self,
         id: u32,

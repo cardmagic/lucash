@@ -1,6 +1,6 @@
 # PackedArena
 
-A dependency-free Rust core for bounded, packed structural expression arenas. Lucash's `std:terms` and the optional Ruby gem use the same implementation. The fixed arena stores immutable rows of seven unsigned 32-bit words instead of one object per expression. The optional segmented compact layout uses four words for common rows and a lossless seven-word escape for wider rows. Both return exact original logical fields and stable IDs; the default stays fixed. This is a structural library, not a type checker, proof checker or general-purpose garbage collector.
+A dependency-free Rust core for bounded, packed structural expression arenas. Lucash's `std:terms` and the optional Ruby gem use the same implementation. The fixed arena stores immutable rows of seven unsigned 32-bit words instead of one object per expression. The optional segmented compact layout uses four words for common rows and a lossless seven-word escape for wider rows. Both return exact original logical fields and stable IDs; the default stays fixed. The Ruby gem always uses the fixed layout: the compact layout and the deep rewrites are available only from Rust and the Lucash commands. This is a structural library, not a type checker, proof checker or general-purpose garbage collector.
 
 ## Ruby
 
@@ -32,14 +32,21 @@ PackedArena::Terms.open(max_terms: 100_000) do |arena|
 end
 ```
 
-`PackedArena::Terms.new(max_terms:)` also works without a block; call `close` when finished, or let Ruby collect the arena. IDs are integers scoped to their original arena. Do not pass IDs between arenas. Rows and returned field arrays are immutable. Inputs must be exact Integers; invalid IDs, malformed schemas, limits and overflow raise an exception. Rewrites may append valid intermediate rows before failing (not transactional). The native row budget is 2 GiB on 64-bit targets or 64 MiB on 32-bit, excluding memo/cache capacity, with no allocation of the maximum up front. Calls use Ruby's GVL.
+`PackedArena::Terms.new(max_terms:)` also works without a block; call `close` when finished, or let Ruby collect the arena. IDs are integers scoped to their original arena. Do not pass IDs between arenas. Rows and returned field arrays are immutable. Inputs must be exact Integers; invalid IDs, malformed schemas, limits and overflow raise an exception. Rewrites may append valid intermediate rows before failing (not transactional). The native row budget is 2 GiB on 64-bit targets or 64 MiB on 32-bit, excluding memo/cache capacity, with no allocation of the maximum up front. At 28 bytes per fixed row, the largest `max_terms` is 76,695,844 on 64-bit targets or 2,396,745 on 32-bit; a larger value raises `ArgumentError`. Calls use Ruby's GVL.
 
 ### Rewrite limits
 
 - `fuel` accepts 0 to `PackedArena::Terms::MAX_FUEL` (100,000,000). A rewrite holds the GVL until it stops.
 - `max_depth` accepts 0 to `PackedArena::Terms::MAX_DEPTH` (100).
 
-A value outside these ranges raises `RangeError`. The Rust core and `std:terms` keep their own limits.
+A value outside these ranges raises `RangeError`. The Rust core and `std:terms` keep their own limits: they clamp a larger depth limit instead of raising an error. The ceiling is 100 for `lift_bounded` and `substitute_bounded`, and 512 for `lift_deep_bounded` and `substitute_deep_bounded`.
+
+### Storage layouts in Rust
+
+`PackedTerms::new` selects the fixed layout, and `PackedTerms::new_compact` selects the compact one. Both use the same row budget.
+
+- The fixed layout rejects a maximum that cannot fit in the budget when you create the arena.
+- The compact layout accepts up to 100,000,000 rows on 64-bit targets. A row takes 16 bytes, or 44 bytes if it needs an escape. The budget covers the storage that is allocated, so an append can fail before the maximum row count.
 
 ### Native memory
 

@@ -19,6 +19,13 @@ class LimitsTest < PackedArenaTest
     assert_raises(TypeError) { PackedArena::Terms.new(max_terms: 1.0) }
   end
 
+  def test_fixed_rows_must_fit_the_memory_budget
+    budget = [0].pack("J").bytesize == 8 ? 2**31 : 2**26
+    largest = budget / ROW_BYTES
+    PackedArena::Terms.new(max_terms: largest).close
+    assert_raises(ArgumentError) { PackedArena::Terms.new(max_terms: largest + 1) }
+  end
+
   def test_fuel_has_an_explicit_cap
     PackedArena::Terms.open(max_terms: 10) do |arena|
       variable = arena.variable(0)

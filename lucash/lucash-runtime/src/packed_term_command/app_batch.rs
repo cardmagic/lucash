@@ -5,10 +5,18 @@ use crate::{
     packed_command::{number, store_outputs, variable},
     packed_terms::{PackedTerms, Shape, TermKey},
 };
-use brush_core::{ExecutionContext, ShellExtensions, variables::ShellValue};
+use brush_core::{
+    ExecutionContext, ShellExtensions,
+    variables::{ShellValue, ShellVariable, ShellVariableUpdateTransform},
+};
+use std::ops::Range;
 
 const MAX_BATCH: usize = 256;
 const MAX_BYTES: usize = 32_768;
+/// Position of the only text column. The other columns and the counter hold numbers.
+const KIND: usize = 0;
+/// Position of the scalar counter, after the array columns.
+const COUNTER: usize = 5;
 
 fn decimal(digits: &str) -> Result<u32, String> {
     if digits.is_empty()
@@ -90,6 +98,55 @@ fn append(
     Ok(out)
 }
 
+/// Whether the attributes of a target store each value of its column unchanged.
+/// Numbers survive the integer and case attributes. The kind `app` survives only
+/// the lowercase attribute.
+const fn keeps_values(column: usize, var: &ShellVariable) -> bool {
+    let changes_kind = var.is_treated_as_integer()
+        || matches!(
+            var.get_update_transform(),
+            ShellVariableUpdateTransform::Uppercase | ShellVariableUpdateTransform::Capitalize
+        );
+    column != KIND || !changes_kind
+}
+
+fn check_attributes(column: usize, var: &ShellVariable) -> Result<(), String> {
+    if var.is_readonly() || var.lucash_type().is_some() {
+        return Err("batch outputs require untyped writable variables".into());
+    }
+    if var.is_treated_as_nameref() {
+        return Err("batch outputs cannot be name references".into());
+    }
+    if !keeps_values(column, var) {
+        return Err("batch kind output has an incompatible attribute".into());
+    }
+    Ok(())
+}
+
+/// Accepts a declared but unassigned indexed array as an empty one.
+fn check_rows(value: &ShellValue, ids: Range<u64>) -> Result<(), String> {
+    if !value.is_indexed_array() {
+        return Err("batch output must be an indexed array".into());
+    }
+    if let ShellValue::IndexedArray(values) = value
+        && values.range(ids).next().is_some()
+    {
+        return Err("batch output row already exists".into());
+    }
+    Ok(())
+}
+
+fn check_counter(value: &ShellValue, start: u32) -> Result<(), String> {
+    let ShellValue::String(value) = value else {
+        return Err("batch counter needs scalar".into());
+    };
+    if number(value)? != start {
+        return Err("batch counter mismatch".into());
+    }
+    Ok(())
+}
+
+/// Checks each target before the arena or a shell variable changes.
 fn validate_targets<SE: ShellExtensions>(
     context: &ExecutionContext<'_, SE>,
     names: [&str; 6],
@@ -107,23 +164,11 @@ fn validate_targets<SE: ShellExtensions>(
             .env()
             .get(name)
             .ok_or("batch output not declared")?;
-        if var.is_readonly() || var.lucash_type().is_some() {
-            return Err("batch outputs require untyped writable variables".into());
-        }
-        if index < 5 {
-            let ShellValue::IndexedArray(values) = var.value() else {
-                return Err("batch output must be an indexed array".into());
-            };
-            if values.range(u64::from(start)..end).next().is_some() {
-                return Err("batch output row already exists".into());
-            }
+        check_attributes(index, var)?;
+        if index < COUNTER {
+            check_rows(var.value(), u64::from(start)..end)?;
         } else {
-            let ShellValue::String(value) = var.value() else {
-                return Err("batch counter needs scalar".into());
-            };
-            if number(value)? != start {
-                return Err("batch counter mismatch".into());
-            }
+            check_counter(var.value(), start)?;
         }
     }
     Ok(())
@@ -138,7 +183,7 @@ fn publish<SE: ShellExtensions>(
     let env = context.shell.env_mut();
     for &[id, left, right, depth, flags] in rows {
         let index = id.to_string();
-        for (name, value) in names.iter().take(5).zip([
+        for (name, value) in names.iter().take(COUNTER).zip([
             "app".to_owned(),
             left.to_string(),
             right.to_string(),
@@ -197,32 +242,4 @@ pub(super) fn run<SE: ShellExtensions>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rejects_noncanonical_wrong_id_and_forward_child() {
-        let valid = "{\"app\":{\"arg\":0,\"fn\":1},\"ie\":2}";
-        assert_eq!(parse_line(valid, 2).unwrap(), [2, 1, 0]);
-        assert!(parse_line(valid, 3).is_err());
-        for invalid in [
-            "{\"app\":{\"arg\":2,\"fn\":1},\"ie\":2}",
-            "{\"app\":{\"arg\":00,\"fn\":1},\"ie\":2}",
-            "{\"app\":{\"arg\":-1,\"fn\":1},\"ie\":2}",
-            "{\"ie\":2,\"app\":{\"arg\":0,\"fn\":1}}",
-            "{\"app\":{\"arg\":0,\"fn\":1,\"other\":4},\"ie\":2}",
-        ] {
-            assert!(parse_line(invalid, 2).is_err());
-        }
-    }
-    #[test]
-    fn batch_rows_are_sequential_and_bounded() {
-        let first = "{\"app\":{\"arg\":0,\"fn\":1},\"ie\":2}\n";
-        let second = "{\"app\":{\"arg\":2,\"fn\":1},\"ie\":3}\n";
-        assert_eq!(
-            parse_batch(&format!("{first}{second}"), 2).unwrap(),
-            vec![[2, 1, 0], [3, 1, 2]]
-        );
-        assert!(parse_batch(&format!("{first}{first}"), 2).is_err());
-        assert!(parse_batch(first.trim_end(), 2).is_err());
-    }
-}
+mod tests;

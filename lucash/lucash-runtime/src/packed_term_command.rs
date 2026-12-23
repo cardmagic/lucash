@@ -1,6 +1,7 @@
 //! Experimental current-shell interface for generic structural term rows.
 
 mod app_batch;
+mod rewrite;
 mod values;
 use values::{counts, row};
 
@@ -120,47 +121,6 @@ fn append<'a>(
     Ok(vec![(variable(output)?, u64::from(id))])
 }
 
-fn rewrite<'a>(
-    arena: &mut PackedTerms,
-    words: &'a [String],
-    op: u8,
-) -> Result<Vec<(&'a str, u64)>, String> {
-    let [output, balance, id, cutoff, value, fuel, depth @ ..] = words else {
-        return Err(String::from("invalid packed term rewrite arguments"));
-    };
-    let output = variable(output)?;
-    let balance = variable(balance)?;
-    if output == balance {
-        return Err(String::from("packed rewrite output names must differ"));
-    }
-    let mut remaining = u64::from(number(fuel)?);
-    let limit = match depth {
-        [] => 100,
-        [limit] => number(limit)?,
-        _ => return Err(String::from("invalid packed recursion ceiling")),
-    };
-    let result = match op {
-        2 => arena.lift_bounded(
-            number(id)?,
-            [number(cutoff)?, number(value)?, limit],
-            &mut remaining,
-        )?,
-        3 if number(cutoff)? == 0 => {
-            arena.substitute_bounded(number(id)?, [number(value)?, limit], &mut remaining)?
-        }
-        15 => arena.lift_deep_bounded(
-            number(id)?,
-            [number(cutoff)?, number(value)?, limit],
-            &mut remaining,
-        )?,
-        16 if number(cutoff)? == 0 => {
-            arena.substitute_deep_bounded(number(id)?, [number(value)?, limit], &mut remaining)?
-        }
-        _ => return Err(String::from("invalid packed term rewrite mode")),
-    };
-    Ok(vec![(output, u64::from(result)), (balance, remaining)])
-}
-
 fn install_arena<'a>(
     state: &mut Terms,
     op: u8,
@@ -193,7 +153,7 @@ impl<const OP: u8> TermCommand<OP> {
                 });
                 Ok(Vec::new())
             }
-            (2 | 3 | 15 | 16, words) => rewrite(opened(state)?, words, OP),
+            (2 | 3 | 15 | 16, words) => rewrite::run(opened(state)?, words, OP),
             (4, words) => row(opened(state)?, words),
             (6, [output]) => Ok(vec![(
                 variable(output)?,
@@ -280,7 +240,8 @@ pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>
     ]
 }
 
-/// Explicit deep traversal commands; the ordinary entry points retain cap 100.
+/// Explicit deep traversal commands. They default and clamp to 512 levels; the
+/// ordinary entry points default and clamp to 100.
 pub const fn deep_builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 2] {
     [
         (
