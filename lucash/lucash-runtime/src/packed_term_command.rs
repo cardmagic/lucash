@@ -148,6 +148,14 @@ fn rewrite<'a>(
         3 if number(cutoff)? == 0 => {
             arena.substitute_bounded(number(id)?, [number(value)?, limit], &mut remaining)?
         }
+        15 => arena.lift_deep_bounded(
+            number(id)?,
+            [number(cutoff)?, number(value)?, limit],
+            &mut remaining,
+        )?,
+        16 if number(cutoff)? == 0 => {
+            arena.substitute_deep_bounded(number(id)?, [number(value)?, limit], &mut remaining)?
+        }
         _ => return Err(String::from("invalid packed term rewrite mode")),
     };
     Ok(vec![(output, u64::from(result)), (balance, remaining)])
@@ -185,7 +193,7 @@ impl<const OP: u8> TermCommand<OP> {
                 });
                 Ok(Vec::new())
             }
-            (2 | 3, words) => rewrite(opened(state)?, words, OP),
+            (2 | 3 | 15 | 16, words) => rewrite(opened(state)?, words, OP),
             (4, words) => row(opened(state)?, words),
             (6, [output]) => Ok(vec![(
                 variable(output)?,
@@ -268,6 +276,20 @@ pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>
         (
             "packed_terms_external_rewrite",
             Registration::of::<TermCommand<10>>(),
+        ),
+    ]
+}
+
+/// Explicit deep traversal commands; the ordinary entry points retain cap 100.
+pub const fn deep_builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 2] {
+    [
+        (
+            "packed_terms_lift_deep",
+            Registration::of::<TermCommand<15>>(),
+        ),
+        (
+            "packed_terms_substitute_deep",
+            Registration::of::<TermCommand<16>>(),
         ),
     ]
 }

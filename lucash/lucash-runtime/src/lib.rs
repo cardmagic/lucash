@@ -156,6 +156,7 @@ pub fn builtins<SE: brush_core::ShellExtensions>() -> HashMap<String, Registrati
     .chain(platform_builtins())
     .chain(packed_command::builtins())
     .chain(packed_term_command::builtins())
+    .chain(packed_term_command::deep_builtins())
     .map(|(name, registration)| (String::from(name), registration))
     .collect()
 }
