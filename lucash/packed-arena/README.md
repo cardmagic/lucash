@@ -1,6 +1,6 @@
 # PackedArena
 
-A dependency-free Rust core for bounded, packed structural expression arenas. Lucash's `std:terms` and the optional Ruby gem use the same implementation. The arena stores immutable rows of seven unsigned 32-bit words instead of one object per expression. This is a structural library, not a type checker, proof checker or general-purpose garbage collector.
+A dependency-free Rust core for bounded, packed structural expression arenas. Lucash's `std:terms` and the optional Ruby gem use the same implementation. The fixed arena stores immutable rows of seven unsigned 32-bit words instead of one object per expression. The optional segmented compact layout uses four words for common rows and a lossless seven-word escape for wider rows. Both return exact original logical fields and stable IDs; the default stays fixed. This is a structural library, not a type checker, proof checker or general-purpose garbage collector.
 
 ## Ruby
 
