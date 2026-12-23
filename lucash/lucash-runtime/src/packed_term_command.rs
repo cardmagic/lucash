@@ -1,5 +1,6 @@
 //! Experimental current-shell interface for generic structural term rows.
 
+mod app_batch;
 mod values;
 use values::{counts, row};
 
@@ -152,16 +153,27 @@ fn rewrite<'a>(
     Ok(vec![(output, u64::from(result)), (balance, remaining)])
 }
 
+fn install_arena<'a>(
+    state: &mut Terms,
+    op: u8,
+    maximum: &str,
+) -> Result<Vec<(&'a str, u64)>, String> {
+    if matches!(op, 0 | 12) && state.0.is_some() {
+        return Err(String::from("packed terms arena already open"));
+    }
+    let maximum = usize_of(maximum)?;
+    state.0 = Some(if matches!(op, 12 | 13) {
+        PackedTerms::new_compact(maximum)?
+    } else {
+        PackedTerms::new(maximum)?
+    });
+    Ok(Vec::new())
+}
+
 impl<const OP: u8> TermCommand<OP> {
     fn control<'a>(&'a self, state: &mut Terms) -> Result<Vec<(&'a str, u64)>, String> {
         match (OP, self.words.as_slice()) {
-            (0 | 11, [maximum]) => {
-                if OP == 0 && state.0.is_some() {
-                    return Err(String::from("packed terms arena already open"));
-                }
-                state.0 = Some(PackedTerms::new(usize_of(maximum)?)?);
-                Ok(Vec::new())
-            }
+            (0 | 11 | 12 | 13, [maximum]) => install_arena(state, OP, maximum),
             (1, words) => append(opened(state)?, words, AppendKind::Source),
             (8, words) => append(opened(state)?, words, AppendKind::Generated),
             (9, words) => counts(opened(state)?, words),
@@ -196,6 +208,12 @@ impl<const OP: u8> TermCommand<OP> {
         &self,
         context: &mut ExecutionContext<'_, SE>,
     ) -> Result<ExecutionResult, brush_core::Error> {
+        if OP == 14 {
+            return match app_batch::run(context, &self.words) {
+                Ok(()) => Ok(ExecutionResult::success()),
+                Err(message) => poison(context, &message),
+            };
+        }
         let values = match self.control(context.state_mut::<Terms>()) {
             Ok(values) => values,
             Err(message) => return poison(context, &message),
@@ -216,10 +234,22 @@ fn poison<SE: ShellExtensions>(
 }
 
 /// Registers the experimental local structural term commands.
-pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 12] {
+pub const fn builtins<SE: ShellExtensions>() -> [(&'static str, Registration<SE>); 15] {
     [
         ("packed_terms_open", Registration::of::<TermCommand<0>>()),
         ("packed_terms_reset", Registration::of::<TermCommand<11>>()),
+        (
+            "packed_terms_open_compact",
+            Registration::of::<TermCommand<12>>(),
+        ),
+        (
+            "packed_terms_reset_compact",
+            Registration::of::<TermCommand<13>>(),
+        ),
+        (
+            "packed_terms_append_app_batch",
+            Registration::of::<TermCommand<14>>(),
+        ),
         ("packed_terms_append", Registration::of::<TermCommand<1>>()),
         ("packed_terms_lift", Registration::of::<TermCommand<2>>()),
         (

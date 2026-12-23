@@ -1512,6 +1512,8 @@ echo "$report" # lambda 3 0 97
 terms.close
 ```
 
+Compact storage is explicitly selected with `terms.open 10000 true`. Common rows use a compact representation and rows requiring any wider field use a lossless escape representation. Both layouts obey the same memory, row, rewrite, and fuel limits. The fixed layout remains the default.
+
 The module exports the following functions and types. A `TermId` is an exact
 integer, not a portable handle or a type-checking certificate. The public
 functions check declared argument types at their runtime boundary. Currently
@@ -1521,7 +1523,7 @@ rejected at runtime instead of before the script starts.
 
 | Function | Effect |
 |---|---|
-| `open(maxTerms)` | Open a fresh arena with a maximum row count, including generated terms. |
+| `open(maxTerms, compact=false)` | Open a fresh arena with a maximum row count, including generated terms. Optional compact storage keeps the same exact term IDs and rows. |
 | `close()` | Release the arena and invalidate all its IDs. |
 | `count()` | Return the number of rows currently retained. |
 | `variable(index)` | Add a variable with de Bruijn index (0 is the innermost binder). |

@@ -141,3 +141,32 @@ it "checks expression call arguments at the typed runtime boundary" do
   expect "$output" to-be-empty
   expect "$stderr" to-contain 'argument 1 of `variable` must be an integer'
 done
+
+it "provides equivalent typed operations in explicitly selected compact storage" do
+  run -0 do
+    terms.open 100 true
+    const v = terms.variable(0)
+    const atom = terms.opaque(7)
+    const call = terms.application(v, atom)
+    const result = terms.substitute(call, atom, 100)
+    const node = terms.read(result.term)
+    const callee = terms.read(node.left)
+    const arg = terms.read(node.right)
+    const report = "${node.kind} ${callee.kind} ${callee.left} ${arg.left} ${node.freeDepth}"
+    echo "$report"
+    terms.close
+  done
+  expect "$output" to-be "application opaque 7 7 0"
+  expect "$stderr" to-be-empty
+done
+
+it "fails closed on compact arena capacity exhaustion" do
+  run -2 do
+    terms.open 1 true
+    const x = terms.variable(0)
+    const y = terms.variable(1)
+    echo "not reached $x $y"
+  done
+  expect "$output" to-be-empty
+  expect "$stderr" to-contain "limit"
+done

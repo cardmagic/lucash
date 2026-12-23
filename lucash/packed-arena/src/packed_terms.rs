@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 
 use crate::packed_arena::PackedArena;
+mod compact;
+use compact::{CompactRows, TermRows};
 
 const NODE_CACHE: usize = 65_536;
 const REWRITE_CACHE: usize = 32_768;
@@ -99,7 +101,7 @@ pub enum ExternalKey {
 /// Packed generic term arena with bounded exact-key structural memoization.
 #[derive(Debug)]
 pub struct PackedTerms {
-    records: PackedArena,
+    records: TermRows,
     generated: HashMap<TermKey, u32>,
     rewrites: HashMap<(u32, Operation, u32), (u32, u32)>,
     external_nodes: usize,
@@ -111,15 +113,29 @@ pub struct PackedTerms {
 impl PackedTerms {
     /// Construct a bounded arena, without changing shell state or reading files.
     pub fn new(maximum: usize) -> Result<Self, String> {
-        Ok(Self {
-            records: PackedArena::new(7, maximum)?,
+        Ok(Self::with_records(TermRows::Fixed(PackedArena::new(
+            7, maximum,
+        )?)))
+    }
+
+    /// Opt-in segmented storage. The actual allocated bytes are bounded; arbitrary rows
+    /// may reach the memory cap before the requested maximum. Proof operations are unchanged.
+    pub fn new_compact(maximum: usize) -> Result<Self, String> {
+        Ok(Self::with_records(TermRows::Compact(CompactRows::new(
+            maximum,
+        )?)))
+    }
+
+    fn with_records(records: TermRows) -> Self {
+        Self {
+            records,
             generated: HashMap::new(),
             rewrites: HashMap::new(),
             external_nodes: 0,
             external_rewrites: 0,
             node_epoch: 0,
             rewrite_epoch: 0,
-        })
+        }
     }
 
     /// Number of immutable rows, including generated expressions.
@@ -129,14 +145,12 @@ impl PackedTerms {
 
     /// Whether no expression has been appended.
     pub const fn is_empty(&self) -> bool {
-        self.records.is_empty()
+        self.records.len() == 0
     }
 
     /// Decode one validated row by exact ID.
     pub fn row(&self, id: u32) -> Result<Term, String> {
-        let &[tag, first, second, third, layout, free_depth, flags] = self.records.row(id)? else {
-            return Err(String::from("invalid structural row width"));
-        };
+        let [tag, first, second, third, layout, free_depth, flags] = self.records.row(id)?;
         Ok(Term {
             key: TermKey {
                 tag,
@@ -152,18 +166,15 @@ impl PackedTerms {
     pub fn append(&mut self, key: TermKey, leaf_flags: u32) -> Result<u32, String> {
         let (free_depth, flags) = self.metadata(key, leaf_flags)?;
         let [first, second, third] = key.fields;
-        self.records.append(
-            0,
-            &[
-                key.tag,
-                first,
-                second,
-                third,
-                key.shape.encoded(),
-                free_depth,
-                flags,
-            ],
-        )
+        self.records.append([
+            key.tag,
+            first,
+            second,
+            third,
+            key.shape.encoded(),
+            free_depth,
+            flags,
+        ])
     }
 
     fn metadata(&self, key: TermKey, leaf_flags: u32) -> Result<(u32, u32), String> {
