@@ -254,6 +254,8 @@ impl PackedTerms {
     }
 }
 mod admission;
+mod memory;
 mod rewrite;
+pub use memory::MemoryUsage;
 #[cfg(test)]
 mod tests;

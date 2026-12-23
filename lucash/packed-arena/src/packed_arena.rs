@@ -45,6 +45,11 @@ impl PackedArena {
         self.words.is_empty()
     }
 
+    /// Heap bytes reserved for rows: the exact capacity, without allocator overhead.
+    pub const fn row_capacity_bytes(&self) -> usize {
+        self.words.capacity() * size_of::<u32>()
+    }
+
     /// Append one exact row and return its ID. A rejected append changes nothing.
     pub fn append(&mut self, edges: u32, row: &[u32]) -> Result<u32, String> {
         let index = self.len();

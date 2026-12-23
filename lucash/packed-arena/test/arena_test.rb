@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-require "minitest/autorun"
+require_relative "support"
 require "packed_arena"
 
-class ArenaTest < Minitest::Test
+class ArenaTest < PackedArenaTest
   def setup
     @arena = PackedArena::Terms.new(max_terms: 100)
   end
@@ -95,3 +95,5 @@ class ArenaTest < Minitest::Test
     assert_equal 7, b[0].left
   end
 end
+
+ArenaTest.run!

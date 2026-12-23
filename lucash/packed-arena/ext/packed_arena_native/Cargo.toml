@@ -14,3 +14,6 @@ magnus = "=0.9.4"
 
 # Ruby dependencies must never enter the Lucash/WASI workspace.
 [workspace]
+
+[profile.release]
+strip = "none"

@@ -4,7 +4,7 @@ A dependency-free Rust core for bounded, packed structural expression arenas. Lu
 
 ## Ruby
 
-The source gem requires CRuby 3.2 or newer, RubyGems 4.1 or newer (for its native Cargo builder), Rust 1.95 or newer, a C toolchain and libclang. CI is configured for Ruby 3.4/4.0 on Linux and macOS; do not infer support for other Ruby engines or platforms. No published gem or prebuilt binary is required for development:
+The source gem requires CRuby 3.2 or newer, RubyGems 4.1 or newer, Rust 1.95 or newer, a C toolchain and libclang. CI is configured for Ruby 3.2, 3.4 and 4.0 on Linux and macOS, with RubyGems 4.1.0. Older RubyGems versions are not verified. Do not infer support for other Ruby engines or platforms. No published gem or prebuilt binary is required for development:
 
 ```sh
 cd lucash/packed-arena
@@ -34,6 +34,37 @@ end
 
 `PackedArena::Terms.new(max_terms:)` also works without a block; call `close` when finished, or let Ruby collect the arena. IDs are integers scoped to their original arena. Do not pass IDs between arenas. Rows and returned field arrays are immutable. Inputs must be exact Integers; invalid IDs, malformed schemas, limits and overflow raise an exception. Rewrites may append valid intermediate rows before failing (not transactional). The native row budget is 2 GiB on 64-bit targets or 64 MiB on 32-bit, excluding memo/cache capacity, with no allocation of the maximum up front. Calls use Ruby's GVL.
 
+### Rewrite limits
+
+- `fuel` accepts 0 to `PackedArena::Terms::MAX_FUEL` (100,000,000). A rewrite holds the GVL until it stops.
+- `max_depth` accepts 0 to `PackedArena::Terms::MAX_DEPTH` (100).
+
+A value outside these ranges raises `RangeError`. The Rust core and `std:terms` keep their own limits.
+
+### Native memory
+
+The extension tells Ruby about the native memory of each arena. `ObjectSpace.memsize_of` for the internal native object shows the same count. Ruby's GC uses the count as memory pressure.
+
+- The row count is the exact reserved capacity.
+- The cache count is an estimate from the capacity of the two memo tables.
+- Neither count includes allocator overhead or short-lived copies during growth.
+- `close` releases the memory and the count immediately.
+- For an arena that you do not close, Ruby releases the memory some time after a GC run.
+
+Use the block form of `open` to release a large arena at a known time.
+
+### Rust toolchain
+
+The gem contains a `rust-toolchain.toml` file that selects Rust 1.95.0. If you use `rustup`, `gem install` builds with 1.95.0 and `rustup` can download it first. `RUSTUP_TOOLCHAIN` replaces this selection.
+
+The core denies compiler warnings. A newer compiler can add a warning and stop the build. This can occur with `RUSTUP_TOOLCHAIN` or with a Cargo that `rustup` does not manage. In that case, permit the warnings:
+
+```sh
+RUSTFLAGS="--cap-lints=warn" gem install --local packed_arena-0.1.0.gem
+```
+
+On macOS, `gem install` fails if the path of the gem directory contains a symbolic link. For example, use `/private/tmp` and not `/tmp`.
+
 Advanced callers can append their own tags and fields, with a variable, opaque or composite shape:
 
 ```ruby
@@ -54,7 +85,7 @@ cargo test -p packed-arena
 cargo test -p lucash-runtime --lib
 cd lucash/packed-arena
 # After building and installing the source gem into your test gem environment:
-ruby test/arena_test.rb
+for test_file in test/*_test.rb; do ruby "$test_file"; done
 ```
 
 ## Storage benchmark

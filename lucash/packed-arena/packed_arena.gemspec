@@ -11,7 +11,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.2"
   spec.required_rubygems_version = ">= 4.1"
   spec.files = Dir["Cargo.toml", "LICENSE", "README.md", "src/**/*.rs", "lib/**/*.rb",
-                   "ext/packed_arena_native/{Cargo.toml,Cargo.lock}",
+                   "ext/packed_arena_native/{Cargo.toml,Cargo.lock,rust-toolchain.toml}",
                    "ext/packed_arena_native/src/**/*.rs"].sort
   spec.require_paths = ["lib"]
   spec.extensions = ["ext/packed_arena_native/Cargo.toml"]

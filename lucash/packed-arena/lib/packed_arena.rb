@@ -25,6 +25,11 @@ module PackedArena
 
   # Owns native storage. Integer IDs are local to this arena.
   class Terms
+    # The largest fuel budget that one rewrite accepts. A rewrite holds the GVL.
+    MAX_FUEL = 100_000_000
+    # The recursion ceiling of the native core.
+    MAX_DEPTH = 100
+
     SHAPES = { variable: 0, opaque: 1, composite: 2 }.freeze
     private_constant :SHAPES
 
@@ -67,13 +72,15 @@ module PackedArena
     end
     alias [] read
 
-    def lift(term, amount:, fuel:, max_depth: 100, cutoff: 0)
-      result, remaining = mutable_native.lift([integer(term), integer(cutoff), integer(amount), integer(max_depth)], integer(fuel))
+    def lift(term, amount:, fuel:, max_depth: MAX_DEPTH, cutoff: 0)
+      result, remaining = mutable_native.lift([integer(term), integer(cutoff), integer(amount), depth(max_depth)],
+                                              budget(fuel))
       RewriteResult.new(term: result, remaining_fuel: remaining)
     end
 
-    def substitute(term, replacement:, fuel:, max_depth: 100)
-      result, remaining = mutable_native.substitute([integer(term), integer(replacement), integer(max_depth)], integer(fuel))
+    def substitute(term, replacement:, fuel:, max_depth: MAX_DEPTH)
+      result, remaining = mutable_native.substitute([integer(term), integer(replacement), depth(max_depth)],
+                                                    budget(fuel))
       RewriteResult.new(term: result, remaining_fuel: remaining)
     end
 
@@ -104,6 +111,16 @@ module PackedArena
 
     def integer(value)
       raise TypeError, "expected an Integer" unless value.is_a?(Integer)
+
+      value
+    end
+
+    def depth(value) = bounded(value, MAX_DEPTH, "max_depth")
+
+    def budget(value) = bounded(value, MAX_FUEL, "fuel")
+
+    def bounded(value, maximum, name)
+      raise RangeError, "#{name} must be between 0 and #{maximum}" unless integer(value).between?(0, maximum)
 
       value
     end

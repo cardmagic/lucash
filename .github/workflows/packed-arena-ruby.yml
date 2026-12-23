@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        ruby: ['3.4', '4.0']
+        ruby: ['3.2', '3.4', '4.0']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,7 +27,7 @@ jobs:
           bundler: none
       - name: Install Rust and Linux libclang
         run: |
-          rustup toolchain install --profile minimal
+          rustup toolchain install --profile minimal && rustup toolchain install 1.95.0 --profile minimal
           if test "${RUNNER_OS}" = Linux; then
             # Match the existing Lucash CI workaround for the failing Microsoft apt feed.
             for source in /etc/apt/sources.list.d/*; do
@@ -37,12 +37,14 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y libclang-dev
           fi
-      - name: Test core
-        run: cargo test --locked -p packed-arena
-      - name: Build, install and test source gem
-        working-directory: lucash/packed-arena
+      - name: Test the core, then check the extension format, lints and lock file
         run: |
-          gem install minitest --no-document
-          gem build packed_arena.gemspec
-          gem install --local packed_arena-0.1.0.gem --no-document
-          ruby test/arena_test.rb
+          cargo test --locked -p packed-arena
+          cargo fmt --manifest-path lucash/packed-arena/ext/packed_arena_native/Cargo.toml --check
+          cargo clippy --locked --manifest-path lucash/packed-arena/ext/packed_arena_native/Cargo.toml --target-dir target/packed-arena-native -- -D warnings
+      - name: Build the gem from this checkout, then install that local file
+        working-directory: lucash/packed-arena
+        run: gem build packed_arena.gemspec && gem install --local packed_arena-0.1.0.gem --no-document # zizmor: ignore[adhoc-packages]
+      - name: Test the installed gem
+        working-directory: lucash/packed-arena
+        run: for test_file in test/*_test.rb; do ruby "$test_file"; done
