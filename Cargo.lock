@@ -2852,6 +2852,7 @@ dependencies = [
  "lucash-lv",
  "lucash-syntax",
  "lucash-wasm",
+ "packed-arena",
 ]
 
 [[package]]
@@ -3290,6 +3291,10 @@ name = "owo-colors"
 version = "4.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87951d615e539b79093477ecd12fd25e8870d41a7f842dfb76bbda747f971117"
+
+[[package]]
+name = "packed-arena"
+version = "0.1.0"
 
 [[package]]
 name = "page_size"

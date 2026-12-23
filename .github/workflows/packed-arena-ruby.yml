@@ -1,0 +1,48 @@
+name: PackedArena Ruby gem
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ruby:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        ruby: ['3.4', '4.0']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          rubygems: '4.1.0'
+          bundler: none
+      - name: Install Rust and Linux libclang
+        run: |
+          rustup toolchain install --profile minimal
+          if test "${RUNNER_OS}" = Linux; then
+            # Match the existing Lucash CI workaround for the failing Microsoft apt feed.
+            for source in /etc/apt/sources.list.d/*; do
+              [ -f "$source" ] || continue
+              if grep -Fq 'packages.microsoft.com' "$source"; then sudo rm -f "$source"; fi
+            done
+            sudo apt-get update
+            sudo apt-get install -y libclang-dev
+          fi
+      - name: Test core
+        run: cargo test --locked -p packed-arena
+      - name: Build, install and test source gem
+        working-directory: lucash/packed-arena
+        run: |
+          gem install minitest --no-document
+          gem build packed_arena.gemspec
+          gem install --local packed_arena-0.1.0.gem --no-document
+          ruby test/arena_test.rb

@@ -20,6 +20,7 @@ brush-core = { path = "../../brush-core" }
 brush-interactive = { path = "../../brush-interactive", features = ["vt"] }
 lucash-lv = { path = "../lucash-lv" }
 lucash-syntax = { path = "../lucash-syntax" }
+packed-arena = { path = "../packed-arena" }
 lucash-wasm = { path = "../lucash-wasm" }
 
 [lints.rust]

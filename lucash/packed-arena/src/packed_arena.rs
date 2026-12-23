@@ -1,6 +1,7 @@
 //! Fixed-width, immutable unsigned records with dense, exact row identities.
 
-pub(crate) const MAX_WIDTH: usize = 16;
+/// Maximum fields per packed arena row.
+pub const MAX_WIDTH: usize = 16;
 const MAX_ROWS: usize = 100_000_000;
 const MAX_BYTES: usize = if cfg!(target_pointer_width = "64") {
     2_147_483_648
