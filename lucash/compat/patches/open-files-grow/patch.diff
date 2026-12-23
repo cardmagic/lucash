@@ -263,6 +263,18 @@ index 7b9b8a2676684fad6b087eb687dd9fc1333d72b4..7945fdc209927dc0b90199b35d19a1c2
 +        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 +    Ok(())
 +}
+diff --git a/brush-shell/tests/cases/compat/redirection.yaml b/brush-shell/tests/cases/compat/redirection.yaml
+index 56a30ed273ad21139886911d786eecdebf146a7c..7c3bba19d993edcc0ef90381c02ab1986b7b0519 100644
+--- a/brush-shell/tests/cases/compat/redirection.yaml
++++ b/brush-shell/tests/cases/compat/redirection.yaml
+@@ -218,7 +218,6 @@ cases:
+       echo "stdin: $?"
+ 
+   - name: "Redirect for an external command with one file descriptor to spare"
+-    known_failure: true # TODO(redirection): the shell duplicates a redirected file to hand it to the process, which fails with no descriptor left (bash doesn't need one)
+     ignore_stderr: true
+     stdin: |
+       ulimit -n 64
 diff --git a/e2e/nvm/xfail-list.txt b/e2e/nvm/xfail-list.txt
 index 1e6ff2dbb223d2acddf9827e84efe1d8828dc93a..3d5ed1f5059b9f207e40c15a3dad27b1cbf8307e 100644
 --- a/e2e/nvm/xfail-list.txt

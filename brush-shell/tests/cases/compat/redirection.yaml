@@ -218,7 +218,6 @@ cases:
       echo "stdin: $?"
 
   - name: "Redirect for an external command with one file descriptor to spare"
-    known_failure: true # TODO(redirection): the shell duplicates a redirected file to hand it to the process, which fails with no descriptor left (bash doesn't need one)
     ignore_stderr: true
     stdin: |
       ulimit -n 64
