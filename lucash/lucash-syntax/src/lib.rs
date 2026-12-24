@@ -5,6 +5,7 @@
 
 pub mod arithmetic;
 pub mod contract;
+pub mod docs;
 pub mod exports;
 pub mod expression;
 pub mod members;
@@ -77,6 +78,8 @@ mod conditional_tests;
 mod contract_tests;
 #[cfg(test)]
 mod do_block_tests;
+#[cfg(test)]
+mod docs_tests;
 #[cfg(test)]
 mod error_tests;
 #[cfg(test)]

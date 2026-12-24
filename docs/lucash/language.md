@@ -830,6 +830,7 @@ export const port: number = 80
 - `export function` and `export const`, `export var`, or `export type` mark the public names of a module. Each other top-level name is private to the module.
 - `export type Name = T` exports a type alias (section 6.1). An import binds it as a type, so a type annotation of the importing file can use it.
 - `export NAME=value` keeps its bash meaning.
+- The `#` lines directly above a module-export line are its doc comment. A blank line ends the doc comment. A shebang and the lines that give an instruction to a tool, such as `# typed: strong`, `# lsc-expect-error`, and `# shellcheck …`, are not part of it. The runtime and `lsc` ignore a doc comment. The API pages of pkg.lucash.org show it.
 
 ### 9.2 Import
 

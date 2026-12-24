@@ -17,6 +17,11 @@ impl Declaration<'_> {
         self.name
     }
 
+    /// Returns the text of the declared type, or empty text without one.
+    pub const fn type_text(&self) -> &str {
+        self.type_text
+    }
+
     /// Returns the bash line that calls the declare builtin.
     pub fn to_bash(&self) -> String {
         format!(
