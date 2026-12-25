@@ -1604,3 +1604,34 @@ The raw commands are experimental, and can change without notice. Each `OUT` is 
 - `KIND` gets the text `app`, so it cannot have the integer, uppercase, or capitalize attribute. These attributes do not change a number, so the other targets can have them.
 
 If the arena reaches its row or memory limit during a batch, the command sets no shell variable.
+
+### 12.4 std:wasm
+
+`std:wasm` runs a numeric WebAssembly program as machine code. Use it for a program that is too large or too slow for the shell, such as a check of a file of several gigabytes. A WebAssembly extension package (section 10.7.2) is better for a small function that comes from another person, because it has strict limits.
+
+```bash
+# typed: strong
+import { wasm-run } from "std:wasm"
+
+wasm-run ./count.wasm 8 1000 --file ./large.txt
+```
+
+- Each word is a signed 64-bit whole number, or a file after `--file`. The exit status is the status of the program.
+- A module exports `memory`, `main` with no parameter, and `worker` with one `i64` parameter. Each function returns an `i64` status.
+- A program can import only the functions below and shared memories, all from the module `lucash`. It has no other access to files, and no access to the network, the environment, or other programs.
+
+| Function | Effect |
+|---|---|
+| `read(file, position, start, length)` | Reads bytes of a file into `memory`. Gives the count of the bytes, 0 at the end, or -1 if there is no file with this number. |
+| `write(stream, start, length)` | Writes bytes of `memory` to stream 1 or 2. |
+| `parameter(number)` | Gives a whole number of the command, or -1 after the last one. |
+| `run(count)` | Runs `worker` in 1 to 256 threads. Gives the greatest status of the workers. |
+| `claim()` | Gives the next whole number, from 0. Two workers never get the same number. |
+| `finish(status)` | Stops the program or the worker. |
+
+- Each worker has its own private memories. Only the shared memories are common.
+- A worker that fails starts again while the workers still claim numbers. Its status stays in the result.
+- A worker that ends with a negative status starts again with new private memories. This status is not a failure.
+- A trap, such as a bad address or a full stack, gives the status 2, and the reason goes to standard error. If a worker traps, the status of the program is 2.
+- There is no time limit and no fuel limit. Run only a program that you trust, as you do with a script.
+- `wasm-run` operates on Linux, macOS and Windows, on 64-bit ARM and x86 processors. It is an error on other platforms and in a WASI build.

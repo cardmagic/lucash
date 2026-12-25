@@ -1,0 +1,22 @@
+# typed: strong
+
+# Runs a numeric Wasm program as machine code. Each word is a whole number,
+# or a file after `--file`. The exit status is the status of the program.
+export function wasm-run(module: string, ...words: string[]): boolean {
+  local -a files=()
+  local -a numbers=()
+  while (( ${#words[@]} > 0 )); do
+    if [[ "${words[0]}" == --file ]]; then
+      if (( ${#words[@]} < 2 )); then
+        echo "wasm-run: --file needs a path" >&2
+        return 2
+      fi
+      files+=("${words[1]}")
+      words=("${words[@]:2}")
+    else
+      numbers+=("${words[0]}")
+      words=("${words[@]:1}")
+    fi
+  done
+  __lucash_wasm_run "$module" "${numbers[@]}" -- "${files[@]}"
+}

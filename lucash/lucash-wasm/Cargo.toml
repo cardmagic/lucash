@@ -9,7 +9,7 @@ keywords.workspace = true
 license.workspace = true
 readme.workspace = true
 repository = "https://github.com/lucash-org/lucash"
-rust-version.workspace = true
+rust-version = "1.95.0"
 publish = false
 
 [lib]
@@ -17,6 +17,12 @@ bench = false
 
 [dependencies]
 wasmi = { version = "=2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch", "deterministic"] }
+
+[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dependencies]
+wasmtime = { version = "=48.0.12", default-features = false, features = ["cranelift", "runtime", "std", "threads", "parallel-compilation"] }
+
+[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dev-dependencies]
+wasmtime = { version = "=48.0.12", default-features = false, features = ["wat"] }
 
 [lints.rust]
 warnings = { level = "deny" }
