@@ -46,7 +46,7 @@ without its front end. Keep that in mind when deciding what to export.
 
 ## Lucash structural arena
 
-`lucash/packed-arena` owns packed immutable rows, bounded structural expression metadata, and de Bruijn rewrites. `lucash-runtime` re-exports its modules for the shell builtins and the WASI build; the core has no Ruby, shell, or system-library dependency. The optional Ruby native extension under `lucash/packed-arena/ext/packed_arena_native` builds in a separate Cargo workspace and uses the same core. Its RubyGems package includes the shared Rust sources at build time.
+The [`packed-arena`](https://crates.io/crates/packed-arena) crate owns packed immutable rows, bounded structural expression metadata, and de Bruijn rewrites. `lucash-runtime` re-exports its modules for the shell builtins and the WASI build. The source of the crate, with its Ruby, Python, and WebAssembly bindings, is in [lucash-org/packed-arena](https://github.com/lucash-org/packed-arena).
 
 ## Structure within `brush-core`
 

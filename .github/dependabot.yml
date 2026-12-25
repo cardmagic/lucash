@@ -12,14 +12,11 @@ updates:
         patterns:
           - "*"
 
-  # The PackedArena Ruby extension is its own workspace with its own lock file.
   - package-ecosystem: "cargo"
     open-pull-requests-limit: 0
     cooldown:
       default-days: 7
-    directories:
-      - "/"
-      - "/lucash/packed-arena/ext/packed_arena_native"
+    directory: "/"
     schedule:
       interval: "weekly"
     groups:

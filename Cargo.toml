@@ -16,7 +16,6 @@ members = [
     "fuzz",
     "xtask",
     "lucash/lucash-runtime",
-    "lucash/packed-arena",
     "lucash/lucash-shell",
     "lucash/lucash-syntax",
     "lucash/lsc",
