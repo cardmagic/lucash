@@ -3,7 +3,8 @@
 //! A program is trusted code of the user, like a script. It still reaches
 //! only what its caller names: the files, the two output streams, and the
 //! whole-number parameters. It has no path, network, environment, or process
-//! access. A trap or a failed worker never gives the status 0.
+//! access. A trap never gives the status 0. The function `run` gives the program
+//! the status of its workers.
 
 mod imports;
 
@@ -26,7 +27,8 @@ use imports::instantiate;
 /// The module name of the host functions and the shared memories.
 const HOST: &str = "lucash";
 /// The stack of the main thread and of each worker. The system gives the
-/// pages of a stack only when the program uses them.
+/// pages of a stack only when the program uses them, but Linux refuses a stack
+/// that is larger than its memory and swap together.
 const STACK_BYTES: usize = 4 * 1024 * 1024 * 1024;
 /// The part of a stack that stays free for the host functions.
 const HOST_STACK_BYTES: usize = 4 * 1024 * 1024;
@@ -159,12 +161,17 @@ fn shared_memories(
 /// Runs `main`, or `worker` with its number, in a new instance.
 fn start(host: &Arc<Host>, worker: Option<i64>) -> i32 {
     match enter(host, worker) {
-        Ok(status) => i32::try_from(status).unwrap_or(FAULT),
+        Ok(status) => exit_status(status),
         Err(error) => match error.downcast_ref::<Finished>() {
             Some(Finished(status)) => *status,
             None => fault(host, &error),
         },
     }
+}
+
+/// A status that is too large is a fault. A negative status stays negative.
+fn exit_status(status: i64) -> i32 {
+    i32::try_from(status.max(-1)).unwrap_or(FAULT)
 }
 
 fn fault(host: &Host, error: &Error) -> i32 {

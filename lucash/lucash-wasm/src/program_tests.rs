@@ -163,6 +163,29 @@ fn a_trap_in_a_worker_makes_the_program_fail() {
 }
 
 #[test]
+fn a_worker_that_always_traps_does_not_start_again() {
+    let (status, _output, errors) = with_workers("(drop (call $claim)) unreachable");
+    assert_eq!(status, 2);
+    assert!((1..=4).contains(&errors.lines().count()));
+}
+
+#[test]
+fn a_small_status_of_a_worker_is_not_a_failure() {
+    let worker = "
+      (if (i64.eqz (call $claim)) (then (return (i64.const -2147483649))))
+      (i64.const 0)";
+    assert_eq!(with_workers(worker).0, 0);
+}
+
+#[test]
+fn a_negative_file_number_gives_no_file() {
+    let body = "
+      (call $read (i64.const -1) (i64.const 0) (i64.const 0) (i64.const 1))
+      (i64.add (i64.const 1))";
+    assert_eq!(main_only(body, &[], vec![]).0, 0);
+}
+
+#[test]
 fn a_worker_cannot_start_workers() {
     let worker = "
       (if (i64.eqz (call $claim)) (then (drop (call $run (i64.const 1)))))

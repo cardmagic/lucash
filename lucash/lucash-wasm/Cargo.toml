@@ -18,10 +18,10 @@ bench = false
 [dependencies]
 wasmi = { version = "=2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch", "deterministic"] }
 
-[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dependencies]
+[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), target_pointer_width = "64", any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dependencies]
 wasmtime = { version = "=48.0.12", default-features = false, features = ["cranelift", "runtime", "std", "threads", "parallel-compilation"] }
 
-[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dev-dependencies]
+[target.'cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), target_pointer_width = "64", any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dev-dependencies]
 wasmtime = { version = "=48.0.12", default-features = false, features = ["wat"] }
 
 [lints.rust]

@@ -13,7 +13,7 @@ use crate::{
     place::{Place, fail},
 };
 
-const USAGE: &str = "usage: __lucash_wasm_run MODULE [NUMBER...] -- [FILE...]";
+const USAGE: &str = "usage: __lucash_wasm_run COUNT MODULE [NUMBER...] [FILE...]";
 
 /// Runs a module file with whole numbers and with files that it can read.
 pub struct WasmRun {
@@ -33,8 +33,12 @@ impl ParseArgs for WasmRun {
 
     fn parse(invocation: Invocation<'_>) -> Result<Self, UsageError> {
         let mut words = invocation.args().iter().map(ToString::to_string);
+        let count = words
+            .next()
+            .and_then(|word| word.parse().ok())
+            .ok_or_else(|| UsageError::new(USAGE))?;
         let module = words.next().ok_or_else(|| UsageError::new(USAGE))?;
-        let numbers = words.by_ref().take_while(|word| word != "--").collect();
+        let numbers = words.by_ref().take(count).collect();
         Ok(Self {
             module,
             numbers,

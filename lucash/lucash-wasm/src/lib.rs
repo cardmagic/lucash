@@ -9,6 +9,7 @@ use wasmi::{
 #[cfg_attr(
     not(all(
         any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_pointer_width = "64",
         any(target_os = "linux", target_os = "macos", target_os = "windows")
     )),
     path = "program_unavailable.rs"
@@ -17,6 +18,7 @@ pub mod program;
 #[cfg(test)]
 #[cfg(all(
     any(target_arch = "aarch64", target_arch = "x86_64"),
+    target_pointer_width = "64",
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]
 mod program_tests;

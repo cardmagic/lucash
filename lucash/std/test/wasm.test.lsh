@@ -28,6 +28,8 @@ it "refuses a missing module and a number that is not whole" do
   local path: string = "$(write-program)"
   run -2 do wasm-run "$path" 1.5; done
   expect "$stderr" to-match "whole numbers"
+  run -2 do wasm-run "$path" 0 -- /dev/null; done
+  expect "$stderr" to-match "whole numbers"
   rm "$path"
 done
 
