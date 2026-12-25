@@ -9,7 +9,7 @@ keywords.workspace = true
 license.workspace = true
 readme.workspace = true
 repository = "https://github.com/lucash-org/lucash"
-rust-version.workspace = true
+rust-version = "1.95.0"
 publish = false
 
 [lib]

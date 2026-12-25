@@ -1,0 +1,44 @@
+# typed: strong
+import { it, expect, run } from "gh:lucash-org/lest@^0"
+import { wasm-run } from "../wasm.lsh"
+
+var program: string = ""
+program+='\x00\x61\x73\x6d\x01\x00\x00\x00\x01\x0a\x02\x60\x01\x7e\x01\x7e\x60\x00\x01\x7e'
+program+='\x02\x14\x01\x06\x6c\x75\x63\x61\x73\x68\x09\x70\x61\x72\x61\x6d\x65\x74\x65\x72'
+program+='\x00\x00\x03\x03\x02\x01\x00\x07\x11\x02\x04\x6d\x61\x69\x6e\x00\x01\x06\x77\x6f'
+program+='\x72\x6b\x65\x72\x00\x02\x0a\x0d\x02\x06\x00\x42\x00\x10\x00\x0b\x04\x00\x42\x00'
+program+='\x0b'
+
+function write-program(): string {
+  local path: string = "$(mktemp)"
+  printf '%b' "$program" > "$path"
+  printf '%s' "$path"
+}
+
+it "gives the status of the program, which reads its whole numbers" do
+  local path: string = "$(write-program)"
+  run -7 do wasm-run "$path" 7; done
+  run -0 do wasm-run "$path" 0 --file /dev/null; done
+  rm "$path"
+done
+
+it "refuses a missing module and a number that is not whole" do
+  run -2 do wasm-run /no/such/program.wasm 1; done
+  expect "$stderr" to-match "cannot read"
+  local path: string = "$(write-program)"
+  run -2 do wasm-run "$path" 1.5; done
+  expect "$stderr" to-match "whole numbers"
+  run -2 do wasm-run "$path" 0 -- /dev/null; done
+  expect "$stderr" to-match "whole numbers"
+  rm "$path"
+done
+
+it "refuses a count that is larger than the numbers" do
+  run -2 do __lucash_wasm_run 2 program.wasm 7; done
+  expect "$stderr" to-match "usage"
+done
+
+it "refuses --file without a path" do
+  run -2 do wasm-run program.wasm --file; done
+  expect "$stderr" to-be "wasm-run: --file needs a path"
+done
