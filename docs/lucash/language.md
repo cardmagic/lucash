@@ -1632,7 +1632,7 @@ wasm-run ./count.wasm 8 1000 --file ./large.txt
 - Each worker has its own private memories. Only the shared memories are common.
 - A worker that fails starts again while the workers still claim numbers. Its status stays in the result.
 - A worker that ends with a negative status starts again with new private memories. This also needs a claim since its start. This status is not a failure.
-- A trap, such as a bad address or a full stack, gives the status 2, and the reason goes to standard error. If a worker traps, no worker starts again, and the status of the program is 2.
+- A trap, such as a bad address or a full stack, gives the status 2, and the reason goes to standard error. If a worker traps, no worker starts after that, and the status of the program is 2. A status that is too large for 32 bits also becomes 2.
 - Each thread has a stack of 4 GiB of address space. Linux refuses it if the memory and the swap space together are smaller.
 - There is no time limit and no fuel limit. Run only a program that you trust, as you do with a script.
 - `wasm-run` operates on Linux, macOS and Windows, on 64-bit ARM and x86 processors. It is an error on other platforms and in a WASI build.

@@ -8,7 +8,7 @@ use std::{
 };
 use wasmtime::{Caller, Error, Extern, Instance, Linker, Store};
 
-use super::{Finished, Guest, HOST, Host, exit_status, start, thread};
+use super::{FAULT, Finished, Guest, HOST, Host, exit_status, start, thread};
 
 /// The export that holds the bytes that `read` and `write` move.
 const MEMORY: &str = "memory";
@@ -143,7 +143,7 @@ fn range(start: i64, length: i64) -> Result<Range<usize>, Error> {
 /// A worker that fails starts again while the workers still claim numbers.
 /// A worker that finishes with a negative status also starts again, with new
 /// private memories, and its status does not count. After a trap no worker
-/// starts again.
+/// starts.
 fn run_workers(guest: &Guest, count: i64) -> Result<i64, Error> {
     if guest.is_worker {
         return Err(Error::msg("a worker cannot start workers"));
@@ -171,11 +171,14 @@ fn run_workers(guest: &Guest, count: i64) -> Result<i64, Error> {
 fn work(host: &Arc<Host>, number: i64) -> i32 {
     let mut greatest = 0;
     loop {
+        if host.faulted.load(Ordering::SeqCst) {
+            return FAULT;
+        }
         let before = host.claimed.load(Ordering::SeqCst);
         let status = start(host, Some(number));
         greatest = greatest.max(status);
         let is_idle = host.claimed.load(Ordering::SeqCst) == before;
-        if status == 0 || is_idle || host.faulted.load(Ordering::SeqCst) {
+        if status == 0 || is_idle {
             return greatest;
         }
     }

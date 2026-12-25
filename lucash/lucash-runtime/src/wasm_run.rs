@@ -38,7 +38,10 @@ impl ParseArgs for WasmRun {
             .and_then(|word| word.parse().ok())
             .ok_or_else(|| UsageError::new(USAGE))?;
         let module = words.next().ok_or_else(|| UsageError::new(USAGE))?;
-        let numbers = words.by_ref().take(count).collect();
+        let numbers: Vec<String> = words.by_ref().take(count).collect();
+        if numbers.len() != count {
+            return Err(UsageError::new(USAGE));
+        }
         Ok(Self {
             module,
             numbers,

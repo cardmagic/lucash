@@ -170,6 +170,17 @@ fn a_worker_that_always_traps_does_not_start_again() {
 }
 
 #[test]
+fn a_program_cannot_start_workers_after_a_trap() {
+    let body = r#"
+      (func (export "main") (result i64)
+        (drop (call $run (i64.const 1)))
+        (call $run (i64.const 1)))
+      (func (export "worker") (param i64) (result i64) unreachable)"#;
+    let (status, _output, errors) = outcome(body, &[], vec![]);
+    assert_eq!((status, errors.lines().count()), (2, 1));
+}
+
+#[test]
 fn a_small_status_of_a_worker_is_not_a_failure() {
     let worker = "
       (if (i64.eqz (call $claim)) (then (return (i64.const -2147483649))))

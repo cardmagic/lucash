@@ -33,6 +33,11 @@ it "refuses a missing module and a number that is not whole" do
   rm "$path"
 done
 
+it "refuses a count that is larger than the numbers" do
+  run -2 do __lucash_wasm_run 2 program.wasm 7; done
+  expect "$stderr" to-match "usage"
+done
+
 it "refuses --file without a path" do
   run -2 do wasm-run program.wasm --file; done
   expect "$stderr" to-be "wasm-run: --file needs a path"
