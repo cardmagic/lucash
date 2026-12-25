@@ -1,8 +1,12 @@
 #
 # Builds the lucash and lsc binaries and uploads them to a GitHub Release of lucash.
 # Each uploaded archive gets a build provenance attestation, which the install script at
-# lucash.org/install.sh checks with `gh attestation verify`. After an upload, a Workers Builds
-# deploy hook rebuilds lucash.org, so that the site shows the new release and its compat score.
+# lucash.org/install.sh checks with `gh attestation verify`. That script refuses an archive
+# from a self-hosted runner, so each build uses a GitHub-hosted runner. Both Mac archives build
+# on Intel runners, because GitHub often has no free Apple Silicon runner.
+#
+# When all archives are uploaded, the release becomes the latest one. A Workers Builds deploy
+# hook then rebuilds lucash.org, so that the site shows the new release and its compat score.
 #
 # A published release with a `v*` tag runs it. A manual run with a tag builds that tag and
 # uploads to its existing release; this serves a release whose tagged commit has no copy of
@@ -47,16 +51,50 @@ defaults:
 permissions: {}
 
 jobs:
-  rebuild-site:
-    name: rebuild lucash.org
+  mark-latest:
+    name: mark the release as the latest
 
     needs: [upload-binaries, upload-wasm]
-    permissions: {}
+    permissions:
+      contents: write # Marks the release as the latest one.
 
     if: >-
       ${{ !cancelled() && (github.event_name == 'release' || inputs.tag != '') &&
       needs.upload-binaries.result == 'success' &&
       (needs.upload-wasm.result == 'success' || (inputs.intel_only && needs.upload-wasm.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: "Mark a complete and newer release as the latest"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu wasm32-wasip2; do
+            for suffix in tar.gz sha256; do
+              if ! grep -Fxq "lucash-$target.$suffix" <<< "$assets"; then
+                echo "::error::The release $TAG has no lucash-$target.$suffix."
+                exit 1
+              fi
+            done
+          done
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          newest=$(printf '%s\n' "$latest" "$TAG" | sort -V | tail -n 1)
+          if [ "$newest" != "$TAG" ]; then
+            echo "$latest is newer than $TAG, so it stays the latest release."
+            exit 0
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest
+
+  rebuild-site:
+    name: rebuild lucash.org
+
+    needs: [mark-latest]
+    permissions: {}
+
+    if: ${{ !cancelled() && needs.mark-latest.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -88,7 +126,7 @@ jobs:
         build: >-
           ${{ fromJSON(inputs.intel_only &&
             '[{"target":"x86_64-apple-darwin","os":"macos-26-intel"}]' ||
-            '[{"target":"aarch64-apple-darwin","os":"macos-26"},
+            '[{"target":"aarch64-apple-darwin","os":"macos-26-intel"},
               {"target":"x86_64-apple-darwin","os":"macos-26-intel"},
               {"target":"x86_64-unknown-linux-gnu","os":"ubuntu-22.04"},
               {"target":"aarch64-unknown-linux-gnu","os":"ubuntu-22.04"}]') }}
